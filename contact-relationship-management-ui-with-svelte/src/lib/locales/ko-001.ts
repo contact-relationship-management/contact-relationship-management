@@ -189,6 +189,7 @@ export default {
   "contact.subjectAccess": "내 데이터 다운로드",
   "contact.erase": "삭제(익명화)",
   "contact.duplicates": "중복 가능성",
+  "contact.retryDuplicates": "중복 연락처 다시 검색",
   "contact.duplicatesNone": "중복 가능성이 높은 항목이 없습니다.",
   "contact.duplicatesPartial":
     "검색 범위가 제한되었습니다. 다른 연락처에도 중복이 있을 수 있습니다.",

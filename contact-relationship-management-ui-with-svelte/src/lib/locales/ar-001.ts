@@ -231,6 +231,7 @@ export default {
   "contact.subjectAccess": "تنزيل بياناتي",
   "contact.erase": "محو (إخفاء الهوية)",
   "contact.duplicates": "تكرارات محتملة",
+  "contact.retryDuplicates": "إعادة البحث عن جهات الاتصال المكررة",
   "contact.duplicatesNone": "لا توجد تكرارات مرجّحة.",
   "contact.duplicatesPartial":
     "كان نطاق البحث محدودًا. قد توجد جهات اتصال مكررة أخرى.",

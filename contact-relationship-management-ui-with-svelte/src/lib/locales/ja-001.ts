@@ -187,6 +187,7 @@ export default {
   "contact.subjectAccess": "自分のデータをダウンロード",
   "contact.erase": "消去(匿名化)",
   "contact.duplicates": "重複の可能性",
+  "contact.retryDuplicates": "重複する連絡先を再検索",
   "contact.duplicatesNone": "重複の可能性が高いものはありません。",
   "contact.duplicatesPartial":
     "検索範囲は限定されています。他の連絡先にも重複がある可能性があります。",

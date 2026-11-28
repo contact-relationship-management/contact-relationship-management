@@ -210,6 +210,7 @@ export default {
   "contact.subjectAccess": "Scarica i miei dati",
   "contact.erase": "Cancella (rendi anonimo)",
   "contact.duplicates": "Possibili duplicati",
+  "contact.retryDuplicates": "Ripeti la ricerca dei duplicati",
   "contact.duplicatesNone": "Nessun duplicato probabile.",
   "contact.duplicatesPartial":
     "La ricerca era limitata. Anche altri contatti potrebbero essere duplicati.",

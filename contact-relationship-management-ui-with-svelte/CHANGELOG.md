@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reviewers can retry a failed duplicate search while keeping their contact edit open. After a merge or undo,
+  the page clears the old candidates while it fetches fresh results (CRM-T62).
+
 - Opening another contact discards unsaved edits and merge or undo confirmations. A late preview for a cancelled
   candidate can no longer replace the current candidate's preview, and a late erasure response leaves the current page open.
 

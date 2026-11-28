@@ -201,6 +201,7 @@ export default {
   "contact.subjectAccess": "Mijn gegevens downloaden",
   "contact.erase": "Wissen (anonimiseren)",
   "contact.duplicates": "Mogelijke dubbelen",
+  "contact.retryDuplicates": "Opnieuw zoeken naar duplicaten",
   "contact.duplicatesNone": "Geen waarschijnlijke dubbelen.",
   "contact.duplicatesPartial":
     "De zoekopdracht was beperkt. Ook andere contacten kunnen duplicaten zijn.",

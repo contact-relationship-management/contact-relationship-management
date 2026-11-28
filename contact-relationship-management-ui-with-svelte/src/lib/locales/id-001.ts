@@ -190,6 +190,7 @@ export default {
   "contact.subjectAccess": "Unduh data saya",
   "contact.erase": "Hapus (anonimkan)",
   "contact.duplicates": "Kemungkinan duplikat",
+  "contact.retryDuplicates": "Cari duplikat lagi",
   "contact.duplicatesNone": "Tidak ada kemungkinan duplikat.",
   "contact.duplicatesPartial":
     "Cakupan pencarian terbatas. Kontak lain mungkin juga merupakan duplikat.",

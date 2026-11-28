@@ -211,6 +211,7 @@ export default {
   "contact.subjectAccess": "Télécharger mes données",
   "contact.erase": "Effacer (anonymiser)",
   "contact.duplicates": "Doublons possibles",
+  "contact.retryDuplicates": "Relancer la recherche de doublons",
   "contact.duplicatesNone": "Aucun doublon probable.",
   "contact.duplicatesPartial":
     "La recherche était limitée. D’autres contacts peuvent aussi être des doublons.",

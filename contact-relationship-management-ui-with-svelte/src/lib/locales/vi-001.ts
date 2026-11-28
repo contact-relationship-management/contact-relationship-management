@@ -196,6 +196,7 @@ export default {
   "contact.subjectAccess": "Tải dữ liệu của tôi",
   "contact.erase": "Xóa (ẩn danh)",
   "contact.duplicates": "Có thể trùng lặp",
+  "contact.retryDuplicates": "Tìm lại các liên hệ trùng lặp",
   "contact.duplicatesNone": "Không có bản trùng nào đáng ngờ.",
   "contact.duplicatesPartial":
     "Phạm vi tìm kiếm có giới hạn. Các liên hệ khác cũng có thể bị trùng.",

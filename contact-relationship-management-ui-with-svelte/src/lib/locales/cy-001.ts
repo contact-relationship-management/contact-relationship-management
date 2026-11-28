@@ -236,6 +236,7 @@ export default {
   "contact.subjectAccess": "Lawrlwytho fy nata",
   "contact.erase": "Dileu (dienw)",
   "contact.duplicates": "Dyblygion posibl",
+  "contact.retryDuplicates": "Chwilio am ddyblygion eto",
   "contact.duplicatesNone": "Dim dyblygion tebygol.",
   "contact.duplicatesPartial":
     "Roedd cwmpas y chwiliad yn gyfyngedig. Gallai cysylltiadau eraill fod yn ddyblygion hefyd.",

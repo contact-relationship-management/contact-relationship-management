@@ -192,6 +192,7 @@ export default {
   "contact.subjectAccess": "मेरा डेटा डाउनलोड करें",
   "contact.erase": "मिटाएँ (गुमनाम करें)",
   "contact.duplicates": "संभावित डुप्लिकेट",
+  "contact.retryDuplicates": "डुप्लिकेट संपर्क फिर से खोजें",
   "contact.duplicatesNone": "कोई संभावित डुप्लिकेट नहीं।",
   "contact.duplicatesPartial":
     "खोज का दायरा सीमित था। अन्य संपर्कों में भी डुप्लिकेट हो सकते हैं।",

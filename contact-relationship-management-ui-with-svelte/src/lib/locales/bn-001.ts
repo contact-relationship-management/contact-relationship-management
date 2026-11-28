@@ -195,6 +195,7 @@ export default {
   "contact.subjectAccess": "আমার তথ্য ডাউনলোড করুন",
   "contact.erase": "মুছুন (অজ্ঞাতনামা করুন)",
   "contact.duplicates": "সম্ভাব্য ডুপ্লিকেট",
+  "contact.retryDuplicates": "সদৃশ পরিচিতি আবার খুঁজুন",
   "contact.duplicatesNone": "সম্ভাব্য কোনো ডুপ্লিকেট নেই।",
   "contact.duplicatesPartial":
     "সীমিত পরিসরে অনুসন্ধান করা হয়েছে। অন্য পরিচিতিগুলোর মধ্যেও সদৃশ রেকর্ড থাকতে পারে।",

@@ -217,6 +217,7 @@ export default {
   "contact.subjectAccess": "Скачать мои данные",
   "contact.erase": "Стереть (обезличить)",
   "contact.duplicates": "Возможные дубликаты",
+  "contact.retryDuplicates": "Повторить поиск дубликатов",
   "contact.duplicatesNone": "Вероятных дубликатов нет.",
   "contact.duplicatesPartial":
     "Область поиска была ограничена. Среди других контактов тоже могут быть дубликаты.",

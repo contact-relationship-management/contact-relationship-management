@@ -367,6 +367,9 @@ that two contact records are the same person, and why.*
 - When the candidate pool reaches its limit and further contacts remain, the endpoint sets
   `truncated`. The contact page shows a partial-search notice alongside any returned matches.
   It shows “No likely duplicates” only after a complete search returns an empty list.
+- If the duplicate search fails, its section shows a translated error and offers to retry that
+  search. The contact and any open edit stay on screen. Refreshing the search after a merge or
+  an undo clears the previous candidates while the new result is pending.
 - The CRM holds no email addresses, so a first pass uses what it does hold
   (name, job title, account name, `person_ref`). The best few candidates, by
   that score, then have their addresses fetched from the person service and

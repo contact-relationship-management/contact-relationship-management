@@ -197,6 +197,7 @@ export default {
   "contact.subjectAccess": "میرا ڈیٹا ڈاؤن لوڈ کریں",
   "contact.erase": "مٹائیں (گمنام کریں)",
   "contact.duplicates": "ممکنہ نقول",
+  "contact.retryDuplicates": "نقل رابطے دوبارہ تلاش کریں",
   "contact.duplicatesNone": "کوئی ممکنہ نقل نہیں۔",
   "contact.duplicatesPartial":
     "تلاش کا دائرہ محدود تھا۔ دیگر رابطوں میں بھی نقول ہو سکتی ہیں۔",

@@ -76,8 +76,6 @@
     }
   }
   let erasing = $state(false);
-  // Likely duplicates (CRM-R23). Secondary: a failure here leaves the page as
-  // it was, so it is not an error state.
 
   // Merging a duplicate into this contact (CRM-R24): a dry run first, so the
   // confirmation shows exactly what will move.
@@ -108,16 +106,13 @@
   const record = resource(async () => (pid ? await getContact(pid) : null));
   const detail = $derived(record.value);
   const error = $derived(record.error);
-  // The two below are secondary: a failure leaves the page as it was.
-  const likely = resource(async () => {
-    if (!pid) return null;
-    try {
-      return await getContactDuplicates(pid);
-    } catch {
-      return null;
-    }
-  });
+  const likely = resource(() => getContactDuplicates(pid));
   const duplicateSearch = $derived(likely.value);
+  function refreshDuplicates() {
+    // A merge or undo can change which contacts are still candidates.
+    likely.value = null;
+    return likely.reload();
+  }
   const mergeLog = resource(async () => {
     if (!pid) return [];
     try {
@@ -127,7 +122,7 @@
     }
   });
   const merges = $derived<MergeEntry[]>(mergeLog.value ?? []);
-  const reloadAll = () => Promise.all([record.reload(), likely.reload(), mergeLog.reload()]);
+  const reloadAll = () => Promise.all([record.reload(), refreshDuplicates(), mergeLog.reload()]);
   // Rough client-side gate from data already on the page — the
   // service is the authority (CRM-R20 also checks nurture
   // enrolments, which this page does not load); this only avoids
@@ -377,7 +372,10 @@
 
   <h2>{t("contact.duplicates")}</h2>
   <p class="muted">{t("contact.duplicatesHint")}</p>
-  {#if duplicateSearch}
+  {#if likely.error}
+    <p class="error" role="alert" data-testid="duplicates-error">{likely.error}</p>
+    <button onclick={() => void refreshDuplicates()}>{t("contact.retryDuplicates")}</button>
+  {:else if duplicateSearch}
     {#if duplicateSearch.truncated}
       <p role="status">{t("contact.duplicatesPartial")}</p>
     {/if}
@@ -418,6 +416,8 @@
     {:else if !duplicateSearch.truncated}
       <p data-testid="duplicates-none">{t("contact.duplicatesNone")}</p>
     {/if}
+  {:else}
+    <p role="status" data-testid="duplicates-loading">{t("common.loading")}</p>
   {/if}
   {#if mergedName}
     <p role="status" data-testid="merge-done">{mergedName}: {t("contact.mergeDone")}</p>

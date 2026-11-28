@@ -196,6 +196,7 @@ export default {
   "contact.subjectAccess": "Ladda ned mina uppgifter",
   "contact.erase": "Radera (anonymisera)",
   "contact.duplicates": "Möjliga dubbletter",
+  "contact.retryDuplicates": "Sök efter dubbletter igen",
   "contact.duplicatesNone": "Inga sannolika dubbletter.",
   "contact.duplicatesPartial":
     "Sökningen var begränsad. Även andra kontakter kan vara dubbletter.",

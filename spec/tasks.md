@@ -971,9 +971,12 @@ Source: [the DTAC assessment](../docs/united-kingdom/national-health-service/dig
       earlier runs, which resemble the new ones).
       The live deal-amount test now creates its own pipeline and deal, so
       the live suite passes (6 tests) on an empty database.
-      **Limits:** a failed request shows nothing, not an error; no
+      **Limits at the original release:** a failed request shows nothing, not an error; no
       action beyond the link, so merging stays a manual job in the person
       service; the candidate link drops a language prefix; phone is never shown.
+      **2026-11-28, search recovery (CRM-R23).** The contact page reports a failed duplicate search and retries
+      it in place. Browser tests use a stubbed service to check recovery with an unsaved edit and a delayed
+      refresh after a merge. The retry label in the 20 non-English locales awaits speaker review.
 
 - [x] CRM-T63 **Tune the matcher.** Traces to CRM-R23. The defaults in
       `contact-relationship-management-matcher` (the prior, each field's agreement

@@ -183,6 +183,7 @@ export default {
   "contact.subjectAccess": "下载我的数据",
   "contact.erase": "删除(匿名化)",
   "contact.duplicates": "可能的重复",
+  "contact.retryDuplicates": "重新搜索重复联系人",
   "contact.duplicatesNone": "没有可能的重复。",
   "contact.duplicatesPartial": "搜索范围有限。其他联系人中也可能有重复记录。",
   "contact.duplicatesHint":

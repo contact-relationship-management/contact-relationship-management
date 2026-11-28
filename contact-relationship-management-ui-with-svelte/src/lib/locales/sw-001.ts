@@ -197,6 +197,7 @@ export default {
   "contact.subjectAccess": "Pakua data yangu",
   "contact.erase": "Futa (ficha utambulisho)",
   "contact.duplicates": "Nakala zinazowezekana",
+  "contact.retryDuplicates": "Tafuta tena nakala za mwasiliani",
   "contact.duplicatesNone": "Hakuna nakala zinazowezekana.",
   "contact.duplicatesPartial":
     "Utafutaji ulikuwa na mipaka. Huenda kuna nakala nyingine za mwasiliani huyu.",

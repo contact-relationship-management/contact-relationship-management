@@ -1022,6 +1022,105 @@ test.describe("contact detail", () => {
     });
   }
 
+  test("a failed duplicate search can be retried without losing a contact edit", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    const retry = Promise.withResolvers<Route>();
+    let searches = 0;
+    await page.route("**/api/proxy/contacts/c1/duplicates", (route) => {
+      searches++;
+      if (searches === 1) {
+        return route.fulfill({
+          status: 503,
+          json: { description: "internal diagnostic" },
+        });
+      }
+      retry.resolve(route);
+    });
+    await page.goto("/contacts/c1");
+    const error = page.getByTestId("duplicates-error");
+    await expect(error).toContainText("The service could not be reached");
+    await expect(error).not.toContainText("internal diagnostic");
+    await expect(page.getByTestId("duplicates-none")).toHaveCount(0);
+    await page.getByTestId("contact-edit").click();
+    const draft = page.getByTestId("contact-form").getByRole("textbox").first();
+    await draft.fill("Unsubmitted correction");
+    await page.getByRole("button", { name: "Retry duplicate search" }).click();
+    const pending = await retry.promise;
+    await expect(page.getByTestId("duplicates-loading")).toBeVisible();
+    await expect(error).toHaveCount(0);
+    await pending.fulfill({
+      json: {
+        contact_pid: "c1",
+        compared: 1,
+        truncated: false,
+        duplicates: [MATCH],
+      },
+    });
+    await expect(page.getByTestId("duplicates")).toContainText("Ada S.");
+    await expect(page.getByTestId("duplicates-loading")).toHaveCount(0);
+    await expect(draft).toHaveValue("Unsubmitted correction");
+    expect(searches).toBe(2);
+  });
+
+  test("the previous duplicate is cleared while the post-merge search refreshes", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    const refresh = Promise.withResolvers<Route>();
+    let merged = false;
+    await page.route("**/api/proxy/contacts/c1/duplicates", (route) => {
+      if (merged) return refresh.resolve(route);
+      return route.fulfill({
+        json: {
+          contact_pid: "c1",
+          compared: 1,
+          truncated: false,
+          duplicates: [MATCH],
+        },
+      });
+    });
+    await page.route("**/api/proxy/contacts/c2/merge", (route) => {
+      const { dry_run } = route.request().postDataJSON();
+      merged = !dry_run;
+      return route.fulfill({
+        json: {
+          survivor_pid: "c1",
+          merged_pid: "c2",
+          dry_run,
+          moved: {},
+          dropped: {},
+          filled: [],
+          consent: {
+            survivor: "granted",
+            merged: "granted",
+            result: "granted",
+          },
+        },
+      });
+    });
+    await page.goto("/contacts/c1");
+    await page.getByTestId("merge").click();
+    await page.getByTestId("merge-reason").fill("Shared person record");
+    await page.getByTestId("merge-confirm").click();
+    const pending = await refresh.promise;
+    await expect(page.getByTestId("duplicates-loading")).toBeVisible();
+    await expect(page.getByTestId("merge")).toHaveCount(0);
+    await expect(page.getByTestId("duplicates-none")).toHaveCount(0);
+    await pending.fulfill({
+      json: {
+        contact_pid: "c1",
+        compared: 0,
+        truncated: false,
+        duplicates: [],
+      },
+    });
+    await expect(page.getByTestId("duplicates-none")).toHaveText(
+      "No likely duplicates.",
+    );
+  });
+
   test("a cancelled merge preview cannot replace the next candidate's consent preview", async ({
     page,
   }) => {

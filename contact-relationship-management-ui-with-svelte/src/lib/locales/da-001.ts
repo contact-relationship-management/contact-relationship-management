@@ -197,6 +197,7 @@ export default {
   "contact.subjectAccess": "Download mine data",
   "contact.erase": "Slet (anonymisér)",
   "contact.duplicates": "Mulige dubletter",
+  "contact.retryDuplicates": "Søg efter dubletter igen",
   "contact.duplicatesNone": "Ingen sandsynlige dubletter.",
   "contact.duplicatesPartial":
     "Søgningen var begrænset. Andre kontakter kan også være dubletter.",
