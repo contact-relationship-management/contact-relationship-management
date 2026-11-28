@@ -208,6 +208,8 @@ export default {
   "contact.erase": "Borrar (anonimizar)",
   "contact.duplicates": "Posibles duplicados",
   "contact.duplicatesNone": "No hay duplicados probables.",
+  "contact.duplicatesPartial":
+    "La búsqueda fue limitada. Otros contactos también podrían ser duplicados.",
   "contact.duplicatesHint":
     "Solo orientativo: nada cambia hasta que elija Fusionar. Se compara por nombre, cargo y empleador; se revisan los correos de los mejores candidatos.",
   "contact.dupMatch": "Probablemente la misma persona",

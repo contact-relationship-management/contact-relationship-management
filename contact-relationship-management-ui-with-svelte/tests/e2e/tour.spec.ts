@@ -792,6 +792,8 @@ test.describe("export, undo and search", () => {
     const list = page.getByTestId("duplicates");
     await expect(list).toContainText("Imogen Hartly");
     await expect(list).toContainText("Likely the same person");
+    const limited = page.getByText("The search was limited.", { exact: false });
+    await expect(limited).toHaveCount(0);
     // Rounded down: a likely match is never shown as certain.
     await expect(page.getByTestId("duplicate-probability")).toHaveText("99%");
     await expect(list).toContainText(
@@ -811,6 +813,7 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("duplicates-none")).toHaveText(
       "No likely duplicates.",
     );
+    await expect(limited).toHaveCount(0);
 
     // The labels follow the language.
     await page.goto("/de-de/contacts/con-1");

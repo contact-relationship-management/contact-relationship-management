@@ -198,6 +198,8 @@ export default {
   "contact.erase": "مٹائیں (گمنام کریں)",
   "contact.duplicates": "ممکنہ نقول",
   "contact.duplicatesNone": "کوئی ممکنہ نقل نہیں۔",
+  "contact.duplicatesPartial":
+    "تلاش کا دائرہ محدود تھا۔ دیگر رابطوں میں بھی نقول ہو سکتی ہیں۔",
   "contact.duplicatesHint":
     "صرف مشورہ: جب تک آپ ضم کریں کا انتخاب نہ کریں کچھ نہیں بدلتا۔ موازنہ نام، عہدے اور آجر پر ہوتا ہے؛ بہترین چند کے ای میل پتے بھی جانچے جاتے ہیں۔",
   "contact.dupMatch": "غالباً وہی شخص",

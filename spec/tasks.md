@@ -3392,6 +3392,9 @@ complete the ordinary production privacy, access and operational checks.
       pairs on either side of the cap; measure candidate recall and time to results under a restricted role, with a slow or
       unavailable identity service; make incomplete coverage visible wherever staff act on the result; decide from the
       numbers whether to add an indexed candidate search. (M)
+      **2026-11-28, contact page (CRM-R23).** A partial search now shows a notice even when it finds no matches.
+      Browser tests cover partial and complete results, both empty and with a match. The 20 translations of the notice
+      await speaker review. Recall and latency on a large restricted dataset remain unmeasured.
 - [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
       limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
       export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed

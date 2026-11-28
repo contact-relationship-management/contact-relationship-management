@@ -191,6 +191,8 @@ export default {
   "contact.erase": "Hapus (anonimkan)",
   "contact.duplicates": "Kemungkinan duplikat",
   "contact.duplicatesNone": "Tidak ada kemungkinan duplikat.",
+  "contact.duplicatesPartial":
+    "Cakupan pencarian terbatas. Kontak lain mungkin juga merupakan duplikat.",
   "contact.duplicatesHint":
     "Hanya saran: tidak ada yang berubah sampai Anda memilih Gabungkan. Dibandingkan berdasarkan nama, jabatan, dan pemberi kerja; alamat email diperiksa untuk beberapa yang terbaik.",
   "contact.dupMatch": "Kemungkinan orang yang sama",

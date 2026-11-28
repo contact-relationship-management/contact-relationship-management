@@ -209,6 +209,8 @@ export default {
   "contact.erase": "Apagar (anonimizar)",
   "contact.duplicates": "Possíveis duplicatas",
   "contact.duplicatesNone": "Nenhuma duplicata provável.",
+  "contact.duplicatesPartial":
+    "A pesquisa foi limitada. Outros contatos também podem ser duplicados.",
   "contact.duplicatesHint":
     "Apenas uma sugestão: nada muda até você escolher Mesclar. A comparação usa nome, cargo e empregador; os e-mails são verificados para os poucos melhores resultados.",
   "contact.dupMatch": "Provavelmente a mesma pessoa",

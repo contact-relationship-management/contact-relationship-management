@@ -202,6 +202,8 @@ export default {
   "contact.erase": "Löschen (anonymisieren)",
   "contact.duplicates": "Mögliche Duplikate",
   "contact.duplicatesNone": "Keine wahrscheinlichen Duplikate.",
+  "contact.duplicatesPartial":
+    "Die Suche war eingeschränkt. Weitere Kontakte könnten ebenfalls Duplikate sein.",
   "contact.duplicatesHint":
     "Nur ein Hinweis: Nichts ändert sich, bis Sie „Zusammenführen“ wählen. Verglichen werden Name, Position und Arbeitgeber; E-Mail-Adressen werden für die besten Treffer geprüft.",
   "contact.dupMatch": "Wahrscheinlich dieselbe Person",

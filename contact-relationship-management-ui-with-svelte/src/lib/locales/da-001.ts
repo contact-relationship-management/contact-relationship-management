@@ -198,6 +198,8 @@ export default {
   "contact.erase": "Slet (anonymisér)",
   "contact.duplicates": "Mulige dubletter",
   "contact.duplicatesNone": "Ingen sandsynlige dubletter.",
+  "contact.duplicatesPartial":
+    "Søgningen var begrænset. Andre kontakter kan også være dubletter.",
   "contact.duplicatesHint":
     "Kun vejledende: intet ændres, før De vælger Flet. Sammenlignet på navn, stillingsbetegnelse og arbejdsgiver; e-mailadresser kontrolleres for de bedste få.",
   "contact.dupMatch": "Sandsynligvis samme person",

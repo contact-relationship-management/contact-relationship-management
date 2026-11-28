@@ -192,6 +192,8 @@ export default {
   "contact.erase": "Erase (anonymise)",
   "contact.duplicates": "Possible duplicates",
   "contact.duplicatesNone": "No likely duplicates.",
+  "contact.duplicatesPartial":
+    "The search was limited. Other contacts may also be duplicates.",
   "contact.duplicatesHint":
     "Advice only: nothing changes until you choose Merge. Compared on name, job title and employer; email addresses are checked for the best few.",
   "contact.dupMatch": "Likely the same person",

@@ -212,6 +212,8 @@ export default {
   "contact.erase": "Effacer (anonymiser)",
   "contact.duplicates": "Doublons possibles",
   "contact.duplicatesNone": "Aucun doublon probable.",
+  "contact.duplicatesPartial":
+    "La recherche était limitée. D’autres contacts peuvent aussi être des doublons.",
   "contact.duplicatesHint":
     "À titre indicatif : rien ne change tant que vous ne choisissez pas Fusionner. Comparaison sur le nom, le poste et l'employeur ; les adresses e-mail sont vérifiées pour les meilleurs candidats.",
   "contact.dupMatch": "Probablement la même personne",

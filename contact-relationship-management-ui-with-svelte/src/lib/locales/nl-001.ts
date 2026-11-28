@@ -202,6 +202,8 @@ export default {
   "contact.erase": "Wissen (anonimiseren)",
   "contact.duplicates": "Mogelijke dubbelen",
   "contact.duplicatesNone": "Geen waarschijnlijke dubbelen.",
+  "contact.duplicatesPartial":
+    "De zoekopdracht was beperkt. Ook andere contacten kunnen duplicaten zijn.",
   "contact.duplicatesHint":
     "Alleen een advies: er verandert niets totdat u Samenvoegen kiest. Vergeleken op naam, functie en werkgever; e-mailadressen worden gecontroleerd voor de beste paar.",
   "contact.dupMatch": "Waarschijnlijk dezelfde persoon",

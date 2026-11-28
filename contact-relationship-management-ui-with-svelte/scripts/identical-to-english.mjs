@@ -21,7 +21,7 @@ const others = codes.filter((c) => c !== "en-001");
 for (const code of others) {
   const table = (await import(new URL(`${code}.ts`, dir))).default;
   const same = Object.keys(en).filter((key) => table[key] === en[key]);
-  console.log(`## ${code} (${same.length} of ${Object.keys(en).length})\n`);
+  console.log(`## ${code} (${same.length} of ${Object.keys(table).length})\n`);
   for (const key of same)
     console.log(`- \`${key}\`: ${JSON.stringify(en[key])}`);
   // A blank line between sections, none after the last (Markdown lint, MD012).

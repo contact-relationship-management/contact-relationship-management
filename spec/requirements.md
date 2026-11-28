@@ -358,6 +358,9 @@ that two contact records are the same person, and why.*
   with the probability and a per-field breakdown that names fields and never
   values. It compares only contacts the caller may read (record-level access
   applies), and the read is audited as a count, not as contact data.
+- When the candidate pool reaches its limit and further contacts remain, the endpoint sets
+  `truncated`. The contact page shows a partial-search notice alongside any returned matches.
+  It shows “No likely duplicates” only after a complete search returns an empty list.
 - The CRM holds no email addresses, so a first pass uses what it does hold
   (name, job title, account name, `person_ref`). The best few candidates, by
   that score, then have their addresses fetched from the person service and

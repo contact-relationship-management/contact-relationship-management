@@ -11,11 +11,11 @@ const codes = readdirSync(dir)
   .filter((name) => name.endsWith(".ts"))
   .map((name) => name.slice(0, -3));
 const en = (await import(new URL("en-001.ts", dir))).default;
-const total = Object.keys(en).length;
 
 let text = readFileSync(file, "utf8");
 for (const code of codes) {
   const table = (await import(new URL(`${code}.ts`, dir))).default;
+  const total = Object.keys(table).length;
   const same =
     code === "en-001"
       ? 0
@@ -25,4 +25,4 @@ for (const code of codes) {
   text = text.replace(row, `$1${total} | ${same} |`);
 }
 writeFileSync(file, text);
-console.log(`${codes.length} locales, ${total} strings each`);
+console.log(`Updated counts for ${codes.length} locales`);

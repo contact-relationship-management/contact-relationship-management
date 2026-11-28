@@ -237,6 +237,8 @@ export default {
   "contact.erase": "Dileu (dienw)",
   "contact.duplicates": "Dyblygion posibl",
   "contact.duplicatesNone": "Dim dyblygion tebygol.",
+  "contact.duplicatesPartial":
+    "Roedd cwmpas y chwiliad yn gyfyngedig. Gallai cysylltiadau eraill fod yn ddyblygion hefyd.",
   "contact.duplicatesHint":
     "Cyngor yn unig: ni chaiff dim ei newid nes i chi ddewis Uno. Cymharir enw, teitl swydd a chyflogwr; gwirir cyfeiriadau e-bost ar gyfer yr ychydig gorau.",
   "contact.dupMatch": "Yr un person, yn ôl pob tebyg",

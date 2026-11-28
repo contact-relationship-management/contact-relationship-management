@@ -197,6 +197,8 @@ export default {
   "contact.erase": "Radera (anonymisera)",
   "contact.duplicates": "Möjliga dubbletter",
   "contact.duplicatesNone": "Inga sannolika dubbletter.",
+  "contact.duplicatesPartial":
+    "Sökningen var begränsad. Även andra kontakter kan vara dubbletter.",
   "contact.duplicatesHint":
     "Endast ett råd: ingenting ändras förrän du väljer Slå samman. Jämförelsen gäller namn, befattning och arbetsgivare; e-postadresser kontrolleras för de bästa träffarna.",
   "contact.dupMatch": "Sannolikt samma person",

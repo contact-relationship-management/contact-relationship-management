@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The contact page shows when the duplicate search covered only part of the contact list, including when it returned
+  no matches (CRM-T331). The notice is available in all 21 locales. The 20 translations are unreviewed drafts.
+
 - The ticket board no longer sends a rename of a title it shows masked (`•••`): it says the title is hidden instead
   (CRM-T321). The service refused such a rename already. One new string; the 20 other languages are machine drafts.
 

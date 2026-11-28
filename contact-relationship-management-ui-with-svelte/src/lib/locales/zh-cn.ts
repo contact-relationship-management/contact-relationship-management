@@ -184,6 +184,7 @@ export default {
   "contact.erase": "删除(匿名化)",
   "contact.duplicates": "可能的重复",
   "contact.duplicatesNone": "没有可能的重复。",
+  "contact.duplicatesPartial": "搜索范围有限。其他联系人中也可能有重复记录。",
   "contact.duplicatesHint":
     "仅供参考：在您选择“合并”之前不会有任何变化。按姓名、职位和雇主比较；对最匹配的几位会核对电子邮件地址。",
   "contact.dupMatch": "很可能是同一个人",

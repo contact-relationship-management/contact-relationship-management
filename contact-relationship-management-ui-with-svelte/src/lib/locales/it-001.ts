@@ -211,6 +211,8 @@ export default {
   "contact.erase": "Cancella (rendi anonimo)",
   "contact.duplicates": "Possibili duplicati",
   "contact.duplicatesNone": "Nessun duplicato probabile.",
+  "contact.duplicatesPartial":
+    "La ricerca era limitata. Anche altri contatti potrebbero essere duplicati.",
   "contact.duplicatesHint":
     "Solo un suggerimento: non cambia nulla finché non scegli Unisci. Il confronto riguarda nome, qualifica e datore di lavoro; gli indirizzi email vengono controllati per i primi risultati.",
   "contact.dupMatch": "Probabilmente la stessa persona",

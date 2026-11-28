@@ -198,6 +198,8 @@ export default {
   "contact.erase": "Futa (ficha utambulisho)",
   "contact.duplicates": "Nakala zinazowezekana",
   "contact.duplicatesNone": "Hakuna nakala zinazowezekana.",
+  "contact.duplicatesPartial":
+    "Utafutaji ulikuwa na mipaka. Huenda kuna nakala nyingine za mwasiliani huyu.",
   "contact.duplicatesHint":
     "Ushauri tu: hakuna kinachobadilika hadi uchague Unganisha. Ulinganisho hufanywa kwa jina, cheo cha kazi na mwajiri; anwani za barua pepe hukaguliwa kwa chache bora.",
   "contact.dupMatch": "Huenda ni mtu yuleyule",

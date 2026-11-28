@@ -188,6 +188,8 @@ export default {
   "contact.erase": "消去(匿名化)",
   "contact.duplicates": "重複の可能性",
   "contact.duplicatesNone": "重複の可能性が高いものはありません。",
+  "contact.duplicatesPartial":
+    "検索範囲は限定されています。他の連絡先にも重複がある可能性があります。",
   "contact.duplicatesHint":
     "参考情報です。「統合」を選ぶまで何も変更されません。比較は氏名、役職、勤務先で行い、メールアドレスは上位の候補のみ確認します。",
   "contact.dupMatch": "同一人物の可能性が高い",

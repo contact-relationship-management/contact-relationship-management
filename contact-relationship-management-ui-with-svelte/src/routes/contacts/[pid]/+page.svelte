@@ -100,12 +100,12 @@
   const likely = resource(async () => {
     if (!pid) return null;
     try {
-      return (await getContactDuplicates(pid)).duplicates;
+      return await getContactDuplicates(pid);
     } catch {
       return null;
     }
   });
-  const duplicates = $derived(likely.value);
+  const duplicateSearch = $derived(likely.value);
   const mergeLog = resource(async () => {
     if (!pid) return [];
     try {
@@ -370,12 +370,13 @@
 
   <h2>{t("contact.duplicates")}</h2>
   <p class="muted">{t("contact.duplicatesHint")}</p>
-  {#if duplicates !== null}
-    {#if duplicates.length === 0}
-      <p data-testid="duplicates-none">{t("contact.duplicatesNone")}</p>
-    {:else}
+  {#if duplicateSearch}
+    {#if duplicateSearch.truncated}
+      <p role="status">{t("contact.duplicatesPartial")}</p>
+    {/if}
+    {#if duplicateSearch.duplicates.length > 0}
       <ul data-testid="duplicates">
-        {#each duplicates as d (d.contact.pid)}
+        {#each duplicateSearch.duplicates as d (d.contact.pid)}
           <li data-testid="duplicate">
             <a href={`/contacts/${d.contact.pid}`}>{d.contact.display_name}</a>
             {#if d.contact.job_title}· {d.contact.job_title}{/if}
@@ -406,6 +407,8 @@
           </li>
         {/each}
       </ul>
+    {:else if !duplicateSearch.truncated}
+      <p data-testid="duplicates-none">{t("contact.duplicatesNone")}</p>
     {/if}
   {/if}
   {#if mergedName}

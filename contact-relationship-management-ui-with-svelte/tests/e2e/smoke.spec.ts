@@ -909,9 +909,15 @@ test.describe("signed-in smoke coverage", () => {
   });
 });
 
-test.describe("contact subject rights", () => {
+test.describe("contact detail", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
+    await page.route("**/api/proxy/**", (route) =>
+      route.fulfill({
+        status: 404,
+        body: "unstubbed: " + route.request().url(),
+      }),
+    );
   });
 
   const CONTACT = {
@@ -931,6 +937,45 @@ test.describe("contact subject rights", () => {
     await page.route("**/api/proxy/contacts", (route) =>
       route.fulfill({ json: [] }),
     );
+  }
+
+  for (const hasMatch of [false, true]) {
+    test(`a partial duplicate search shows its limit with ${hasMatch ? "one match" : "no matches"}`, async ({
+      page,
+    }) => {
+      await stubContact(page);
+      const match = {
+        contact: {
+          ...CONTACT,
+          pid: "c2",
+          display_name: "Ada S.",
+          account_pid: null,
+        },
+        deterministic: true,
+        probability: 1,
+        verdict: "match",
+        email_checked: false,
+        fields: [],
+      };
+      await page.route("**/api/proxy/contacts/c1/duplicates", (route) =>
+        route.fulfill({
+          json: {
+            contact_pid: "c1",
+            compared: hasMatch ? 1 : 0,
+            truncated: true,
+            duplicates: hasMatch ? [match] : [],
+          },
+        }),
+      );
+      await page.goto("/contacts/c1");
+      await expect(
+        page.getByText("The search was limited.", { exact: false }),
+      ).toBeVisible();
+      await expect(page.getByTestId("duplicates-none")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Ada S." })).toHaveCount(
+        hasMatch ? 1 : 0,
+      );
+    });
   }
 
   test("offers a subject-access download and a confirm-gated erase", async ({

@@ -190,6 +190,8 @@ export default {
   "contact.erase": "삭제(익명화)",
   "contact.duplicates": "중복 가능성",
   "contact.duplicatesNone": "중복 가능성이 높은 항목이 없습니다.",
+  "contact.duplicatesPartial":
+    "검색 범위가 제한되었습니다. 다른 연락처에도 중복이 있을 수 있습니다.",
   "contact.duplicatesHint":
     "참고용입니다. 병합을 선택하기 전에는 아무것도 바뀌지 않습니다. 이름, 직함, 소속을 기준으로 비교하며, 이메일 주소는 상위 몇 건에 대해서만 확인합니다.",
   "contact.dupMatch": "동일인일 가능성이 높음",
