@@ -19,6 +19,7 @@
     type MergeResult,
     recordConsent,
     type Duplicate,
+    type DuplicateField,
     type MergeEntry,
     type UnmergeResult,
   } from "#lib/api/crm.js";
@@ -167,18 +168,23 @@
   // shared person record is certain.
   const percent = (d: Duplicate) =>
     formatPercent(d.deterministic ? 1 : Math.floor(d.probability * 100) / 100);
-  // Only fields the CRM can supply are named; the matcher also reports phone,
-  // which is always missing here.
   const FIELD_LABELS = {
     given_name: "contact.dupField.given_name",
     family_name: "contact.dupField.family_name",
     email: "contact.dupField.email",
+    phone: "contact.dupField.phone",
     organization: "contact.dupField.organization",
     job_title: "contact.dupField.job_title",
   } as const;
-  const fieldNames = (d: Duplicate, outcome: "agree" | "disagree") =>
+  const OUTCOME_LABELS = [
+    ["agree", "contact.dupAgrees"],
+    ["partial", "contact.dupPartial"],
+    ["disagree", "contact.dupDiffers"],
+    ["missing", "contact.dupUnavailable"],
+  ] as const;
+  const fieldNames = (d: Duplicate, outcome: DuplicateField["outcome"]) =>
     d.fields
-      .filter((f) => f.outcome === outcome && f.field in FIELD_LABELS)
+      .filter((f) => f.outcome === outcome && Object.hasOwn(FIELD_LABELS, f.field))
       .map((f) => t(FIELD_LABELS[f.field as keyof typeof FIELD_LABELS]))
       .join(", ");
 
@@ -389,21 +395,22 @@
             >
             · <span data-testid="duplicate-probability">{percent(d)}</span>
             {#if !d.deterministic}
-              <br />
-              <span class="muted small">
-                {#if fieldNames(d, "agree")}{t("contact.dupAgrees")}: {fieldNames(d, "agree")}.{/if}
-                {#if fieldNames(d, "disagree")}
-                  {t("contact.dupDiffers")}: {fieldNames(d, "disagree")}.{/if}
-              </span>
+              {#each OUTCOME_LABELS as [outcome, label] (outcome)}
+                {@const names = fieldNames(d, outcome)}
+                {#if names}
+                  <div class="muted small">{t(label)}: {names}.</div>
+                {/if}
+              {/each}
             {/if}
-            <br />
-            <button
-              onclick={() => void startMerge(d)}
-              disabled={merging !== null}
-              data-testid="merge"
-            >
-              {t("contact.merge")}
-            </button>
+            <div>
+              <button
+                onclick={() => void startMerge(d)}
+                disabled={merging !== null}
+                data-testid="merge"
+              >
+                {t("contact.merge")}
+              </button>
+            </div>
           </li>
         {/each}
       </ul>

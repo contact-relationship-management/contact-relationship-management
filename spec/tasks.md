@@ -3363,6 +3363,9 @@ complete the ordinary production privacy, access and operational checks.
       before linking work or addressing a message. (M)
       - **Rehearse:** a shared family mailbox, a changed surname, transliteration, an upstream correction; queued work held
       for review when its recipient changes; a mistaken link traceable through downstream actions.
+      **2026-11-28, contact page (CRM-R23).** Reviewers can see the fields that agree partially and those unavailable
+      for comparison. The tour exercises both kinds in English and German. Calibration tables, deferral and the
+      authoritative identity check remain open. The new translations await speaker review.
 - [ ] CRM-T329 **One end-to-end callback scenario (audit finding 4).** The first-response timestamp is set when a call or
       email activity names the assigned actor and the ticket has no earlier response: it records a staff action, not that
       anyone answered. A pending ticket pauses its SLA clock; configurable sweeps (default off) can resolve it and later

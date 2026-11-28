@@ -799,6 +799,11 @@ test.describe("export, undo and search", () => {
     await expect(list).toContainText(
       "Agrees: Given name, Family name, Employer.",
     );
+    await expect(list).toContainText("Partially agrees: Job title.");
+    await expect(list).toContainText(
+      "Unavailable for comparison: Email, Phone number.",
+    );
+    await expect(list).not.toContainText("Differs:");
 
     await list.getByRole("link", { name: "Imogen Hartly" }).click();
     await expect(
@@ -822,6 +827,12 @@ test.describe("export, undo and search", () => {
     ).toBeVisible();
     await expect(page.getByTestId("duplicates")).toContainText(
       "Wahrscheinlich dieselbe Person",
+    );
+    await expect(list).toContainText(
+      "Stimmt teilweise überein: Stellenbezeichnung.",
+    );
+    await expect(list).toContainText(
+      "Für den Vergleich nicht verfügbar: E-Mail, Telefonnummer.",
     );
   });
   test("a duplicate can be merged into this contact, after a preview, with a reason", async ({

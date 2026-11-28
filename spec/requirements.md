@@ -358,6 +358,9 @@ that two contact records are the same person, and why.*
   with the probability and a per-field breakdown that names fields and never
   values. It compares only contacts the caller may read (record-level access
   applies), and the read is audited as a count, not as contact data.
+- For a suggested match based on field comparisons, the contact page groups the field names by
+  agreement, partial agreement, disagreement and fields unavailable for comparison. It shows only
+  the groups present in that result. A match established by a shared person reference names that basis.
 - When the candidate pool reaches its limit and further contacts remain, the endpoint sets
   `truncated`. The contact page shows a partial-search notice alongside any returned matches.
   It shows “No likely duplicates” only after a complete search returns an empty list.

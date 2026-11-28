@@ -955,7 +955,9 @@ test.describe("contact detail", () => {
         probability: 1,
         verdict: "match",
         email_checked: false,
-        fields: [],
+        fields: [
+          { field: "phone", outcome: "missing", similarity: 0, weight: 0 },
+        ],
       };
       await page.route("**/api/proxy/contacts/c1/duplicates", (route) =>
         route.fulfill({
@@ -975,6 +977,11 @@ test.describe("contact detail", () => {
       await expect(page.getByRole("link", { name: "Ada S." })).toHaveCount(
         hasMatch ? 1 : 0,
       );
+      if (hasMatch) {
+        const matchRow = page.getByTestId("duplicate");
+        await expect(matchRow).toContainText("Same person record");
+        await expect(matchRow).not.toContainText("Unavailable for comparison");
+      }
     });
   }
 

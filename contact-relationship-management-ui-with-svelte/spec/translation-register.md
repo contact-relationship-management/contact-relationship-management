@@ -19,32 +19,32 @@ Chinese, Japanese, Korean and Indonesian one), so the
 counts differ by locale; `tests/unit/plurals.test.ts` checks each holds exactly its forms. The strings identical to English, for a reviewer to settle, are in
 [locale-review.md](locale-review.md) (`node scripts/identical-to-english.mjs > spec/locale-review.md`).
 
-The method column records the original author. Codex added the partial duplicate-search notice in each
-locale and the Vietnamese singular forms on 2026-11-28.
+The method column records the original author. On 2026-11-28 Codex added the duplicate-search notice,
+the labels for partial and unavailable field comparisons and phone number, and the Vietnamese singular forms.
 
 | Locale | Language | Status | Method | Reviewer | Reviewed on | Strings | Identical to English |
 |---|---|---|---|---|---|---|---|
-| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 934 | 1 |
-| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 866 | 5 |
-| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 934 | 10 |
-| `da-001` | Danish | `draft` | Written by Claude | — | — | 866 | 23 |
-| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 866 | 34 |
-| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 866 | 0 |
-| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 883 | 13 |
-| `fr-001` | French | `draft` | Written by Claude | — | — | 883 | 36 |
-| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 866 | 2 |
-| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 849 | 18 |
-| `it-001` | Italian | `draft` | Written by Claude | — | — | 883 | 15 |
-| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 849 | 5 |
-| `ko-001` | Korean | `draft` | Written by Claude | — | — | 849 | 5 |
-| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 866 | 40 |
-| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 883 | 20 |
-| `ru-001` | Russian | `draft` | Written by Claude | — | — | 900 | 4 |
-| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 866 | 17 |
-| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 866 | 6 |
-| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 866 | 4 |
-| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 866 | 7 |
-| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 849 | 1 |
+| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 937 | 1 |
+| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 869 | 5 |
+| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 937 | 10 |
+| `da-001` | Danish | `draft` | Written by Claude | — | — | 869 | 23 |
+| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 869 | 34 |
+| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 869 | 0 |
+| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 886 | 13 |
+| `fr-001` | French | `draft` | Written by Claude | — | — | 886 | 36 |
+| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 869 | 2 |
+| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 852 | 18 |
+| `it-001` | Italian | `draft` | Written by Claude | — | — | 886 | 15 |
+| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 852 | 5 |
+| `ko-001` | Korean | `draft` | Written by Claude | — | — | 852 | 5 |
+| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 869 | 40 |
+| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 886 | 20 |
+| `ru-001` | Russian | `draft` | Written by Claude | — | — | 903 | 4 |
+| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 869 | 17 |
+| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 869 | 6 |
+| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 869 | 4 |
+| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 869 | 7 |
+| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 852 | 1 |
 
 ## How a locale becomes `reviewed`
 

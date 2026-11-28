@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The duplicate review lists fields that agree partially or were unavailable for comparison, including phone and
+  email when applicable (CRM-T328). The new labels in the 20 non-English locales are unreviewed drafts.
 - The executive page takes a from and to day and shows the period pack and the service level attainment for that
   window; a window that ends before it starts is refused, as the service refuses it (CRM-T315, CRM-T341). No new
   strings.
