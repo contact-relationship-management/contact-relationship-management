@@ -2,7 +2,7 @@
 // the stubs mirror the service contract; any unstubbed /api/proxy
 // call 404s loudly, so contract drift fails the suite.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
  * Every page but / (the splash), /signin and /verify is gated on a session (CRM-T26),
@@ -368,6 +368,45 @@ test.describe("signed-in smoke coverage", () => {
     await expect(page.locator("nav.primary-nav")).toContainText("Contactos");
     await chooseLocale(page, "العربية");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  });
+
+  test("a submitted handover can finish while another ticket has a draft", async ({
+    page,
+  }) => {
+    const tickets = [
+      { pid: "t1", title: "Licence seats", priority: "normal", status: "open" },
+      { pid: "t2", title: "Route export", priority: "normal", status: "open" },
+    ];
+    await page.route("**/api/proxy/tickets", (route) =>
+      route.fulfill({ json: tickets }),
+    );
+    const submitted = Promise.withResolvers<Route>();
+    await page.route("**/api/proxy/tickets/t1/assign", (route) =>
+      submitted.resolve(route),
+    );
+    await page.goto("/tickets");
+    const queue = page.getByTestId("ticket-queue");
+    const start = page.getByTestId("ticket-handover");
+    const confirm = page.getByTestId("ticket-handover-confirm");
+    const reason = page.getByTestId("ticket-handover-reason");
+    await queue.getByRole("row", { name: /Licence seats/ }).click();
+    await start.click();
+    await reason.fill("First ticket handover");
+    await confirm.click();
+    const pending = await submitted.promise;
+    expect(pending.request().postDataJSON()).toEqual({
+      assignee_ref: null,
+      reason: "First ticket handover",
+    });
+    await queue.getByRole("row", { name: /Route export/ }).click();
+    await start.click();
+    await reason.fill("Second ticket draft");
+    await expect(confirm).toBeEnabled();
+    const refresh = page.waitForResponse("**/api/proxy/tickets");
+    await pending.fulfill({ json: { pid: "t1" } });
+    await refresh;
+    await expect(reason).toHaveValue("Second ticket draft");
+    await expect(confirm).toBeEnabled();
   });
 
   test("lead board renders columns with scored cards", async ({ page }) => {

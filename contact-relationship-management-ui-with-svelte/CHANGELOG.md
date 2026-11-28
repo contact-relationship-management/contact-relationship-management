@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Switching tickets or cancelling a handover now discards its assignee and reason. A response to a submitted
+  handover can arrive while another ticket is selected without closing that ticket's draft (CRM-T317).
+
 - The contact page shows when the duplicate search covered only part of the contact list, including when it returned
   no matches (CRM-T331). The notice is available in all 21 locales. The 20 translations are unreviewed drafts.
 

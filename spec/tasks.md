@@ -3166,6 +3166,9 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Done 2026-11-27 (UI handover):** the ticket queue's panel shows the assignee, a handover form (a `person:`
       reference or blank, and a required reason) and the handover list. Tests: the tour's back end in
       `demo-workflows.test.ts`, and an end-to-end tour test. The new strings in other languages are unreviewed drafts.
+      **2026-11-28, handover drafts.** Cancelling or switching tickets discards the unsent draft. A submitted
+      handover remains tied to its original ticket. Browser tests cover switching, cancelling, and a response
+      arriving after the user has started a draft for another ticket.
       - **Not done:** "waiting with whom" (needs the owner's vocabulary: customer, another organization, a colleague?); the
       reason is not sealed (CRM-T279); the UI has no picker of people, so the reference is typed.
 - [ ] CRM-T318 **Ticket outcome and told-on (idea 1).** Needs the owner's answer to whether a ticket carries an outcome the

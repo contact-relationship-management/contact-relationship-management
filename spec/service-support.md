@@ -11,6 +11,10 @@ changes re-derive SLA deadlines from the ticket's opened time and
 are audited with a reason. The first outbound activity of kind
 `call` / `email` by the assignee stamps `first_responded_at`.
 
+A queue handover draft belongs to the selected ticket (CRM-T317). Selecting another ticket or cancelling
+discards the draft. Once submitted, the handover applies to the ticket on which it was started. Its
+response leaves any newer draft intact.
+
 ## SLA tracking
 
 An SlaPolicy fixes per-priority first-response and resolution

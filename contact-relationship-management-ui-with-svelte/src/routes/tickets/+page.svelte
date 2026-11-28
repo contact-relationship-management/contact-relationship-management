@@ -38,10 +38,19 @@
 
   const history = resource(() => (selectedPid ? ticketMovements(selectedPid) : Promise.resolve([])));
   const movements = $derived(history.value ?? []);
-  let handingOver = $state(false);
-  let handTo = $state("");
-  let handReason = $state("");
-  let handBusy = $state(false);
+  type HandoverDraft = { pid: string; to: string; reason: string; busy: boolean };
+  let handover = $state<HandoverDraft | null>(null);
+
+  function cancelHandover() {
+    handover = null;
+    actionError = null;
+  }
+
+  function selectTicket(pid: string) {
+    if (selectedPid === pid) return;
+    selectedPid = pid;
+    cancelHandover();
+  }
 
   // Open and pending tickets nothing has touched for a while (CRM-T317): tickets, never people.
   let stuckDays = $state(7);
@@ -101,24 +110,23 @@
       await ticketCustomerReply(pid);
       await list.reload();
     } catch (cause) {
-      actionError = errorMessage(cause);
+      if (pid === selectedPid) actionError = errorMessage(cause);
     }
   }
 
-  /** Hand the ticket over: blank `handTo` leaves it with no one (CRM-T317). */
-  async function handOver(pid: string) {
+  /** A blank assignee leaves the ticket unassigned (CRM-T317). */
+  async function handOver(draft: HandoverDraft) {
+    if (draft.busy || !draft.reason.trim()) return;
     actionError = null;
-    handBusy = true;
+    draft.busy = true;
     try {
-      await assignTicket(pid, handTo.trim() || null, handReason.trim());
-      handingOver = false;
-      handTo = "";
-      handReason = "";
-      await Promise.all([list.reload(), history.reload()]);
+      await assignTicket(draft.pid, draft.to.trim() || null, draft.reason.trim());
+      if (handover === draft) handover = null;
+      await Promise.all([list.reload(), selectedPid === draft.pid ? history.reload() : undefined]);
     } catch (cause) {
-      actionError = errorMessage(cause);
+      if (handover === draft) actionError = errorMessage(cause);
     } finally {
-      handBusy = false;
+      draft.busy = false;
     }
   }
 
@@ -128,7 +136,7 @@
       await ticketStatus(pid, to);
       await list.reload();
     } catch (cause) {
-      actionError = errorMessage(cause);
+      if (pid === selectedPid) actionError = errorMessage(cause);
     }
   }
 </script>
@@ -149,7 +157,7 @@
     label={t("nav.tickets")}
     columns={shaped.columns}
     rows={shaped.rows}
-    onselect={(pid) => (selectedPid = pid)}
+    onselect={selectTicket}
     testid="ticket-queue"
   />
   {#if selected}
@@ -167,29 +175,34 @@
       <p class="small" data-testid="ticket-assignee">
         {t("ticket.assignee")}: {selected.assignee_ref ?? t("kanban.unassigned")}
       </p>
-      {#if handingOver}
+      {#if handover && handover.pid === selected.pid && selected.status !== "closed"}
         <form
           onsubmit={(event) => {
             event.preventDefault();
-            if (selected) void handOver(selected.pid);
+            if (handover) void handOver(handover);
           }}
           data-testid="ticket-handover-form"
         >
           <label>
             {t("ticket.handOverTo")}
-            <input bind:value={handTo} data-testid="ticket-handover-to" />
+            <input bind:value={handover.to} disabled={handover.busy} data-testid="ticket-handover-to" />
           </label>
           <label>
             {t("ticket.handOverReason")}
-            <input bind:value={handReason} required data-testid="ticket-handover-reason" />
+            <input bind:value={handover.reason} required disabled={handover.busy} data-testid="ticket-handover-reason" />
           </label>
-          <button type="submit" disabled={handBusy || !handReason.trim()} data-testid="ticket-handover-confirm">
+          <button type="submit" disabled={handover.busy || !handover.reason.trim()} data-testid="ticket-handover-confirm">
             {t("ticket.handOver")}
           </button>
-          <button type="button" onclick={() => (handingOver = false)}>{t("deal.cancel")}</button>
+          <button type="button" disabled={handover.busy} onclick={cancelHandover}>{t("deal.cancel")}</button>
         </form>
       {:else if selected.status !== "closed"}
-        <button onclick={() => (handingOver = true)} data-testid="ticket-handover">{t("ticket.handOver")}</button>
+        <button
+          onclick={() => (handover = { pid: selected.pid, to: "", reason: "", busy: false })}
+          data-testid="ticket-handover"
+        >
+          {t("ticket.handOver")}
+        </button>
       {/if}
       {#if actionError}
         <p class="error" data-testid="action-error">{actionError}</p>

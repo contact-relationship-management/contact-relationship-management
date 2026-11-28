@@ -315,6 +315,38 @@ test.describe("data tables", () => {
     );
   });
 
+  test("changing tickets or cancelling discards the unsent handover draft", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/tickets");
+    const queue = page.getByTestId("ticket-queue");
+    const licence = queue.getByRole("row", { name: /Licence seats/ });
+    const start = page.getByTestId("ticket-handover");
+    const to = page.getByTestId("ticket-handover-to");
+    const reason = page.getByTestId("ticket-handover-reason");
+    await licence.click();
+    await start.click();
+    await to.fill("person:ada");
+    await reason.fill("Licence investigation");
+    await queue.getByRole("row", { name: /Route export/ }).click();
+    await expect(page.getByTestId("ticket-handover-form")).toHaveCount(0);
+    await licence.click();
+    await start.click();
+    await expect(to).toHaveValue("");
+    await expect(reason).toHaveValue("");
+    await to.fill("person:ada");
+    await reason.fill("Cancelled draft");
+    await page
+      .getByTestId("ticket-handover-form")
+      .getByRole("button", { name: "Cancel" })
+      .click();
+    await start.click();
+    await expect(to).toHaveValue("");
+    await expect(reason).toHaveValue("");
+    await expect(page.getByTestId("ticket-handover-confirm")).toBeDisabled();
+  });
+
   test("a ticket is handed over with a reason, and the handover is listed", async ({
     page,
   }) => {
