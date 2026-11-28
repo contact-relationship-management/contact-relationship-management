@@ -163,8 +163,19 @@ async fn load_pool(
     }
     let mut by_word: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, known) in pool.iter().enumerate() {
-        for word in tokens(&known.name) {
-            by_word.entry(word).or_default().push(index);
+        let words = [
+            Some(known.name.as_str()),
+            known.matched.given_name.as_deref(),
+            known.matched.family_name.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(tokens);
+        for word in words {
+            let indices = by_word.entry(word).or_default();
+            if indices.last() != Some(&index) {
+                indices.push(index);
+            }
         }
     }
     Ok((pool, by_word))

@@ -151,6 +151,43 @@ async fn finds_likely_duplicates_best_first_with_reasons() {
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn recorded_name_parts_take_precedence_on_both_contacts() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let target: Value = request
+            .post("/api/contacts")
+            .json(&json!({
+                "person_ref": a_person(), "display_name": "Nora Kim", "given_name": "Amara"
+            }))
+            .await
+            .json();
+        let candidate: Value = request
+            .post("/api/contacts")
+            .json(&json!({
+                "person_ref": a_person(), "display_name": "Amara Wells", "family_name": "Kim"
+            }))
+            .await
+            .json();
+        let target_pid = target["pid"].as_str().unwrap();
+        let candidate_pid = candidate["pid"].as_str().unwrap();
+        let display_only = contact(&request, &a_person(), "Amara Kim", None, None).await;
+        let namesake = contact(&request, &a_person(), "Nora Kim", None, None).await;
+
+        let response = request
+            .get(&format!("/api/contacts/{target_pid}/duplicates"))
+            .await;
+        response.assert_status_ok();
+        let body: Value = response.json();
+        let found = pids(&body);
+        assert!(found.contains(&candidate_pid), "{body}");
+        assert!(found.contains(&display_only.as_str()), "{body}");
+        assert!(!found.contains(&namesake.as_str()), "{body}");
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn a_shared_email_address_rescues_a_changed_surname() {
     request::<App, _, _>(|request, _ctx| async move {
         let (a, b, c) = (a_person(), a_person(), a_person());

@@ -956,6 +956,11 @@ Source: [the DTAC assessment](../docs/united-kingdom/national-health-service/dig
       the target has no address; no phone, since the CRM holds none either; the
       defaults are untuned (see CRM-T60); advice only, with no merge or delete;
       the UI shows it since CRM-T62.
+      **Recorded name parts (CRM-R23, CRM-R34).** Duplicate scoring uses each contact's given and family names,
+      filling missing parts from its display name. Lead imports also consider words in the recorded names
+      when selecting candidates. PostgreSQL request tests cover a missing part on each side, a display-only
+      contact, a misleading display name and an import whose matching words occur only in the recorded names.
+      The import still compares at most 200 candidates per row and requires a shared word of at least three characters.
 
 - [x] CRM-T62 **Show likely duplicates on the contact page.** Traces to CRM-R23.
       **Resolution:** a "Possible duplicates" section on `/contacts/{pid}`: each

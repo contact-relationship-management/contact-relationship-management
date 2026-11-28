@@ -43,6 +43,14 @@ async fn a_preview_maps_columns_reports_each_row_and_gives_duplicate_advice_only
             .await
             .assert_status_ok();
         request
+            .post("/api/contacts")
+            .json(&json!({
+                "person_ref": a_person(), "display_name": "The Admiral",
+                "given_name": "Grace", "family_name": "Hopper"
+            }))
+            .await
+            .assert_status_ok();
+        request
             .post("/api/leads")
             .json(&json!({ "display_name": "Alan Turing", "source": "web" }))
             .await
@@ -87,7 +95,14 @@ async fn a_preview_maps_columns_reports_each_row_and_gives_duplicate_advice_only
         assert_eq!(second["invalid"], 3);
         // Advice: the surname-first row matches the contact; the repeated name matches row 1.
         let grace = report[1]["likely_duplicates"].as_array().unwrap();
-        assert!(grace.iter().any(|d| d["kind"] == "contact"), "{grace:?}");
+        for name in ["Grace Hopper", "The Admiral"] {
+            assert!(
+                grace
+                    .iter()
+                    .any(|d| d["kind"] == "contact" && d["name"] == name),
+                "{grace:?}"
+            );
+        }
         let again = report[5]["likely_duplicates"].as_array().unwrap();
         assert!(
             again.iter().any(|d| d["kind"] == "row" && d["row"] == 1),

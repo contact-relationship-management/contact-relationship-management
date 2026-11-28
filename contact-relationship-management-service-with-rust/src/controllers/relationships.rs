@@ -727,16 +727,18 @@ pub(crate) fn match_contact(
     contact: &contacts::Model,
     accounts: &HashMap<Uuid, String>,
 ) -> MatchContact {
-    let mut m = MatchContact::new()
-        .person_ref(&contact.person_ref)
-        .display_name(&contact.display_name);
-    if let Some(title) = &contact.job_title {
-        m = m.job_title(title);
+    MatchContact {
+        person_ref: Some(contact.person_ref.clone()),
+        display_name: Some(contact.display_name.clone()),
+        given_name: contact.given_name.clone(),
+        family_name: contact.family_name.clone(),
+        job_title: contact.job_title.clone(),
+        organization: contact
+            .account_pid
+            .and_then(|pid| accounts.get(&pid))
+            .cloned(),
+        ..MatchContact::default()
     }
-    if let Some(name) = contact.account_pid.and_then(|pid| accounts.get(&pid)) {
-        m = m.organization(name);
-    }
-    m
 }
 
 /// Display names of the accounts the given contacts belong to.

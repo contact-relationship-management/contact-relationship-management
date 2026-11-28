@@ -361,6 +361,8 @@ that two contact records are the same person, and why.*
   with the probability and a per-field breakdown that names fields and never
   values. It compares only contacts the caller may read (record-level access
   applies), and the read is audited as a count, not as contact data.
+- When scoring a contact, the service uses its recorded given and family names.
+  The matcher fills each missing part independently from the display name.
 - For a suggested match based on field comparisons, the contact page groups the field names by
   agreement, partial agreement, disagreement and fields unavailable for comparison. It shows only
   the groups present in that result. A match established by a shared person reference names that basis.
@@ -806,7 +808,8 @@ and undo the whole import if it was a mistake.*
   an address that is not usable, the wrong number of columns). A valid row also lists *likely duplicates*: existing contacts
   the caller may read and existing leads, and earlier rows of the same file, that the matcher (CRM-R23) scores as `match` or
   `review` on name and company. This is advice only; it never blocks a row. Only candidates that share a word of the name are
-  compared, so the report is quick.
+  compared, so the report is quick. For an existing contact, a word can come from its display name,
+  recorded given name or recorded family name.
 - **Commit.** `POST /api/lead-imports` with the same body plus `source_note` (where the list came from) and `obtained_on`
   (the date it was obtained), both required. It saves the valid rows in batches of 100 as leads with `source=import`, scored
   like any lead, and answers with the import's pid and counts. `skip_likely_duplicates` leaves out rows with advice. Invalid rows are
