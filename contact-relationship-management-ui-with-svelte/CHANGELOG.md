@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Opening another contact discards unsaved edits and merge or undo confirmations. A late preview for a cancelled
+  candidate can no longer replace the current candidate's preview, and a late erasure response leaves the current page open.
+
 - Switching tickets or cancelling a handover now discards its assignee and reason. A response to a submitted
   handover can arrive while another ticket is selected without closing that ticket's draft (CRM-T317).
 

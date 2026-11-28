@@ -966,6 +966,19 @@ test.describe("contact detail", () => {
     status: "active",
     marketing_consent: "granted",
   };
+  const MATCH = {
+    contact: {
+      ...CONTACT,
+      pid: "c2",
+      display_name: "Ada S.",
+      account_pid: null,
+    },
+    deterministic: true,
+    probability: 1,
+    verdict: "match",
+    email_checked: false,
+    fields: [{ field: "phone", outcome: "missing", similarity: 0, weight: 0 }],
+  };
 
   async function stubContact(page: Page) {
     await page.route("**/api/proxy/contacts/c1", (route) =>
@@ -983,28 +996,13 @@ test.describe("contact detail", () => {
       page,
     }) => {
       await stubContact(page);
-      const match = {
-        contact: {
-          ...CONTACT,
-          pid: "c2",
-          display_name: "Ada S.",
-          account_pid: null,
-        },
-        deterministic: true,
-        probability: 1,
-        verdict: "match",
-        email_checked: false,
-        fields: [
-          { field: "phone", outcome: "missing", similarity: 0, weight: 0 },
-        ],
-      };
       await page.route("**/api/proxy/contacts/c1/duplicates", (route) =>
         route.fulfill({
           json: {
             contact_pid: "c1",
             compared: hasMatch ? 1 : 0,
             truncated: true,
-            duplicates: hasMatch ? [match] : [],
+            duplicates: hasMatch ? [MATCH] : [],
           },
         }),
       );
@@ -1024,6 +1022,59 @@ test.describe("contact detail", () => {
     });
   }
 
+  test("a cancelled merge preview cannot replace the next candidate's consent preview", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    const other = {
+      ...MATCH,
+      contact: { ...MATCH.contact, pid: "c3", display_name: "Ada Smith" },
+    };
+    await page.route("**/api/proxy/contacts/c1/duplicates", (route) =>
+      route.fulfill({
+        json: {
+          contact_pid: "c1",
+          compared: 2,
+          truncated: false,
+          duplicates: [MATCH, other],
+        },
+      }),
+    );
+    const preview = (pid: string, consent: string) => ({
+      survivor_pid: "c1",
+      merged_pid: pid,
+      dry_run: true,
+      moved: {},
+      dropped: {},
+      filled: [],
+      consent: { survivor: "granted", merged: consent, result: consent },
+    });
+    const delayed = Promise.withResolvers<Route>();
+    await page.route("**/api/proxy/contacts/c2/merge", (route) =>
+      delayed.resolve(route),
+    );
+    await page.route("**/api/proxy/contacts/c3/merge", (route) =>
+      route.fulfill({ json: preview("c3", "withdrawn") }),
+    );
+    await page.goto("/contacts/c1");
+    const candidates = page.getByTestId("duplicate");
+    await candidates.filter({ hasText: "Ada S." }).getByTestId("merge").click();
+    const pending = await delayed.promise;
+    await page.getByTestId("merge-cancel").click();
+    await candidates
+      .filter({ hasText: "Ada Smith" })
+      .getByTestId("merge")
+      .click();
+    const consent = page.getByTestId("merge-consent").locator("strong");
+    await expect(consent).toHaveText("withdrawn");
+    const completed = page.waitForResponse("**/api/proxy/contacts/c2/merge");
+    await pending.fulfill({ json: preview("c2", "granted") });
+    await (await completed).finished();
+    await page.getByTestId("merge-reason").fill("Review of Ada Smith");
+    await expect(page.getByTestId("merge-confirm")).toBeEnabled();
+    await expect(consent).toHaveText("withdrawn");
+  });
+
   test("offers a subject-access download and a confirm-gated erase", async ({
     page,
   }) => {
@@ -1042,6 +1093,58 @@ test.describe("contact detail", () => {
     await page.getByTestId("erase").click();
     await expect(page).toHaveURL(/\/contacts$/);
     expect(erased).toBe(true);
+  });
+
+  test("an erasure response leaves the newly opened contact and its edit intact", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    await page.route("**/api/proxy/contacts/c1/duplicates", (route) =>
+      route.fulfill({
+        json: {
+          contact_pid: "c1",
+          compared: 1,
+          truncated: false,
+          duplicates: [MATCH],
+        },
+      }),
+    );
+    let second = { ...MATCH.contact };
+    await page.route("**/api/proxy/contacts/c2", (route) => {
+      if (route.request().method() === "PUT") {
+        second = { ...second, ...route.request().postDataJSON() };
+        return route.fulfill({ json: second });
+      }
+      return route.fulfill({
+        json: { contact: second, activities: [], deals: [], tickets: [] },
+      });
+    });
+    const erasure = Promise.withResolvers<Route>();
+    await page.route("**/api/proxy/contacts/c1/erase", (route) =>
+      erasure.resolve(route),
+    );
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.goto("/contacts/c1");
+    await page.getByTestId("erase").click();
+    const pending = await erasure.promise;
+    await page
+      .getByTestId("duplicates")
+      .getByRole("link", { name: "Ada S." })
+      .click();
+    await page.getByTestId("contact-edit").click();
+    await page
+      .getByTestId("contact-form")
+      .getByRole("textbox")
+      .first()
+      .fill("Ada Smith");
+    const completed = page.waitForResponse("**/api/proxy/contacts/c1/erase");
+    await pending.fulfill({ json: { erased: "c1", note: "anonymised" } });
+    await (await completed).finished();
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Ada Smith",
+    );
+    await expect(page).toHaveURL(/\/contacts\/c2$/);
   });
 
   test("a contact the worker service says is an employee shows marketing paused", async ({

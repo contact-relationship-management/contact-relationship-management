@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { errorMessage, fieldErrors } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
@@ -16,18 +17,22 @@
     getContactMerges,
     mergeContact,
     unmergeContact,
-    type MergeResult,
     recordConsent,
     type Duplicate,
     type DuplicateField,
     type MergeEntry,
-    type UnmergeResult,
   } from "#lib/api/crm.js";
   import { money } from "#lib/money.js";
   import { i18n, t } from "#lib/i18n.svelte.js";
   import { formatDate, formatDateTime, formatPercent } from "#lib/locale-format.js";
 
   let actionError = $state<string | null>(null);
+  let viewing = true;
+  onDestroy(() => {
+    viewing = false;
+  });
+  // The layout creates a fresh page instance when the contact changes.
+  const pid = page.params.pid ?? "";
 
   // Editing the contact's own details (CRM-R38). An emptied optional box clears it.
   let editing = $state(false);
@@ -61,6 +66,7 @@
         family_name: orNull(form.family_name),
         job_title: orNull(form.job_title),
       });
+      if (!viewing) return;
       editing = false;
       saved = true;
       await record.reload();
@@ -76,7 +82,10 @@
   // Merging a duplicate into this contact (CRM-R24): a dry run first, so the
   // confirmation shows exactly what will move.
   let merging = $state<Duplicate | null>(null);
-  let preview = $state<MergeResult | null>(null);
+  const mergePreview = resource(async () =>
+    merging ? mergeContact(merging.contact.pid, pid, "preview", true) : null,
+  );
+  const preview = $derived(mergePreview.value);
   let mergeReason = $state("");
   let mergeBusy = $state(false);
   let mergeError = $state<string | null>(null);
@@ -84,7 +93,10 @@
 
   // Undoing a merge (CRM-R26): a preview first, then a reason.
   let undoing = $state<MergeEntry | null>(null);
-  let undoPreview = $state<UnmergeResult | null>(null);
+  const unmergePreview = resource(async () =>
+    undoing ? unmergeContact(undoing.merged_pid, "preview", true) : null,
+  );
+  const undoPreview = $derived(unmergePreview.value);
   let undoReason = $state("");
   let undoBusy = $state(false);
   let undoError = $state<string | null>(null);
@@ -93,7 +105,6 @@
   // Bumped after a merge or an undo so the links panel reloads (CRM-R27).
   let linksVersion = $state(0);
 
-  const pid = $derived(page.params.pid ?? "");
   const record = resource(async () => (pid ? await getContact(pid) : null));
   const detail = $derived(record.value);
   const error = $derived(record.error);
@@ -127,31 +138,26 @@
         false),
   );
 
-  async function startUndo(entry: MergeEntry) {
+  function startUndo(entry: MergeEntry) {
     undoError = null;
     undoneName = null;
     undoReason = "";
-    undoPreview = null;
     undoing = entry;
-    try {
-      undoPreview = await unmergeContact(entry.merged_pid, "preview", true);
-    } catch (cause) {
-      undoError = errorMessage(cause);
-    }
   }
 
   function cancelUndo() {
     undoing = null;
-    undoPreview = null;
+    undoReason = "";
     undoError = null;
   }
 
   async function confirmUndo() {
-    if (!undoing || !undoReason.trim()) return;
+    if (!undoing || !undoPreview || undoBusy || !undoReason.trim()) return;
     undoBusy = true;
     undoError = null;
     try {
       await unmergeContact(undoing.merged_pid, undoReason.trim(), false);
+      if (!viewing) return;
       undoneName = undoing.merged_name;
       cancelUndo();
       await reloadAll();
@@ -205,31 +211,26 @@
       .map(([key, n]) => `${t(TABLE_LABELS[key as keyof typeof TABLE_LABELS])}: ${n}`)
       .join(", ");
 
-  async function startMerge(d: Duplicate) {
+  function startMerge(d: Duplicate) {
     mergeError = null;
     mergedName = null;
     mergeReason = "";
-    preview = null;
     merging = d;
-    try {
-      preview = await mergeContact(d.contact.pid, pid, "preview", true);
-    } catch (cause) {
-      mergeError = errorMessage(cause);
-    }
   }
 
   function cancelMerge() {
     merging = null;
-    preview = null;
+    mergeReason = "";
     mergeError = null;
   }
 
   async function confirmMerge() {
-    if (!merging || !mergeReason.trim()) return;
+    if (!merging || !preview || mergeBusy || !mergeReason.trim()) return;
     mergeBusy = true;
     mergeError = null;
     try {
       await mergeContact(merging.contact.pid, pid, mergeReason.trim(), false);
+      if (!viewing) return;
       mergedName = merging.contact.display_name;
       cancelMerge();
       await reloadAll();
@@ -245,7 +246,7 @@
     actionError = null;
     try {
       await recordConsent(pid, action);
-      await record.reload();
+      if (viewing) await record.reload();
     } catch (cause) {
       actionError = errorMessage(cause);
     }
@@ -257,7 +258,7 @@
     erasing = true;
     try {
       await eraseContact(pid);
-      await goto("/contacts");
+      if (viewing) await goto("/contacts");
     } catch (cause) {
       actionError = errorMessage(cause);
     } finally {
@@ -404,7 +405,7 @@
             {/if}
             <div>
               <button
-                onclick={() => void startMerge(d)}
+                onclick={() => startMerge(d)}
                 disabled={merging !== null}
                 data-testid="merge"
               >
@@ -450,8 +451,8 @@
           {t("contact.mergeConfirm")}
         </button>
       {/if}
-      <button onclick={cancelMerge} data-testid="merge-cancel">{t("contact.mergeCancel")}</button>
-      {#if mergeError}<p role="alert" data-testid="merge-error">{mergeError}</p>{/if}
+      <button onclick={cancelMerge} disabled={mergeBusy} data-testid="merge-cancel">{t("contact.mergeCancel")}</button>
+      {#if mergeError || mergePreview.error}<p role="alert" data-testid="merge-error">{mergeError ?? mergePreview.error}</p>{/if}
     </section>
   {/if}
 
@@ -466,7 +467,7 @@
             {formatDate(entry.merged_at)}
             {#if entry.undoable}
               <button
-                onclick={() => void startUndo(entry)}
+                onclick={() => startUndo(entry)}
                 disabled={undoing !== null}
                 data-testid="unmerge"
               >
@@ -521,8 +522,8 @@
             {t("contact.unmergeConfirm")}
           </button>
         {/if}
-        <button onclick={cancelUndo} data-testid="unmerge-cancel">{t("contact.mergeCancel")}</button>
-        {#if undoError}<p role="alert" data-testid="unmerge-error">{undoError}</p>{/if}
+        <button onclick={cancelUndo} disabled={undoBusy} data-testid="unmerge-cancel">{t("contact.mergeCancel")}</button>
+        {#if undoError || unmergePreview.error}<p role="alert" data-testid="unmerge-error">{undoError ?? unmergePreview.error}</p>{/if}
       </section>
     {/if}
   {/if}

@@ -1051,6 +1051,10 @@ Source: [the DTAC assessment](../docs/united-kingdom/national-health-service/dig
       wrong merge of two real people is a data-protection incident, so the
       confirmation and the audit entry matter more than speed; the person
       service's own records are untouched.
+      **2026-11-28, contact navigation (CRM-R20, CRM-R24, CRM-R26, CRM-R38).** Drafts and confirmations belong
+      to the open contact. Browser regressions cover changing contacts with a draft and preview open, a cancelled
+      candidate's late preview, and an erasure response arriving while a different contact is being edited.
+      These scenarios use the synthetic tour and a stubbed API. Live-service verification remains outstanding.
 
 - [x] CRM-T65 **Chaos test.** Traces to CRM-R25. `scripts/chaos.sh` starts its own
       PostgreSQL 18 and Redis (ports 15439 and 16379), migrates, starts the service,

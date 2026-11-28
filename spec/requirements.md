@@ -417,7 +417,9 @@ than either record was, and that the merge is recorded.*
   merge records the opaque ids of the rows it moved in a merge ledger (ids are
   not personal data); an unmerge is its own later task.
 - The contact page offers Merge on a duplicate, behind a confirmation that
-  lists what moves and says consent follows the stricter side.
+  lists what moves and says consent follows the stricter side. Merge and undo confirmations belong
+  to the contact being viewed and the selected candidate. Opening another contact or cancelling
+  discards the preview and its reason, including a preview response still in flight.
 
 ## CRM-R25 — Survives its dependencies failing
 
@@ -913,7 +915,8 @@ recipient would get before anything is sent, and be certain every message carrie
 - The change and its audit row commit together, and the audit row names the fields that changed, never their values, so an erasure leaves no
   personal data in it. A `contact` `updated` event is emitted.
 - A merge fills `given_name` on the survivor when it has none, an unmerge clears it again, and erasure clears it (CRM-R24, CRM-R26, CRM-R20).
-- The contact page shows both names and an edit form.
+- The contact page shows both names and an edit form. Opening another contact discards the unsaved
+  draft. A response to an action on the previous contact must leave the current page and its draft intact.
 
 ## CRM-R39 — Editing an account
 

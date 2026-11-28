@@ -867,6 +867,35 @@ test.describe("export, undo and search", () => {
       "Für den Vergleich nicht verfügbar: E-Mail, Telefonnummer.",
     );
   });
+  test("opening another contact discards the edit draft and merge confirmation", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/contacts/con-1");
+    await page.getByTestId("contact-edit").click();
+    const name = page.getByTestId("contact-form").getByRole("textbox").first();
+    await name.fill("Unsubmitted name");
+    await page.getByTestId("merge").click();
+    await page.getByTestId("merge-reason").fill("Unsubmitted reason");
+    await page
+      .getByTestId("duplicates")
+      .getByRole("link", { name: "Imogen Hartly" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Imogen Hartly",
+    );
+    await expect(page.getByTestId("merge-panel")).toHaveCount(0);
+    await expect(page.getByTestId("contact-form")).toHaveCount(0);
+    await page.getByTestId("contact-edit").click();
+    await expect(name).toHaveValue("Imogen Hartly");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Imogen Hartley",
+    );
+    await expect(page.getByTestId("merge-panel")).toHaveCount(0);
+    await expect(page.getByTestId("contact-form")).toHaveCount(0);
+  });
+
   test("a duplicate can be merged into this contact, after a preview, with a reason", async ({
     page,
   }) => {
