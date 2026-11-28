@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The tuning test checks the README's precision, recall and calibration tables against the labelled
+  fixture, with all fields and with email and phone withheld (CRM-T328).
+
 ## 0.2.2
 
 - Licence expression: `CC-BY-SA-4.0` replaces `CC-BY-NC-SA-4.0` (2026-11-24, at the owner's request). Releases already published keep the expression they were published with.

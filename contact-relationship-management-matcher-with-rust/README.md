@@ -61,48 +61,81 @@ automatically.
 
 ## Tuning
 
-`tests/fixtures/pairs.json` holds 105 labelled pairs (44 the same person, 61
-not): nicknames, initials, typos, accents, transliteration, swapped and
-compound names, a changed surname, a job change, sparse records, a shared
-mailbox or phone, the same name at different employers, look-alike names, and
-families. About half are the hard look-alikes. `tests/tuning.rs` scores them
-(`cargo test --test main tuning:: -- --nocapture`), prints precision, recall and a
-calibration table, and pins floors so a later change cannot make it worse.
-`cargo test --test main tuning:: -- --ignored --nocapture sweep` searches the
-parameters.
+The matcher authors labelled the synthetic pairs in `tests/fixtures/pairs.json`. They include nicknames,
+initials, changed surnames, job changes, sparse records, shared contact details and similar names at one employer.
+Both runs below use the same pairs and preserve any shared person reference. The second run removes email
+and phone from both records, as in the service's first comparison.
 
-Measured on full records (all fields):
+Precision gives the share of pairs at or above a threshold that were labelled as the same person. Recall
+gives the share of all same-person pairs that reached that threshold. In the calibration tables, compare
+the mean score with the share actually labelled as the same person in that band. A dash means the rate
+has no denominator.
 
-| Match at or above | Precision | Recall |
+From the matcher directory, run `cargo test --locked --test main tuning::measure -- --exact --nocapture`.
+The test prints the Markdown between the calibration markers and checks it against this README. When a
+fixture or scoring change moves the figures, review the changed verdicts and replace the marked section
+with the printed report. The precision and recall floors run independently of this comparison.
+
+<!-- matcher-calibration:start -->
+
+Matcher 0.2.2 with default settings. The fixture contains 44 pairs labelled as the same person and 61 labelled as different people.
+
+### Full records
+
+| Score at or above | Precision | Recall |
 |---|---|---|
-| 0.5 | 0.61 | 0.98 |
-| 0.9 | 0.70 | 0.91 |
-| 0.99 | 0.89 | 0.89 |
-| 0.999 | 0.94 | 0.66 |
+| 0.3 | 0.531 | 0.977 |
+| 0.5 | 0.614 | 0.977 |
+| 0.7 | 0.642 | 0.977 |
+| 0.8 | 0.683 | 0.932 |
+| 0.9 | 0.702 | 0.909 |
+| 0.95 | 0.727 | 0.909 |
+| 0.99 | 0.884 | 0.864 |
+| 0.999 | 0.938 | 0.682 |
 
-What this changed and what it did not:
+| Score band | Pairs | Labelled same | Mean score | Observed share same |
+|---|---|---|---|---|
+| [0.00, 0.10) | 14 | 0 | 0.015 | 0.000 |
+| [0.10, 0.30) | 10 | 1 | 0.170 | 0.100 |
+| [0.30, 0.50) | 11 | 0 | 0.384 | 0.000 |
+| [0.50, 0.70) | 3 | 0 | 0.604 | 0.000 |
+| [0.70, 0.90) | 10 | 3 | 0.781 | 0.300 |
+| [0.90, 0.99) | 14 | 2 | 0.974 | 0.143 |
+| [0.99, 1.00] | 43 | 38 | 0.998 | 0.884 |
 
-- **`match_threshold` went from 0.9 to 0.99.** Between 0.9 and 0.99, 13 pairs
-  scored and only one was the same person; at 0.9, 17 different pairs were
-  called `Match`, at 0.99, 5. That cost one true match.
-- **The other defaults stayed.** A sweep of `agree_at`, `disagree_at`, the
-  prior and the `u` of names, organisation and title found nothing better than
-  the defaults by more than a rounding error, so no change is justified.
-- **`review_threshold` stayed at 0.5.** Below it, 1 of 35 pairs was the same
-  person; lowering it to 0.3 gains no recall.
-- **The probabilities are over-confident.** The 13 pairs the matcher put
-  between 0.90 and 0.99 (stated about 0.97) were the same person 8% of the
-  time; the 44 above 0.99 (stated 0.998) 89% of the time. Treat the number as a
-  ranking, not a chance. The independence assumption is the cause: a name, an
-  employer and a title that agree together are less independent than the maths
-  assumes.
-- **Some errors cannot be fixed by tuning.** Family members who share a phone
-  and an employer, a contractor with two clients, and look-alike names at one
-  employer look the same as one person written twice. They stay `Match` and
-  need a person.
-- **Without email and phone** (what the service has before it fetches an
-  address), recall at `Review` falls from 0.98 to 0.89 and changed surnames and
-  job changes are the misses.
+### Email and phone withheld
+
+| Score at or above | Precision | Recall |
+|---|---|---|
+| 0.3 | 0.513 | 0.886 |
+| 0.5 | 0.591 | 0.886 |
+| 0.7 | 0.591 | 0.886 |
+| 0.8 | 0.648 | 0.795 |
+| 0.9 | 0.667 | 0.773 |
+| 0.95 | 0.702 | 0.750 |
+| 0.99 | 0.875 | 0.636 |
+| 0.999 | 0.833 | 0.227 |
+
+| Score band | Pairs | Labelled same | Mean score | Observed share same |
+|---|---|---|---|---|
+| [0.00, 0.10) | 18 | 1 | 0.014 | 0.056 |
+| [0.10, 0.30) | 11 | 4 | 0.203 | 0.364 |
+| [0.30, 0.50) | 10 | 0 | 0.328 | 0.000 |
+| [0.50, 0.70) | 0 | 0 | — | — |
+| [0.70, 0.90) | 15 | 5 | 0.769 | 0.333 |
+| [0.90, 0.99) | 19 | 6 | 0.970 | 0.316 |
+| [0.99, 1.00] | 32 | 28 | 0.995 | 0.875 |
+
+<!-- matcher-calibration:end -->
+
+### Interpreting the results
+
+- The default match threshold was raised from 0.9 to 0.99 to reduce false matches. The original
+  parameter sweep retained the field weights, prior and review threshold of 0.5.
+- At the high end, the mean score exceeds the observed share of true matches. Names, employers and
+  job titles can agree together for different people. Withholding email and phone also makes matches
+  involving surname or job changes easier to miss.
+- To explore other settings, run `cargo test --locked --test main tuning::sweep -- --exact --ignored --nocapture`.
 - **An unconfigured national-to-international suffix is ambiguous.** Six
   labelled same-line and six different-line suffix pairs across six calling-code
   plans gave the suffix alone 50% precision by construction: both labels had

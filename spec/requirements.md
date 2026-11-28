@@ -348,6 +348,9 @@ that two contact records are the same person, and why.*
   A field empty on either side counts for nothing, so a sparse record is not punished.
 - The same `person_ref` is a certain match. A different one is no evidence.
 - It compares one contact with many and ranks the answer, in a stable order.
+- The matcher README publishes precision and recall by threshold and calibration by score band
+  for the versioned synthetic fixture, with all fields and with email and phone withheld.
+  The tuning test checks the published tables against the default matcher and keeps its quality floors.
 - The tuning (prior, per-field agreement and coincidence rates, thresholds) is
   a validated configuration that loads from JSON; a bad one is refused.
 - It stores nothing and does no input or output: it is handed the personal
