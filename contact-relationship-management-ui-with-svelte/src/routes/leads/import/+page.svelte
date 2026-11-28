@@ -54,11 +54,15 @@
       error = `${file.name}: > ${MAX_BYTES} bytes`;
       return;
     }
-    csv = await file.text();
     await run(async () => {
+      csv = await file.text();
       preview = await previewLeadImport(csv);
       mapping = { ...preview.suggested_mapping };
     });
+  }
+
+  function clearReport() {
+    if (preview) preview.report = null;
   }
 
   const check = () =>
@@ -110,17 +114,17 @@
 <p>
   <label>
     {t("import.file")}
-    <input type="file" accept=".csv,text/csv" data-testid="file" onchange={choose} />
+    <input type="file" accept=".csv,text/csv" data-testid="file" disabled={busy} onchange={choose} />
   </label>
 </p>
 
 {#if preview}
-  <fieldset>
+  <fieldset disabled={busy}>
     {#each [["display_name", "import.nameCol"], ["email", "import.emailCol"], ["company", "import.companyCol"]] as const as [field, key] (field)}
       <p>
         <label>
           {t(key)}
-          <select data-testid={`map-${field}`} bind:value={mapping[field]}>
+          <select data-testid={`map-${field}`} bind:value={mapping[field]} onchange={clearReport}>
             <option value={null}>{t("import.none")}</option>
             {#each preview.columns as column (column)}
               <option value={column}>{column}</option>
@@ -129,7 +133,7 @@
         </label>
       </p>
     {/each}
-    <button type="button" data-testid="check" disabled={busy || !mapping.display_name} onclick={check}>
+    <button type="button" data-testid="check" disabled={!mapping.display_name} onclick={check}>
       {t("import.check")}
     </button>
   </fieldset>

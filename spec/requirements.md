@@ -803,7 +803,9 @@ and undo the whole import if it was a mistake.*
   suggested mapping (a column named `name`, `full name` or `display name`; `email` or `e-mail`; `company` or
   `organization`; or the same names in any of the UI's 21 languages, such as `Vorname`, `Courriel`, `电子邮件` or `البريد
   الإلكتروني`: the service's `rules::column_names`, CRM-T169, with Latin accents, case, `_` and `-` ignored). With a `mapping` of `display_name` (required), `email` and `company` to column names, it answers one report
-  line per row. Nothing is saved by a preview.
+  line per row. Nothing is saved by a preview. On the lead, contact and account import screens
+  (CRM-R43), changing a column mapping clears the report. The user checks the revised mapping
+  before the screen offers to import the rows.
 - **The row report.** Each row is `valid`, or `invalid` with the reason (no name, a name that is too long or has a line break,
   an address that is not usable, the wrong number of columns). A valid row also lists *likely duplicates*: existing contacts
   the caller may read and existing leads, and earlier rows of the same file, that the matcher (CRM-R23) scores as `match` or

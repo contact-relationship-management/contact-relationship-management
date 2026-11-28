@@ -1503,6 +1503,7 @@ Each task first writes its requirement (proposed CRM-R28 onward) and design note
       - **Safe by default:** no consent, no workflows, and the address kept nowhere. Existing people and organizations are left out and counted.
       - **API:** preview, commit, list, read and undo under `/api/contact-imports` and `/api/account-imports`.
       - **UI:** `RecordImport` component behind `/contacts/import` and `/accounts/import`, linked from the lists; 12 keys in 8 locales; Playwright test.
+      - Changing a CSV column mapping clears the report and requires a new preview on all three import screens (CRM-T101, CRM-R34, CRM-R43). The Chromium tour exercises remapping, reviewing the revised rows, committing and undoing with the demo API.
       - **Tests:** 3 request tests (a contact import end to end, with advice, no consent, no workflow and a partial undo; a person service that cannot answer; an account import with tiers, duplicates and a partial undo).
       - **Not built:** see CRM-R43 (company-to-account linking, owner, updating existing records).
 - [x] CRM-T108 *(edge)* **Lead assignment rules.** Round-robin or load-based owner assignment of new leads, as a workflow action (CRM-R40) with a log. *Source:* `frappe/crm` (`crm/api/assignment_rule.py`). (S/M)

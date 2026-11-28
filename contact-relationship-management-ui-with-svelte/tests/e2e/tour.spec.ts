@@ -391,28 +391,46 @@ test.describe("data tables", () => {
     await expect(page.getByTestId("notifications-empty")).toBeVisible();
   });
 
-  test("a CSV is mapped, reported row by row, imported and undone", async ({
-    page,
-  }) => {
-    await startTour(page);
-    await page.goto("/leads/import");
-    await page.getByTestId("file").setInputFiles({
-      name: "leads.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("Name,Email\nNew Person,n@x.test\n,nobody@x.test\n"),
+  for (const kind of ["leads", "contacts", "accounts"]) {
+    test(`a CSV for ${kind} is checked again after remapping, imported and undone`, async ({
+      page,
+    }) => {
+      await startTour(page);
+      await page.goto(`/${kind}/import`);
+      await page.getByTestId("file").setInputFiles({
+        name: `${kind}.csv`,
+        mimeType: "text/csv",
+        buffer: Buffer.from(
+          "Name,Email,Alias\nNew Person,n@x.test,First Alias\n,nobody@x.test,Second Alias\n",
+        ),
+      });
+      const nameColumn = page.getByTestId("map-display_name");
+      await expect(nameColumn).toHaveValue("Name");
+      await page.getByTestId("check").click();
+      await expect(page.getByTestId("import-report")).toContainText(
+        "has no name",
+      );
+      await page.getByTestId("source").fill("Trade show");
+      await expect(page.getByTestId("commit")).toBeEnabled();
+
+      await nameColumn.selectOption("Alias");
+      await expect(page.getByTestId("import-report")).toHaveCount(0);
+      await expect(page.getByTestId("commit")).toHaveCount(0);
+      await page.route("**/*-imports/preview", async (route) => {
+        await expect(nameColumn).toBeDisabled();
+        await expect(page.getByTestId("file")).toBeDisabled();
+        await route.continue();
+      });
+      await page.getByTestId("check").click();
+      await expect(page.getByTestId("import-report")).toContainText(
+        "Second Alias",
+      );
+      await page.getByTestId("commit").click();
+      await expect(page.getByTestId("done")).toContainText("2");
+      await page.getByTestId("undo").click();
+      await expect(page.getByTestId("undone")).toBeVisible();
     });
-    await expect(page.getByTestId("map-display_name")).toHaveValue("Name");
-    await page.getByTestId("check").click();
-    await expect(page.getByTestId("summary")).toContainText("1");
-    await expect(page.getByTestId("import-report")).toContainText(
-      "has no name",
-    );
-    await page.getByTestId("source").fill("Trade show");
-    await page.getByTestId("commit").click();
-    await expect(page.getByTestId("done")).toContainText("1");
-    await page.getByTestId("undo").click();
-    await expect(page.getByTestId("undone")).toBeVisible();
-  });
+  }
 
   test("a saved view narrows a list, can be saved, and a shared one is offered", async ({
     page,
