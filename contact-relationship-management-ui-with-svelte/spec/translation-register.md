@@ -43,7 +43,7 @@ the labels for partial and unavailable field comparisons and phone number, and t
 | `sv-001` | Swedish | `draft` | Written by Claude | — | — | 871 | 17 |
 | `sw-001` | Swahili | `draft` | Written by Claude | — | — | 871 | 6 |
 | `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 871 | 4 |
-| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 871 | 7 |
+| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 854 | 7 |
 | `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 854 | 1 |
 
 ## How a locale becomes `reviewed`

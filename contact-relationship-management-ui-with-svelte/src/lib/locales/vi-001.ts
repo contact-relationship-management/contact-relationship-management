@@ -5,14 +5,12 @@ import type { LocaleStrings } from "../i18n.svelte";
 
 export default {
   "timeline.critical": "đường găng",
-  "timeline.slack.one": "dự phòng {count} ngày",
   "timeline.slack.other": "dự phòng {count} ngày",
   "grid.columnMoved": "{header} hiện là cột {position} trên {count}",
   "grid.shown": "Đang hiển thị",
   "grid.total": "Tổng",
   "grid.average": "Trung bình",
   "cal.moved": "{title} đã được chuyển sang {date}",
-  "kanban.movedMany.one": "Đã chuyển {count} thẻ sang {column}",
   "kanban.movedMany.other": "Đã chuyển {count} thẻ sang {column}",
   "kanban.edited": "{field} của {title} đã đổi thành {text}",
   "kanban.editInvalid":
@@ -23,15 +21,12 @@ export default {
   "kanban.amount": "Số tiền",
   "kanban.closeOn": "Dự kiến chốt",
   "grid.export": "Xuất",
-  "grid.exported.one": "Đã xuất {count} hàng ra {filename}",
   "grid.exported.other": "Đã xuất {count} hàng ra {filename}",
   "search.title": "Tìm kiếm",
   "search.prompt":
     "Nhập vào ô tìm kiếm ở trên cùng để tìm trong liên hệ, tài khoản, khách hàng tiềm năng, giao dịch, phiếu hỗ trợ, chiến dịch và cơ sở kiến thức.",
-  "search.summary.one": "{count} kết quả cho “{query}”",
   "search.summary.other": "{count} kết quả cho “{query}”",
   "search.failed": "Không thể tìm trong một số danh sách.",
-  "cal.more.one": "+{count} mục nữa",
   "cal.more.other": "+{count} mục nữa",
   "cal.day": "Ngày",
   "cal.agenda": "Chương trình",
@@ -55,7 +50,6 @@ export default {
   "kanban.collapse": "Thu gọn {column}",
   "kanban.expand": "Mở rộng {column}",
   "kanban.export": "Xuất",
-  "kanban.exported.one": "Đã xuất {count} thẻ ra {filename}",
   "kanban.exported.other": "Đã xuất {count} thẻ ra {filename}",
   "kanban.title.col": "Thẻ",
   "kanban.column.col": "Cột",
@@ -70,7 +64,6 @@ export default {
   "grid.pageOf": "Trang {page} trên {pages}",
   "nav.kanban": "Kanban",
   "kanban.title": "Bảng Kanban của tôi",
-  "kanban.cards.one": "{count} thẻ",
   "kanban.cards.other": "{count} thẻ",
   "kanban.move": "Chuyển {title}",
   "kanban.menu": "Chuyển sang cột",
@@ -82,7 +75,6 @@ export default {
   "grid.next": "Trang sau",
   "grid.page": "Trang {page} trên {pages} ({rows} hàng)",
   "grid.sorted": "{header} được sắp xếp {direction}",
-  "grid.filtered.one": "{matches} trên {total} hàng khớp",
   "grid.filtered.other": "{matches} trên {total} hàng khớp",
   "grid.select": "Chọn",
   "grid.selectRow": "Chọn {row}",
@@ -128,8 +120,6 @@ export default {
   "import.obtained": "Ngày có được danh sách",
   "import.skipDup": "Bỏ qua các hàng giống người đã biết",
   "import.commit": "Nhập các hàng hợp lệ",
-  "import.done.one":
-    "Đã nhập {count} khách hàng tiềm năng. Chưa ghi nhận sự đồng ý nào cho họ.",
   "import.done.other":
     "Đã nhập {count} khách hàng tiềm năng. Chưa ghi nhận sự đồng ý nào cho họ.",
   "import.undo": "Hoàn tác lần nhập này",
@@ -860,8 +850,6 @@ export default {
   "number.invalid": "Đó không phải là số theo định dạng số của trang này.",
   "money.currencyRequired":
     "Hãy chọn một loại tiền. Hệ thống không tự giả định.",
-  "rpt.suppressed.one":
-    "Đã bỏ qua {count} nhóm có ít hơn {min} bản ghi, để không ai có thể bị nhận ra từ một số lượng nhỏ.",
   "rpt.suppressed.other":
     "Đã bỏ qua {count} nhóm có ít hơn {min} bản ghi, để không ai có thể bị nhận ra từ một số lượng nhỏ.",
   // Grid headers and the area pages (CRM-T175).
@@ -968,22 +956,13 @@ export default {
     "quy ước gia hạn: hoạt động công việc có ngày đến hạn",
   "fu.overdue": "Quá hạn",
   "fu.nothingOverdue": "Không có gì quá hạn.",
-  "engage.noNextTouch.one":
-    "{count} liên hệ chưa có kế hoạch liên lạc tiếp theo",
   "engage.noNextTouch.other":
     "{count} liên hệ chưa có kế hoạch liên lạc tiếp theo",
-  "engage.touches.one": "{count} lần liên lạc",
   "engage.touches.other": "{count} lần liên lạc",
-  "engage.silent.one": "{count} im lặng (hơn {days} ngày)",
   "engage.silent.other": "{count} im lặng (hơn {days} ngày)",
-  "partner.undeclared.one": "{count} liên hệ chưa khai báo",
   "partner.undeclared.other": "{count} liên hệ chưa khai báo",
-  "partner.withoutScores.one":
-    "{count} đã khai báo nhưng chưa có điểm trên lưới",
   "partner.withoutScores.other":
     "{count} đã khai báo nhưng chưa có điểm trên lưới",
-  "partner.recorded.one": "{count} đã ghi nhận · khoảng {days} ngày",
   "partner.recorded.other": "{count} đã ghi nhận · khoảng {days} ngày",
-  "fu.nextDays.one": "{count} ngày tới",
   "fu.nextDays.other": "{count} ngày tới",
 } satisfies LocaleStrings;
