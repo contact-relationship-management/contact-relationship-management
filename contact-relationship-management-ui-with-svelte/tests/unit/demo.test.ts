@@ -406,6 +406,69 @@ describe("template fallbacks and import columns in the UI's languages (CRM-T169)
       expect(post(path, body).status).toBe(422);
     }
   });
+
+  it("reads quoted headers and cells as complete CSV records", () => {
+    const csv = [
+      '\uFEFFNotes,"Name, as filed",Email',
+      '"first line\r\nsecond line","Rivera, Lee ""Kit""",kit@example.test',
+      ",,",
+      "follow up,,missing@example.test",
+    ].join("\r\n");
+    for (const path of ["lead-imports", "contact-imports", "account-imports"]) {
+      expect(post(path + "/preview", { csv }).body).toMatchObject({
+        columns: ["Notes", "Name, as filed", "Email"],
+        rows: 2,
+      });
+      const mapping =
+        path === "contact-imports"
+          ? { display_name: "Name, as filed", email: "Email" }
+          : { display_name: "Name, as filed" };
+      expect(post(path + "/preview", { csv, mapping }).body).toMatchObject({
+        valid: 1,
+        invalid: 1,
+        report: [
+          { row: 1, name: 'Rivera, Lee "Kit"', status: "valid" },
+          { row: 2, name: null, status: "invalid" },
+        ],
+      });
+      expect(
+        post(path, {
+          csv,
+          mapping,
+          source_note: "Test",
+          obtained_on: "2026-01-01",
+        }).body,
+      ).toMatchObject({
+        row_count: 2,
+        created_count: 1,
+        invalid_count: 1,
+      });
+    }
+  });
+
+  it("counts logical rows and checks the CSV's byte and row limits", () => {
+    const preview = (csv: string) =>
+      post("lead-imports/preview", { csv, mapping: { display_name: "Name" } });
+    expect(
+      preview('Name,Notes\n"Two\nlines",ok\nExtra,cell,here\nGood,ok').body,
+    ).toMatchObject({
+      valid: 1,
+      invalid: 2,
+      report: [
+        { row: 1, reason: "the name is too long or has a line break" },
+        { row: 2, reason: "has 3 columns, the header has 2" },
+        { row: 3, name: "Good" },
+      ],
+    });
+    const full = "Name,Note\n" + 'Ada,"a\nb"\n'.repeat(500);
+    expect(preview(full).body).toMatchObject({ rows: 500, valid: 500 });
+    expect(preview(full + "One,more").status).toBe(422);
+    const atLimit = "Name,Note\nAda," + "é".repeat(499_993);
+    expect(preview(atLimit).status).toBe(200);
+    expect(preview(atLimit + "a").status).toBe(422);
+    expect(preview('Name\n"unfinished').status).toBe(422);
+    expect(preview(" , , \nA,B,C").status).toBe(422);
+  });
 });
 
 describe("the organization's calendar (CRM-T171)", () => {

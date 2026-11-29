@@ -401,7 +401,7 @@ test.describe("data tables", () => {
         name: `${kind}.csv`,
         mimeType: "text/csv",
         buffer: Buffer.from(
-          "Name,Email, Name ,Full name,Alias\nA,n@x.test,B,New Person,First Alias\nC,nobody@x.test,D,,Second Alias\n",
+          'Name,Email, Name ,Full name,Alias\r\n"Two\r\nlines",n@x.test,B,New Person,First Alias\r\nC,nobody@x.test,D,,"Rivera, Lee ""Kit"""\r\n',
         ),
       });
       const nameColumn = page.getByTestId("map-display_name");
@@ -431,7 +431,7 @@ test.describe("data tables", () => {
       });
       await page.getByTestId("check").click();
       await expect(page.getByTestId("import-report")).toContainText(
-        "Second Alias",
+        'Rivera, Lee "Kit"',
       );
       await page.getByTestId("commit").click();
       await expect(page.getByTestId("done")).toContainText("2");

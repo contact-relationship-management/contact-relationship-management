@@ -13,6 +13,7 @@
 // `MAX_DEMO_SESSIONS` copies are kept; the least recently used goes first, and
 // a visitor whose copy went starts again from the original data.
 
+import { CsvError, parse as parseCsv } from "csv-parse/sync";
 import { longEnough, matches } from "#lib/search.js";
 import { importColumns } from "#lib/import-columns.js";
 import { MINOR_UNITS } from "#lib/money.js";
@@ -2564,7 +2565,6 @@ function headerKey(header: string): string {
     .trim();
 }
 
-/** The tour's lead import (CRM-R34): a plain comma split, no quoting, nothing is saved. */
 /** The tour's contact and account imports: the lead import's answers, with this kind's mapping. */
 function recordImports(
   contacts: boolean,
@@ -2610,9 +2610,30 @@ function leadImports(
       csv?: string;
       mapping?: { display_name?: string; email?: string };
     };
-    const lines = (csv ?? "").split(/\r?\n/).filter((l) => l.trim() !== "");
-    if (lines.length === 0) return problem(422, "the file is empty");
-    const columns = lines[0]!.split(",").map((c) => c.trim());
+    if (typeof csv !== "string" || !csv)
+      return problem(422, "the file is empty");
+    if (Buffer.byteLength(csv) > 1_000_000)
+      return problem(422, "the file is over 1000000 bytes");
+    let records: string[][];
+    try {
+      records = parseCsv(csv, {
+        bom: true,
+        skip_empty_lines: true,
+        relax_column_count: true,
+        record_delimiter: ["\r\n", "\n", "\r"],
+      });
+    } catch (cause) {
+      if (cause instanceof CsvError) return problem(422, "not valid CSV");
+      throw cause;
+    }
+    const [header, ...data] = records;
+    if (!header) return problem(422, "the file is empty");
+    const columns = header.map((cell) => cell.trim());
+    if (columns.every((column) => !column))
+      return problem(422, "the first row must name the columns");
+    const rows = data.filter((cells) => cells.some((cell) => cell.trim()));
+    if (rows.length > 500)
+      return problem(422, "more than 500 rows; import in pieces");
     const { repeated, selectable } = importColumns(columns);
     const guess = (names: string[]) => {
       const keys = names.map(headerKey);
@@ -2626,7 +2647,7 @@ function leadImports(
     if (!mapping) {
       return ok({
         columns,
-        rows: lines.length - 1,
+        rows: rows.length,
         suggested_mapping: suggested,
         report: null,
         valid: 0,
@@ -2644,14 +2665,20 @@ function leadImports(
     const at = columns.indexOf(mapping.display_name?.trim() ?? "");
     if (at < 0) return problem(422, "display_name must be mapped to a column");
     const known = state.contacts.map((c) => c.display_name.toLowerCase());
-    const report = lines.slice(1).map((line, i) => {
-      const name = (line.split(",")[at] ?? "").trim();
-      const twin = known.find((k) => name !== "" && k === name.toLowerCase());
+    const report = rows.map((cells, i) => {
+      const name = (cells[at] ?? "").trim();
+      let reason: string | null = null;
+      if (cells.length !== columns.length)
+        reason = `has ${cells.length} columns, the header has ${columns.length}`;
+      else if (!name) reason = "has no name";
+      else if ([...name].length > 200 || /\p{Cc}/u.test(name))
+        reason = "the name is too long or has a line break";
+      const twin = !reason && known.find((k) => k === name.toLowerCase());
       return {
         row: i + 1,
-        status: name === "" ? "invalid" : "valid",
-        reason: name === "" ? "has no name" : null,
-        name: name === "" ? null : name,
+        status: reason ? "invalid" : "valid",
+        reason,
+        name: reason ? null : name,
         likely_duplicates: twin
           ? [
               {
