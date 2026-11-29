@@ -72,6 +72,7 @@ them.
 | [mobile-apps/index.md](mobile-apps/index.md)       | The iOS and Android apps: screens, rules MOB-1 to MOB-15, Lily, tests  |
 | [roadmap.md](roadmap.md)                           | Beyond the v1 queue                                                     |
 | [lessons/20261124/index.md](lessons/20261124/index.md) | Ideas from an independent review, proposed; four spec-versus-code gaps (CRM-T313 to CRM-T324) |
+| [lessons/20261129/index.md](lessons/20261129/index.md) | Test hygiene and API sign-in practices from a public repository, proposed (CRM-T347 to CRM-T352) |
 | [glossary.md](glossary.md)                         | SFA, MQL/SQL, drip, CLV, SLA, …                                         |
 | [licenses/index.md](licenses/index.md)             | The licence options and the SPDX expression                             |
 

@@ -3516,3 +3516,37 @@ complete the ordinary production privacy, access and operational checks.
       - **Dependabot (2026-11-29):** the changes in pull requests 42 (rust 1.100 image), 43 and 47 (redis digest) and 44
       (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema, now
       0.62.0) was NOT applied: the lockfile still holds 0.60.2 and the bump needs a `Cargo.toml` change. The image builds were not run here; hosted CI is the check.
+- [x] CRM-T347 **Ban fixed pauses in service tests; wait on state (lessons, 2026-11-29).** The finding was narrower than
+      first written: the 16 s and 1 s waits in `tests/requests/policy_file.rs` run on a paused clock (`start_paused`), so
+      they cost no time. The real fixed waits were the 2.5 s outage wait in `tests/requests/key_refresh.rs`, a polling
+      loop there, and one in `tests/smtp_live.rs`. All three now use `tests/support/wait.rs` (`until`: poll a state, 10 s
+      deadline); the outage wait waits for two failed refreshes counted at the stand-in server. `tests/no_fixed_pause.rs`
+      fails a test source that calls `sleep(` without a paused clock. Owner: service lead. (M)
+      - **Not done / not verified:** the UI unit tests were left as they are (`setTimeout(…, 0)` flushes a task and
+      `delayMs` simulates latency; neither guesses at speed), so there is no ESLint rule. `smtp_live` was compiled, not
+      run (it needs a mail server). The census is textual, so a sleep built another way is not caught.
+- [x] CRM-T348 **Prove every route has an authorisation decision (lessons L2).** `enforcement_gates_the_real_stack` now
+      walks every path and method in the OpenAPI document with no token and fails unless the answer is 401 or the path
+      is on a public prefix list written in the test, so a new public route has to be added there on purpose. Owner:
+      service lead. (S)
+      - **Not done / not verified:** routes missing from the OpenAPI document are not walked (the unknown-path case is
+      covered by an existing check). Path parameters get a placeholder, and the answer is read before the handler.
+- [ ] CRM-T349 **Test that read-only `GET` handlers write nothing (lessons L3).** Not built. PostgreSQL's
+      `pg_current_xact_id_if_assigned()` is readable only inside the handler's own transaction, so a test from outside
+      cannot ask it; this needs a hook in the handler's transaction (a test-only check when it ends) or a comparison
+      of table contents before and after a sweep of every `GET`. Owner: service lead. (S)
+      - **Not done / not verified:** nothing is built; the WAL position was rejected as a signal because vacuum and hint
+      bits move it.
+- [x] CRM-T350 **Reject malformed identifiers with one uniform answer (lessons L4).** The same test now asks
+      `/api/contacts/{id}` for a non-identifier, a NUL byte and an unknown identifier and fails if the statuses differ.
+      Owner: service lead. (S)
+      - **Not done / not verified:** only the contact path was probed, and only the status, not the body. Other
+      identifier paths and the tenant slug were not checked.
+- [ ] CRM-T351 **Review token validation against the L5 list.** Confirm `aud` is checked explicitly on the Keycloak
+      path, that a wrong `aud` with the right `azp` is refused, and that the key refresh holds one lock across a fetch,
+      backs off on failure and rate-limits refetch on an unknown key id. Add the missing refused-token tests. Owner:
+      service lead. (M)
+      - **Not done / not verified:** nothing is built. `src/auth/extract.rs` was only searched, not reviewed.
+- [ ] CRM-T352 **Count raw SQL strings in tests and say why each stays (lessons L6).** Report the count; move reads to
+      the checked `sqlx` macros where that is possible. Owner: service lead. (S)
+      - **Not done / not verified:** nothing is built and the count is unknown.

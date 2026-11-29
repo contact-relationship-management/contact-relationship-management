@@ -159,6 +159,69 @@ async fn enforcement_gates_the_real_stack() {
             401
         );
 
+        // Census (CRM-T348): every route in the OpenAPI document, by every method it declares, is
+        // refused without a token unless it is on this list of public prefixes. A new public route
+        // has to be added here on purpose; a new protected route is covered without a change.
+        let public_prefixes = [
+            "/_health", "/api-docs/", "/swagger-ui", "/metrics.prom", "/unsubscribe/", "/confirm/",
+            "/preferences/", "/forms/", "/kb/", "/webhooks/email", "/webhooks/inbound-email",
+            "/api/bridges/wpm/events",
+        ];
+        let paths: Vec<(String, Vec<String>)> = doc["paths"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(path, item)| {
+                let methods = item
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .filter(|m| ["get", "post", "put", "patch", "delete"].contains(&m.as_str()))
+                    .cloned()
+                    .collect();
+                (path.clone(), methods)
+            })
+            .collect();
+        assert!(paths.len() > 50, "the census found the routes: {}", paths.len());
+        let mut open = Vec::new();
+        for (path, methods) in &paths {
+            if public_prefixes.iter().any(|p| path.starts_with(p)) {
+                continue;
+            }
+            // Path parameters take a placeholder: auth runs before the handler reads it.
+            let mut filled = String::new();
+            let mut rest = path.as_str();
+            while let Some(i) = rest.find('{') {
+                filled.push_str(&rest[..i]);
+                filled.push_str("00000000-0000-0000-0000-000000000000");
+                rest = &rest[rest.find('}').unwrap() + 1..];
+            }
+            filled.push_str(rest);
+            for method in methods {
+                let method = axum::http::Method::from_bytes(method.to_uppercase().as_bytes()).unwrap();
+                let status = request.method(method.clone(), &filled).await.status_code();
+                if status != 401 {
+                    open.push(format!("{method} {path} -> {status}"));
+                }
+            }
+        }
+        assert!(open.is_empty(), "routes that answer without a token: {open:#?}");
+
+        // CRM-T350: an identifier that is not one, one with a NUL byte and one nobody has are
+        // answered alike, so the answer does not tell a probe which is which.
+        let mut answers = Vec::new();
+        for id in ["not-a-uuid", "%00", "00000000-0000-0000-0000-000000000000"] {
+            let answer = request
+                .get(&format!("/api/contacts/{id}"))
+                .add_header("authorization", bearer(&reader))
+                .await;
+            answers.push((id, answer.status_code().as_u16()));
+        }
+        assert!(
+            answers.iter().all(|(_, status)| *status == answers[2].1),
+            "malformed and unknown identifiers differ: {answers:?}"
+        );
+
         // Reader: GET allowed, POST 403.
         assert_eq!(
             request
