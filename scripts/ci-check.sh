@@ -60,8 +60,18 @@ case "${stage}" in
     # repository: a matcher change that breaks the service fails here, before
     # the matcher is published. The patch rewrites Cargo.lock, so it is put
     # back afterwards.
+    # CRM-T344: cargo only warns when the patch is not used (the local version
+    # no longer satisfies the requirement), so fail on that warning instead of
+    # silently testing the published crate.
     (cd "${SVC}" && cp Cargo.lock Cargo.lock.ci-keep \
       && trap 'mv Cargo.lock.ci-keep Cargo.lock' EXIT \
+      && cargo update --offline -p contact-relationship-management-matcher \
+        --config "patch.crates-io.contact-relationship-management-matcher.path=\"../${MATCHER}\"" \
+      && if cargo metadata --format-version 1 \
+        --config "patch.crates-io.contact-relationship-management-matcher.path=\"../${MATCHER}\"" \
+        2>&1 >/dev/null | grep -q "was not used in the crate graph"; then
+        echo "local matcher patch was not used: bump the service requirement or the matcher version" >&2; exit 1
+      fi \
       && cargo test "${FEATURES[@]}" --lib \
         --config "patch.crates-io.contact-relationship-management-matcher.path=\"../${MATCHER}\"")
     (cd "${MATCHER}" && cargo nextest run && cargo test --doc)

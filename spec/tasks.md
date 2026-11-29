@@ -3451,3 +3451,37 @@ complete the ordinary production privacy, access and operational checks.
       built and no test was run. Reference links the audit used: UK ICO special-category guidance, US SAFER Guides, US HHS
       marketing and business-associate guidance, HL7 FHIR R4 Task, NHS England Accessible Information Standard and
       digital clinical safety assurance, MHRA intended-purpose guidance, Australian Digital Health Agency.
+- [ ] CRM-T342 **Keep `no-store` through the Svelte proxy; clear Android state on sign-out (audit, 2026-11-29).** From the
+      production readiness audit at revision `262a1dc` (`docs/audits/gpt-6-2-astra-high.md`, since removed). The API sends
+      `Cache-Control: no-store`; the proxy in the UI must forward it, and a browser test must see it. On Android, sign-out
+      clears records, drafts and outstanding requests, and a delayed response for user A cannot populate user B's screen.
+      Owner: UI and Android leads. (M)
+      - **Not done / not verified:** nothing is built; the audit's claim about the proxy header was not re-checked here.
+- [ ] CRM-T343 **Close the post-commit duplicate-write window; stop stale webhook workers overwriting newer results
+      (audit, 2026-11-29).** Restart and two-worker tests show one business effect and the correct final delivery state.
+      Related: CRM-T329 and the outbox. Owner: service lead. (L)
+      - **Not done / not verified:** nothing is built; the audit's reading of the code was not re-checked here.
+- [x] CRM-T344 **The CI step that tests the service against the local matcher must prove it used it (audit, 2026-11-29).**
+      `scripts/ci-check.sh test` patched the local matcher in, but with the lock pinning the published 0.2.1 cargo only
+      warned "patch ... was not used in the crate graph" and the published crate was tested. Reproduced with
+      `cargo metadata`. Fixed: the step runs `cargo update -p` under the patch, then fails if cargo reports the patch unused.
+      - **Not done / not verified:** the full `test` stage was not re-run after the edit (bash syntax checked only); release
+      evidence still does not record the matcher version shipped.
+- [ ] CRM-T345 **The browser cannot deliver the advertised 10 MiB attachment default (audit, 2026-11-29).** Trace the upload
+      path (SvelteKit body-size limit, proxy, service limit) and either raise the limit end to end with a test that uploads
+      10 MiB, or lower the documented default. Owner: UI lead. (S)
+      - **Not done / not verified:** not traced here.
+- [x] CRM-T346 **Maintenance pass, 2026-11-29: dependencies, audit triage, Vietnamese plurals.** Asked for by the product owner
+      ("update major project"). The audit file `docs/audits/gpt-6-2-astra-high.md` is turned into CRM-T342 to CRM-T345 and
+      deleted. `cargo update` in the service and matcher (hyper 1.13, jiff 1.0.3, redis 1.8.3, jsonschema 0.61, matcher 0.2.2);
+      `pnpm update` in the UI and the site (vite 8.4, vitest 5.1.2, SvelteKit 3.4.1). `cargo check --all-targets` passes on
+      1.98, 1.99 and 1.100.0. `vi-001` had 17 `.one` plural forms Vietnamese does not use; removed (871 to 854 strings in
+      `spec/translation-register.md`; this fixes the failure the audit reported, which also failed on the previous commit).
+      `docs/faq/index.md` is listed in `llms.txt` and `llms.json`. No open Dependabot alerts; private vulnerability
+      reporting is on.
+      - **Ran:** `fmt`, `clippy`, `test`, `front-end` (390 passed), `lint`, `pins`, `scripts`, `site`, and `test-db` three
+        times (304 passed each).
+      - **Not done / not verified:** one earlier `test-db` run failed `errors_are_problem_documents` with "Connection reset
+        by peer" on a POST; three reruns passed and the cause is unexplained (a hyper 1.13 effect is not ruled out). Lily
+        0.10 to 0.11 and TypeScript 7 were not taken (the mobile apps share the Lily pin). `coverage`, `bench`, `e2e`,
+        `mutants`, the mobile stages and `semver` were not run. `chrono` stays as a dev-only dependency of `axa-test`.
