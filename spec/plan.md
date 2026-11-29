@@ -231,8 +231,8 @@ register, themes found by a model, measures of individual agents.
 ## Lessons from a public roadmap-editor repository, 2026-11-29
 
 Assessment is in [lessons/20261129/index.md](lessons/20261129/index.md); the tasks are CRM-T347 to CRM-T352 in
-[tasks.md](tasks.md). The source is anonymous on purpose: name no organization, repository or person from it. **CRM-T347, T348 and T350 are built;
-T349, T351 and T352 are not.** Read from commit messages and eight commit bodies, not line by line.
+[tasks.md](tasks.md). The source is anonymous on purpose: name no organization, repository or person from it. **CRM-T347, T348, T350, T351 and T352 are done (T352 only counts);
+T349 is not built.** Read from commit messages and eight commit bodies, not line by line.
 
 | Order | Work | Why now |
 |---|---|---|

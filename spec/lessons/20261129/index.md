@@ -24,7 +24,7 @@ OIDC sign-in and sessions, three test-hygiene commits, two agent-guide commits a
 | L3 | A read-only `GET` is proved read-only by asking PostgreSQL whether the transaction was assigned an id. | None found. | **Do (CRM-T349).** Cheap, and it catches a write hidden in a read path. |
 | L4 | An unknown tenant slug is rejected by format before any query; all failures give one uniform 404. | Not checked for the tenant and contact paths. | **Check (CRM-T350).** |
 | L5 | ID-token claims that a library already checks are left to the library; `aud` and `azp` are checked explicitly because the library default accepts a wrong `aud` whose `azp` names this client. The key cache holds one lock across a fetch and has a retry backoff and a rate limit on unknown-key refetch. | PASETO and Keycloak paths in `src/auth/extract.rs`; the Keycloak key refresh was not reviewed against this list. | **Review (CRM-T351).** |
-| L6 | Database tests read state through typed queries, so a renamed column fails compilation, and a raw read says why. | `sqlx` macros already fail at compile time; test code with raw SQL strings was not counted. | **Count first (CRM-T352).** |
+| L6 | Database tests read state through typed queries, so a renamed column fails compilation, and a raw read says why. | 116 runtime-checked `sqlx::query` calls in tests and no macros (counted in CRM-T352); a renamed column fails only against a database. | **Counted (CRM-T352); moving them is not scheduled.** |
 | L7 | Retrospectives may not only add rules to the agent guides; a guide has a size cap and a rule that is added names what it replaces. | `AGENTS.md` files are held under 40 KB by the project rule. | **No task.** Already covered. |
 
 ## Not advised

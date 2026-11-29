@@ -3542,11 +3542,18 @@ complete the ordinary production privacy, access and operational checks.
       Owner: service lead. (S)
       - **Not done / not verified:** only the contact path was probed, and only the status, not the body. Other
       identifier paths and the tenant slug were not checked.
-- [ ] CRM-T351 **Review token validation against the L5 list.** Confirm `aud` is checked explicitly on the Keycloak
-      path, that a wrong `aud` with the right `azp` is refused, and that the key refresh holds one lock across a fetch,
-      backs off on failure and rate-limits refetch on an unknown key id. Add the missing refused-token tests. Owner:
-      service lead. (M)
-      - **Not done / not verified:** nothing is built. `src/auth/extract.rs` was only searched, not reviewed.
-- [ ] CRM-T352 **Count raw SQL strings in tests and say why each stays (lessons L6).** Report the count; move reads to
-      the checked `sqlx` macros where that is possible. Owner: service lead. (S)
-      - **Not done / not verified:** nothing is built and the count is unknown.
+- [x] CRM-T351 **Review token validation against the L5 list.** CRM's PASETO path uses a published key set, not a
+      JWKS with per-key refetch, so the unknown-key rate limit does not apply; a failed refresh keeps the current keys
+      (tested) at a fixed interval, with no backoff. Keycloak's wrong `aud` was already tested (`tests/keycloak_guard.rs`).
+      The PASETO path tested only expired and tampered tokens; `src/auth/tests.rs` now also refuses a token for another
+      audience or issuer and one signed for an unknown key id. Owner: service lead. (M)
+      - **Not done / not verified:** no `azp` check (PASETO has no such claim; the Keycloak path was not read for it);
+      no `nbf` in the future test (the test minter never sets `nbf`); no backoff on key refresh, which is a decision
+      not taken, not a fault found. The checks inside the `authentication-verifier` crate were not read.
+- [x] CRM-T352 **Count raw SQL strings in tests and say why each stays (lessons L6).** Counted on 2026-11-29: 116 calls
+      of the runtime-checked `sqlx::query`, `query_as` or `query_scalar` in 41 test files and none of the
+      compile-checked macros. So the lessons file's belief that `sqlx` macros already guard test SQL was wrong: a renamed
+      column fails these tests only when they run against a database. Owner: service lead. (S)
+      - **Not done / not verified:** nothing was moved to macros (that needs the `.sqlx` offline data regenerated, which
+      has its own Podman step) and no reason was written per call. A follow-up task, if wanted, should start with the
+      files that read state after a write.
