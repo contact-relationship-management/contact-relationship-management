@@ -3485,3 +3485,6 @@ complete the ordinary production privacy, access and operational checks.
       by peer" on a POST; three reruns passed and the cause is unexplained (a hyper 1.13 effect is not ruled out). Lily
       0.10 to 0.11 and TypeScript 7 were not taken (the mobile apps share the Lily pin). `coverage`, `bench`, `e2e`,
       `mutants`, the mobile stages and `semver` were not run. `chrono` stays as a dev-only dependency of `axa-test`.
+      - **Dependabot (2026-11-29):** the changes in pull requests 42 (rust 1.100 image), 43 and 47 (redis digest) and 44
+      (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema 0.61.2) is
+      covered by the lockfile update. The image builds were not run here; hosted CI is the check.
