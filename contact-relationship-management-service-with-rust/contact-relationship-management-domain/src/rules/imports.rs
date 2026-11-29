@@ -92,30 +92,19 @@ pub fn suggest(headers: &[String]) -> Mapping {
 ///
 /// # Errors
 ///
-/// A message when `display_name` is missing, or a named column is not in the file.
+/// A message when `display_name` is missing, or a named column is missing or repeated.
 pub fn resolve(
     mapping: &Mapping,
     headers: &[String],
 ) -> Result<BTreeMap<&'static str, usize>, String> {
-    let mut out = BTreeMap::new();
-    for (field, column) in [
-        ("display_name", &mapping.display_name),
-        ("email", &mapping.email),
-        ("company", &mapping.company),
-    ] {
-        let Some(column) = column else {
-            if field == "display_name" {
-                return Err("display_name must be mapped to a column".to_string());
-            }
-            continue;
-        };
-        let index = headers
-            .iter()
-            .position(|h| h == column.trim())
-            .ok_or_else(|| format!("{field}: the file has no column named {column:?}"))?;
-        out.insert(field, index);
-    }
-    Ok(out)
+    super::record_imports::resolve(
+        &[
+            ("display_name", mapping.display_name.as_ref(), true),
+            ("email", mapping.email.as_ref(), false),
+            ("company", mapping.company.as_ref(), false),
+        ],
+        headers,
+    )
 }
 
 /// One row, read.
@@ -237,6 +226,41 @@ mod tests {
             ..Mapping::default()
         };
         assert!(resolve(&wrong, &headers).unwrap_err().contains("Nope"));
+    }
+
+    #[test]
+    fn only_unique_headers_can_be_mapped_for_any_import() {
+        use super::super::record_imports::{
+            resolve_account, resolve_contact, suggest_account, suggest_contact,
+        };
+
+        let table = parse("Name, Email, Name ,name\nA,a@example.test,B,C").unwrap();
+        let headers = &table.headers;
+        let mut lead = suggest(headers);
+        let mut contact = suggest_contact(headers);
+        let mut account = suggest_account(headers);
+        // Whitespace is trimmed when reading the file. Case still identifies distinct columns.
+        for fields in [
+            resolve(&lead, headers),
+            resolve_contact(&contact, headers),
+            resolve_account(&account, headers),
+        ] {
+            assert_eq!(fields.unwrap()["display_name"], 3);
+        }
+        lead.display_name = Some(" Name ".into());
+        contact.display_name = Some("Name".into());
+        account.display_name = Some("Name".into());
+        for fields in [
+            resolve(&lead, headers),
+            resolve_contact(&contact, headers),
+            resolve_account(&account, headers),
+        ] {
+            let error = fields.unwrap_err();
+            assert!(
+                error.contains("display_name") && error.contains("more than one column"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

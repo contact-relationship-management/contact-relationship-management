@@ -112,6 +112,8 @@ export default {
   "notif.unreadOnly": "Chỉ chưa đọc",
   "notif.empty": "Không có thông báo.",
   "import.title": "Nhập khách hàng tiềm năng",
+  "import.repeatedColumns":
+    "Hãy đổi tên các cột trùng tên này để sử dụng chúng: {columns}.",
   "import.file": "Chọn tệp CSV",
   "import.nameCol": "Cột tên",
   "import.emailCol": "Cột email (chỉ giữ lại tên miền)",

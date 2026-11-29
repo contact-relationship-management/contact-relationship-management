@@ -128,6 +128,8 @@ export default {
   "notif.unreadOnly": "Только непрочитанные",
   "notif.empty": "Уведомлений нет.",
   "import.title": "Импорт лидов",
+  "import.repeatedColumns":
+    "Чтобы использовать эти столбцы, измените их повторяющиеся названия: {columns}.",
   "import.file": "Выберите файл CSV",
   "import.nameCol": "Столбец с именем",
   "import.emailCol": "Столбец с электронной почтой (сохраняется только домен)",

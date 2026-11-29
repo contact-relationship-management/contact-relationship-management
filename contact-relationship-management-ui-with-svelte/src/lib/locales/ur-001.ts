@@ -112,6 +112,8 @@ export default {
   "notif.unreadOnly": "صرف نہ پڑھی ہوئی",
   "notif.empty": "کوئی اطلاع نہیں۔",
   "import.title": "لیڈز درآمد کریں",
+  "import.repeatedColumns":
+    "ایک جیسے نام والے ان کالموں کو استعمال کرنے کے لیے ان کے نام بدلیں: {columns}۔",
   "import.file": "CSV فائل منتخب کریں",
   "import.nameCol": "نام کا کالم",
   "import.emailCol": "ای میل کا کالم (صرف ڈومین رکھا جاتا ہے)",

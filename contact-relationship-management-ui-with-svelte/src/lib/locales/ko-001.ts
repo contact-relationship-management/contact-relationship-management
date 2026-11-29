@@ -107,6 +107,8 @@ export default {
   "notif.unreadOnly": "읽지 않은 항목만",
   "notif.empty": "알림이 없습니다.",
   "import.title": "리드 가져오기",
+  "import.repeatedColumns":
+    "이 열을 사용하려면 중복된 열 이름을 변경하세요: {columns}.",
   "import.file": "CSV 파일 선택",
   "import.nameCol": "이름 열",
   "import.emailCol": "이메일 열(도메인만 보관됩니다)",

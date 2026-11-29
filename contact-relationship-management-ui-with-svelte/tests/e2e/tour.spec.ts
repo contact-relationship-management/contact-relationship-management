@@ -401,11 +401,19 @@ test.describe("data tables", () => {
         name: `${kind}.csv`,
         mimeType: "text/csv",
         buffer: Buffer.from(
-          "Name,Email,Alias\nNew Person,n@x.test,First Alias\n,nobody@x.test,Second Alias\n",
+          "Name,Email, Name ,Full name,Alias\nA,n@x.test,B,New Person,First Alias\nC,nobody@x.test,D,,Second Alias\n",
         ),
       });
       const nameColumn = page.getByTestId("map-display_name");
-      await expect(nameColumn).toHaveValue("Name");
+      await expect(nameColumn).toHaveValue("Full name");
+      await expect(
+        page.getByText("Rename these repeated columns to use them: Name.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        nameColumn.getByRole("option", { name: "Name", exact: true }),
+      ).toHaveCount(0);
       await page.getByTestId("check").click();
       await expect(page.getByTestId("import-report")).toContainText(
         "has no name",

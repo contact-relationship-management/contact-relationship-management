@@ -104,6 +104,8 @@ export default {
   "notif.unreadOnly": "未読のみ",
   "notif.empty": "通知はありません。",
   "import.title": "リードをインポート",
+  "import.repeatedColumns":
+    "これらの列を使用するには、重複している列名を変更してください：{columns}。",
   "import.file": "CSV ファイルを選択",
   "import.nameCol": "名前の列",
   "import.emailCol": "メールの列(ドメインのみ保持されます)",

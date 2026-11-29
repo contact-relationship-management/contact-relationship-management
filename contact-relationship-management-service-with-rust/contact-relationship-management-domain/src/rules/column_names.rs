@@ -327,7 +327,7 @@ pub fn header_key(header: &str) -> String {
     out.trim_end().nfc().collect()
 }
 
-/// The first header that is a name of one of `fields` (in any language), or one of `extra`.
+/// The first uniquely named header matching one of `fields` (in any language) or one of `extra`.
 #[must_use]
 pub fn find(headers: &[String], fields: &[Field], extra: &[&str]) -> Option<String> {
     let wanted: Vec<String> = fields
@@ -336,9 +336,16 @@ pub fn find(headers: &[String], fields: &[Field], extra: &[&str]) -> Option<Stri
         .chain(extra.iter())
         .map(|name| header_key(name))
         .collect();
+    let mut unique = std::collections::HashMap::new();
+    for header in headers {
+        unique
+            .entry(header)
+            .and_modify(|once| *once = false)
+            .or_insert(true);
+    }
     headers
         .iter()
-        .find(|h| wanted.contains(&header_key(h)))
+        .find(|h| unique.get(*h) == Some(&true) && wanted.contains(&header_key(h)))
         .cloned()
 }
 

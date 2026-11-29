@@ -5,6 +5,7 @@
   and carry no consent (CRM-R34).
 -->
 <script lang="ts">
+  import { importColumns } from "#lib/import-columns.js";
   import { errorMessage } from "#lib/errors.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import {
@@ -24,6 +25,8 @@
   let csv = $state("");
   let preview = $state<LeadImportPreview | null>(null);
   let mapping = $state<LeadImportMapping>({});
+  const headers = $derived(importColumns(preview?.columns ?? []));
+  const repeatedNames = $derived([...headers.repeated].filter(Boolean).join(", "));
   let sourceNote = $state("");
   let obtainedOn = $state(todayIso());
   let skipDuplicates = $state(false);
@@ -119,6 +122,9 @@
 </p>
 
 {#if preview}
+  {#if repeatedNames}
+    <p role="status">{tf("import.repeatedColumns", { columns: repeatedNames })}</p>
+  {/if}
   <fieldset disabled={busy}>
     {#each [["display_name", "import.nameCol"], ["email", "import.emailCol"], ["company", "import.companyCol"]] as const as [field, key] (field)}
       <p>
@@ -126,7 +132,7 @@
           {t(key)}
           <select data-testid={`map-${field}`} bind:value={mapping[field]} onchange={clearReport}>
             <option value={null}>{t("import.none")}</option>
-            {#each preview.columns as column (column)}
+            {#each headers.selectable as column (column)}
               <option value={column}>{column}</option>
             {/each}
           </select>

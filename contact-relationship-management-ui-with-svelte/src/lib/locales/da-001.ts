@@ -112,6 +112,8 @@ export default {
   "notif.unreadOnly": "Kun ulæste",
   "notif.empty": "Ingen notifikationer.",
   "import.title": "Importér leads",
+  "import.repeatedColumns":
+    "Omdøb disse kolonner med ens navne for at bruge dem: {columns}.",
   "import.file": "Vælg en CSV-fil",
   "import.nameCol": "Kolonne med navn",
   "import.emailCol": "Kolonne med e-mail (kun domænet gemmes)",

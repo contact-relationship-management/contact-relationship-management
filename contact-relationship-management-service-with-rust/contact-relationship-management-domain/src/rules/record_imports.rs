@@ -90,7 +90,7 @@ pub fn suggest_account(headers: &[String]) -> AccountMapping {
 ///
 /// # Errors
 ///
-/// A message when a required field is not mapped, or a named column is not in the file.
+/// A message when a required field is not mapped, or a named column is missing or repeated.
 pub fn resolve(
     fields: &[(&'static str, Option<&String>, bool)],
     headers: &[String],
@@ -103,10 +103,18 @@ pub fn resolve(
             }
             continue;
         };
-        let index = headers
+        let mut matches = headers
             .iter()
-            .position(|h| h == column.trim())
+            .enumerate()
+            .filter(|(_, h)| *h == column.trim());
+        let (index, _) = matches
+            .next()
             .ok_or_else(|| format!("{field}: the file has no column named {column:?}"))?;
+        if matches.next().is_some() {
+            return Err(format!(
+                "{field}: more than one column is named {column:?}; rename the columns or choose another"
+            ));
+        }
         out.insert(*field, index);
     }
     Ok(out)

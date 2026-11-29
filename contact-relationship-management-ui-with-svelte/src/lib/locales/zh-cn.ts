@@ -103,6 +103,7 @@ export default {
   "notif.unreadOnly": "仅未读",
   "notif.empty": "没有通知。",
   "import.title": "导入销售线索",
+  "import.repeatedColumns": "要使用这些重名的列，请先重命名：{columns}。",
   "import.file": "选择 CSV 文件",
   "import.nameCol": "姓名列",
   "import.emailCol": "邮箱列（只保留域名）",

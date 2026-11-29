@@ -393,6 +393,19 @@ describe("template fallbacks and import columns in the UI's languages (CRM-T169)
     for (const name of Object.values(COLUMN_NAMES).flat())
       expect(source, name).toContain(`"${name}"`);
   });
+
+  it("refuses a repeated mapped header on preview and commit", () => {
+    const body = {
+      csv: "Name,Name,Email\nA,B,a@example.test",
+      mapping: { display_name: "Name", email: "Email" },
+      source_note: "Trade show",
+      obtained_on: "2026-01-01",
+    };
+    for (const path of ["lead-imports", "contact-imports", "account-imports"]) {
+      expect(post(path + "/preview", body).status).toBe(422);
+      expect(post(path, body).status).toBe(422);
+    }
+  });
 });
 
 describe("the organization's calendar (CRM-T171)", () => {

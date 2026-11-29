@@ -14,6 +14,7 @@
 // a visitor whose copy went starts again from the original data.
 
 import { longEnough, matches } from "#lib/search.js";
+import { importColumns } from "#lib/import-columns.js";
 import { MINOR_UNITS } from "#lib/money.js";
 import type {
   Account,
@@ -2612,9 +2613,10 @@ function leadImports(
     const lines = (csv ?? "").split(/\r?\n/).filter((l) => l.trim() !== "");
     if (lines.length === 0) return problem(422, "the file is empty");
     const columns = lines[0]!.split(",").map((c) => c.trim());
+    const { repeated, selectable } = importColumns(columns);
     const guess = (names: string[]) => {
       const keys = names.map(headerKey);
-      return columns.find((c) => keys.includes(headerKey(c))) ?? null;
+      return selectable.find((c) => keys.includes(headerKey(c))) ?? null;
     };
     const suggested = {
       display_name: guess(COLUMN_NAMES.name),
@@ -2632,7 +2634,14 @@ function leadImports(
         likely_duplicates: 0,
       });
     }
-    const at = columns.indexOf(mapping.display_name ?? "");
+    for (const [field, column] of Object.entries(mapping)) {
+      if (typeof column === "string" && repeated.has(column.trim()))
+        return problem(
+          422,
+          `${field}: more than one column is named ${column}`,
+        );
+    }
+    const at = columns.indexOf(mapping.display_name?.trim() ?? "");
     if (at < 0) return problem(422, "display_name must be mapped to a column");
     const known = state.contacts.map((c) => c.display_name.toLowerCase());
     const report = lines.slice(1).map((line, i) => {

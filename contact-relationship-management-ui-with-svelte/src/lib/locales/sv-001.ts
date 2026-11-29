@@ -112,6 +112,8 @@ export default {
   "notif.unreadOnly": "Endast olästa",
   "notif.empty": "Inga aviseringar.",
   "import.title": "Importera leads",
+  "import.repeatedColumns":
+    "Byt namn på dessa kolumner med samma namn för att använda dem: {columns}.",
   "import.file": "Välj en CSV-fil",
   "import.nameCol": "Namnkolumn",
   "import.emailCol": "E-postkolumn (endast domänen sparas)",

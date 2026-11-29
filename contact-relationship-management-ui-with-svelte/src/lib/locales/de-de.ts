@@ -115,6 +115,8 @@ export default {
   "notif.unreadOnly": "Nur ungelesene",
   "notif.empty": "Keine Benachrichtigungen.",
   "import.title": "Leads importieren",
+  "import.repeatedColumns":
+    "Benennen Sie diese gleichnamigen Spalten um, um sie zu verwenden: {columns}.",
   "import.file": "CSV-Datei wählen",
   "import.nameCol": "Spalte mit dem Namen",
   "import.emailCol": "Spalte mit der E-Mail (nur die Domain wird gespeichert)",

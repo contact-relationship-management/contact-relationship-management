@@ -122,6 +122,8 @@ export default {
   "notif.unreadOnly": "Solo non lette",
   "notif.empty": "Nessuna notifica.",
   "import.title": "Importa lead",
+  "import.repeatedColumns":
+    "Per usare queste colonne con nomi duplicati, rinominale: {columns}.",
   "import.file": "Scegli un file CSV",
   "import.nameCol": "Colonna del nome",
   "import.emailCol": "Colonna dell'email (viene conservato solo il dominio)",

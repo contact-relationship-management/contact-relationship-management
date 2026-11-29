@@ -111,6 +111,8 @@ export default {
   "notif.unreadOnly": "केवल अपठित",
   "notif.empty": "कोई सूचना नहीं।",
   "import.title": "लीड आयात करें",
+  "import.repeatedColumns":
+    "एक ही नाम वाले इन कॉलम का उपयोग करने के लिए इनके नाम बदलें: {columns}।",
   "import.file": "CSV फ़ाइल चुनें",
   "import.nameCol": "नाम का स्तंभ",
   "import.emailCol": "ईमेल का स्तंभ (केवल डोमेन रखा जाता है)",

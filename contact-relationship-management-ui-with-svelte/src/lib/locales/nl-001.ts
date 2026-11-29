@@ -115,6 +115,8 @@ export default {
   "notif.unreadOnly": "Alleen ongelezen",
   "notif.empty": "Geen meldingen.",
   "import.title": "Leads importeren",
+  "import.repeatedColumns":
+    "Geef deze kolommen met dezelfde naam een andere naam om ze te gebruiken: {columns}.",
   "import.file": "Kies een CSV-bestand",
   "import.nameCol": "Kolom met naam",
   "import.emailCol": "Kolom met e-mailadres (alleen het domein wordt bewaard)",

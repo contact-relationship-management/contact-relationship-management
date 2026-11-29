@@ -112,6 +112,8 @@ export default {
   "notif.unreadOnly": "Ambazo hazijasomwa tu",
   "notif.empty": "Hakuna arifa.",
   "import.title": "Ingiza viongozi watarajiwa",
+  "import.repeatedColumns":
+    "Ili kutumia safu wima hizi zenye majina yanayofanana, zibadilishe majina: {columns}.",
   "import.file": "Chagua faili ya CSV",
   "import.nameCol": "Safu wima ya jina",
   "import.emailCol":

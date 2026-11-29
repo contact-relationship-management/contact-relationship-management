@@ -111,6 +111,8 @@ export default {
   "notif.unreadOnly": "শুধু অপঠিত",
   "notif.empty": "কোনো বিজ্ঞপ্তি নেই।",
   "import.title": "লিড ইম্পোর্ট করুন",
+  "import.repeatedColumns":
+    "এই একই নামের কলামগুলো ব্যবহার করতে এগুলোর নাম বদলান: {columns}।",
   "import.file": "একটি CSV ফাইল বেছে নিন",
   "import.nameCol": "নামের কলাম",
   "import.emailCol": "ইমেইলের কলাম (শুধু ডোমেইন রাখা হয়)",

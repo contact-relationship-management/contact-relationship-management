@@ -120,6 +120,8 @@ export default {
   "notif.unreadOnly": "Somente não lidas",
   "notif.empty": "Nenhuma notificação.",
   "import.title": "Importar leads",
+  "import.repeatedColumns":
+    "Para usar estas colunas com nomes repetidos, altere os nomes: {columns}.",
   "import.file": "Escolha um arquivo CSV",
   "import.nameCol": "Coluna do nome",
   "import.emailCol": "Coluna do e-mail (só o domínio é mantido)",

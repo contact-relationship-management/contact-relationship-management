@@ -806,6 +806,10 @@ and undo the whole import if it was a mistake.*
   line per row. Nothing is saved by a preview. On the lead, contact and account import screens
   (CRM-R43), changing a column mapping clears the report. The user checks the revised mapping
   before the screen offers to import the rows.
+- Lead, contact and account imports map by the exact header text after trimming surrounding spaces.
+  When a header occurs more than once, the mapping screen identifies it and offers the remaining
+  named columns. A mapped preview or commit that selects a repeated header returns `422`.
+  A file with unused repeated columns can still be imported.
 - **The row report.** Each row is `valid`, or `invalid` with the reason (no name, a name that is too long or has a line break,
   an address that is not usable, the wrong number of columns). A valid row also lists *likely duplicates*: existing contacts
   the caller may read and existing leads, and earlier rows of the same file, that the matcher (CRM-R23) scores as `match` or

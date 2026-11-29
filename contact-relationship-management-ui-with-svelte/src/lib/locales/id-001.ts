@@ -106,6 +106,8 @@ export default {
   "notif.unreadOnly": "Hanya yang belum dibaca",
   "notif.empty": "Tidak ada notifikasi.",
   "import.title": "Impor prospek",
+  "import.repeatedColumns":
+    "Ganti nama kolom yang bernama sama ini agar dapat digunakan: {columns}.",
   "import.file": "Pilih berkas CSV",
   "import.nameCol": "Kolom nama",
   "import.emailCol": "Kolom email (hanya domain yang disimpan)",

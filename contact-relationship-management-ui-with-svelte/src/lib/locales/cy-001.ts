@@ -143,6 +143,8 @@ export default {
   "notif.unreadOnly": "Heb eu darllen yn unig",
   "notif.empty": "Dim hysbysiadau.",
   "import.title": "Mewnforio arweinwyr",
+  "import.repeatedColumns":
+    "Ailenwch y colofnau hyn sydd â’r un enw er mwyn eu defnyddio: {columns}.",
   "import.file": "Dewis ffeil CSV",
   "import.nameCol": "Colofn yr enw",
   "import.emailCol": "Colofn yr e-bost (dim ond y parth a gedwir)",

@@ -143,6 +143,8 @@ export default {
   "notif.unreadOnly": "غير المقروءة فقط",
   "notif.empty": "لا توجد إشعارات.",
   "import.title": "استيراد العملاء المحتملين",
+  "import.repeatedColumns":
+    "أعد تسمية هذه الأعمدة المكررة لاستخدامها: {columns}.",
   "import.file": "اختر ملف CSV",
   "import.nameCol": "عمود الاسم",
   "import.emailCol": "عمود البريد الإلكتروني (يُحفظ النطاق فقط)",

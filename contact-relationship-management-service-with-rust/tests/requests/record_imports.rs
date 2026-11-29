@@ -31,6 +31,32 @@ const CONTACTS: &str = "Name,Email,Job title\n\
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn repeated_mapped_headers_are_refused_before_an_import_is_created() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let imports = "SELECT (SELECT count(*) FROM lead_imports) + (SELECT count(*) FROM record_imports) AS n";
+        let before = count(db, imports).await;
+        for kind in ["lead", "contact", "account"] {
+            let path = format!("/api/{kind}-imports");
+            let mut mapping = json!({ "display_name": "Name" });
+            if kind == "contact" {
+                mapping["email"] = json!("Email");
+            }
+            let csv = "Name, Email, Name ,Full name\nA,a@example.test,B,Full Name";
+            let preview: Value = request.post(&format!("{path}/preview")).json(&json!({ "csv": csv })).await.json();
+            assert_eq!(preview["suggested_mapping"]["display_name"], "Full name");
+            request.post(&format!("{path}/preview")).json(&json!({ "csv": csv, "mapping": mapping }))
+                .await.assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            request.post(&path).json(&json!({ "csv": csv, "mapping": mapping, "source_note": "Test file", "obtained_on": "2026-01-01" }))
+                .await.assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        assert_eq!(count(db, imports).await, before);
+    }).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn contacts_are_previewed_then_imported_with_no_consent_and_undone() {
     request::<App, _, _>(|request, ctx| async move {
         // Someone the file looks like, and a workflow an import must not start.
