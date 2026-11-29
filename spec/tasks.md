@@ -3475,8 +3475,8 @@ complete the ordinary production privacy, access and operational checks.
       ("update major project"). The audit file `docs/audits/gpt-6-2-astra-high.md` is turned into CRM-T342 to CRM-T345 and
       deleted. `cargo update` in the service and matcher (hyper 1.13, jiff 1.0.3, redis 1.8.3, jsonschema 0.61, matcher 0.2.2);
       `pnpm update` in the UI and the site (vite 8.4, vitest 5.1.2, SvelteKit 3.4.1). `cargo check --all-targets` passes on
-      1.98, 1.99 and 1.100.0. `vi-001` had 17 `.one` plural forms Vietnamese does not use; removed (871 to 854 strings in
-      `spec/translation-register.md`; this fixes the failure the audit reported, which also failed on the previous commit).
+      1.98, 1.99 and 1.100.0. `vi-001` had 17 `.one` plural forms Vietnamese does not use; removed (the string count in
+      `spec/translation-register.md` follows; this fixes the failure the audit reported, which also failed on the previous commit).
       `docs/faq/index.md` is listed in `llms.txt` and `llms.json`. No open Dependabot alerts; private vulnerability
       reporting is on.
       - **Ran:** `fmt`, `clippy`, `test`, `front-end` (390 passed), `lint`, `pins`, `scripts`, `site`, and `test-db` three
