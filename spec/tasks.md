@@ -3473,7 +3473,7 @@ complete the ordinary production privacy, access and operational checks.
       - **Not done / not verified:** not traced here.
 - [x] CRM-T346 **Maintenance pass, 2026-11-29: dependencies, audit triage, Vietnamese plurals.** Asked for by the product owner
       ("update major project"). The audit file `docs/audits/gpt-6-2-astra-high.md` is turned into CRM-T342 to CRM-T345 and
-      deleted. `cargo update` in the service and matcher (hyper 1.13, jiff 1.0.3, redis 1.8.3, jsonschema 0.61, matcher 0.2.2);
+      deleted. `cargo update` in the service and matcher (hyper 1.13, jiff 1.0.3, redis 1.8.3, matcher 0.2.2);
       `pnpm update` in the UI and the site (vite 8.4, vitest 5.1.2, SvelteKit 3.4.1). `cargo check --all-targets` passes on
       1.98, 1.99 and 1.100.0. `vi-001` had 17 `.one` plural forms Vietnamese does not use; removed (the string count in
       `spec/translation-register.md` follows; this fixes the failure the audit reported, which also failed on the previous commit).
@@ -3486,5 +3486,5 @@ complete the ordinary production privacy, access and operational checks.
       0.10 to 0.11 and TypeScript 7 were not taken (the mobile apps share the Lily pin). `coverage`, `bench`, `e2e`,
       `mutants`, the mobile stages and `semver` were not run. `chrono` stays as a dev-only dependency of `axa-test`.
       - **Dependabot (2026-11-29):** the changes in pull requests 42 (rust 1.100 image), 43 and 47 (redis digest) and 44
-      (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema 0.61.2) is
-      covered by the lockfile update. The image builds were not run here; hosted CI is the check.
+      (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema, now
+      0.62.0) was NOT applied: the lockfile still holds 0.60.2 and the bump needs a `Cargo.toml` change. The image builds were not run here; hosted CI is the check.
