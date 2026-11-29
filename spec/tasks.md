@@ -3480,8 +3480,8 @@ complete the ordinary production privacy, access and operational checks.
       `docs/faq/index.md` is listed in `llms.txt` and `llms.json`. No open Dependabot alerts; private vulnerability
       reporting is on.
       - **Ran:** `fmt`, `clippy`, `test`, `front-end` (390 passed), `lint`, `pins`, `scripts`, `site`, and `test-db` three
-        times (304 passed each).
+      times (304 passed each).
       - **Not done / not verified:** one earlier `test-db` run failed `errors_are_problem_documents` with "Connection reset
-        by peer" on a POST; three reruns passed and the cause is unexplained (a hyper 1.13 effect is not ruled out). Lily
-        0.10 to 0.11 and TypeScript 7 were not taken (the mobile apps share the Lily pin). `coverage`, `bench`, `e2e`,
-        `mutants`, the mobile stages and `semver` were not run. `chrono` stays as a dev-only dependency of `axa-test`.
+      by peer" on a POST; three reruns passed and the cause is unexplained (a hyper 1.13 effect is not ruled out). Lily
+      0.10 to 0.11 and TypeScript 7 were not taken (the mobile apps share the Lily pin). `coverage`, `bench`, `e2e`,
+      `mutants`, the mobile stages and `semver` were not run. `chrono` stays as a dev-only dependency of `axa-test`.
