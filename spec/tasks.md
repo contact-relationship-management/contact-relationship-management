@@ -3531,12 +3531,17 @@ complete the ordinary production privacy, access and operational checks.
       service lead. (S)
       - **Not done / not verified:** routes missing from the OpenAPI document are not walked (the unknown-path case is
       covered by an existing check). Path parameters get a placeholder, and the answer is read before the handler.
-- [ ] CRM-T349 **Test that read-only `GET` handlers write nothing (lessons L3).** Not built. PostgreSQL's
-      `pg_current_xact_id_if_assigned()` is readable only inside the handler's own transaction, so a test from outside
-      cannot ask it; this needs a hook in the handler's transaction (a test-only check when it ends) or a comparison
-      of table contents before and after a sweep of every `GET`. Owner: service lead. (S)
-      - **Not done / not verified:** nothing is built; the WAL position was rejected as a signal because vacuum and hint
-      bits move it.
+- [x] CRM-T349 **Test that read-only `GET` handlers write nothing (lessons L3).** The hook the lessons file imagined
+      (asking the handler's own transaction) is not needed: `no_read_a_masked_caller_may_make_returns_the_seeded_amount`'s sweep
+      of every `GET` as the service now compares each `public` table's row count and newest `xmin` before and after.
+      Only `audit_logs` may change, and only with an action ending `_read`, `_exported` or `_run`, because reading
+      personal data is audited by design (`spec/audit.md`). The first run showed it works: it caught those audit rows.
+      Owner: service lead. (S)
+      - **Not done / not verified:** the sweep skips `/confirm`, `/preferences`, `/unsubscribe`, `/metrics`,
+      `/api/audits` and `{pid}` paths with no seeded record, so those reads are not proved. A `GET` that writes a
+      row and deletes another in one table, leaving count and newest transaction the same, is not possible (a write
+      raises the newest transaction), but a write that rolls back is invisible by design. Only the service identity
+      was swept, not a reader.
 - [x] CRM-T350 **Reject malformed identifiers with one uniform answer (lessons L4).** The same test now asks
       `/api/contacts/{id}` for a non-identifier, a NUL byte and an unknown identifier and fails if the statuses differ.
       Owner: service lead. (S)

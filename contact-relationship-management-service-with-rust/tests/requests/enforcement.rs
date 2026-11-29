@@ -2079,7 +2079,7 @@ async fn no_read_a_masked_caller_may_make_returns_the_seeded_amount() {
     let service = sign_as(&kid, "sweep-svc", &[("svc", &["true"])]);
     let reader = sign_as(&kid, "sweep-reader", &[]);
 
-    request::<App, _, _>(|mut request, _ctx| async move {
+    request::<App, _, _>(|mut request, ctx| async move {
         request.add_header("authorization", format!("Bearer {service}"));
         // Seed, as the service, records that carry the amount.
         let (pipeline, stages) = super::seed_pipeline!(&request).await;
@@ -2183,12 +2183,48 @@ async fn no_read_a_masked_caller_may_make_returns_the_seeded_amount() {
 
         let marker = MARKER.to_string();
         let mut seen_by_service = 0;
+        // CRM-T349: a read writes nothing. Note what every table holds (its row count and the newest
+        // transaction that wrote a row), ask every `GET` as the service, then look again: a new or
+        // changed row carries a newer `xmin`, and a deleted row changes the count.
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let before_reads = table_state(pool).await;
+        let audit_from: (String,) =
+            sqlx::query_as("SELECT coalesce(max(created_at), '-infinity')::text FROM audit_logs")
+                .fetch_one(pool)
+                .await
+                .unwrap();
         for path in &paths {
             let body = request.get(path).await.text();
             if body.contains(&marker) {
                 seen_by_service += 1;
             }
         }
+        let after_reads = table_state(pool).await;
+        // Reading personal data is audited by design (spec/audit.md), so `audit_logs` may grow, and
+        // only with a read, an export or a run. Any other table changing is a write by a read.
+        let written: Vec<_> = after_reads
+            .iter()
+            .filter(|(table, now)| {
+                table.as_str() != "audit_logs" && before_reads.get(*table) != Some(now)
+            })
+            .collect();
+        assert!(
+            written.is_empty(),
+            "a GET changed (table: row count, newest writing transaction): {written:?}"
+        );
+        let audited: Vec<(String,)> = sqlx::query_as(
+            "SELECT DISTINCT action FROM audit_logs WHERE created_at > $1::timestamptz",
+        )
+        .bind(&audit_from.0)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        let odd: Vec<_> = audited
+            .iter()
+            .map(|(action,)| action.as_str())
+            .filter(|a| !["_read", "_exported", "_run"].iter().any(|end| a.ends_with(end)))
+            .collect();
+        assert!(odd.is_empty(), "a GET audited an action that is not a read: {odd:?}");
         assert!(
             seen_by_service >= 6,
             "the sweep is vacuous: only {seen_by_service} of {} answers show the amount to the service",
@@ -2626,4 +2662,25 @@ async fn ticket_counts_leave_out_what_the_caller_may_not_read() {
         );
     })
     .await;
+}
+
+/// For every table in `public`: its row count and the newest `xmin` among its rows (the newest
+/// transaction that wrote one). A write by a read shows as a change in either (CRM-T349).
+async fn table_state(pool: &sqlx::PgPool) -> std::collections::BTreeMap<String, (i64, i64)> {
+    let tables: Vec<(String,)> =
+        sqlx::query_as("SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    let mut state = std::collections::BTreeMap::new();
+    for (table,) in tables {
+        let row: (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*), coalesce(max(xmin::text::bigint), 0) FROM \"{table}\""
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        state.insert(table, row);
+    }
+    state
 }
