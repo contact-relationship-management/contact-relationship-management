@@ -81,11 +81,10 @@ controllers to the request tests.
 
 ## Coverage (CRM-T266)
 
-`scripts/ci-check.sh coverage` measures the service's and the domain crate's unit tests with
-`cargo-tarpaulin`, on its LLVM engine, so a Mac and a Linux runner count lines alike. It is a
-report, not a gate: the database suite (`test-db`) is not in it, so the figure understates what the
-whole suite reaches, and no floor is set until the figures have been watched. It replaced
-`cargo-llvm-cov`.
+`scripts/ci-check.sh coverage` (`make test-coverage`) measures line coverage with crate
+`cargo-llvm-cov`, so a Mac and a Linux runner count lines alike. It merges the matcher's own
+census (`--fail-under-lines 95`) with the service workspace's unit, integration, PostgreSQL and
+Redis suites (`--fail-under-lines 97.2`, CRM-T275, CRM-T309), so it needs the same services as `test-db`.
 
 ## Performance (CRM-T242)
 
