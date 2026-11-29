@@ -10,6 +10,9 @@ ignore = [
   # it: it comes only into the tests, through axa-test's axum-test (`expect-json`). Drop this when
   # axum-test no longer pulls it in.
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; test builds only, through axum-test (expect-json), CRM-T261" },
+  # curve25519-dalek 4.1.3 through rusty_paseto 0.10.1 (the latest; the fix is 5.1.0). The bug is in the
+  # AVX-512 backend, which 4.x enables only on nightly; this builds on stable. See .cargo/audit.toml.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only, nightly only in 4.x; stable toolchain, CRM-T353" },
 ]
 
 [licenses]

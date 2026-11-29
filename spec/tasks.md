@@ -3562,3 +3562,17 @@ complete the ordinary production privacy, access and operational checks.
       - **Not done / not verified:** nothing was moved to macros (that needs the `.sqlx` offline data regenerated, which
       has its own Podman step) and no reason was written per call. A follow-up task, if wanted, should start with the
       files that read state after a write.
+- [x] CRM-T353 **RUSTSEC-2026-0620 (`curve25519-dalek`, AVX-512 backend) broke `supply-chain` on 2026-11-29.** The
+      advisory was published that day and affects 1.1.0 to 5.0.0. The test-only copy (5.0.0, through `ed25519-dalek` 3)
+      is locked at 5.1.0, the patched version, with the publish-age cooldown overridden for that one package (the
+      release was 16 hours old). The runtime copy (4.1.3, through `rusty_paseto` 0.10.1, the latest release, which has
+      no 4.x fix) is a reviewed ignore in `.cargo/audit.toml` and `deny.toml`: 4.x enables the AVX-512 backend only on
+      a nightly compiler, and this builds on the pinned stable toolchain. Owner: service lead. (S)
+      - **Not done / not verified:** the stable-only claim rests on `rust-toolchain.toml` and the advisory's text; the
+      release image's compiler was not inspected. Drop the ignore when `rusty_paseto` moves to `ed25519-dalek` 3.
+      `cargo audit` and `cargo deny check advisories bans licenses sources` pass locally; hosted CI is the check.
+- [x] CRM-T354 **Run the `site` stage before pushing a spec change.** CI failed on 2026-11-29 because CRM-T347 to T352
+      added spec files without `node scripts/sync-content.mjs` (`src/content/ is stale`). Fixed by syncing. Owner: whoever
+      edits `spec/`. (S)
+      - **Not done / not verified:** the pre-push hook did not catch it; whether `pre-push` runs the `site` check was not
+      looked at, and the full `site` stage (build, Playwright) was not run locally.

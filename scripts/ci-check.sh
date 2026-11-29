@@ -334,6 +334,8 @@ case "${stage}" in
     (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
     (cd "${MATCHER}" && cargo nextest run --lib)
     (cd "${FE}" && pnpm install --frozen-lockfile && pnpm run lint)
+    # The site's copy of the documents: a spec edit without a sync failed `site` in CI (CRM-T354).
+    (cd "${SITE}" && node scripts/sync-content.mjs --check)
     ;;
   all)
     # Every stage, in one process each, on after a failure so one run shows every problem. test-db
