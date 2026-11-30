@@ -3576,3 +3576,10 @@ complete the ordinary production privacy, access and operational checks.
       edits `spec/`. (S)
       - **Not done / not verified:** the pre-push hook did not catch it; whether `pre-push` runs the `site` check was not
       looked at, and the full `site` stage (build, Playwright) was not run locally.
+- [x] CRM-T355 **Agent skills for users and maintainers.** Added `skills/contact-relationship-management-skill/SKILL.md`
+      (try, run, configure and call the project, with its honest limits) and
+      `skills/contact-relationship-management-maintainer-skill/SKILL.md` (spec-first workflow, gates, shared-checkout
+      rule, dependencies, release, slow checks), both listed in `llms.txt` and `llms.json`. Owner: maintainers. (S)
+      - **Not done / not verified:** written from this repository's docs and the 0.4.0 release session; the web client's
+      dev-server command, `bin/publish-github-pages` and `scripts/release-version.sh` were not read for the skills. No agent
+      was run with either skill to see whether it triggers or helps. Nothing keeps them in step with the docs.
