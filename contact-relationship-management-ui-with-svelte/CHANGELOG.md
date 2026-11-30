@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-30
+
+See the repository [CHANGELOG](../CHANGELOG.md#040--2026-11-30).
+
 ### Fixed
 
 - Reviewers can retry a failed duplicate search while keeping their contact edit open. After a merge or undo,

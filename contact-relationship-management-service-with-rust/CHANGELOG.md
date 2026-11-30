@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-30
+
+See the repository [CHANGELOG](../CHANGELOG.md#040--2026-11-30).
+
 ### Changed
 
 - Erasing a contact scrubs the label (the display name) of stored outbox events about the contact, its merged duplicates and its leads to `[erased]`, counted as `event_labels_scrubbed` (CRM-T325). Events already handed to a broker are not reached.
