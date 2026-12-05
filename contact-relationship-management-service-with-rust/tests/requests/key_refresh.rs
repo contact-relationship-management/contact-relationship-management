@@ -4,7 +4,7 @@
 //! settings and the live verifier are process-wide; no database.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use axum::Router;
 use base64::Engine;
@@ -17,6 +17,7 @@ use serial_test::serial;
 use sha2::{Digest, Sha256};
 
 use crate::scoped_auth::scoped;
+use crate::wait;
 
 /// The published key set for a throwaway key made from `seed`.
 fn keys(seed: u8) -> Value {
@@ -30,9 +31,15 @@ fn keys(seed: u8) -> Value {
 
 /// A stand-in key-set server answering `body`, or `500` while `down` is set.
 async fn key_server(body: Value, down: Arc<AtomicBool>) -> String {
+    key_server_counting(body, down, Arc::default()).await
+}
+
+/// As [`key_server`], and counts every request in `hits`, so a test can wait for a refresh to happen.
+async fn key_server_counting(body: Value, down: Arc<AtomicBool>, hits: Arc<AtomicUsize>) -> String {
     let app = Router::new().fallback(move || {
-        let (body, down) = (body.clone(), down.clone());
+        let (body, down, hits) = (body.clone(), down.clone(), hits.clone());
         async move {
+            hits.fetch_add(1, Ordering::SeqCst);
             if down.load(Ordering::SeqCst) {
                 Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR)
             } else {
@@ -91,9 +98,11 @@ async fn the_key_set_is_fetched_at_start_and_falls_back_to_the_settings_then_to_
 async fn the_refresh_loop_picks_up_a_rotation_and_keeps_the_keys_through_an_outage() {
     axa::tls::install_provider();
     let down = Arc::new(AtomicBool::new(false));
-    let url = key_server(
+    let hits = Arc::new(AtomicUsize::new(0));
+    let url = key_server_counting(
         json!({ "keys": [keys(3)["keys"][0], keys(4)["keys"][0]] }),
         down.clone(),
+        hits.clone(),
     )
     .await;
     // Disabled with 0, and nothing to refresh without a URL: neither starts a loop.
@@ -121,16 +130,16 @@ async fn the_refresh_loop_picks_up_a_rotation_and_keeps_the_keys_through_an_outa
 
     // The service comes back with a rotated set of two: picked up within a tick or two.
     down.store(false, Ordering::SeqCst);
-    let mut waited = 0;
-    while count() != 2 && waited < 50 {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        waited += 1;
-    }
-    assert_eq!(count(), 2, "the rotation was picked up");
+    wait::until("the rotation was picked up", || async { count() == 2 }).await;
 
     // An outage keeps the current keys.
     down.store(true, Ordering::SeqCst);
-    tokio::time::sleep(std::time::Duration::from_millis(2_500)).await;
+    // Two refreshes fail while it is down, and the keys are still the two.
+    let before = hits.load(Ordering::SeqCst);
+    wait::until("two failed refreshes", || async {
+        hits.load(Ordering::SeqCst) >= before + 2
+    })
+    .await;
     assert_eq!(count(), 2, "kept through the outage");
     drop(_scope);
     settings::install(settings::Settings::default());

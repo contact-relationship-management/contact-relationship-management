@@ -1,78 +1,66 @@
 ---
 name: contact-relationship-management-skill
-description: How to install, run and use Contact Relationship Management (CRM), an open-source hub for contacts and accounts with relationship timelines, lead scoring, deal pipelines and forecasts, consent-first email campaigns, support tickets with SLAs, a knowledge base and dashboards, with a Rust Axum API and a SvelteKit client. Use when someone wants to try the demo, run the service or UI, configure email sending, call the API, or diagnose a startup or sign-in problem. Not production-ready. Not for changing the code (see contact-relationship-management-maintainer-skill).
+description: Use when a person wants to try, run, configure or call the Contact Relationship Management (CRM) project: the demo stack, the Rust JSON API, the Svelte web client, the mobile apps, email modes, sign-in and the bridges. Not for changing the project's own code (use the maintainer skill).
 ---
 
-# Using Contact Relationship Management
+# Contact Relationship Management: using the project
 
-A central hub for the relationship lifecycle: sales automation (leads with rule-based scoring, Kanban deal pipelines,
-stage-weighted forecasts), marketing automation (segments, campaigns, nurture sequences, **consent-first**), customer
-support (tickets with SLA tracking, a knowledge base) and analytics (win rate, ROI, CLV, SLA health).
+A CRM covering sales automation, marketing automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx,
+PostgreSQL, Redis), a SvelteKit 3 / Svelte 5 browser client on the Lily Design System, and iOS (Swift) and Android (Kotlin)
+apps. The specification in `spec/` is the source of truth.
 
-**Not ready for production.** The data is synthetic and no real email is sent unless a real mail mode is configured.
-`locales/en-us/path-to-production/index.md` and `spec/regulatory.md` say what production would mean. Where this skill and
-a repo document disagree, the document wins.
+## Be honest about the state
 
-## Parts
+- **Not ready for production.** Use synthetic data only. No accreditation or certification is claimed (`spec/regulatory.md`).
+- Do not put real personal data in examples, tests or fixtures.
+- Translations (eight UI locales, the role briefs in `locales/`) are machine drafts that no native speaker has reviewed.
+  Never describe them as reviewed.
+- A contact is a person-service record: the CRM stores a `person:<uuid>` reference, never a copy of a name or address.
+- Consent comes first: nothing is sent to a contact without recorded consent, and a bridge never grants it.
 
-| Directory | What |
-|---|---|
-| `contact-relationship-management-service-with-rust/` | JSON API on Axum and axa, PostgreSQL via sqlx; has no UI of its own |
-| `contact-relationship-management-ui-with-svelte/` | SvelteKit client for sales, marketing and support; owns no data |
-| `contact-relationship-management-matcher-with-rust/` | library: probability two contact records are the same person |
-| `...-mobile-app-with-swift/`, `...-with-kotlin/` | iOS and Android apps with the same screens |
-| `contact-relationship-management.github.io/` | static documentation site |
-
-A contact is a **person-service record**, an account an organization-service record; the CRM stores the reference
-(`person:<uuid>`) and its own relationship state, never a copy of a name or address. It works on its own: bridges to the
-project-portfolio and workforce-planning services are opt-in by URL, off while unset (`docs/tutorial-family-bridges.md`).
-
-## Run it
-
-Prerequisites: Rust 1.100.0 (`rust-toolchain.toml`), PostgreSQL 18, Node and pnpm, Podman (`INSTALL.md`).
+## Try it
 
 ```bash
-# One-command demo: PostgreSQL, Redis and the API. Sign-in OFF, email simulated, loopback only. Synthetic data only.
-podman compose up --build
+podman compose up --build          # PostgreSQL, Redis and the API; sign-in off, email simulated
 curl http://localhost:1241/_health/live
-
-# The client UI with a guided tour on fictitious data, no service needed
-cd contact-relationship-management-ui-with-svelte && pnpm install && pnpm dev     # sign in as example@example.com
-
-# The service from source
-cd contact-relationship-management-service-with-rust
-podman compose -f compose.test.yaml up -d      # test PostgreSQL and Redis
-cargo build && cargo test                       # DB-free tests; `cargo test -- --ignored` for database tests
 ```
 
-`make run-demo` runs the demo service and UI; `make test` runs service and UI tests.
+Use Podman in instructions (CI still builds with Docker). The demo publishes the port on loopback only. The API path is `/api`
+with no version in the path; the version is a header.
+
+## Run the parts
+
+| Part | Directory | Start |
+| --- | --- | --- |
+| Service | `contact-relationship-management-service-with-rust` | `cargo build`; tests need PostgreSQL 18 and Redis 8 |
+| Web client | `contact-relationship-management-ui-with-svelte` | `pnpm install`, then the dev server (see its `AGENTS.md`) |
+| iOS | `contact-relationship-management-mobile-app-with-swift` | Xcode 16+, `scripts/fetch-lily.sh` first |
+| Android | `contact-relationship-management-mobile-app-with-kotlin` | JDK 17+, Android SDK, `scripts/fetch-lily.sh` first |
+| Matcher | `contact-relationship-management-matcher-with-rust` | pure library for duplicate matching |
+
+Prerequisites: Rust 1.100.0 (`rust-toolchain.toml`), Node 26, pnpm, Podman. Full steps: `INSTALL.md`.
 
 ## Configure
 
-- **Authentication**: production refuses to start without it. The demo's `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=0`
-  is for synthetic data only; `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE=1` overrides the refusal and must never be
-  set for real or health-related data. For a real deployment use `APP_ENV=production` and `spec/auth.md`.
-- **Email**: nothing is sent by default (campaign sends are simulated). Set
-  `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE` to `smtp`, `brevo`, `mailjet`, `ses`, `azure`, `mailgun` or `sendgrid` plus that
-  mode's variables (table in `INSTALL.md`). `smtp` also needs `..._UNSUBSCRIBE_SECRET` (32+ characters) and
-  `..._PUBLIC_URL`. The service refuses to start on a bad combination.
-- **Consent first**: nothing is sent to a contact without recorded consent; a bridge never grants it.
+- **Sign-in.** Production refuses to start without authentication. `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=0` is for
+  synthetic demo data only. `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE=1` overrides the refusal: never set it where
+  real or health-related data lives. Tokens are PASETO; Keycloak is an optional path (`spec/auth.md`).
+- **Email.** Default is `simulated`: nothing is sent. Real sending needs `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE`
+  (`smtp`, `brevo`, `mailjet`, `ses`, `azure`, `mailgun`, `sendgrid`) plus that mode's variables, and with `smtp` also
+  `..._UNSUBSCRIBE_SECRET` (32+ characters) and `..._PUBLIC_URL`. A bad combination stops the service at start. The table is
+  in `INSTALL.md`.
+- **Bridges** to the project-portfolio and workforce-planning services are opt-in, set by URL, off while unset, and carry
+  references and counts, never a record (`docs/tutorial-family-bridges.md`). The CRM works without them.
 
-## Use the API
+## Find answers
 
-The service serves OpenAPI and Swagger, health routes (`/_health/live`) and `/metrics.prom`; the version is chosen with
-the `Accepts-version` header. Read the served OpenAPI rather than guessing paths. Service README:
-`contact-relationship-management-service-with-rust/README.md` (quick start, configuration, endpoints).
+1. `README.md`, `INSTALL.md`, `docs/faq/index.md`.
+2. The service README for endpoints; the OpenAPI document the running service serves.
+3. `spec/index.md` for requirements (`CRM-R*`), decisions (`CRM-D*`) and tasks (`CRM-T*`). `spec/tasks.md` records what was
+   verified and what was not; trust it over a guess.
+4. `llms.txt` lists every document.
 
-## Troubleshooting
+## When asked for something the project does not do
 
-- Service will not start: authentication is not configured, or a mail-mode combination is invalid; the log names it.
-- Port 1241 busy: the demo publishes on loopback `1241`; stop the other project or change the mapping in `compose.yaml`.
-- Nothing arrives by email: the default mode is simulated.
-- Translations in other languages are machine-written until reviewed; do not call them reviewed.
-
-## Where the docs are
-
-`README.md`, `INSTALL.md`, `spec/index.md` (the specification), `spec/tasks.md` (`CRM-T*`), `COMPARISONS.md`,
-`docs/` (tutorials, NHS DTAC 2.0 notes), `locales/` (role briefs in 16 languages), `CHANGELOG.md`, `llms.txt`. For
-changing the repository use `contact-relationship-management-maintainer-skill`.
+Say so and point at `spec/scope.md`. Do not invent endpoints, settings or guarantees. If a behaviour is not in the spec or the
+code, report that you could not confirm it.

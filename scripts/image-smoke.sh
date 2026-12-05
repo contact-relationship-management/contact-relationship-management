@@ -98,7 +98,7 @@ run_image "${SVC}" -p "${PORT}:1241" --
 check "the service starts and answers /_health/live" wait_for 60 serves
 # `health` (CRM-T254, axa 0.16) asks the server in the same container, for an image with no curl.
 # Images before it have no such command, so the check is skipped for them, and says so.
-if podman exec "${SVC}" /app/crm-service --help 2>/dev/null | grep -q '^  health'; then
+if grep -q '^  health' <<<"$(podman exec "${SVC}" /app/crm-service --help 2>/dev/null)"; then
   check "'health' in the image: the running server is live" podman exec "${SVC}" /app/crm-service health
   check "'health --ready': and ready" podman exec "${SVC}" /app/crm-service health --ready
   check "'health' fails when nothing answers on the port" bash -c "! podman exec ${SVC} /app/crm-service health --port 1 >/dev/null 2>&1"

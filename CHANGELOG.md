@@ -11,6 +11,22 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-30
+
+### Changed
+
+- Dependencies updated across the service, the matcher, the front end and the site; `curve25519-dalek` 5.1.0 in the
+  tests, and RUSTSEC-2026-0620 on the runtime copy (4.1.3, through `rusty_paseto`) is a reviewed ignore: its AVX-512
+  backend is nightly-only in 4.x (CRM-T353).
+- Vietnamese has no singular plural form; the 17 `.one` strings were removed (CRM-T346). Translations stay machine-written.
+
+### Added — tests and checks (CRM-T347 to CRM-T352, CRM-T354)
+
+- Service tests wait on state, not fixed pauses; a census fails a test that sleeps without a paused clock.
+- The enforcement test walks every OpenAPI route without a token, compares malformed and unknown identifiers, and proves
+  every `GET` writes nothing but an audit read. The PASETO path refuses a token for another audience, issuer or key id.
+- CI guards that the local matcher patch is used (CRM-T344); the pre-push gate checks the site content.
+
 ## [0.3.0] — 2026-11-24
 
 ### Changed

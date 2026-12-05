@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The quota and clawback forms refuse an amount they would have to round (more decimal places than the currency has, or above 2^53 − 1 minor units) instead of sending a nearby number (CRM-T368).
 
+## [0.4.0] — 2026-11-30
+
+See the repository [CHANGELOG](../CHANGELOG.md#040--2026-11-30).
+
+### Fixed
+
 - Reviewers can retry a failed duplicate search while keeping their contact edit open. After a merge or undo,
   the page clears the old candidates while it fetches fresh results (CRM-T62).
 

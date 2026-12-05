@@ -132,6 +132,34 @@ fn expired_token_is_401() {
     );
 }
 
+/// A token for another audience or from another issuer is refused even when the signature is good
+/// (CRM-T351): the verifier checks both claims, and the key alone does not make a token ours.
+#[test]
+fn a_token_for_another_audience_or_issuer_is_401() {
+    let (keys, kid) = test_keys_and_kid();
+    let token = sign(&kid, 10_000_000_000);
+    for (issuer, audience) in [(ISSUER, "other-service"), ("other-issuer", AUDIENCE)] {
+        let verifier = Verifier::from_paseto_keys_value(&keys, issuer, audience).unwrap();
+        assert_eq!(
+            bearer_claims(&bearer(&token), &verifier).unwrap_err().0,
+            StatusCode::UNAUTHORIZED,
+            "issuer {issuer}, audience {audience}"
+        );
+    }
+}
+
+/// A token whose footer names a key the verifier does not hold is refused.
+#[test]
+fn a_token_signed_for_an_unknown_key_id_is_401() {
+    let (keys, _) = test_keys_and_kid();
+    let verifier = Verifier::from_paseto_keys_value(&keys, ISSUER, AUDIENCE).unwrap();
+    let token = sign("no-such-kid", 10_000_000_000);
+    assert_eq!(
+        bearer_claims(&bearer(&token), &verifier).unwrap_err().0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
 /// Flipping a token character breaks PASETO verification ⇒ `401`.
 #[test]
 fn tampered_token_is_401() {

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Contact Relationship Management"
 type: software
-version: "0.3.0"
+version: "0.4.0"
 repository-code: "https://github.com/contact-relationship-management/contact-relationship-management"
 abstract: >-
   Demo contact relationship management software: sales automation,

@@ -67,9 +67,9 @@ case "${stage}" in
       && trap 'mv Cargo.lock.ci-keep Cargo.lock' EXIT \
       && cargo update --offline -p contact-relationship-management-matcher \
         --config "patch.crates-io.contact-relationship-management-matcher.path=\"../${MATCHER}\"" \
-      && if cargo metadata --format-version 1 \
+      && if grep -q "was not used in the crate graph" <<<"$(cargo metadata --format-version 1 \
         --config "patch.crates-io.contact-relationship-management-matcher.path=\"../${MATCHER}\"" \
-        2>&1 >/dev/null | grep -q "was not used in the crate graph"; then
+        2>&1 >/dev/null)"; then
         echo "local matcher patch was not used: bump the service requirement or the matcher version" >&2; exit 1
       fi \
       && cargo test "${FEATURES[@]}" --lib \
@@ -298,7 +298,7 @@ case "${stage}" in
     (cd "${SVC}" && cargo audit && cargo deny check advisories bans licenses sources)
     # CRM-T361: RUSTSEC-2026-0620 is ignored for curve25519-dalek 4.x only (stable builds leave its
     # faulty backend out). The ignore is by id, so refuse an unfixed 5.0 here.
-    if grep -A1 '^name = "curve25519-dalek"$' "${SVC}/Cargo.lock" | grep -q '^version = "5\.0\.'; then
+    if grep -q '^version = "5\.0\.' <<<"$(grep -A1 '^name = "curve25519-dalek"$' "${SVC}/Cargo.lock")"; then
       echo "supply-chain: curve25519-dalek 5.0 has RUSTSEC-2026-0620; use 5.1.0 or later" >&2
       exit 1
     fi
@@ -343,6 +343,8 @@ case "${stage}" in
     (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
     (cd "${MATCHER}" && cargo nextest run --lib)
     (cd "${FE}" && pnpm install --frozen-lockfile && pnpm run lint)
+    # The site's copy of the documents: a spec edit without a sync failed `site` in CI (CRM-T354).
+    (cd "${SITE}" && node scripts/sync-content.mjs --check)
     ;;
   all)
     # Every stage, in one process each, on after a failure so one run shows every problem. test-db

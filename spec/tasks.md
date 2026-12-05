@@ -3544,6 +3544,73 @@ complete the ordinary production privacy, access and operational checks.
       - **Dependabot (2026-11-29):** the changes in pull requests 42 (rust 1.100 image), 43 and 47 (redis digest) and 44
       (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema, now
       0.62.0) was NOT applied: the lockfile still holds 0.60.2 and the bump needs a `Cargo.toml` change. The image builds were not run here; hosted CI is the check.
+- [x] CRM-T347 **Ban fixed pauses in service tests; wait on state (lessons, 2026-11-29).** The finding was narrower than
+      first written: the 16 s and 1 s waits in `tests/requests/policy_file.rs` run on a paused clock (`start_paused`), so
+      they cost no time. The real fixed waits were the 2.5 s outage wait in `tests/requests/key_refresh.rs`, a polling
+      loop there, and one in `tests/smtp_live.rs`. All three now use `tests/support/wait.rs` (`until`: poll a state, 10 s
+      deadline); the outage wait waits for two failed refreshes counted at the stand-in server. `tests/no_fixed_pause.rs`
+      fails a test source that calls `sleep(` without a paused clock. Owner: service lead. (M)
+      - **Not done / not verified:** the UI unit tests were left as they are (`setTimeout(…, 0)` flushes a task and
+      `delayMs` simulates latency; neither guesses at speed), so there is no ESLint rule. `smtp_live` was compiled, not
+      run (it needs a mail server). The census is textual, so a sleep built another way is not caught.
+- [x] CRM-T348 **Prove every route has an authorisation decision (lessons L2).** `enforcement_gates_the_real_stack` now
+      walks every path and method in the OpenAPI document with no token and fails unless the answer is 401 or the path
+      is on a public prefix list written in the test, so a new public route has to be added there on purpose. Owner:
+      service lead. (S)
+      - **Not done / not verified:** routes missing from the OpenAPI document are not walked (the unknown-path case is
+      covered by an existing check). Path parameters get a placeholder, and the answer is read before the handler.
+- [x] CRM-T349 **Test that read-only `GET` handlers write nothing (lessons L3).** The hook the lessons file imagined
+      (asking the handler's own transaction) is not needed: `no_read_a_masked_caller_may_make_returns_the_seeded_amount`'s sweep
+      of every `GET` as the service now compares each `public` table's row count and newest `xmin` before and after.
+      Only `audit_logs` may change, and only with an action ending `_read`, `_exported` or `_run`, because reading
+      personal data is audited by design (`spec/audit.md`). The first run showed it works: it caught those audit rows.
+      Owner: service lead. (S)
+      - **Not done / not verified:** the sweep skips `/confirm`, `/preferences`, `/unsubscribe`, `/metrics`,
+      `/api/audits` and `{pid}` paths with no seeded record, so those reads are not proved. A `GET` that writes a
+      row and deletes another in one table, leaving count and newest transaction the same, is not possible (a write
+      raises the newest transaction), but a write that rolls back is invisible by design. Only the service identity
+      was swept, not a reader.
+- [x] CRM-T350 **Reject malformed identifiers with one uniform answer (lessons L4).** The same test now asks
+      `/api/contacts/{id}` for a non-identifier, a NUL byte and an unknown identifier and fails if the statuses differ.
+      Owner: service lead. (S)
+      - **Not done / not verified:** only the contact path was probed, and only the status, not the body. Other
+      identifier paths and the tenant slug were not checked.
+- [x] CRM-T351 **Review token validation against the L5 list.** CRM's PASETO path uses a published key set, not a
+      JWKS with per-key refetch, so the unknown-key rate limit does not apply; a failed refresh keeps the current keys
+      (tested) at a fixed interval, with no backoff. Keycloak's wrong `aud` was already tested (`tests/keycloak_guard.rs`).
+      The PASETO path tested only expired and tampered tokens; `src/auth/tests.rs` now also refuses a token for another
+      audience or issuer and one signed for an unknown key id. Owner: service lead. (M)
+      - **Not done / not verified:** no `azp` check (PASETO has no such claim; the Keycloak path was not read for it);
+      no `nbf` in the future test (the test minter never sets `nbf`); no backoff on key refresh, which is a decision
+      not taken, not a fault found. The checks inside the `authentication-verifier` crate were not read.
+- [x] CRM-T352 **Count raw SQL strings in tests and say why each stays (lessons L6).** Counted on 2026-11-29: 116 calls
+      of the runtime-checked `sqlx::query`, `query_as` or `query_scalar` in 41 test files and none of the
+      compile-checked macros. So the lessons file's belief that `sqlx` macros already guard test SQL was wrong: a renamed
+      column fails these tests only when they run against a database. Owner: service lead. (S)
+      - **Not done / not verified:** nothing was moved to macros (that needs the `.sqlx` offline data regenerated, which
+      has its own Podman step) and no reason was written per call. A follow-up task, if wanted, should start with the
+      files that read state after a write.
+- [x] CRM-T353 **RUSTSEC-2026-0620 (`curve25519-dalek`, AVX-512 backend) broke `supply-chain` on 2026-11-29.** The
+      advisory was published that day and affects 1.1.0 to 5.0.0. The test-only copy (5.0.0, through `ed25519-dalek` 3)
+      is locked at 5.1.0, the patched version, with the publish-age cooldown overridden for that one package (the
+      release was 16 hours old). The runtime copy (4.1.3, through `rusty_paseto` 0.10.1, the latest release, which has
+      no 4.x fix) is a reviewed ignore in `.cargo/audit.toml` and `deny.toml`: 4.x enables the AVX-512 backend only on
+      a nightly compiler, and this builds on the pinned stable toolchain. Owner: service lead. (S)
+      - **Not done / not verified:** the stable-only claim rests on `rust-toolchain.toml` and the advisory's text; the
+      release image's compiler was not inspected. Drop the ignore when `rusty_paseto` moves to `ed25519-dalek` 3.
+      `cargo audit` and `cargo deny check advisories bans licenses sources` pass locally; hosted CI is the check.
+- [x] CRM-T354 **Run the `site` stage before pushing a spec change.** CI failed on 2026-11-29 because CRM-T347 to T352
+      added spec files without `node scripts/sync-content.mjs` (`src/content/ is stale`). Fixed by syncing. Owner: whoever
+      edits `spec/`. (S)
+      - **Not done / not verified:** the pre-push hook did not catch it; whether `pre-push` runs the `site` check was not
+      looked at, and the full `site` stage (build, Playwright) was not run locally.
+- [x] CRM-T355 **Agent skills for users and maintainers.** Added `skills/contact-relationship-management-skill/SKILL.md`
+      (try, run, configure and call the project, with its honest limits) and
+      `skills/contact-relationship-management-maintainer-skill/SKILL.md` (spec-first workflow, gates, shared-checkout
+      rule, dependencies, release, slow checks), both listed in `llms.txt` and `llms.json`. Owner: maintainers. (S)
+      - **Not done / not verified:** written from this repository's docs and the 0.4.0 release session; the web client's
+      dev-server command, `bin/publish-github-pages` and `scripts/release-version.sh` were not read for the skills. No agent
+      was run with either skill to see whether it triggers or helps. Nothing keeps them in step with the docs.
 
 ### Post-quantum cryptography and the audits of 2026-12-04
 
@@ -3758,6 +3825,9 @@ Assessment, 2026-12-04:
       decides each today; then say, for each, whether it needs a zone of its own, and build with tests that use at least
       two zones on different calendar days and a change of summer time. (L)
       - **Done 2026-12-05:** the requirement and the scope statement only. No code.
+
+On RUSTSEC-2026-0620, CRM-T353 (written on `origin/main`) and CRM-T361 (written here) record the same advisory; there
+is one exception in `deny.toml` and `.cargo/audit.toml`, with CRM-T361's review date.
 
 Renumbered on 2026-12-05: tasks first written here as CRM-T347 to CRM-T374 are CRM-T356 to CRM-T383, because
 `origin/main` had already used CRM-T347 to CRM-T355 for other work. Notes outside this repository may still use the

@@ -1,76 +1,88 @@
 ---
 name: contact-relationship-management-maintainer-skill
-description: Expert maintainer workflow for the Contact Relationship Management repository (Rust Axum/axa service with a pure domain crate, matcher library, SvelteKit client, Swift and Kotlin apps, GitHub Pages site, specs in spec/, CRM-T task queue, scripts/ci-check.sh stages, signed multi-arch releases). Use when changing code, specs, tasks, CI, security gates or translations, reviewing a change, preparing a release, or choosing the next task. For running or using the product see contact-relationship-management-skill.
+description: Use when changing, reviewing, testing, releasing or managing the Contact Relationship Management repository: spec-first workflow, the ci-check.sh gates, dependency updates, the shared-checkout rules, versioning, crates.io, tags, GHCR and the documentation site.
 ---
 
-# Maintaining Contact Relationship Management
+# Contact Relationship Management: maintainer guide
 
-Read the root `AGENTS.md` and the `AGENTS.md` of the project you touch
-(`contact-relationship-management-service-with-rust/AGENTS.md`, `...-ui-with-svelte/AGENTS.md`, mobile apps). If this skill
-disagrees with a file, the file wins and this skill needs fixing. The user skill is `contact-relationship-management-skill`.
+Read `AGENTS.md` at the root first; each project has its own `AGENTS.md`. This skill is the working order, not a replacement.
 
-## Map
+## Rules that are easy to break
 
-| Where | What |
-|---|---|
-| `contact-relationship-management-service-with-rust/` | Axum/axa API; workspace includes `contact-relationship-management-domain/` (pure rules); migrations; `compose.test.yaml` |
-| `contact-relationship-management-matcher-with-rust/` | matching library |
-| `contact-relationship-management-ui-with-svelte/` | SvelteKit 3 client |
-| `...-mobile-app-with-swift/`, `...-with-kotlin/` | apps; Lily fetched at a pinned commit by `scripts/fetch-lily.sh` (`spec/mobile-apps`, CRM-D28) |
-| `contact-relationship-management.github.io/` | static docs site, built by `scripts/ci-check.sh site` and exported to the read-only site repo |
-| `spec/` | the cross-cutting spec, **single source of truth**; `spec/tasks.md` is the live queue (`CRM-T*`, traced to `CRM-D*` design and `CRM-R*` requirement ids); `spec/lessons/` |
-| `locales/`, `docs/`, `sbom/`, `sitemaps/`, `tools/` | role briefs in 16 locales, tutorials, SBOMs, sitemap generator |
+1. **Spec first.** `spec/` is the source of truth; `spec/tasks.md` is the live queue (`CRM-T*`, traced to `CRM-D*`/`CRM-R*`).
+   A behavioural change is one commit with a spec edit, a code edit and a test edit.
+2. **Stage named files**, never `git add -A`. Look at CI after a push.
+3. **Say plainly what is not built or not tested**, in the task's "Not done / not verified" note. Do not weaken a guard or
+   a census test to get green; fix the cause or record why.
+4. **Security gates are part of the change.** Actions pinned to a commit SHA, images to a digest
+   (`python3 scripts/check-actions-pinned.py`); secrets scan; `zizmor`. Never add to `.gitleaksignore` without reading the
+   finding. An advisory ignore needs a reason and a drop condition in both `.cargo/audit.toml` and `deny.toml`.
+5. **Works on its own.** Nothing may require the portfolio or workforce repositories.
+6. Translations are machine-written; never claim review. Use Podman in instructions and scripts.
+7. No fixed pauses in tests: use `tests/support/wait.rs` (`wait::until`) or `#[tokio::test(start_paused = true)]`
+   (`tests/no_fixed_pause.rs` enforces it). Checked arithmetic: an invalid input is an error, never clamped.
+8. Commits end with the attribution line the session gives. Keep the user's email and project details out of external requests.
 
-## Rules
+## Shared checkout
 
-1. **Spec first**: spec edit + code + tests in one change. A silence in the spec is for the maintainer; record the ruling.
-2. **Works on its own**: the repo must build, run and test without the project-portfolio or workforce-planning
-   repositories. Bridges are opt-in by URL, off while unset, carry references and counts, never a record. A change making
-   a sibling required is a bug.
-3. **Contacts are references** (`person:<uuid>`), never copies of identity data. **Consent first**: a bridge never grants it.
-4. Stage named files, never `git add -A`; look at CI after pushing. Say plainly what is not built or tested; do not weaken a
-   guard or census test to get green.
-5. **Security gates are part of the change**: actions pinned to a commit SHA and images to a digest
-   (`python3 scripts/check-actions-pinned.py`), history secret-scanned (`.gitleaksignore` entries need a reason and a
-   read), workflows pass `zizmor`. A CI step doing a check outside `scripts/ci-check.sh` fails the `pins` stage
-   (`scripts/check-ci-entry-point.py`).
-6. Never set `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE=1` anywhere real data lives. Translations are machine-written
-   until reviewed; never claim otherwise.
-7. Use Podman in instructions and scripts (CI still builds with Docker). Checked arithmetic is a rule
-   (`spec/rust-checked-arithmetic`, `scripts/check-checked-arithmetic.py`).
+Other sessions leave unpushed commits and uncommitted edits in the main checkout. Do not push, merge or reset them.
+
+```bash
+git worktree add --detach .git/wt-<name> origin/main      # work and commit here
+RUSTC_WRAPPER= git push origin HEAD:main                   # your own commits only; rebase if refused
+```
+
+The kache wrapper can fail clippy under load, so push with `RUSTC_WRAPPER` unset. Remove the worktree when clean.
 
 ## Gates
 
-`scripts/ci-check.sh <stage>` is the one entry point for every CI check, so GitHub Actions and Woodpecker run identical
-commands. Stages: `fmt`, `clippy`, `test`, `test-db`, `front-end`, `e2e`, `site`, `scripts`, `lint`, `pins`, `secrets`,
-`mutants`, `bench`, `supply-chain`, `semver`, `api-types`, `coverage`, `mobile-swift`, `mobile-kotlin`; `all` runs all but
-`mutants`, `bench` and the two mobile stages; `pre-push` runs the fast ones.
+`scripts/ci-check.sh <stage>` is the single entry point (GitHub Actions and Woodpecker run the same commands).
+Stages: `fmt clippy test test-db front-end e2e site scripts lint pins secrets mutants bench supply-chain semver api-types
+coverage mobile-swift mobile-kotlin`. `all` skips `mutants`, `bench` and the mobile stages; `pre-push` is the fast set
+(it includes the site content check). A CI step that checks anything outside the script fails `pins`.
 
 ```bash
 scripts/ci-check.sh fmt && scripts/ci-check.sh clippy && scripts/ci-check.sh test
-scripts/ci-check.sh lint                  # typos, zizmor, rumdl
-python3 scripts/check-actions-pinned.py
-scripts/ci-services.sh run test-db        # starts PostgreSQL 18 and Redis 8 on free ports, stops them afterwards
-scripts/install-pre-push.sh               # hook; CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push skips and records why
-scripts/attest.sh                         # records a pass of `all` on a clean tree
-scripts/install-nightly.sh                # schedules scripts/nightly.sh (slow jobs on origin/main) with launchd
+scripts/ci-services.sh run test-db      # PostgreSQL 18 + Redis 8 on free ports, stopped afterwards
+scripts/ci-services.sh run coverage     # needs the same services
 ```
 
-Coverage uses cargo-llvm-cov (`make test-coverage` / the `coverage` stage). Do not edit a tree while its gate runs.
+- Tests are one integration binary (`tests/main.rs`); DB tests are `#[ignore]` and run under `test-db`. Run `--lib` after
+  any new SQL (census tests). Coverage floors: matcher 95%, service lines 97.2%.
+- Gradle needs `JAVA_HOME=$HOME/.sdkman/candidates/java/current` and `ANDROID_HOME=$HOME/Library/Android/sdk`.
+- Podman VM clock can drift; check before blaming time-of-day test failures.
+- Run `node scripts/sync-content.mjs` in the site folder and lint (`scripts/ci-check.sh lint`, rumdl) before committing spec
+  changes, or the `site` stage fails.
 
-## CI and releasing
+## Dependencies
 
-Workflows in `.github/workflows/`: `ci.yml`, `codeql.yml`, `codeql-swift.yml`, `load-test.yml`, `mutants.yml`,
-`release.yml`. A release is a tag `v*`: the workflow builds service and UI images for amd64 and arm64 on native runners,
-joins them into multi-arch images, pushes to GHCR and signs them keylessly with cosign, attaching provenance and
-CycloneDX SBOMs (verification commands in `spec/compliance/operations-runbook.md`). `scripts/release-version.sh
-<service|ui> <tag>` checks the tag equals the manifest version (`Cargo.toml` / `package.json`), so bump those first and
-put the entry in the matching `CHANGELOG.md`. The latest tag is `v0.4.0` (the service was 0.3.0 in `Cargo.toml` at
-last read: check before tagging). Tag and publish only when the maintainer asks.
+Update, then run the gates. The cargo cooldown (publish age) blocks very new crates: override per upgrade with
+`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`, and never for the whole tree. MSRV-aware resolution can downgrade
+packages; `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=allow` avoids it. sqlx 0.9 needs `sqlx::AssertSqlSafe` for dynamic SQL.
+Triage `cargo audit` and `cargo deny` findings; update first, ignore only with a reviewed reason.
 
-## Managing the work
+## Release
 
-Pick from `spec/tasks.md` (`[x]` done, `[~]` in progress, `[ ]` not started); roadmap `spec/roadmap.md`, plan
-`spec/plan.md`, compliance `spec/compliance/`, regulatory `spec/regulatory.md`. Security reports: `SECURITY.md`; license
-choice: `LICENSE.md`. Before saying "done", state which stages you ran, which you did not (CI, `test-db`, `e2e`, mobile),
-and what the change cannot show.
+Versions: the service and domain crates share one version; the UI `package.json` follows; the matcher is versioned and
+published on its own. Update `CHANGELOG.md` at the root, in the service and in the UI.
+
+1. Bump versions and changelogs; commit; hosted CI green on that commit.
+2. `cargo publish --workspace --dry-run`, then publish (domain crate first, then the service).
+3. Annotated tag `v<version>`; it triggers `release.yml` (images for service and ui, amd64 and arm64, manifests, SBOM).
+4. Both GHCR packages must be public. Check anonymously with an empty auth file:
+   `REGISTRY_AUTH_FILE=<file containing {}> podman manifest inspect ghcr.io/<repo>/service:v<version>`.
+5. Publish the site with `bin/publish-github-pages`; check the live site, not only the preview. If the export's history is
+   not linear the push is rejected: make a merge commit and push it as a fast-forward, never force.
+6. If a login is missing or a step fails, stop and report. Ask which steps ("crates", "tag", "site") when told only "publish".
+7. Run `semver` for the matcher before publishing it.
+
+## Slow checks
+
+`mutants` (about 35 minutes for the matcher and domain), `bench` (a reading, not a gate), `e2e` (Playwright), `coverage`,
+`semver`, and the two mobile stages are not in `pre-push`. `scripts/nightly.sh` runs the slow jobs on `origin/main`.
+Free build space with `cargo sweep --installed` and `cargo sweep --time <days>` (dry run with `-d` first).
+
+## Reporting
+
+End each change by stating what was verified, what was not (for example, mobile apps built but not run on a device) and
+what remains open. Record it in `spec/tasks.md`.

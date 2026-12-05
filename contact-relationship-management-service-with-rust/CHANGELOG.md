@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With sign-in required, `POST /mcp` answers a caller with no valid token HTTP `401` before discovery or any tool, and writes no audit row for it (CRM-R30).
 - The service's HTTP, SMTP and Redis connections use `rustls` with `aws-lc-rs`, and offer the post-quantum hybrid key exchange `X25519MLKEM768` first (CRM-R112); classical groups stay. The PostgreSQL connection does not yet. The build now compiles `aws-lc-sys`.
 - A stored value marked as sealed in a format the service does not know (`enc:v2:…`) is refused, not returned as plain text (CRM-R113).
+
+## [0.4.0] — 2026-11-30
+
+See the repository [CHANGELOG](../CHANGELOG.md#040--2026-11-30).
+
+### Changed
+
 - Erasing a contact scrubs the label (the display name) of stored outbox events about the contact, its merged duplicates and its leads to `[erased]`, counted as `event_labels_scrubbed` (CRM-T325). Events already handed to a broker are not reached.
 - A published knowledge-base article's edit keeps the text it replaces (CRM-T313): a new append-only `article_versions` table, listed by `GET /api/articles/{pid}/versions`, oldest first. Old text is kept as long as its article; a shorter period is the owner's to decide.
 - `GET /api/insights/sla-attainment?from=&to=` gives first-response and resolution attainment over a window (the trailing 30 days by default): the deadlines due in it, met, missed or not yet decided, the share met of those decided, and the list behind the figures, under each ticket's record-level read decision (CRM-T315).

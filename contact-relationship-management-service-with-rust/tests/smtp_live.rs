@@ -6,6 +6,8 @@
 
 use contact_relationship_management::mail::{self, Message, Sender};
 
+use crate::wait;
+
 #[tokio::test]
 #[ignore = "needs a mail server; run with scripts/email-dev.sh live"]
 async fn the_smtp_sender_delivers_to_a_real_server() {
@@ -58,7 +60,7 @@ async fn the_smtp_sender_delivers_to_a_real_server() {
         "methodCalls": [["Email/query",
             { "accountId": account, "filter": { "subject": subject } }, "q"]],
     });
-    for _ in 0..20 {
+    wait::until("the message arrives", || async {
         let reply: serde_json::Value = http
             .post(format!("{jmap}/jmap"))
             .basic_auth(&user, Some(&password))
@@ -69,13 +71,9 @@ async fn the_smtp_sender_delivers_to_a_real_server() {
             .json()
             .await
             .unwrap();
-        if reply["methodResponses"][0][1]["ids"]
+        reply["methodResponses"][0][1]["ids"]
             .as_array()
             .is_some_and(|ids| !ids.is_empty())
-        {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    }
-    panic!("the message was accepted but never arrived: {subject}");
+    })
+    .await;
 }

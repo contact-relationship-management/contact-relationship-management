@@ -60,7 +60,7 @@ wait_for_url() {
     
     echo "Waiting for $url to be available..."
     while [ $retry -lt $max_retries ]; do
-        if curl -s -o /dev/null -w "%{http_code}" "$url" | grep -q "200"; then
+        if grep -q "200" <<<"$(curl -s -o /dev/null -w "%{http_code}" "$url")"; then
             echo "$url is ready!"
             return 0
         fi
@@ -80,7 +80,7 @@ test_api_endpoint() {
     local description="$3"
     
     echo -n "Testing $description... "
-    if curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}${endpoint}" | grep -q "${expected_status}"; then
+    if grep -q "${expected_status}" <<<"$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}${endpoint}")"; then
         echo "${GREEN}PASS${NC}"
         PASSED=$((PASSED + 1))
         return 0
@@ -98,7 +98,7 @@ test_ui_endpoint() {
     local description="$3"
     
     echo -n "Testing $description... "
-    if curl -s "${UI_URL}${endpoint}" | grep -q "${expected_content}"; then
+    if grep -q "${expected_content}" <<<"$(curl -s "${UI_URL}${endpoint}")"; then
         echo "${GREEN}PASS${NC}"
         PASSED=$((PASSED + 1))
         return 0

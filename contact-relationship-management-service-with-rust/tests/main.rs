@@ -13,11 +13,14 @@
 mod scoped_auth;
 #[path = "support/scoped_env.rs"]
 mod scoped_env;
+#[path = "support/wait.rs"]
+mod wait;
 
 mod command_line;
 #[cfg(feature = "keycloak")]
 mod keycloak_guard;
 mod no_built_in_principal;
+mod no_fixed_pause;
 mod outbox;
 mod rate_limit;
 mod requests;

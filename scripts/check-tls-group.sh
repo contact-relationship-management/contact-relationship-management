@@ -16,7 +16,7 @@ openssl_bin="${OPENSSL:-openssl}"
 hybrid="X25519MLKEM768"
 host="${CHECK_HOST:-host.containers.internal}"
 
-if ! "${openssl_bin}" list -tls-groups 2>/dev/null | grep -q "${hybrid}"; then
+if ! grep -q "${hybrid}" <<<"$("${openssl_bin}" list -tls-groups 2>/dev/null)"; then
   echo "check-tls-group: ${openssl_bin} does not know ${hybrid}; set OPENSSL to 3.5 or later" >&2
   exit 2
 fi

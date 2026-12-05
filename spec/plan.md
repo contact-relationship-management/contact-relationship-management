@@ -228,6 +228,19 @@ can read; whether ownership periods may be kept and for how long; whether F4 is 
 Promotion and engagement need separate consent purposes. Not advised: a trust or health score, staff as contacts, a review
 register, themes found by a model, measures of individual agents.
 
+## Lessons from a public roadmap-editor repository, 2026-11-29
+
+Assessment is in [lessons/20261129/index.md](lessons/20261129/index.md); the tasks are CRM-T347 to CRM-T352 in
+[tasks.md](tasks.md). The source is anonymous on purpose: name no organization, repository or person from it. **CRM-T347 to T352 are done (T352 only counts).** Read from commit messages and eight commit bodies, not line by line.
+
+| Order | Work | Why now |
+|---|---|---|
+| 1 | Replace fixed test pauses and census them out (T347, done) | A guess about speed flakes on a loaded machine |
+| 2 | Route decision census, read-only `GET` proof, uniform rejection (T348 to T350) | Small checks that catch a security regression early |
+| 3 | Token validation review (T351), then the raw SQL count (T352) | Review work; each may find nothing |
+
+Decision needed from the owner: none. The tasks only tighten existing guarantees.
+
 ## Local-first CI/CD (2026-11-04)
 
 Research and advice are in [local-ci-cd.md](local-ci-cd.md); the tasks are CRM-T184 to CRM-T192 in [tasks.md](tasks.md). CRM already has the entry point (`scripts/ci-check.sh`) and a Woodpecker file that calls it, so its remaining work is a local container helper, a pre-push gate, an attestation and a second remote. Not taken: `act` as the plan, a Forgejo runner, a GitHub self-hosted runner.

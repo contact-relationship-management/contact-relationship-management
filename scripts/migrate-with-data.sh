@@ -89,4 +89,4 @@ inv "no activity points at a merged-away contact" "select count(*) from activiti
 inv "no ticket points at a merged-away contact" "select count(*) from tickets t join contacts c on c.pid=t.contact_pid where c.merged_into_pid is not null" 0
 inv "no activities were lost" "select count(*) from activities" "$(awk '$1=="activities"{print $2}' /tmp/mig-before.txt | cut -d'|' -f1)"
 inv "every merged contact is soft-deleted" "select count(*) from contacts where merged_into_pid is not null and deleted_at is null" 0
-curl -s $API/api/audits/verify | grep -q '"ok":true' && echo "  ok    audit chain verifies" || echo "  FAIL  audit chain"
+grep -q '"ok":true' <<<"$(curl -s $API/api/audits/verify)" && echo "  ok    audit chain verifies" || echo "  FAIL  audit chain"

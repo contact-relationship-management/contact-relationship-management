@@ -49,6 +49,18 @@
           "description": "Configure the bridges to the worker service: the environment variables, a signed hire event sent with curl, and the employment check."
         },
         {
+          "title": "Skill: using the project",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/skills/contact-relationship-management-skill/SKILL.md",
+          "path": "skills/contact-relationship-management-skill/SKILL.md",
+          "description": "An agent skill for a person who wants to try, run, configure or call the project."
+        },
+        {
+          "title": "Skill: maintaining the project",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/skills/contact-relationship-management-maintainer-skill/SKILL.md",
+          "path": "skills/contact-relationship-management-maintainer-skill/SKILL.md",
+          "description": "An agent skill for a maintainer: spec-first workflow, gates, dependencies, release."
+        },
+        {
           "title": "Frequently asked questions",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/faq/index.md",
           "path": "docs/faq/index.md",
