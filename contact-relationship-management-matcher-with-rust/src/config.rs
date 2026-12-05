@@ -222,5 +222,33 @@ mod tests {
             ..MatchConfig::default()
         };
         assert!(equal_thresholds.validate().is_ok());
+
+        for bad in [
+            MatchConfig {
+                match_threshold: 1.0,
+                ..MatchConfig::default()
+            },
+            MatchConfig {
+                review_threshold: 0.0,
+                ..MatchConfig::default()
+            },
+            MatchConfig {
+                agree_at: 1.0,
+                ..MatchConfig::default()
+            },
+            MatchConfig {
+                disagree_at: 0.0,
+                ..MatchConfig::default()
+            },
+            MatchConfig {
+                given_name: FieldParameters { m: 1.0, u: 0.1 },
+                ..MatchConfig::default()
+            },
+        ] {
+            assert!(matches!(
+                bad.validate(),
+                Err(ConfigError::OutOfRange { .. })
+            ));
+        }
     }
 }

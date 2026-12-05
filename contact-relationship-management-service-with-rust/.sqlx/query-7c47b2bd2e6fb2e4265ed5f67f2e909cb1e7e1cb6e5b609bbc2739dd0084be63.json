@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhook_deliveries SET status = $2::text, attempts = $3, last_status = $4, last_error = $5, next_attempt_at = COALESCE($6, next_attempt_at), delivered_at = CASE WHEN $2::text = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status <> 'delivered' AND ($7::timestamptz IS NULL OR (status = 'pending' AND next_attempt_at = $7))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Int4",
+        "Int4",
+        "Varchar",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c47b2bd2e6fb2e4265ed5f67f2e909cb1e7e1cb6e5b609bbc2739dd0084be63"
+}

@@ -1501,6 +1501,7 @@ pub async fn all_activities_about<'e>(
         sentiment, assignee_ref, remind_at AS \"remind_at: DateTimeWithTimeZone\" FROM activities \
         WHERE subject_pid = $1 \
         OR (subject_kind = 'ticket' AND subject_pid IN (SELECT pid FROM tickets WHERE contact_pid = $1)) \
+        OR (subject_kind = 'lead' AND subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1)) \
         ORDER BY id",
         subject,
     )
@@ -1577,21 +1578,21 @@ pub async fn all_tickets_of_contact<'e>(
     .await
 }
 
-/// Every nurture enrolment of one contact, deleted or not.
+/// Every enrolment of any of the contacts, deleted or not.
 ///
 /// # Errors
 ///
 /// When the query fails.
-pub async fn all_enrollments_of_contact<'e>(
+pub async fn all_enrollments_of_contacts<'e>(
     db: impl PgExecutor<'e>,
-    contact: Uuid,
+    contacts: &[Uuid],
 ) -> Result<Vec<nurture_enrollments::Model>, sqlx::Error> {
     sqlx::query_as!(
         nurture_enrollments::Model,
         "SELECT created_at, updated_at, id, pid, sequence_pid, contact_pid, current_step, next_due_at \
         AS \"next_due_at: DateTimeWithTimeZone\", status, deleted_at AS \"deleted_at: \
-        DateTimeWithTimeZone\" FROM nurture_enrollments WHERE contact_pid = $1 ORDER BY id",
-        contact,
+        DateTimeWithTimeZone\" FROM nurture_enrollments WHERE contact_pid = ANY($1) ORDER BY id",
+        contacts,
     )
     .fetch_all(db)
     .await

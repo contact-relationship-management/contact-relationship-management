@@ -130,6 +130,8 @@ export default {
   "import.source": "Herkomst van de lijst",
   "import.obtained": "Datum waarop de lijst is verkregen",
   "import.skipDup": "Rijen weglaten die lijken op iemand die we al kennen",
+  "import.duplicatesPartial":
+    "De controle op dubbele records was beperkt. Een niet-gemarkeerde rij kan toch overeenkomen met een bestaand record.",
   "import.commit": "De geldige rijen importeren",
   "import.done.one":
     "{count} lead geïmporteerd. Hiervoor is geen toestemming vastgelegd.",
@@ -536,6 +538,8 @@ export default {
   "wf.title": "Workflowregels",
   "wf.hint":
     "Een regel bestaat uit een trigger, voorwaarden en een korte lijst met acties. Niets hier voert code uit of roept een webadres aan.",
+  "wf.adminOnly":
+    "Alleen een beheerder kan workflowregels bekijken of wijzigen.",
   "wf.new": "Nieuwe workflow",
   "wf.name": "Naam",
   "wf.enabled": "Aan",

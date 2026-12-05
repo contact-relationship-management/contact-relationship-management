@@ -44,6 +44,7 @@ struct ContactsView: View {
                 }
             }
             .searchable(text: $filter, prompt: Text(verbatim: S.contactsSearch))
+            .autocorrectionDisabled()
             .refreshable { await load() }
         }
         .navigationTitle(S.tabContacts)
@@ -111,9 +112,9 @@ struct ContactDetailView: View {
         .toolbar { Button(S.logTitle) { logging = true } }
         .sheet(isPresented: $logging) {
             NavigationStack {
-                LogActivityView(model: model, contact: pid) {
+                LogActivityView(model: model, contact: pid) { saved in
                     logging = false
-                    Task { await load() }
+                    if saved { Task { await load() } }
                 }
             }
         }
@@ -148,7 +149,7 @@ struct ContactDetailView: View {
 struct LogActivityView: View {
     let model: AppModel
     let contact: UUID
-    let done: () -> Void
+    let done: (_ saved: Bool) -> Void
     @State private var kind: ActivityKind = .call
     @State private var summary = ""
     @State private var summaryError: String?
@@ -179,7 +180,7 @@ struct LogActivityView: View {
         }
         .navigationTitle(S.logTitle)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(S.logCancel, action: done) }
+            ToolbarItem(placement: .cancellationAction) { Button(S.logCancel) { done(false) } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(S.logSave) { Task { await save() } }.disabled(saving)
             }
@@ -202,7 +203,7 @@ struct LogActivityView: View {
         let activity = NewActivity(kind: kind, contact: contact, summary: text)
         let key = idempotencyKey
         switch await model.run({ api throws(APIError) in try await api.log(activity, idempotencyKey: key) }) {
-        case .success: done()
+        case .success: done(true)
         case .failure(let error): failure = error.message
         }
     }

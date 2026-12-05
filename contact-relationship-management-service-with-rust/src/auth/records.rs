@@ -1,7 +1,7 @@
 //! Per-record decisions: resource attributes, masking, request attributes, break-glass.
 
 use super::{
-    Action, BTreeMap, Claims, ENTITY, MaybeAuthUser, StatusCode, contacts, deals, policy,
+    Action, BTreeMap, Claims, ENTITY, MaybeAuthUser, StatusCode, contacts, deals, leads, policy,
     require_auth, tickets,
 };
 
@@ -53,6 +53,16 @@ pub fn deal_resource_attrs(deal: &deals::Model) -> BTreeMap<String, Vec<String>>
 pub fn contact_resource_attrs(contact: &contacts::Model) -> BTreeMap<String, Vec<String>> {
     let mut attrs = owner_attrs(contact.owner_ref.as_deref());
     attrs.insert("status".to_string(), vec![contact.status.clone()]);
+    attrs
+}
+
+/// Record-level resource attributes of a **lead** (AG-18): `resource.owner` / `resource.owner_ref`
+/// (when owned), `resource.status`, and `resource.source`.
+#[must_use]
+pub fn lead_resource_attrs(lead: &leads::Model) -> BTreeMap<String, Vec<String>> {
+    let mut attrs = owner_attrs(lead.owner_ref.as_deref());
+    attrs.insert("status".to_string(), vec![lead.status.clone()]);
+    attrs.insert("source".to_string(), vec![lead.source.clone()]);
     attrs
 }
 

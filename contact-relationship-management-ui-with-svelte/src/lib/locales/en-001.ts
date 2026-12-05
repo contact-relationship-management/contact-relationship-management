@@ -124,6 +124,8 @@ export default {
   "import.source": "Where the list came from",
   "import.obtained": "Date the list was obtained",
   "import.skipDup": "Leave out rows that look like someone we know",
+  "import.duplicatesPartial":
+    "The duplicate check was limited. A row that is not marked may still match a record you already have.",
   "import.commit": "Import the valid rows",
   "import.done.one": "Imported {count} lead. No consent is recorded for it.",
   "import.done.other":
@@ -523,6 +525,7 @@ export default {
   "wf.title": "Workflow rules",
   "wf.hint":
     "A rule is a trigger, conditions and a short list of actions. Nothing here runs code or calls a web address.",
+  "wf.adminOnly": "Only an administrator can see or change workflow rules.",
   "wf.new": "New workflow",
   "wf.name": "Name",
   "wf.enabled": "On",

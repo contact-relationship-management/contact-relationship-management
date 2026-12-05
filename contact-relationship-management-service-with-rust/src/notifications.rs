@@ -59,15 +59,9 @@ pub async fn subject_attrs<'e>(
             .fetch_one(db)
             .await?,
         ),
-        "lead" => live(
-            sqlx::query_scalar!(
-                "SELECT EXISTS (SELECT 1 FROM leads WHERE pid = $1 AND deleted_at IS NULL) \
-                 AS \"found!\"",
-                pid,
-            )
-            .fetch_one(db)
-            .await?,
-        ),
+        "lead" => rows::lead(db, pid)
+            .await?
+            .map(|l| crate::auth::lead_resource_attrs(&l)),
         "ticket" => rows::ticket(db, pid)
             .await?
             .map(|t| crate::auth::ticket_resource_attrs(&t)),
@@ -177,14 +171,23 @@ async fn due_breaches(conn: &mut PgConnection) -> Result<Vec<Due>, sqlx::Error> 
 ///
 /// A database error.
 pub async fn sweep(pool: &PgPool) -> axa::Result<Outcome> {
+    type AttrsMap = BTreeMap<String, Vec<String>>;
     let mut conn = pool.acquire().await?;
     let mut due = due_reminders(&mut conn).await?;
     due.extend(due_breaches(&mut conn).await?);
+    let mut attrs_cache: std::collections::HashMap<(String, Uuid), Option<AttrsMap>> =
+        std::collections::HashMap::new();
     let mut outcome = Outcome::default();
     for item in due {
-        let attrs = subject_attrs(&mut *conn, &item.subject_kind, item.subject_pid).await?;
-        let readable = attrs.is_some_and(|attrs| {
-            crate::auth::may_read(&crate::auth::claims_for_worker(&item.recipient), &attrs)
+        let key = (item.subject_kind.clone(), item.subject_pid);
+        let attrs = if let Some(cached) = attrs_cache.get(&key) {
+            cached
+        } else {
+            let loaded = subject_attrs(&mut *conn, &item.subject_kind, item.subject_pid).await?;
+            attrs_cache.entry(key).or_insert(loaded)
+        };
+        let readable = attrs.as_ref().is_some_and(|attrs| {
+            crate::auth::may_read(&crate::auth::claims_for_worker(&item.recipient), attrs)
         });
         let inserted = sqlx::query!(
             "INSERT INTO notifications \

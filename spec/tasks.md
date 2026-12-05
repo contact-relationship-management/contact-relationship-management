@@ -3318,13 +3318,15 @@ complete the ordinary production privacy, access and operational checks.
       tickets, consent, merges and workflows. Erasure now sets the label of stored events about the contact, its merged
       duplicates and its leads to `[erased]` and counts them (`event_labels_scrubbed`); the privacy round-trip test
       writes such a row and checks it. Events already handed to a broker are outside the service.
-      - **Not done:** queue file removal durably inside the erasure transaction and verify completion after an unavailable
-      volume returns; whether contact and lead events should carry a name at all (CRM-T327, the owner's decision); a deal
-      name that names a customer is kept, as the deal is; keep legally required records under a documented hold with restricted
-      access. Follow distinct synthetic markers (contact, closed ticket title, ticket activity, attachment) through
-      subject access, search, events, erasure and a backup restore, and record which copies are removed, retained under
-      an approved schedule or awaiting action. CRM-T279 and CRM-T285
-      cover parts.
+      - **Done 2026-12-05 (queued removal):** erasure and attachment deletion queue the file in the same transaction
+      (`attachment_removals`); an hourly retry; a missing volume is not a removed file. A request test takes the
+      directory away, erases, brings it back and retries. The hourly loop itself is untested, and files left by
+      earlier failures are not queued.
+      - **Not done:** whether contact and lead events should carry a name at all (CRM-T327, the owner's decision); a
+      deal name that names a customer is kept, as the deal is; legally required records under a documented hold with
+      restricted access (the owner's). Follow distinct synthetic markers (contact, closed ticket title, ticket
+      activity, attachment) through subject access, search, events, erasure and a backup restore, and record which
+      copies are removed, retained under an approved schedule or awaiting action. CRM-T279 and CRM-T285 cover parts.
 - [x] CRM-T341 **The executive pack's window: one clock, and no silent default.** `GET /api/insights/executive` ended its
       default window on the service's clock while the closes, leads, tickets and audit rows it counts are stamped by the
       database, so a deal closed a moment before could fall after the end (the CRM-T248 class);
@@ -3420,6 +3422,11 @@ complete the ordinary production privacy, access and operational checks.
       **2026-11-28, contact page (CRM-R23).** A partial search now shows a notice even when it finds no matches.
       Browser tests cover partial and complete results, both empty and with a match. The 20 translations of the notice
       await speaker review. Recall and latency on a large restricted dataset remain unmeasured.
+      **2026-12-05, import previews (CRM-R34, CRM-R43).** They cut their pools off without saying; each now answers
+      `duplicates_partial` and the two import pages warn. A request test seeds 5,001 contacts: the contact past the
+      pool is not found and both previews say partial. Not tested: the lead, account and per-row limits, and no
+      browser test shows the warning. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted
+      role, a slow identity service (up to 21 lookups in turn, 3 s each) and an indexed search remain.
 - [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
       limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
       export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed
@@ -3433,8 +3440,12 @@ complete the ordinary production privacy, access and operational checks.
       belongs to the deployer. Owners: product owner and maintainer, before the partner pilot. (S)
       - **Done 2026-11-25 (docs only):** the regulatory banner names the four mail modes; the first-release checklist and the
       earlier audit are marked historical; the DTAC advertising suggestion is retired.
-      - **Not done:** the README and other files were not searched for further stale claims; nothing in the repository
-      records a send through a live provider, so none is claimed.
+      - **Done 2026-12-05:** the English role briefs (four locales) no longer say release signing has never run;
+      `SECURITY.md` names v0.4.0; `gh attestation verify` passed for both v0.4.0 images.
+      - **Not done:** **the other 50 locale folders still say signing is untested** (translations; owner's choice
+      whether to regenerate them). `cosign verify` was not run for v0.4.0. The two image smoke scripts still default
+      to the v0.3.0 digests. The rest of the briefs (dated 2026-10-11) and other files were not searched for further
+      stale claims. Nothing records a send through a live provider, so none is claimed.
 - [ ] CRM-T334 **Run the real stack under the intended roles.** Exercise sign-in, API, database and browser together. The
       ordinary browser E2E stage runs the tour and stub suites and the UI has a separate live suite; add the
       restricted-ticket (CRM-T326) and erasure (CRM-T325) scenarios there and run them against the release candidate.
@@ -3479,26 +3490,43 @@ complete the ordinary production privacy, access and operational checks.
       built and no test was run. Reference links the audit used: UK ICO special-category guidance, US SAFER Guides, US HHS
       marketing and business-associate guidance, HL7 FHIR R4 Task, NHS England Accessible Information Standard and
       digital clinical safety assurance, MHRA intended-purpose guidance, Australian Digital Health Agency.
-- [ ] CRM-T342 **Keep `no-store` through the Svelte proxy; clear Android state on sign-out (audit, 2026-11-29).** From the
+- [x] CRM-T342 **Keep `no-store` through the Svelte proxy; clear Android state on sign-out (audit, 2026-11-29).** From the
       production readiness audit at revision `262a1dc` (`docs/audits/gpt-6-2-astra-high.md`, since removed). The API sends
       `Cache-Control: no-store`; the proxy in the UI must forward it, and a browser test must see it. On Android, sign-out
       clears records, drafts and outstanding requests, and a delayed response for user A cannot populate user B's screen.
       Owner: UI and Android leads. (M)
-      - **Not done / not verified:** nothing is built; the audit's claim about the proxy header was not re-checked here.
+      - **Done 2026-12-05:** the proxy already sends `no-store` on every answer (its working-tree version); added a unit
+      assertion that it overrides the service's header, and a browser test. The Android half was built with CRM-T364.
+      - **Not done / not verified:** the browser test sees the tour's answers, not ones forwarded from a running service. No
+      test runs the Android view model, and the app was not run on an emulator or a device.
 - [ ] CRM-T343 **Close the post-commit duplicate-write window; stop stale webhook workers overwriting newer results
       (audit, 2026-11-29).** Restart and two-worker tests show one business effect and the correct final delivery state.
       Related: CRM-T329 and the outbox. Owner: service lead. (L)
-      - **Not done / not verified:** nothing is built; the audit's reading of the code was not re-checked here.
+      - **Done 2026-12-05, the webhook half:** a claim is renewed before each send and a failure is recorded only while
+      it stands; a request test of two overlapping runs. That test was not run against the old code.
+      - **Done 2026-12-05, the duplicate-write half:** option (b), taken on the owner's "go" to that recommendation. The
+      audit write every change makes also marks the request's idempotency key, in the same transaction, so no handler
+      changed; a retry of a change whose response was lost gets `409`. Tests: storing the response fails and the retry
+      makes no second contact; a request that lost its key cannot commit. Limits in `spec/compliance/api-lifecycle.md`.
+      - **Not done / not verified:** no process was killed (the lost response is a database trigger that refuses it);
+      only contact creation was tried end to end; writes with no audit row (knowledge-base feedback, team import,
+      inbound webhooks) can still repeat; a part-applied import is refused, not resumed; the web UI shows only its general conflict message for the new
+      `409`. No check makes a new write
+      audit itself, so one that does not is silently unprotected. Box left open until a restart test exists.
 - [x] CRM-T344 **The CI step that tests the service against the local matcher must prove it used it (audit, 2026-11-29).**
       `scripts/ci-check.sh test` patched the local matcher in, but with the lock pinning the published 0.2.1 cargo only
       warned "patch ... was not used in the crate graph" and the published crate was tested. Reproduced with
       `cargo metadata`. Fixed: the step runs `cargo update -p` under the patch, then fails if cargo reports the patch unused.
       - **Not done / not verified:** the full `test` stage was not re-run after the edit (bash syntax checked only); release
       evidence still does not record the matcher version shipped.
-- [ ] CRM-T345 **The browser cannot deliver the advertised 10 MiB attachment default (audit, 2026-11-29).** Trace the upload
+- [x] CRM-T345 **The browser cannot deliver the advertised 10 MiB attachment default (audit, 2026-11-29).** Trace the upload
       path (SvelteKit body-size limit, proxy, service limit) and either raise the limit end to end with a test that uploads
       10 MiB, or lower the documented default. Owner: UI lead. (S)
-      - **Not done / not verified:** not traced here.
+      - **Done 2026-12-05:** the cause was adapter-node's 512K default for `BODY_SIZE_LIMIT`, set nowhere. Reproduced
+      (413 for 10 MiB), then fixed in the Containerfile. A test starts the built server with that value and a stand-in
+      service: 10 MiB arrives, one byte more does not.
+      - **Not done / not verified:** the image was not built or run; no upload was made against the real service, or from a
+      browser's file picker. What the page shows for a 413 was not checked.
 - [x] CRM-T346 **Maintenance pass, 2026-11-29: dependencies, audit triage, Vietnamese plurals.** Asked for by the product owner
       ("update major project"). The audit file `docs/audits/gpt-6-2-astra-high.md` is turned into CRM-T342 to CRM-T345 and
       deleted. `cargo update` in the service and matcher (hyper 1.13, jiff 1.0.3, redis 1.8.3, matcher 0.2.2);
@@ -3516,3 +3544,221 @@ complete the ordinary production privacy, access and operational checks.
       - **Dependabot (2026-11-29):** the changes in pull requests 42 (rust 1.100 image), 43 and 47 (redis digest) and 44
       (`taiki-e/install-action` 2.90.5) were applied by hand and the pull requests closed; 46 (jsonschema, now
       0.62.0) was NOT applied: the lockfile still holds 0.60.2 and the bump needs a `Cargo.toml` change. The image builds were not run here; hosted CI is the check.
+
+### Post-quantum cryptography and the audits of 2026-12-04
+
+CRM-T356 is the work on [the post-quantum guidance](post-quantum-cryptography/index.md). The rest come from that work
+and from the audit files then in `docs/audits/`, which were assessed, turned into these tasks and deleted.
+
+- [x] CRM-T356 **Post-quantum cryptography: inventory, hybrid key exchange, guards (CRM-R112 to CRM-R114, CRM-D29).**
+      The [inventory](post-quantum-cryptography/inventory.md); `aws-lc-rs` installed first in `main` so the HTTP, SMTP
+      and Redis clients offer `X25519MLKEM768`; an unknown sealed-field format refused; a `pins`-stage check that a new
+      dependency is looked at.
+      - **Not done / not verified:** the database hop (CRM-T357); no handshake with a deployed peer was captured; the other
+      gaps are CRM-T358 to CRM-T360. No cryptographer has reviewed it.
+      - **Ran, 2026-12-04 (macOS, working tree with other uncommitted work):** `fmt`, `lint`, `pins`, `clippy` and `test`
+      passed. Database tests, run directly: 302 passed, 2 failed (CRM-T374); the Redis tests passed. The built binary,
+      against `openssl s_server` 4.1.0, offered `X25519MLKEM768` first and the server chose it. `cargo deny` licences,
+      bans and sources passed; advisories fail (CRM-T361). In the container build the release compile finished, but
+      writing the image failed for lack of disk space, so no image was made or run. `secrets` (no `gitleaks` here),
+      `test-db` as a stage (CRM-T374), `coverage`, `e2e`, `supply-chain` as a stage and hosted CI were not run.
+- [ ] CRM-T357 **The database connection offers the hybrid.** `axa`, `axa-postgres-sqlx` and `axa-postgres-job-queue`
+      turn on `sqlx`'s `tls-rustls-ring-webpki`, and `sqlx` 0.9.1 takes `ring` whenever it is on. `axa` needs a way to
+      select `aws-lc-rs` in its place (and `axa::tls::install_provider` to install it). Done when a captured handshake
+      with a PostgreSQL 18 server that sets `ssl_groups` shows `X25519MLKEM768`, and `ring` is reviewed for a
+      `deny.toml` ban. Owner: maintainer, in `axa` first. (M)
+- [x] CRM-T358 **Values that name their algorithm, behind one interface (guidance rules 6 and 7).** Unsubscribe tokens
+      and audit-chain hashes name neither algorithm nor key; HMAC and SHA-256 are called from several modules. Old
+      unsubscribe links must keep working. Rotating the unsubscribe secret today breaks every link already sent. (M)
+      - **Done 2026-12-05:** CRM-R115 (`rules/digest.rs`, with a test that reads the sources) and CRM-R116 (prefixed
+      audit hashes, version 2 unsubscribe tokens, and a list of previous secrets).
+      - **Not done / not verified:** the algorithm is changed in code, not by configuration; link-token, fingerprint and
+      attachment hashes name none. No chain written by a released build was verified with this one (the older form is
+      tested by a unit test), and a rollback was not tried.
+- [x] CRM-T359 **Sizes before signatures change (guidance rule 8).** Find every header, cookie, column and proxy limit
+      that holds a sign-in token, and test one of the size an ML-DSA-65 signature gives. (S)
+      - **Done 2026-12-05:** nothing in the repository limits it; the table is in the
+      [inventory](post-quantum-cryptography/inventory.md). Tests: the service with sign-in on, and the UI proxy.
+      - **Not done / not verified:** no ML-DSA signature was made or verified; a deployer's proxy and the identity
+      provider were not checked, and the apps' HTTP stacks were not tried with one.
+- [x] CRM-T360 **See what is negotiated (guidance rule 9).** A metric of the key-exchange group per outbound hop, or,
+      where the client library does not report it, a scripted check against the peer; capture one handshake from the UI
+      image and one from the service image. (M)
+      - **Done 2026-12-05:** no metric (the client libraries do not report the group); `scripts/check-tls-group.sh`
+      instead, which also refused a client limited to `X25519`. Images built from the working tree: the service and the UI's Node both agreed
+      `X25519MLKEM768`.
+      - **Not done:** the peer was a local OpenSSL server, not a real one; SMTP and Redis were not captured. The script
+      runs in no gate and has no test.
+- [x] CRM-T361 **RUSTSEC-2026-0620 fails the `supply-chain` stage.** `cargo audit` and `cargo deny` report
+      `curve25519-dalek` 4.1.3 (through `rusty_paseto` and `authentication-verifier`, so it verifies sign-in tokens) and
+      5.0.0 (tests, through `ed25519-dalek` 3); fixed in 5.1.0 or later. Both were in the lock before CRM-T356.
+      `sha2` 0.11.2 and `pin-project-lite` 0.2.18 are also reported as yanked. Decide whether the affected AVX-512
+      backend is built, then update upstream or record a reasoned, dated exception. (S)
+      - **Done 2026-12-05:** `curve25519-dalek` 5.0.0 to 5.1.0, `sha2` to 0.11.3 and `pin-project-lite` to 0.2.19.
+      4.1.3 has no fix; its AVX-512 backend needs a nightly compiler (read in its `backend/mod.rs`) and every build
+      here is stable, so it is ignored in `deny.toml` and `.cargo/audit.toml`, **to be reviewed by 2027-03-05**. The
+      stage now refuses a 5.0 in the lock, which the ignore would hide. The `supply-chain` stage passes.
+      - **Not done / not verified:** the built binary was not inspected for AVX-512 code, and the container image was not
+      built with the updated lock (`test-db` was run, and passed).
+
+**From the code audit of 2026-12-03** (`docs/audits/codex-2026-12-03.md`, reviewing a working tree on `c6d4f7d`).
+Assessment, 2026-12-04: the source was read again for each finding and all twelve still apply as described. Nothing
+was reproduced by running it. Advice: take CRM-T362 to CRM-T366 before any release; T363, T365 and T362 can each harm
+a person, and T364 stops the Android app building. Finding 4 is CRM-T342 and finding 9 is CRM-T345.
+
+- [x] CRM-T362 **Erasure follows every level of merged contacts (audit 1, high; CRM-R24).** Merging A into B and B into
+      C leaves A's `merged_into_pid` at B, and erasing C matches one level (`src/controllers/privacy.rs`), so A keeps
+      its name and person reference. Resolve the whole set once, in the transaction. Test two merges, an erasure of C,
+      all three contacts, both ledger rows, a custom field first on A, and an unrelated contact. (M)
+      - **Done 2026-12-04:** the finding was reproduced by that test, then fixed: erasure first points every contact of the
+      chain at the erased one. Privacy, merge, unmerge, custom-field, inventory and consent request tests pass.
+      - **Not done:** contacts a past erasure missed stay as they are (CRM-T377); the export (CRM-T376).
+- [x] CRM-T363 **A merge keeps a mailbox suppression (audit 2, high).** `MOVES` in `src/controllers/merge.rs` has no
+      `email_suppressions`, so a hard bounce on the merged contact no longer stops mail to the survivor. Keep it, also
+      when both have one, and restore it on unmerge. Test with a simulated sender: no attempt. (M)
+      - **Done 2026-12-04:** reproduced, then fixed: the suppression is copied to the survivor, so the merged contact
+      keeps its own for an unmerge. An unmerge leaves the survivor suppressed too, as it does with consent; a person
+      can lift it. Tested with the recording sender on a campaign run; the merge, unmerge and email request tests pass.
+      - **Not done:** a nurture send after such a merge was not tested; earlier merges are not repaired (CRM-T378).
+- [x] CRM-T364 **The Android app compiles (audit 3, high).** `setLogKind` and `setLogSummary` in `CrmViewModel.kt` pass
+      a `String` where `LogForm.key` is an `IdempotencyKey`. Run `:app:assembleDebug`, and test that an edit gets a new
+      key and a retry keeps it. Do it with CRM-T342, which the audit's finding 4 confirms for Android: `signOut` leaves
+      records on screen and lets a late answer in. (S)
+      - **Done 2026-12-04:** `scripts/ci-check.sh mobile-kotlin` passes (core and app JVM tests, debug APK). It also needed
+      two repairs to `OidcTest.kt`: a test inserted inside another, and a wrong expected reason in it. Tests cover the
+      key rules and that every sign-in and sign-out starts a new session counter.
+      - **CRM-T342, Android half:** built as above, but no test runs the view model, so the clearing and the discarding of
+      late answers are **not tested**. Not run on an emulator or a device. CRM-T342's proxy half is untouched.
+- [x] CRM-T365 **No nurture mail after consent is withdrawn (audit 5, high).** The real sender commits, then looks up the
+      address and sends (`src/controllers/marketing/nurture.rs`), so a withdrawal in between does not stop it. Resolve
+      the address first and settle eligibility at the hand-off. Test with a paused person service: zero provider calls.
+      Related: CRM-T330, CRM-T343. (M)
+      - **Done 2026-12-04:** reproduced with a paused person service, then fixed for nurture steps and for campaigns, which
+      had the same window and also held a database connection through the lookup. Two tests: nothing reaches the
+      recording sender.
+      - **Not done:** a change made while the provider is being called is not caught. Only a consent withdrawal was
+      tested; suppression, employment, merge and deletion during the lookup go through the same check, untested.
+- [x] CRM-T366 **An abandoned nurture claim is reclaimed (audit 6, high).** `note_basis` sets `updated_at = now()` in the
+      transaction whose claim then asks for `updated_at` ten minutes old, so a crashed delivery stays `sending`. Give the
+      lease its own column or set the basis in the claim; tie settlement to the claiming attempt; decide what an unknown
+      provider outcome does before resending. (M)
+      - **Done 2026-12-04:** the lease is read before anything touches the row; the claim records that it has not yet
+      handed over, and the hand-off replaces that note. An unknown outcome is not resent and the sequence moves on.
+      Four request tests: abandoned before the hand-off, inside the lease, unknown, superseded. No migration.
+      - **Chosen without the owner:** at most once over at least once. **Not done:** the new tests were not run against
+      the old code; no real process was killed; an unknown delivery is seen only in its row and a log line.
+- [x] CRM-T367 **Erasure counts what it scrubbed (audit 7, medium; CRM-R20).** Soft-deleted and lead-linked activities
+      are scrubbed by an earlier statement whose count is dropped. One statement per table over the whole set, with
+      CRM-T362. (S)
+      - **Done 2026-12-04:** reproduced (four activities scrubbed, one counted), then one statement per table, each
+      counted. A request test with deleted, lead-linked and merged rows. Audit rows written earlier stay as they are.
+- [x] CRM-T368 **Quota and clawback amounts are sent exactly (audit 8, medium).** `quotas/+page.svelte` uses `formMinor`,
+      which goes through a JavaScript number. Refuse what cannot be held exactly, or send text as `formMinorText` gives it
+      and accept it on those writes. (S)
+      - **Done 2026-12-04:** took the first option, in the UI: `formMinor` reads exact text and refuses what a number
+      cannot hold. A unit test. The service still takes numbers on these writes, and an amount above 2^53 − 1 set by
+      another client would still be shown rounded. Not tried in a browser.
+- [x] CRM-T369 **A changed client ID signs the iOS app out (audit 10, medium).** `applyConfiguration` in `AppModel.swift`
+      compares the server and issuer only, so a managed change of client ID keeps the old token. (S)
+      - **Done 2026-12-04:** reproduced by a new test, then fixed; `scripts/ci-check.sh mobile-swift` passes. Not run with
+      a device management product. A sign-in already in flight when the configuration changes is not covered
+      (CRM-T381).
+- [x] CRM-T370 **An eleven-digit `1…` number is international when the default code is 1 (audit 11, medium).**
+      `normalize.rs` in the matcher. Test `415 555 0100` and `1 415 555 0100` against `+1 415 555 0100`. A matcher release
+      and calibration tables follow (CRM-T328). (S)
+      - **Done 2026-12-04:** fixed in the matcher with a test that failed first; its tests, including the check of the
+      README's calibration tables, pass unchanged. **No matcher release**, so the service still builds with the
+      published 0.2.2. By search, the service sets no default calling code, so this path is for library users who do.
+- [x] CRM-T371 **The owner audit query filters before it limits (audit 12, medium).** `for_owner_since` takes the newest
+      2,000 rows of all owners and then filters, so it can answer "nothing" wrongly; the incident runbook relies on it.
+      Filter in SQL; test with 2,000 later rows of another owner. (S)
+      - **Done 2026-12-04:** reproduced (empty answer), then filtered in SQL. Speed on a large audit table was not
+      measured; there is no index on the owner or the time.
+
+**From the two Mistral documents** (`docs/audits/mistral/index.md` and `docs/audits/mistral-medium-3-5-high/index.md`).
+Assessment, 2026-12-04:
+
+- `mistral/index.md` is not usable as evidence. It carries a placeholder date, describes password hashing the project does
+  not do and JWT as its sign-in (PASETO is the default; JWT comes only from Keycloak), grades it ready for production against [index.md](index.md), and advertises paid
+  hosting. The load tests it left behind were rewritten and are tracked in CRM-T236 and CRM-T238. **No task is taken
+  from it.**
+- `mistral-medium-3-5-high/index.md` is a generic wish list (about 200 items), not an audit: it cites no file or defect.
+  Several items already exist (Rust 2024, strict TypeScript, signed multi-architecture images, SBOMs, custom fields,
+  webhooks, a report builder). Advice: do **not** import it. Decline plugins, sharding, payments, certification
+  courses, newsletters and star charts: none follows from [scope.md](scope.md). Two items are worth a task; only the
+  absence of the first was checked against the repository (no topics are set).
+- [ ] CRM-T372 **Say what the repository is on GitHub (A1.1, A1.2).** Set repository topics and a description that
+      claims no readiness or compliance. An outward-facing change, so the owner's. (S)
+- [x] CRM-T373 **Property or fuzz tests for the parsers that take outside input (B1.6, B4.2).** CSV import, money and
+      date text, sealed-field and signed-token decoding, inbound webhooks. Mutation testing does not do this. (M)
+      - **Done 2026-12-05:** seeded random-mutation tests, a few thousand inputs each, with no new dependency
+      (`hostile.rs` in the domain crate): CSV import and row judging, rate, date and time round trips, inbound event
+      parsing and signatures, outbound address checks, custom field values, sealed fields, link tokens, webhook
+      signatures, and money text in the UI. They found no defect.
+      - **Not done / not verified:** not coverage-guided fuzzing, and a failing input is not shrunk. Sign-in tokens
+      (verified by a library), `calendar`, the Swift and Kotlin parsers and the matcher have no such test.
+- [x] CRM-T374 **The uncommitted work of 2026-11-30 does not pass `test-db`.** Seen on 2026-12-04, and unchanged with
+      CRM-T356's code removed: `mcp_tool_calls_are_decided_as_the_caller` and
+      `only_admins_or_services_may_manage_or_run_workflows` fail (`tests/requests/enforcement.rs`, lines 991 and 1533),
+      and `cargo sqlx prepare --check` warns of unused queries in `.sqlx/`, which the stage treats as a failure. Fix
+      these before that work is committed. (S)
+      - **Done 2026-12-04:** both tests were behind deliberate changes of that work, now written into CRM-R30 and CRM-R40
+      and the changelog: workflows are admin only, and a signed-out MCP call writes no audit row. Six stale `.sqlx/`
+      files removed. `test-db` passed as a stage (304 database tests, 3 Redis tests), and `fmt`, `clippy`, `lint` and
+      `pins`.
+      - **Not done / not verified:** the UI still offers `/workflows` in its menu to every signed-in user; what a
+      non-admin sees there against a live service was not tried (CRM-T375).
+- [x] CRM-T375 **The workflows page says who it is for.** Since `/api/workflows` is admin only (CRM-R40), hide or explain
+      the `/workflows` page for other users, as the quota pages do, with an end-to-end test. (S)
+      - **Done 2026-12-05:** explained, with an end-to-end test against a stubbed refusal; not tried against a live
+      service. The new sentence is machine-written in 20 languages. The menu still lists the page. One tour test
+      (ticket article suggestions) failed once in `e2e` and passed on rerun, three times alone and in the full stage.
+- [x] CRM-T376 **The subject-access export follows merges of merges (CRM-R24).** Seen by reading the code on 2026-12-04,
+      not reproduced: custom values, files and taggings are looked up one `merged_into_pid` level deep. Test the export
+      of C after A into B into C, with each on A. (S)
+      - **Done 2026-12-05:** reproduced (all three missing), then fixed with a request test.
+      Employments are not covered (CRM-T382).
+- [x] CRM-T377 **Repair what an earlier erasure missed.** Find contacts whose chain of `merged_into_pid` ends at an erased
+      contact and that still hold a name or person reference, and scrub them, audited. Say so in the release notes; a
+      deployer may have told a person their data was erased. (M)
+      - **Done 2026-12-05:** `task repair_erasures` (dry run by default, `apply:yes` to act), sharing the erasure's own
+      code; a request test of the function. Run from the command line against an
+      empty database (listing, `apply:yes`, and a refused `apply:no`); **not run** on real data. The release note is in
+      the service changelog; no release was cut. It finds only chains that still point at an erased contact, so a merge
+      undone since cannot be found.
+- [x] CRM-T378 **Restore suppressions lost by earlier merges (CRM-T363).** Copy each merged contact's suppression to the
+      contact at the end of its `merged_into_pid` chain, as a migration, with a test on seeded data. (S)
+      - **Done 2026-12-05:** `task restore_suppressions`, **not a migration** as the task asked: CRM-R100's test refuses a
+      migration that inserts a row, and was left as it is. The task copies to every contact along the chain, not only the last,
+      as merges made since CRM-T363 do. A test runs it twice on seeded rows. A deployer has to run it; nothing does so for them. The command was also run against an empty database. Not run against a copy of real data; a
+      merge that was undone before the upgrade cannot be seen and is not repaired.
+- [ ] CRM-T379 **Say what erasure does to a suppression.** The
+      [personal-data inventory](compliance/personal-data-inventory.md) says it is kept; `erase` in
+      `src/controllers/privacy.rs` (the uncommitted work of 2026-11-30) deletes it. Seen by reading both on 2026-12-04.
+      Which is right is the owner's decision. (S)
+- [ ] CRM-T380 **Decide what a campaign does with an unknown outcome.** `deliveries::claim` takes a `sending` row up
+      again after ten minutes whatever happened to it, so a stopped run can mail a person twice. CRM-T366 chose not to
+      resend for nurture steps; make the two agree, or record why they differ. The owner's decision. (S)
+- [x] CRM-T381 **iOS keeps nothing from an earlier session.** The Android half of CRM-T342 has no iOS counterpart yet:
+      check that sign-out and a change of settings drop the records on screen, and that a sign-in or request started
+      before the change cannot set the token or fill a screen afterwards. By reading only: `SignInView` calls
+      `model.signedIn` without checking that the configuration is still the one it started with. (S)
+      - **Done 2026-12-05:** a session counter in the app model, with tests of the stale sign-in, refusal and answer;
+      `mobile-swift` passes. That the screens are rebuilt empty is **not tested**: no test draws a view, and the app
+      was not run in a simulator or on a device.
+- [x] CRM-T382 **The export has what the erasure deletes.** By reading only, on 2026-12-05: a merge leaves employments
+      and form submissions on the merged contact. The export reads employments for the surviving contact alone, and the
+      last employment events for its person reference alone; it has no section for form submissions at all. Erasure
+      deletes the merged contacts' rows. Check each table the erasure touches against the export. (M)
+      - **Done 2026-12-05:** reproduced, then built, with a request test of rows on a merged contact and a lead.
+      Technical copies are named as exclusions, not exported. Whether alerts to users and workflow runs belong in an
+      access answer is for the deployer's data-protection team; they are included.
+- [ ] CRM-T383 **Work in several time zones (CRM-R117).** Asked for by the product owner on 2026-12-05. First list every
+      date-only field, local-time schedule and figure by day or month in the service, web UI and apps, with the zone that
+      decides each today; then say, for each, whether it needs a zone of its own, and build with tests that use at least
+      two zones on different calendar days and a change of summer time. (L)
+      - **Done 2026-12-05:** the requirement and the scope statement only. No code.
+
+Renumbered on 2026-12-05: tasks first written here as CRM-T347 to CRM-T374 are CRM-T356 to CRM-T383, because
+`origin/main` had already used CRM-T347 to CRM-T355 for other work. Notes outside this repository may still use the
+old numbers.

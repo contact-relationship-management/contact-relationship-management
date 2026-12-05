@@ -18,6 +18,60 @@ export function crmApiBase(raw: string | undefined): string {
     : value.replace(/\/+$/, "");
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** The upstream URL for a proxied request, or `null` when `path` tries to escape `base`. */
+export function safeUpstreamUrl(
+  base: string,
+  path: string,
+  search: string,
+): string | null {
+  if (path.startsWith("/") || path.includes("\\") || hasControlChar(path)) {
+    return null;
+  }
+  const segments = path === "" ? [] : path.split("/");
+  for (const segment of segments) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return null;
+    }
+    if (
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      hasControlChar(decoded)
+    ) {
+      return null;
+    }
+  }
+  let baseUrl: URL;
+  let resolved: URL;
+  try {
+    baseUrl = new URL(base);
+    resolved = new URL(`${base}/${path}${search}`);
+  } catch {
+    return null;
+  }
+  const basePath = baseUrl.pathname.replace(/\/+$/, "");
+  if (
+    resolved.origin !== baseUrl.origin ||
+    (resolved.pathname !== basePath &&
+      !resolved.pathname.startsWith(`${basePath}/`))
+  ) {
+    return null;
+  }
+  return `${base}/${path}${search}`;
+}
+
 /** The upstream URL for a proxied request. */
 export function upstreamUrl(
   base: string,

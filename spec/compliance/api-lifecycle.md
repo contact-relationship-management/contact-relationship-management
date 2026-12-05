@@ -33,6 +33,18 @@ as `supported` on a refused API version, are kept as extension members.
 A `401` carries `WWW-Authenticate: Bearer`. A `429` carries `Retry-After`. A
 `409` for an idempotency key still in flight carries `Retry-After`.
 
+**A retry never makes a change twice (CRM-T52, CRM-T343).** The request's key is marked in the
+transaction of each change it commits, by the audit write every change makes. If no response is
+then stored (the process stopped, the answer was a `5xx`, or it was too large to keep), a retry gets
+`409`: with `Retry-After` for two minutes, then without it, meaning the caller must check what was
+changed and, to continue, send a new key. A request that was refused (`4xx`) or committed nothing
+can be retried with the same key. A request that has lost its key to a later one cannot commit.
+
+**Limits:** a request that commits in several steps (an import) may be partly applied when its retry
+is refused. A write that records no audit row is not marked: knowledge-base feedback, the team
+import and the inbound webhooks, so a retry of those can repeat. Mail handed to a provider before a
+commit is covered by the delivery claims, not by this key.
+
 **Limit:** the tests cover the application and router errors listed above and
 the body-size limit's `413`. The request timeout and the panic handler are not
 tested, so whether they produce a problem document is unverified.

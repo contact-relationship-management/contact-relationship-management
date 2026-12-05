@@ -2160,3 +2160,20 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("fx-row")).toHaveCount(6);
   });
 });
+
+// CRM-T342: what the proxy answers is personal data, so the browser must be told to keep none of it.
+test("every proxy answer the browser sees says no-store", async ({ page }) => {
+  await startTour(page);
+  const seen: [string, string | undefined][] = [];
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/api/proxy/"))
+      seen.push([pathname, response.headers()["cache-control"]]);
+  });
+  for (const screen of ["/contacts", "/contacts/con-1", "/deals"]) {
+    await page.goto(screen);
+    await page.waitForLoadState("networkidle");
+  }
+  expect(seen.length).toBeGreaterThan(3);
+  expect(seen.filter(([, value]) => value !== "no-store")).toEqual([]);
+});

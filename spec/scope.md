@@ -22,6 +22,10 @@ default that the rest are adapted to. In practice:
   roadmap rather than left unmentioned.
 - A feature that works for one region and not another is recorded as a
   gap, with the regions it fails, and is not described as complete.
+- A plan, project, deal, campaign or other piece of work may be in
+  **several time zones** at once: global companies, worldwide
+  nonprofits, multinational agencies and nomad workers are ordinary
+  users, not edge cases (CRM-R117).
 
 ## In scope (v1)
 

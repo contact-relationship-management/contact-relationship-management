@@ -32,7 +32,19 @@ const HEADERS: [(HeaderName, &str); 8] = [
 
 async fn set_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
+    // Public HTML pages (unsubscribe, confirm, preferences) set a stricter `default-src 'none'`
+    // CSP of their own; do not weaken it to the global `script-src https:` default.
+    let preserve_public_csp = response
+        .extensions()
+        .get::<crate::problem::PublicPage>()
+        .is_some()
+        && response
+            .headers()
+            .contains_key(header::CONTENT_SECURITY_POLICY);
     for (name, value) in &HEADERS {
+        if preserve_public_csp && *name == header::CONTENT_SECURITY_POLICY {
+            continue;
+        }
         response
             .headers_mut()
             .insert(name.clone(), HeaderValue::from_static(value));
@@ -126,5 +138,35 @@ mod tests {
     async fn a_page_that_does_not_exist_carries_them_too() {
         let headers = headers_of("/nothing-here").await;
         assert!(headers.contains_key(header::CONTENT_SECURITY_POLICY));
+    }
+
+    #[tokio::test]
+    async fn a_public_page_keeps_its_stricter_csp() {
+        let strict = "default-src 'none'; style-src 'none'; form-action 'self'";
+        let router = Router::new().route(
+            "/unsubscribe/tok",
+            get(move || async move {
+                let mut res = axum::response::IntoResponse::into_response("ok");
+                res.extensions_mut().insert(crate::problem::PublicPage);
+                res.headers_mut().insert(
+                    header::CONTENT_SECURITY_POLICY,
+                    HeaderValue::from_static(strict),
+                );
+                res
+            }),
+        );
+        let request = Request::builder()
+            .uri("/unsubscribe/tok")
+            .body(Body::empty())
+            .unwrap();
+        let headers = install(router)
+            .oneshot(request)
+            .await
+            .unwrap()
+            .into_parts()
+            .0
+            .headers;
+        assert_eq!(headers[header::CONTENT_SECURITY_POLICY], strict);
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     }
 }

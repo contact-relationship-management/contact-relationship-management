@@ -122,6 +122,8 @@ export default {
   "import.obtained": "Tanggal daftar diperoleh",
   "import.skipDup":
     "Lewati baris yang tampak seperti orang yang sudah kami kenal",
+  "import.duplicatesPartial":
+    "Pemeriksaan duplikat dibatasi. Baris yang tidak ditandai masih mungkin cocok dengan data yang sudah ada.",
   "import.commit": "Impor baris yang valid",
   "import.done.other":
     "{count} prospek diimpor. Tidak ada persetujuan yang tercatat untuk mereka.",
@@ -526,6 +528,8 @@ export default {
   "wf.title": "Aturan alur kerja",
   "wf.hint":
     "Aturan terdiri dari pemicu, kondisi, dan daftar singkat tindakan. Tidak ada yang di sini menjalankan kode atau memanggil alamat web.",
+  "wf.adminOnly":
+    "Hanya administrator yang dapat melihat atau mengubah aturan alur kerja.",
   "wf.new": "Alur kerja baru",
   "wf.name": "Nama",
   "wf.enabled": "Aktif",

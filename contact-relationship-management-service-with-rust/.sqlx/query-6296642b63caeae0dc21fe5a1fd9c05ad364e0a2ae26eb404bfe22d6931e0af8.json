@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE chain(pid) AS (SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid AS \"pid!\" FROM chain",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6296642b63caeae0dc21fe5a1fd9c05ad364e0a2ae26eb404bfe22d6931e0af8"
+}

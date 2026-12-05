@@ -285,5 +285,15 @@ mod tests {
         assert_eq!(projected(1_000, 10_000, 1_000, 2), Ok(909 + 826));
         assert_eq!(projected(1_000, 0, 0, 5), Ok(0));
         assert!(projected(i64::MAX, 10_000, 0, 2).is_err());
+        // Forecast sum overflow across multiple deals in the same currency.
+        let big = OpenDeal {
+            amount_minor: i64::MAX / 100,
+            currency: "GBP".into(),
+            probability_percent: 100,
+        };
+        let many = vec![big; 101];
+        assert!(forecast_by_currency(&many).is_err());
+        assert!(margin(i64::MAX, 20_000).is_err());
+        assert!(projected(i64::MAX, u32::MAX, 0, 50).is_err());
     }
 }

@@ -50,7 +50,7 @@ public object Money {
     /** The platform's currency for [code], or null when it has none or no fixed minor-unit digits (a fund, gold). */
     private fun knownCurrency(code: String): Currency? {
         val currency = try {
-            Currency.getInstance(code)
+            Currency.getInstance(code.uppercase(Locale.ROOT))
         } catch (_: IllegalArgumentException) {
             return null
         }

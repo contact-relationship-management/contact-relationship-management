@@ -6,7 +6,11 @@
 //! rows leaves a valid shorter chain, so operators should anchor the
 //! reported `head` hash outside the database (log shipping, WORM storage).
 
-use sha2::{Digest, Sha256};
+use super::digest;
+
+/// Before a stored hash, so that it names its algorithm. Rows hashed before this have none and are
+/// SHA-256 too (CRM-R116).
+const ALGORITHM: &str = "sha256:";
 
 /// The fields of one audit row that the hash covers.
 #[derive(Debug, Clone)]
@@ -29,35 +33,36 @@ pub struct Link<'a> {
     pub created_micros: i64,
 }
 
-fn put(hasher: &mut Sha256, field: &[u8]) {
+fn put(bytes: &mut Vec<u8>, field: &[u8]) {
     // Length-prefix every field so ("ab","c") and ("a","bc") differ.
-    hasher.update(super::bounds::len_u64(field.len()).to_be_bytes());
-    hasher.update(field);
+    bytes.extend_from_slice(&super::bounds::len_u64(field.len()).to_be_bytes());
+    bytes.extend_from_slice(field);
 }
 
-/// SHA-256 over the length-prefixed fields, lowercase hex.
+/// `sha256:` and the SHA-256 over the length-prefixed fields, lowercase hex.
 #[must_use]
 pub fn hash(link: &Link<'_>) -> String {
-    let mut hasher = Sha256::new();
-    put(&mut hasher, &link.id.to_be_bytes());
-    put(&mut hasher, link.prev_hash.as_bytes());
-    put(&mut hasher, link.entity.as_bytes());
-    put(&mut hasher, link.entity_pid.as_bytes());
-    put(&mut hasher, link.action.as_bytes());
-    put(&mut hasher, link.actor.map_or(&[][..], str::as_bytes));
+    let mut bytes = Vec::new();
+    put(&mut bytes, &link.id.to_be_bytes());
+    put(&mut bytes, link.prev_hash.as_bytes());
+    put(&mut bytes, link.entity.as_bytes());
+    put(&mut bytes, link.entity_pid.as_bytes());
+    put(&mut bytes, link.action.as_bytes());
+    put(&mut bytes, link.actor.map_or(&[][..], str::as_bytes));
     // Distinguish absent from empty.
-    put(&mut hasher, &[u8::from(link.actor.is_some())]);
-    put(&mut hasher, link.snapshot.map_or(&[][..], str::as_bytes));
-    put(&mut hasher, &[u8::from(link.snapshot.is_some())]);
-    put(&mut hasher, &link.created_micros.to_be_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
+    put(&mut bytes, &[u8::from(link.actor.is_some())]);
+    put(&mut bytes, link.snapshot.map_or(&[][..], str::as_bytes));
+    put(&mut bytes, &[u8::from(link.snapshot.is_some())]);
+    put(&mut bytes, &link.created_micros.to_be_bytes());
+    format!("{ALGORITHM}{}", digest::hex(&digest::sha256(&[&bytes])))
+}
+
+/// Whether `stored` is the hash of `link`. A value naming any other algorithm is not: it is
+/// reported as a break, never passed.
+#[must_use]
+pub fn matches(link: &Link<'_>, stored: &str) -> bool {
+    let named = hash(link);
+    stored == named || Some(stored) == named.strip_prefix(ALGORITHM)
 }
 
 /// One stored row as the verifier sees it.
@@ -90,43 +95,89 @@ impl Verdict {
     }
 }
 
-/// Verify rows ordered by ascending id.
-#[must_use]
-pub fn verify<'a>(rows: impl IntoIterator<Item = Stored<'a>>) -> Option<Verdict> {
-    let mut verdict = Verdict {
-        rows: 0,
-        legacy_rows: 0,
-        head: None,
-        first_break: None,
-    };
-    let mut expected_prev = String::new();
-    let mut chained = false;
-    for row in rows {
-        verdict.rows = verdict.rows.checked_add(1)?;
+/// Incremental verifier for audit rows ordered by ascending id, so callers can verify
+/// arbitrarily large audit tables in constant memory by streaming batches.
+#[derive(Debug, Clone)]
+pub struct ChainVerifier {
+    verdict: Verdict,
+    expected_prev: String,
+    chained: bool,
+}
+
+impl Default for ChainVerifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ChainVerifier {
+    /// Start verifying a chain from genesis.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            verdict: Verdict {
+                rows: 0,
+                legacy_rows: 0,
+                head: None,
+                first_break: None,
+            },
+            expected_prev: String::new(),
+            chained: false,
+        }
+    }
+
+    /// Feed the next row in ascending `id` order. Returns `Some(true)` to continue,
+    /// `Some(false)` when a break was detected (further rows are ignored), or `None`
+    /// on row-count overflow.
+    #[must_use]
+    pub fn feed(&mut self, row: &Stored<'_>) -> Option<bool> {
+        if self.verdict.first_break.is_some() {
+            return Some(false);
+        }
+        self.verdict.rows = self.verdict.rows.checked_add(1)?;
         let Some(stored) = row.hash else {
-            if chained {
-                verdict.first_break = Some((row.link.id, "unchained row after the chain began"));
-                return Some(verdict);
+            if self.chained {
+                self.verdict.first_break =
+                    Some((row.link.id, "unchained row after the chain began"));
+                return Some(false);
             }
-            verdict.legacy_rows = verdict.legacy_rows.checked_add(1)?;
-            continue;
+            self.verdict.legacy_rows = self.verdict.legacy_rows.checked_add(1)?;
+            return Some(true);
         };
-        chained = true;
-        if row.link.prev_hash != expected_prev {
-            verdict.first_break = Some((
+        self.chained = true;
+        if row.link.prev_hash != self.expected_prev {
+            self.verdict.first_break = Some((
                 row.link.id,
                 "previous-hash link broken (row deleted or reordered)",
             ));
-            return Some(verdict);
+            return Some(false);
         }
-        if hash(&row.link) != stored {
-            verdict.first_break = Some((row.link.id, "row content does not match its hash"));
-            return Some(verdict);
+        if !matches(&row.link, stored) {
+            self.verdict.first_break = Some((row.link.id, "row content does not match its hash"));
+            return Some(false);
         }
-        expected_prev = stored.to_string();
-        verdict.head = Some(expected_prev.clone());
+        self.expected_prev = stored.to_string();
+        self.verdict.head = Some(self.expected_prev.clone());
+        Some(true)
     }
-    Some(verdict)
+
+    /// Finish verification and return the final [`Verdict`].
+    #[must_use]
+    pub fn finish(self) -> Verdict {
+        self.verdict
+    }
+}
+
+/// Verify rows ordered by ascending id.
+#[must_use]
+pub fn verify<'a>(rows: impl IntoIterator<Item = Stored<'a>>) -> Option<Verdict> {
+    let mut verifier = ChainVerifier::new();
+    for row in rows {
+        if !verifier.feed(&row)? {
+            break;
+        }
+    }
+    Some(verifier.finish())
 }
 
 #[cfg(test)]
@@ -268,5 +319,56 @@ mod tests {
             ..a.clone()
         };
         assert_ne!(hash(&a), hash(&some_empty));
+    }
+
+    #[test]
+    fn streaming_verifier_stops_after_first_break() {
+        fn to_stored(r: &Row) -> Stored<'_> {
+            Stored {
+                link: link(r),
+                hash: r.hash.as_deref(),
+            }
+        }
+        let mut rows = chain(3);
+        rows[1].action = "tampered".into();
+        let mut verifier = ChainVerifier::default();
+        assert_eq!(verifier.feed(&to_stored(&rows[0])), Some(true));
+        assert_eq!(verifier.feed(&to_stored(&rows[1])), Some(false));
+        assert_eq!(verifier.feed(&to_stored(&rows[2])), Some(false));
+        let verdict = verifier.finish();
+        assert!(!verdict.ok());
+        assert_eq!(verdict.first_break.map(|b| b.0), Some(2));
+        assert_eq!(verdict.rows, 2);
+    }
+
+    /// CRM-R116: a hash names its algorithm; one from before it did still verifies, and one naming
+    /// anything else is a break.
+    #[test]
+    fn a_hash_names_its_algorithm_and_an_unknown_one_is_a_break() {
+        let link = Link {
+            id: 1,
+            prev_hash: "",
+            entity: "contact",
+            entity_pid: "p",
+            action: "created",
+            actor: None,
+            snapshot: None,
+            created_micros: 0,
+        };
+        let named = hash(&link);
+        let bare = named.strip_prefix(ALGORITHM).unwrap();
+        assert_eq!(bare.len(), 64);
+        // Declared before the closure, which borrows them for as long as it borrows `named`.
+        let unknown = [format!("sha512:{bare}"), format!("sha256:sha256:{bare}")];
+        let stored = |hash| Stored {
+            link: link.clone(),
+            hash: Some(hash),
+        };
+        for good in [named.as_str(), bare] {
+            assert!(verify([stored(good)]).ok(), "{good}");
+        }
+        for bad in &unknown {
+            assert!(!verify([stored(bad)]).ok(), "{bad}");
+        }
     }
 }

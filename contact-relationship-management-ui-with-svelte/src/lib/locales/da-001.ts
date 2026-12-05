@@ -127,6 +127,8 @@ export default {
   "import.source": "Hvor listen kommer fra",
   "import.obtained": "Dato for modtagelse af listen",
   "import.skipDup": "Udelad rækker, der ligner nogen, vi allerede kender",
+  "import.duplicatesPartial":
+    "Dubletkontrollen var begrænset. En række uden markering kan stadig svare til en post, du allerede har.",
   "import.commit": "Importér de gyldige rækker",
   "import.done.one":
     "Importerede {count} lead. Der er ikke registreret noget samtykke for det.",
@@ -531,6 +533,7 @@ export default {
   "wf.title": "Arbejdsgangsregler",
   "wf.hint":
     "En regel består af en udløser, betingelser og en kort liste af handlinger. Intet her kører kode eller kalder en webadresse.",
+  "wf.adminOnly": "Kun en administrator kan se eller ændre arbejdsgangsregler.",
   "wf.new": "Ny arbejdsgang",
   "wf.name": "Navn",
   "wf.enabled": "Til",

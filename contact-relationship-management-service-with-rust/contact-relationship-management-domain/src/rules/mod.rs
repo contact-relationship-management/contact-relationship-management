@@ -16,6 +16,7 @@ pub mod column_names;
 pub mod consent_regime;
 pub mod currency;
 pub mod custom_fields;
+pub mod digest;
 pub mod employment_check;
 pub mod engagement;
 pub mod external_links;

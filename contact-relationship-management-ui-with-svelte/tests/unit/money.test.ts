@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   MINOR_UNITS,
   currencyCode,
+  currentLocale,
   exponentOf,
   formMinor,
   formMinorText,
@@ -18,6 +19,7 @@ import {
   minorToMajor,
   money,
   parseAmount,
+  parseDecimalInput,
   signedMoney,
   toMinor,
 } from "../../src/lib/money";
@@ -217,6 +219,14 @@ describe("formMinor", () => {
     expect(() => formMinor("10", undefined, "en-001")).toThrow(PageError);
     expect(() => formMinor("ten", "EUR", "en-001")).toThrow(PageError);
   });
+  it("refuses an amount it would have to round (CRM-T368)", () => {
+    expect(formMinor("90071992547409.91", "EUR", "en-001").minor).toBe(
+      9007199254740991,
+    );
+    for (const text of ["90071992547409.92", "90071992547409.93", "1.005"]) {
+      expect(() => formMinor(text, "EUR", "en-001"), text).toThrow(PageError);
+    }
+  });
 });
 
 describe("formMinorText", () => {
@@ -244,6 +254,16 @@ describe("currencyCode", () => {
     expect(currencyCode("")).toBeNull();
     expect(currencyCode("EU")).toBeNull();
     expect(currencyCode("E1R")).toBeNull();
+  });
+});
+
+describe("fallback paths for invalid locales", () => {
+  it("reads the current locale and degrades gracefully when Intl rejects a locale tag", () => {
+    expect(currentLocale()).toBeTruthy();
+    expect(money(100, "USD", "bad_locale_tag!")).toBe("USD 100");
+    expect(minorToInput(125, "USD", "bad_locale_tag!")).toBe("1.25");
+    expect(minorToInput("125", "USD", "bad_locale_tag!")).toBe("125");
+    expect(parseDecimalInput("12.34", "bad_locale_tag!")).toBe("12.34");
   });
 });
 

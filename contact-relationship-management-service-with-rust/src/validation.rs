@@ -344,4 +344,52 @@ mod tests {
         p.cap_list("alerts", &[String::new()]);
         assert_eq!(p.into_vec().len(), 1);
     }
+
+    #[test]
+    fn currency_mask_optional_and_list_limits_are_checked() {
+        let mut p = Problems::new();
+        p.push("whole request problem");
+        p.currency("currency", "GBP");
+        p.currency("currency", "NOTACURRENCY");
+        p.not_masked("email", crate::auth::MASKED);
+        p.not_masked("email", "ada@example.org");
+        p.cap_opt("notes", None);
+        p.cap_opt("notes", Some(&"a".repeat(MAX_TEXT_LEN + 1)));
+        p.token_opt("status", &["open", "closed"], None);
+        p.token_opt("status", &["open", "closed"], Some("invalid"));
+        let too_many = vec!["ok".to_string(); MAX_ARRAY_LEN + 1];
+        p.cap_list("tags", &too_many);
+        p.cap_list("tags", &["x".repeat(MAX_ITEM_LEN + 1)]);
+        let problems = p.0.clone();
+        assert!(problems.iter().any(|f| f.pointer.is_none()));
+        assert!(
+            problems
+                .iter()
+                .any(|f| f.pointer.as_deref() == Some("/currency"))
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|f| f.pointer.as_deref() == Some("/email"))
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|f| f.pointer.as_deref() == Some("/notes"))
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|f| f.pointer.as_deref() == Some("/status"))
+        );
+        assert!(
+            problems
+                .iter()
+                .filter(|f| f.pointer.as_deref() == Some("/tags"))
+                .count()
+                >= 2
+        );
+        assert!(Problems::new().finish().is_ok());
+        assert!(p.finish().is_err());
+    }
 }

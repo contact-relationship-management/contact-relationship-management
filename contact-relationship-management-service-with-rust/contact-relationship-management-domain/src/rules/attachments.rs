@@ -234,6 +234,11 @@ mod tests {
         assert!(check("a.txt", b"", 100).is_err());
         assert!(check("a.txt", &[b'x'; 101], 100).is_err());
         assert!(check("a.txt", &[b'x'; 100], 100).is_ok());
+        assert!(
+            check("bad.exe", b"hello", 100)
+                .unwrap_err()
+                .contains("not accepted")
+        );
     }
 
     #[test]

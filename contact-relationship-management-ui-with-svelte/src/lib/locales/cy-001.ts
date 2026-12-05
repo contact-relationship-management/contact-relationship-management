@@ -158,6 +158,8 @@ export default {
   "import.source": "O ble daeth y rhestr",
   "import.obtained": "Dyddiad cael y rhestr",
   "import.skipDup": "Hepgor rhesi sy'n edrych fel rhywun rydym yn ei adnabod",
+  "import.duplicatesPartial":
+    "Roedd y gwiriad dyblygion yn gyfyngedig. Gall rhes heb ei marcio gyfateb o hyd i gofnod sydd gennych eisoes.",
   "import.commit": "Mewnforio'r rhesi dilys",
   "import.done.zero":
     "Mewnforiwyd {count} arweinydd. Ni chofnodir unrhyw gydsyniad ar eu cyfer.",
@@ -569,6 +571,7 @@ export default {
   "wf.title": "Rheolau llif gwaith",
   "wf.hint":
     "Mae rheol yn sbardun, amodau a rhestr fer o gamau gweithredu. Nid oes dim yma'n rhedeg cod nac yn galw cyfeiriad gwe.",
+  "wf.adminOnly": "Dim ond gweinyddwr all weld neu newid rheolau llif gwaith.",
   "wf.new": "Llif gwaith newydd",
   "wf.name": "Enw",
   "wf.enabled": "Ymlaen",

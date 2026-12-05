@@ -10,7 +10,7 @@ struct ServerURLTests {
         #expect(try ServerURL("https://crm.example.org/crm/").description == "https://crm.example.org/crm")
     }
 
-    @Test(arguments: ["http://localhost:5160", "http://127.0.0.1:5160", "http://[::1]:5160", "http://10.0.2.2:5160"])
+    @Test(arguments: ["http://localhost:5160", "http://127.0.0.1:5160", "http://[::1]:5160"])
     func acceptsHTTPToLoopback(_ text: String) throws {
         #expect(try ServerURL(text).description == text)
     }
@@ -18,6 +18,7 @@ struct ServerURLTests {
     @Test func refusesAndNeverCorrects() {
         #expect(throws: ServerURLError.empty) { try ServerURL("") }
         #expect(throws: ServerURLError.notHTTPS) { try ServerURL("http://crm.example.org") }
+        #expect(throws: ServerURLError.notHTTPS) { try ServerURL("http://10.0.2.2:5160") }
         #expect(throws: ServerURLError.notHTTPS) { try ServerURL("ftp://crm.example.org") }
         #expect(throws: ServerURLError.unreadable) { try ServerURL("crm.example.org") }
         #expect(throws: ServerURLError.hasCredentials) { try ServerURL("https://user:pw@crm.example.org") }
@@ -41,6 +42,7 @@ struct MoneyTests {
         #expect(try Money.format(minorText: "-5", currency: "USD", locale: us) == "-$0.05")
         #expect(try Money.format(minorText: "1500", currency: "JPY", locale: us) == "¥1,500")
         #expect(try Money.format(minorText: "1234", currency: "KWD", locale: us)?.contains("1.234") == true)
+        #expect(try Money.decimal(minorText: "1234", currency: "IQD").description == "1.234")
     }
 
     @Test func keepsEveryDigitOfTheLargestInt64() throws {

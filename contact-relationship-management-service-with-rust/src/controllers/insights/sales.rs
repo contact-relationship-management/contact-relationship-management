@@ -254,14 +254,21 @@ pub(super) struct FollowupsQuery {
 pub(super) async fn followups(
     axa::extract::Query(query): axa::extract::Query<FollowupsQuery>,
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     // The caller's day (CRM-T179), as attainment's.
     let today =
         crate::controllers::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     let horizon = today.checked_add_days(30).or_overflow("horizon")?;
-    let rows: Vec<activities::Model> =
+    let raw: Vec<activities::Model> =
         rows::open_dated_activities(db::pool(&ctx), query.kind.as_deref()).await?;
+    let rows: Vec<activities::Model> =
+        crate::controllers::relationships::readable_activities(db::pool(&ctx), &caller, raw)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
     let view = |activity: &activities::Model| Followup {
         pid: activity.pid,
         kind: activity.kind.clone(),
@@ -314,9 +321,14 @@ pub(super) async fn followups(
 /// findings over the open pipeline: no invented health score, just
 /// what each rule matched.
 #[debug_handler]
+#[expect(
+    clippy::too_many_lines,
+    reason = "single pass evaluating open-deal and lead hygiene rules with per-record ABAC"
+)]
 pub(super) async fn pipeline_hygiene(
     axa::extract::Query(query): axa::extract::Query<DaysQuery>,
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let threshold = days_or(query.days, 14)?;
@@ -338,11 +350,19 @@ pub(super) async fn pipeline_hygiene(
     };
     let mut findings: Vec<HygieneFinding> = Vec::new();
     for deal in &open {
+        let Ok(obligations) = auth::authorize_record(
+            &caller,
+            authentication_verifier::Action::Read,
+            &auth::deal_resource_attrs(deal),
+        ) else {
+            continue;
+        };
+        let masked = obligations.iter().any(|o| o == "mask");
         let deal_ref = HygieneDeal {
             pid: deal.pid,
             name: deal.name.clone(),
         };
-        if deal.amount_minor == 0 {
+        if !masked && deal.amount_minor == 0 {
             findings.push(HygieneFinding::on_deal(
                 "open_deal_without_amount",
                 "an open deal carries no amount (forecast blind spot)".to_string(),
@@ -381,6 +401,15 @@ pub(super) async fn pipeline_hygiene(
         .iter()
         .filter(|l| matches!(l.status.as_str(), "new" | "contacted"))
     {
+        if auth::authorize_record(
+            &caller,
+            authentication_verifier::Action::Read,
+            &auth::lead_resource_attrs(lead),
+        )
+        .is_err()
+        {
+            continue;
+        }
         let untouched = match last_touch("lead", lead.pid) {
             Some(at) => crate::time::whole_days(now.duration_since(at)) > threshold,
             None => crate::time::whole_days(now.duration_since(lead.created_at)) > threshold,

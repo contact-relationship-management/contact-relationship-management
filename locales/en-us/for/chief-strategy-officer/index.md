@@ -1,7 +1,7 @@
 # For the Chief Strategy Officer
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## The strategic question
 
@@ -48,8 +48,8 @@ needs this and what they would require, not on certifications nobody has asked f
    decide whether B is possible at all.
 2. Real email provider (T39) once a vendor and data-processing terms are
    chosen; the sender seam and an SMTP path exist and run against a local test server, with a signed unsubscribe link, a suppression list and a generic signed outcome webhook, but no provider is integrated yet ([roadmap](../../../../spec/roadmap.md)).
-3. Prove release signing with a first tagged release (T49): table stakes for
-   procurement. The workflow is built; it has not run.
+3. Release signing and provenance are in place (T49; the provenance of v0.4.0
+   was checked on 2026-12-05). A reviewer's check of the API draft remains.
 4. Only then the product features on the roadmap (attribution, territories,
    business-hours SLA clocks, public knowledge-base portal).
 

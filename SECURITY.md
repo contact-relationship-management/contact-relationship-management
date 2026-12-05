@@ -24,9 +24,12 @@ A vulnerability is still worth reporting now: the policy applies to the code as 
 
 In scope:
 
-- The Rust service (`contact-relationship-management-service-with-rust`) and the matcher library
-  (`contact-relationship-management-matcher-with-rust`).
+- The Rust service (`contact-relationship-management-service-with-rust`), domain library
+  (`contact-relationship-management-service-with-rust/contact-relationship-management-domain`),
+  and matcher library (`contact-relationship-management-matcher-with-rust`).
 - The Svelte UI (`contact-relationship-management-ui-with-svelte`), including its server-side proxy.
+- The iOS Swift app (`contact-relationship-management-mobile-app-with-swift`) and Android Kotlin app
+  (`contact-relationship-management-mobile-app-with-kotlin`).
 - The project website (`contact-relationship-management.github.io`).
 - The container images published from this repository, the release workflow and its signatures and
   provenance, and the other GitHub Actions workflows.
@@ -123,7 +126,7 @@ whatever its score. These are the controls the project's
 ## Supported versions
 
 Only the latest commit on `main` is supported. A fix lands on `main` first and is released in the
-next tag; earlier releases are not patched. The latest release is v0.3.0 (2026-11-24); v0.2.0 was the first on axa; v0.1.5 and earlier differ from
+next tag; earlier releases are not patched. The latest release is v0.4.0 (2026-11-30); v0.2.0 was the first on axa; v0.1.5 and earlier differ from
 `main` in their configuration and probes.
 
 ## Safe harbour

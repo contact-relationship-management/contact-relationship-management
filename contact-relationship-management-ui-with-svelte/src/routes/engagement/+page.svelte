@@ -10,7 +10,7 @@
   import DataTable from "#lib/components/DataTable.svelte";
   import { cadence, engagementWorkload, membersHealth } from "#lib/api/crm.js";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
-  import { formatDate } from "#lib/locale-format.js";
+  import { formatDate, formatDateTime } from "#lib/locale-format.js";
 
   type Cadence = Awaited<ReturnType<typeof cadence>>;
   type Workload = Awaited<ReturnType<typeof engagementWorkload>>;
@@ -116,6 +116,7 @@
   <h2>{t("engage.cadence")}</h2>
   <p class="muted">
     {aging.derivation} · {tf("engage.threshold", { days: aging.threshold_days })}
+    {#if aging.as_of}· {t("rpt.asOf")}: {formatDateTime(aging.as_of)}{/if}
   </p>
   <p data-testid="cadence-coverage">
     {tn("engage.noNextTouch", aging.contacts_without_next_touch, {
@@ -142,7 +143,10 @@
 
 {#if workload}
   <h2>{tf("engage.workload", { days: workload.window_days })}</h2>
-  <p class="muted">{workload.note}</p>
+  <p class="muted">
+    {workload.note}
+    {#if workload.as_of}· {t("rpt.asOf")}: {formatDateTime(workload.as_of)}{/if}
+  </p>
   <p data-testid="workload-touches">
     {tn("engage.touches", workload.touches, { count: workload.touches })}
   </p>
@@ -170,6 +174,7 @@
       count: members.silent_accounts,
       days: members.threshold_days,
     })}
+    {#if members.as_of}· {t("rpt.asOf")}: {formatDateTime(members.as_of)}{/if}
   </p>
   <DataTable
     label={t("engage.memberHealth")}

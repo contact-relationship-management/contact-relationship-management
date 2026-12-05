@@ -14,13 +14,19 @@
   let results = $state<KbListing[] | null>(null);
   let error = $state<string | null>(null);
 
+  let searchSeq = 0;
+
   async function search(q: string) {
+    const seq = ++searchSeq;
     error = null;
     try {
-      results = await kbSearch(q);
+      const next = await kbSearch(q);
+      if (seq === searchSeq) results = next;
     } catch (cause) {
-      results = null;
-      error = errorMessage(cause);
+      if (seq === searchSeq) {
+        results = null;
+        error = errorMessage(cause);
+      }
     }
   }
 

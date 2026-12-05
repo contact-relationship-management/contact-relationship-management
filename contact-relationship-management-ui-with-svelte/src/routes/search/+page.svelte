@@ -13,17 +13,25 @@
   type Hit = { id: string; title: string; detail: string; href: string };
   type Group = { key: StringKey; hits: Hit[] };
 
+  function safeDecode(raw: string): string {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+
   // The header sends `?q=ada`, or a bare `?ada` (the old contact search).
   const query = $derived(
-    (page.url.searchParams.get("q") ?? decodeURIComponent(page.url.search.slice(1))).trim(),
+    (page.url.searchParams.get("q") ?? safeDecode(page.url.search.slice(1))).trim(),
   );
 
   // The service searches names and titles (accent-blind, typo-tolerant) and leaves out what the
   // caller may not read; the page only groups the hits and links to each record.
   const KINDS: { kind: string; key: StringKey; href: (pid: string) => string }[] = [
     { kind: "contact", key: "nav.contacts", href: (p) => `/contacts/${p}` },
-    { kind: "account", key: "nav.accounts", href: () => "/accounts" },
-    { kind: "lead", key: "nav.leads", href: () => "/leads" },
+    { kind: "account", key: "nav.accounts", href: (p) => `/accounts/${p}` },
+    { kind: "lead", key: "nav.leads", href: (p) => `/leads/${p}` },
     { kind: "deal", key: "nav.deals", href: (p) => `/deals/${p}` },
     { kind: "ticket", key: "nav.tickets", href: () => "/tickets" },
     { kind: "campaign", key: "nav.campaigns", href: () => "/campaigns" },

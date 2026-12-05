@@ -13,7 +13,7 @@
     stakeholdersView,
   } from "#lib/api/crm.js";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
-  import { arrow } from "#lib/locale-format.js";
+  import { arrow, formatDateTime } from "#lib/locale-format.js";
 
   type Stakeholders = Awaited<ReturnType<typeof stakeholdersView>>;
   type Partnerships = Awaited<ReturnType<typeof partnershipsRegister>>;
@@ -72,7 +72,10 @@
 
 {#if stakeholders}
   <h2>{t("partner.register")}</h2>
-  <p class="muted">{stakeholders.note}</p>
+  <p class="muted">
+    {stakeholders.note}
+    {#if stakeholders.as_of}· {t("rpt.asOf")}: {formatDateTime(stakeholders.as_of)}{/if}
+  </p>
   <div class="cols" data-testid="stakeholder-register">
     {#each Object.entries(stakeholders.by_role) as [role, rows] (role)}
       {#if rows.length > 0}
@@ -128,6 +131,7 @@
     {#each Object.entries(partnerships.by_stage) as [stage, count] (stage)}
       {stage}: {count}&nbsp;
     {/each}
+    {#if partnerships.as_of}· {t("rpt.asOf")}: {formatDateTime(partnerships.as_of)}{/if}
   </p>
   <DataTable
     label={t("partner.partnerships")}
@@ -145,6 +149,7 @@
       count: memberships.memberships,
       days: memberships.window_days,
     })}
+    {#if memberships.as_of}· {t("rpt.asOf")}: {formatDateTime(memberships.as_of)}{/if}
   </p>
   <h3>{t("partner.renewalsDue")}</h3>
   <DataTable

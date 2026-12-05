@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,8 +50,9 @@ fun CrmApp(model: CrmViewModel) {
                         title = { Text(title(screen)) },
                         navigationIcon = {
                             if (screen !is Screen.Home) {
+                                val backArrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "›" else "‹"
                                 IconButton(onClick = { model.back() }) {
-                                    Text("‹", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = back })
+                                    Text(backArrow, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = back })
                                 }
                             }
                         },

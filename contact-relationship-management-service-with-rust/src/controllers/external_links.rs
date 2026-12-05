@@ -71,22 +71,16 @@ async fn check_subject(
             .await?
         }
         "deal" => {
-            sqlx::query_scalar!(
-                "SELECT EXISTS (SELECT 1 FROM deals WHERE pid = $1 AND deleted_at IS NULL) \
-             AS \"found!\"",
-                pid,
-            )
-            .fetch_one(pool)
-            .await?
+            let deal = rows::deal(pool, pid).await?.ok_or(Error::NotFound)?;
+            auth::authorize_record(caller, action, &auth::deal_resource_attrs(&deal))
+                .map_err(record_rejection)?;
+            return Ok(());
         }
         _ => {
-            sqlx::query_scalar!(
-                "SELECT EXISTS (SELECT 1 FROM leads WHERE pid = $1 AND deleted_at IS NULL) \
-             AS \"found!\"",
-                pid,
-            )
-            .fetch_one(pool)
-            .await?
+            let lead = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
+            auth::authorize_record(caller, action, &auth::lead_resource_attrs(&lead))
+                .map_err(record_rejection)?;
+            return Ok(());
         }
     };
     if !found {
@@ -236,16 +230,41 @@ async fn remove(
         "deal" => "deal",
         _ => "lead",
     };
-    if kind == "contact" {
-        let contact = rows::contact(&mut *txn, link.subject_pid)
-            .await?
-            .ok_or(Error::NotFound)?;
-        auth::authorize_record(
-            &caller,
-            authentication_verifier::Action::Write,
-            &auth::contact_resource_attrs(&contact),
-        )
-        .map_err(record_rejection)?;
+    match kind {
+        "contact" => {
+            let contact = rows::contact(&mut *txn, link.subject_pid)
+                .await?
+                .ok_or(Error::NotFound)?;
+            auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Write,
+                &auth::contact_resource_attrs(&contact),
+            )
+            .map_err(record_rejection)?;
+        }
+        "deal" => {
+            let deal = rows::deal(&mut *txn, link.subject_pid)
+                .await?
+                .ok_or(Error::NotFound)?;
+            auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Write,
+                &auth::deal_resource_attrs(&deal),
+            )
+            .map_err(record_rejection)?;
+        }
+        "lead" => {
+            let lead = rows::lead(&mut *txn, link.subject_pid)
+                .await?
+                .ok_or(Error::NotFound)?;
+            auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Write,
+                &auth::lead_resource_attrs(&lead),
+            )
+            .map_err(record_rejection)?;
+        }
+        _ => {}
     }
     sqlx::query!("DELETE FROM external_links WHERE id = $1", link.id)
         .execute(&mut *txn)

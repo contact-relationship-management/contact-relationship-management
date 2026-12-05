@@ -874,5 +874,7 @@ mod tests {
         let done = convert_dated(&deals, "GBP", &rates);
         assert_eq!(done.total, 3);
         assert!(done.used[0].1.inverted);
+        // Whole part overflowing i64 is refused with the same parse error.
+        assert!(parse_rate("999999999999999999999999").is_err());
     }
 }

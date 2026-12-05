@@ -78,25 +78,33 @@ async fn open_delivery(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
-    let deal = sqlx::query!(
-        "SELECT name, won, amount_minor, trim(currency) AS \"currency!\" FROM deals \
-         WHERE pid = $1 AND deleted_at IS NULL",
-        pid,
-    )
-    .fetch_optional(pool)
-    .await?
-    .ok_or(Error::NotFound)?;
+    let deal = crate::models::rows::deal(pool, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let attrs = crate::auth::deal_resource_attrs(&deal);
+    crate::auth::authorize_record(&caller, authentication_verifier::Action::Write, &attrs)
+        .map_err(super::record_rejection)?;
+    let read_obligations =
+        crate::auth::authorize_record(&caller, authentication_verifier::Action::Read, &attrs)
+            .map_err(super::record_rejection)?;
+    if read_obligations.iter().any(|o| o == "mask") {
+        return Err(super::record_rejection((
+            axum::http::StatusCode::FORBIDDEN,
+            "opening a delivery discloses the deal amount and needs an unmasked read".to_string(),
+        )));
+    }
     if !deal.won {
         return Err(super::unprocessable("only a won deal opens a delivery"));
     }
+    let currency = deal.currency.trim();
     let idea = IdeaView {
         title: format!("Deliver: {}", deal.name)
             .chars()
             .take(MAX_TITLE)
             .collect(),
         pitch: format!(
-            "Won deal {pid} in the CRM: {} minor units of {}.",
-            deal.amount_minor, deal.currency
+            "Won deal {pid} in the CRM: {} minor units of {currency}.",
+            deal.amount_minor
         ),
         tags: vec!["crm".to_string(), "won-deal".to_string()],
     };

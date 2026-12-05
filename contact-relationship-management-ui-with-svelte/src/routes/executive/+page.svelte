@@ -35,31 +35,50 @@
   let from = $state("");
   let to = $state("");
 
+  let windowSeq = 0;
+
   async function showWindow() {
+    const seq = ++windowSeq;
     error = null;
     try {
       const window = { from, to };
-      [pack, attainment] = await Promise.all([executivePack(window), slaAttainment(window)]);
+      const [nextPack, nextAttainment] = await Promise.all([
+        executivePack(window),
+        slaAttainment(window),
+      ]);
+      if (seq === windowSeq) {
+        pack = nextPack;
+        attainment = nextAttainment;
+      }
     } catch (cause) {
-      error = errorMessage(cause);
+      if (seq === windowSeq) error = errorMessage(cause);
     }
   }
   let error = $state<string | null>(null);
 
   $effect(() => {
+    const seq = ++windowSeq;
+    let active = true;
     void (async () => {
       try {
-        pack = await executivePack();
+        const nextPack = await executivePack();
+        if (active && seq === windowSeq) pack = nextPack;
         const aging = await staleDeals();
+        if (!active) return;
         stale = aging.deals.filter((deal) => deal.stale);
         staleDerivation = aging.derivation;
         findings = (await pipelineHygiene()).findings;
+        if (!active) return;
         trends = await forecastTrends();
-        attainment = await slaAttainment();
+        const nextAttainment = await slaAttainment();
+        if (active && seq === windowSeq) attainment = nextAttainment;
       } catch (cause) {
-        error = errorMessage(cause);
+        if (active && seq === windowSeq) error = errorMessage(cause);
       }
     })();
+    return () => {
+      active = false;
+    };
   });
 
   const staleColumns = $derived([
@@ -114,9 +133,12 @@
     (trends?.series ?? []).map((snap) => ({
       id: snap.taken_on,
       taken: snap.taken_on,
-      totals: Object.entries(snap.totals)
-        .map(([currency, minor]) => money(minor, currency, i18n.locale))
-        .join(" "),
+      totals:
+        snap.totals === null
+          ? "—"
+          : Object.entries(snap.totals)
+              .map(([currency, minor]) => money(minor, currency, i18n.locale))
+              .join(" "),
     })),
   );
 </script>
@@ -142,6 +164,7 @@
 {#if pack}
   <p class="muted" data-testid="exec-window">
     {tf("exec.window", { range: formatDateRange(pack.window.from, pack.window.to) })} · {pack.note}
+    {#if pack.as_of}· {t("rpt.asOf")}: {formatDateTime(pack.as_of)}{/if}
   </p>
   <section class="tiles" data-testid="exec-tiles">
     <div class="tile"><strong>{pack.deals_won}</strong><span>{t("exec.won")}</span></div>
@@ -153,11 +176,15 @@
   </section>
   <p data-testid="exec-won-value">
     {t("exec.wonValue")}
-    {#each Object.entries(pack.won_value_by_currency_minor) as [currency, minor] (currency)}
-      <strong>{money(minor, currency, i18n.locale)}</strong>&nbsp;<wbr />
+    {#if pack.won_value_by_currency_minor === null}
+      <span class="muted">—</span>
     {:else}
-      <span class="muted">{t("exec.noneInWindow")}</span>
-    {/each}
+      {#each Object.entries(pack.won_value_by_currency_minor) as [currency, minor] (currency)}
+        <strong>{money(minor, currency, i18n.locale)}</strong>&nbsp;<wbr />
+      {:else}
+        <span class="muted">{t("exec.noneInWindow")}</span>
+      {/each}
+    {/if}
   </p>
   {#if Object.keys(pack.lost_reasons).length > 0}
     <p data-testid="exec-lost-reasons">
@@ -171,7 +198,10 @@
 
 {#if attainment}
   <h2>{t("exec.attainment")}</h2>
-  <p class="muted">{attainment.derivation}</p>
+  <p class="muted">
+    {attainment.derivation}
+    {#if attainment.as_of}· {t("rpt.asOf")}: {formatDateTime(attainment.as_of)}{/if}
+  </p>
   <section class="tiles" data-testid="exec-attainment">
     {#each [["exec.firstResponseMet", attainment.first_response], ["exec.resolutionMet", attainment.resolution]] as const as [label, m] (label)}
       <div class="tile">
@@ -209,7 +239,10 @@
 
 {#if trends}
   <h2>{t("exec.trend")}</h2>
-  <p class="muted">{trends.note}</p>
+  <p class="muted">
+    {trends.note}
+    {#if trends.as_of}· {t("rpt.asOf")}: {formatDateTime(trends.as_of)}{/if}
+  </p>
   <DataTable
     label={t("exec.trend")}
     columns={trendColumns}

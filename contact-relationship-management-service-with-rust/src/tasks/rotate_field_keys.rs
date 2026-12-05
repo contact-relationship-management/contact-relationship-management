@@ -8,17 +8,27 @@ use axa::prelude::*;
 use axa::task::{TaskInfo, Vars};
 use sqlx::{AssertSqlSafe, PgPool};
 
+use crate::arith::Tally;
 use crate::crypto;
 
-/// The encrypted columns: `(table, column)`.
-pub const ENCRYPTED_COLUMNS: [(&str, &str); 2] =
-    [("contacts", "preferred_channel"), ("activities", "summary")];
+/// The non-null encrypted columns: `(table, column)`.
+pub const ENCRYPTED_COLUMNS: [(&str, &str); 3] = [
+    ("contacts", "preferred_channel"),
+    ("activities", "summary"),
+    ("webhook_subscriptions", "secret"),
+];
+
+/// Nullable encrypted columns: `(table, column)`.
+pub const NULLABLE_ENCRYPTED_COLUMNS: [(&str, &str); 1] =
+    [("webhook_subscriptions", "previous_secret")];
 
 /// Re-seal every encrypted column; returns the rows changed per column.
 ///
-/// The two sealed columns are named from [`ENCRYPTED_COLUMNS`] at run time, so their statements
-/// are not checked by the `sqlx` macros (CRM-D24); they read the stored text as it is, every row,
-/// deleted or not, rather than through `EncryptedText`.
+/// The sealed columns are named from [`ENCRYPTED_COLUMNS`] and [`NULLABLE_ENCRYPTED_COLUMNS`] at
+/// run time, so their statements are not checked by the `sqlx` macros (CRM-D24); they read the
+/// stored text as it is, every row, deleted or not, rather than through `EncryptedText`. Every
+/// update compares against the previously read stored value (`AND {column} = $3`) so a concurrent
+/// write (which is already sealed under the active key) is never overwritten with stale plaintext.
 ///
 /// # Errors
 ///
@@ -44,24 +54,63 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
                     .map_err(|e| format!("{table}.{column} row {id}: {e}"))?;
                 updates.push((
                     *id,
+                    stored.as_str(),
                     ring.seal(&plain)
                         .map_err(|e| format!("{table}.{column} row {id}: {e}"))?,
                 ));
             }
         }
-        let update = format!("UPDATE {table} SET {column} = $1 WHERE id = $2");
-        for (id, sealed) in &updates {
-            sqlx::query(AssertSqlSafe(update.as_str()))
+        let update = format!("UPDATE {table} SET {column} = $1 WHERE id = $2 AND {column} = $3");
+        let mut changed = 0_u64;
+        for (id, prior, sealed) in &updates {
+            let n = sqlx::query(AssertSqlSafe(update.as_str()))
                 .bind(sealed)
                 .bind(id)
+                .bind(prior)
                 .execute(pool)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.to_string())?
+                .rows_affected();
+            changed = changed.tally(n);
         }
-        report.push((
-            format!("{table}.{column}"),
-            crate::rules::bounds::len_u64(updates.len()),
-        ));
+        report.push((format!("{table}.{column}"), changed));
+    }
+    for (table, column) in NULLABLE_ENCRYPTED_COLUMNS {
+        let select = format!(
+            "SELECT id, {column} AS value FROM {table} WHERE {column} IS NOT NULL ORDER BY id"
+        );
+        let rows: Vec<(i32, String)> = sqlx::query_as(AssertSqlSafe(select))
+            .fetch_all(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut updates = Vec::new();
+        for (id, stored) in &rows {
+            if ring.needs_rotation(stored) {
+                let plain = ring
+                    .open(stored)
+                    .map_err(|e| format!("{table}.{column} row {id}: {e}"))?;
+                updates.push((
+                    *id,
+                    stored.as_str(),
+                    ring.seal(&plain)
+                        .map_err(|e| format!("{table}.{column} row {id}: {e}"))?,
+                ));
+            }
+        }
+        let update = format!("UPDATE {table} SET {column} = $1 WHERE id = $2 AND {column} = $3");
+        let mut changed = 0_u64;
+        for (id, prior, sealed) in &updates {
+            let n = sqlx::query(AssertSqlSafe(update.as_str()))
+                .bind(sealed)
+                .bind(id)
+                .bind(prior)
+                .execute(pool)
+                .await
+                .map_err(|e| e.to_string())?
+                .rows_affected();
+            changed = changed.tally(n);
+        }
+        report.push((format!("{table}.{column}"), changed));
     }
     report.push((
         "custom_field_values.value (sensitive fields)".to_string(),
@@ -88,22 +137,26 @@ async fn rotate_custom(pool: &PgPool, ring: &crypto::Keyring) -> std::result::Re
                 .map_err(|e| format!("custom_field_values row {}: {e}", row.id))?;
             updates.push((
                 row.id,
+                row.value.as_str(),
                 ring.seal(&plain)
                     .map_err(|e| format!("custom_field_values row {}: {e}", row.id))?,
             ));
         }
     }
-    for (id, sealed) in &updates {
-        sqlx::query!(
-            "UPDATE custom_field_values SET value = $1 WHERE id = $2",
-            sealed,
-            id
-        )
-        .execute(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut changed = 0_u64;
+    for (id, prior, sealed) in &updates {
+        let n =
+            sqlx::query("UPDATE custom_field_values SET value = $1 WHERE id = $2 AND value = $3")
+                .bind(sealed)
+                .bind(id)
+                .bind(prior)
+                .execute(pool)
+                .await
+                .map_err(|e| e.to_string())?
+                .rows_affected();
+        changed = changed.tally(n);
     }
-    Ok(crate::rules::bounds::len_u64(updates.len()))
+    Ok(changed)
 }
 
 /// The task wrapper.

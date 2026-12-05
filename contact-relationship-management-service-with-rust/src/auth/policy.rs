@@ -11,18 +11,21 @@ use super::{Verifier, bearer_claims};
 /// Path suffixes of this crate's **destructive named POSTs** (per
 /// `authorization-attributes.md` §2, fixed family-wide): record merge
 /// (`POST /api/wards/merge`, live today), batch deduplicate, and bulk
-/// import — the latter two listed ahead of the corresponding features
-/// (dedup scan and bulk import are §13 work), so the guard is already
-/// correct when they land — plus contact erasure (`/erase`) and the
+/// import (including `/contact-imports`, `/account-imports`, `/lead-imports`,
+/// and import `/undo`) — plus contact erasure (`/erase`) and the
 /// retention sweep (`/sweep`, CRM-R20), and undoing a contact merge
 /// (`/unmerge`, CRM-R26). A POST whose path ends with
 /// one of these derives [`Action::Destructive`] instead of
 /// [`Action::Write`].
-pub const DESTRUCTIVE_POST_SUFFIXES: [&str; 7] = [
+pub const DESTRUCTIVE_POST_SUFFIXES: [&str; 11] = [
     "/merge",
     "/unmerge",
     "/deduplicate",
     "/import",
+    "/contact-imports",
+    "/account-imports",
+    "/lead-imports",
+    "/undo",
     "/erase",
     "/sweep",
     "/review",
@@ -46,14 +49,16 @@ pub const PRIVILEGED_READ_PREFIXES: [&str; 4] = [
 /// (outbound webhook subscriptions, CRM-R28: they decide where change notifications go; quotas and
 /// commission plans, CRM-R59: what a person is paid is neither theirs to set nor everyone's to read;
 /// the bridges to other services, CRM-R72: they send data out and read people in; operational
-/// facts for an assurance review, CRM-R106: they describe the deployment). Every
-/// request under one derives [`Action::Destructive`].
-pub const ADMIN_ONLY_PREFIXES: [&str; 5] = [
+/// facts for an assurance review, CRM-R106: they describe the deployment; workflows, CRM-R40:
+/// rules can bulk-reassign `owner_ref` and modify fields across records without per-record ABAC).
+/// Every request under one derives [`Action::Destructive`].
+pub const ADMIN_ONLY_PREFIXES: [&str; 6] = [
     "/api/webhook-subscriptions",
     "/api/quotas",
     "/api/commission-plans",
     "/api/bridges",
     "/api/operations",
+    "/api/workflows",
 ];
 
 /// Whether `path` is under an [`ADMIN_ONLY_PREFIXES`] entry, on whole path segments.
@@ -188,35 +193,44 @@ pub fn derive_action(method: &Method, path: &str) -> Action {
     }
 }
 
+/// Try to load the configured ABAC policy from settings without silently downgrading to
+/// `Policy::default_policy()` on error. Returns `Ok(None)` when neither
+/// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY` nor
+/// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE` is configured, `Ok(Some(policy))` when a
+/// configured policy parses cleanly, and `Err(reason)` when a configured file is unreadable or
+/// contains invalid policy JSON.
+///
+/// # Errors
+///
+/// When an inline policy or policy file was configured but could not be read or parsed.
+pub fn try_policy_from_env() -> Result<Option<Policy>, String> {
+    let settings = crate::settings::current();
+    let json = if let Some(inline) = settings.abac_policy.clone() {
+        inline
+    } else if let Some(path) = settings.abac_policy_file.as_deref() {
+        std::fs::read_to_string(path)
+            .map_err(|error| format!("ABAC policy file {path} unreadable: {error}"))?
+    } else {
+        return Ok(None);
+    };
+    Policy::from_json(&json)
+        .map(Some)
+        .map_err(|error| format!("ABAC policy JSON invalid: {error}"))
+}
+
 /// Load the ABAC policy: `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY` (inline JSON) wins, then
 /// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE` (path to a JSON file), else the built-in
-/// default policy. A present-but-unparsable policy (bad JSON, unknown
-/// effect/action names, unreadable file) `tracing::warn!`s and falls
-/// back to the default — the service always boots, matching the
-/// key-fetch posture. Read once per process via [`policy`]; restart to
-/// change.
+/// default policy. When called directly without [`crate::hardening::check_abac_policy`], a
+/// present-but-unparsable policy logs a warning and falls back to the default.
 #[must_use]
 pub fn policy_from_env() -> Policy {
-    let settings = crate::settings::current();
-    let source = settings
-        .abac_policy
-        .clone()
-        .or_else(|| {
-            let path = settings.abac_policy_file.as_deref()?;
-            match std::fs::read_to_string(path) {
-                Ok(contents) => Some(contents),
-                Err(error) => {
-                    tracing::warn!(%error, %path, "ABAC policy file unreadable; using the built-in default policy");
-                    None
-                }
-            }
-        });
-    match source {
-        Some(json) => Policy::from_json(&json).unwrap_or_else(|error| {
-            tracing::warn!(%error, "ABAC policy JSON invalid; using the built-in default policy");
+    match try_policy_from_env() {
+        Ok(Some(parsed)) => parsed,
+        Ok(None) => Policy::default_policy(),
+        Err(error) => {
+            tracing::warn!(%error, "using the built-in default policy");
             Policy::default_policy()
-        }),
-        None => Policy::default_policy(),
+        }
     }
 }
 
@@ -232,15 +246,27 @@ pub fn policy() -> &'static ReloadablePolicy {
 }
 
 /// Re-read the ABAC policy from the environment (`CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY` /
-/// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE`, same rules and default-fallback as
-/// [`policy_from_env`]) and swap it into the live [`policy`] holder.
-/// Called by the policy-file watcher (`app.rs`) when the file changes;
-/// a malformed policy falls back to the built-in default (never leaves
-/// the service unprotected) and warn-logs. New requests see the new
-/// policy immediately; in-flight ones finish against their snapshot.
+/// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE`) and swap it into the live [`policy`]
+/// holder. Called by the policy-file watcher (`app.rs`) when the file changes.
+///
+/// If a configured policy file is temporarily unreadable or malformed (e.g. during a non-atomic
+/// save), this **keeps the previous valid policy** instead of failing open to the built-in
+/// default, and logs an error. New requests see a valid updated policy immediately; in-flight
+/// ones finish against their snapshot.
 pub fn reload_policy() {
-    policy().store(policy_from_env());
-    tracing::info!("ABAC policy reloaded");
+    match try_policy_from_env() {
+        Ok(Some(parsed)) => {
+            policy().store(parsed);
+            tracing::info!("ABAC policy reloaded");
+        }
+        Ok(None) => {
+            policy().store(Policy::default_policy());
+            tracing::info!("ABAC policy reset to built-in default");
+        }
+        Err(error) => {
+            tracing::error!(%error, "ABAC policy reload failed; keeping previous policy");
+        }
+    }
 }
 
 /// How often the policy-file watcher polls for a change (seconds).
@@ -319,14 +345,38 @@ pub fn enforce(
 }
 
 /// The ABAC half of [`enforce`]: `Ok` when the policy allows the request's
-/// derived action for `claims`, else `403` carrying the deciding rule.
+/// derived action for `claims`, else `403` carrying the deciding rule. Passes
+/// `env.*` attributes (`env.hour`, `env.after_hours`, `env.break_glass`) so
+/// environment-scoped rules apply uniformly on every route, not only handlers
+/// calling [`super::authorize_record`].
 pub(super) fn decide(
     claims: &Claims,
     method: &Method,
     path: &str,
     policy: &Policy,
 ) -> Result<(), (StatusCode, String)> {
-    let decision = policy.evaluate(claims, derive_action(method, path), ENTITY);
+    let mut env = super::request_env_attrs();
+    if crate::break_glass::registry().active(&claims.sub, crate::clock::now()) {
+        env.insert("break_glass".to_string(), vec!["true".to_string()]);
+    }
+    decide_with_env(claims, method, path, policy, &env)
+}
+
+/// Pure testable core of [`decide`] with caller-supplied `env.*` attributes.
+pub(super) fn decide_with_env(
+    claims: &Claims,
+    method: &Method,
+    path: &str,
+    policy: &Policy,
+    env: &std::collections::BTreeMap<String, Vec<String>>,
+) -> Result<(), (StatusCode, String)> {
+    let decision = policy.evaluate_with_context(
+        claims,
+        derive_action(method, path),
+        ENTITY,
+        &std::collections::BTreeMap::new(),
+        env,
+    );
     if decision.allowed {
         Ok(())
     } else {

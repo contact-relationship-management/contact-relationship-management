@@ -155,6 +155,33 @@ describe("week start and weekend from CLDR", () => {
       weekend: [6, 0],
     });
   });
+
+  it("falls back cleanly when Intl.Locale or navigator.languages throws", () => {
+    expect(
+      calendarLocale("bad_locale!", {
+        firstDay: 1,
+        weekend: [6, 0],
+        region: null,
+        source: "table",
+      }),
+    ).toBe("bad_locale!-u-fw-mon");
+    const desc = Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(navigator),
+      "languages",
+    );
+    Object.defineProperty(navigator, "languages", {
+      configurable: true,
+      get() {
+        throw new Error("denied");
+      },
+    });
+    try {
+      expect(browserLanguages()).toEqual([]);
+    } finally {
+      if (desc) Object.defineProperty(navigator, "languages", desc);
+      else delete (navigator as { languages?: unknown }).languages;
+    }
+  });
 });
 
 describe("no page takes today as the UTC date, or a fixed weekend", () => {

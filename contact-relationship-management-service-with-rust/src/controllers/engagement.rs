@@ -67,6 +67,15 @@ async fn declare_contact_stakeholder(
     }
     problems.finish()?;
     let mut txn = db::pool(&ctx).begin().await?;
+    let existing = rows::contact(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&existing),
+    )
+    .map_err(super::record_rejection)?;
     let row = sqlx::query_as!(
         contacts::Model,
         "UPDATE contacts SET stakeholder_role = $2, influence = $3, interest = $4 \
@@ -95,7 +104,17 @@ async fn declare_contact_stakeholder(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    if crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &crate::auth::contact_resource_attrs(&row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = crate::auth::mask_text_json(body, &["preferred_channel"]);
+    }
+    format::json(body)
 }
 
 /// `PUT /api/accounts/{pid}/stakeholder` body.
@@ -421,6 +440,12 @@ async fn add_member(
     let contact = rows::contact(pool, payload.contact_pid)
         .await?
         .ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(super::record_rejection)?;
     let mut txn = pool.begin().await?;
     let already = sqlx::query_scalar!(
         "SELECT EXISTS (SELECT 1 FROM working_group_members WHERE group_pid = $1 \
@@ -481,7 +506,11 @@ pub(crate) struct Group {
 /// member's account), and the recent activity feed derived from the
 /// members' recorded activities (cap 50; derivation disclosed).
 #[debug_handler]
-async fn get_group(State(ctx): State<AppContext>, Path(pid): Path<String>) -> Result<Response> {
+async fn get_group(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Path(pid): Path<String>,
+) -> Result<Response> {
     let pool = db::pool(&ctx);
     let group = find_group(pool, &pid).await?;
     let member_pids = sqlx::query_scalar!(
@@ -491,7 +520,18 @@ async fn get_group(State(ctx): State<AppContext>, Path(pid): Path<String>) -> Re
     .fetch_all(pool)
     .await?;
     let contact_rows = rows::contacts_page(pool, Some(&member_pids), i64::MAX, 0).await?;
-    let roster: Vec<RosterMember> = contact_rows
+    let visible_contacts: Vec<&contacts::Model> = contact_rows
+        .iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect();
+    let roster: Vec<RosterMember> = visible_contacts
         .iter()
         .map(|contact| RosterMember {
             pid: contact.pid,
@@ -500,10 +540,16 @@ async fn get_group(State(ctx): State<AppContext>, Path(pid): Path<String>) -> Re
             stakeholder_role: contact.stakeholder_role.clone(),
         })
         .collect();
-    let feed = if member_pids.is_empty() {
+    let visible_pids: Vec<Uuid> = visible_contacts.iter().map(|c| c.pid).collect();
+    let feed = if visible_pids.is_empty() {
         Vec::new()
     } else {
-        rows::recent_activities_of_contacts(pool, &member_pids, 50).await?
+        let raw = rows::recent_activities_of_contacts(pool, &visible_pids, 50).await?;
+        super::relationships::readable_activities(pool, &caller, raw)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect()
     };
     format::json(Group {
         group,

@@ -55,6 +55,12 @@ pub(super) async fn record_consent(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     apply_consent(
         pool,
         contact,
@@ -164,10 +170,17 @@ pub(crate) struct ConsentPurposes {
 #[debug_handler]
 pub(super) async fn consent_purposes(
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let mut conn = pool.acquire().await?;
     format::json(ConsentPurposes {
         purposes: crate::consents::all(&mut *conn, &contact).await?,
@@ -215,6 +228,12 @@ pub(super) async fn request_consent(
     let signer = unsubscriber()?;
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let state = {
         let mut conn = pool.acquire().await?;
         crate::consents::state_of(&mut *conn, &contact, &payload.purpose).await?
@@ -263,11 +282,18 @@ pub(crate) struct PreferencesLink {
 #[debug_handler]
 pub(super) async fn preferences_link(
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let signer = unsubscriber()?;
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let expires_at = crate::clock::now()
         .checked_add_days(PREFERENCES_DAYS)
         .or_overflow("expires_at")?;
@@ -277,6 +303,15 @@ pub(super) async fn preferences_link(
         contact.pid,
         0,
         expires_at,
+    )
+    .await?;
+    Audit::record_read_on(
+        pool,
+        "contact",
+        contact.pid,
+        "preferences_link_issued",
+        caller.actor(),
+        None,
     )
     .await?;
     format::json(PreferencesLink {
@@ -295,6 +330,12 @@ pub(super) async fn consent_history(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let rows = sqlx::query_as!(
         consent_events::Model,
         "SELECT created_at, updated_at, id, pid, contact_pid, action, source, occurred_at, \

@@ -12,11 +12,10 @@
 
 use std::str::FromStr;
 
+use super::digest;
 use crate::time::{Date, Timestamp};
 use entity_ref::{EntityRef, EntityType};
-use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
-use sha2::Sha256;
 
 /// How far the signature's timestamp may be from now, in seconds (five minutes, as WPM's own check).
 pub const TOLERANCE_SECS: i64 = 300;
@@ -27,29 +26,15 @@ pub const MAX_BODY: usize = 16 * 1024;
 /// The longest event id kept. WPM's are UUIDs.
 pub const MAX_ID: usize = 100;
 
-/// `None` when the key is refused, which HMAC does for no length; a caller then fails closed.
-fn tag(secret: &[u8], timestamp: &str, body: &[u8]) -> Option<Hmac<Sha256>> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret).ok()?;
-    mac.update(timestamp.as_bytes());
-    mac.update(b".");
-    mac.update(body);
-    Some(mac)
-}
-
 /// The `x-wpm-signature` value WPM would send for `body` at `timestamp` (used by tests and by
 /// anyone sending a test event).
 #[must_use]
 pub fn sign(secret: &[u8], timestamp: i64, body: &[u8]) -> String {
-    use std::fmt::Write as _;
-    let Some(mac) = tag(secret, &timestamp.to_string(), body) else {
+    let sent_at = timestamp.to_string();
+    let Some(mac) = digest::hmac_sha256(secret, &[sent_at.as_bytes(), b".", body]) else {
         return String::new();
     };
-    let bytes = mac.finalize().into_bytes();
-    let hex = bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    });
-    format!("t={timestamp},v1={hex}")
+    format!("t={timestamp},v1={}", digest::hex(&mac))
 }
 
 /// Whether `header` is a fresh, correct signature of `body`: a `t=` within [`TOLERANCE_SECS`] of
@@ -83,7 +68,7 @@ pub fn verify(secret: &[u8], header: &str, body: &[u8], now: i64) -> bool {
     let Some(given) = super::webhooks::unhex(v1) else {
         return false;
     };
-    tag(secret, t, body).is_some_and(|mac| mac.verify_slice(&given).is_ok())
+    digest::hmac_sha256_verify(secret, &[t.as_bytes(), b".", body], &given)
 }
 
 /// The event as WPM sends it. Members not named here are ignored.
@@ -235,6 +220,8 @@ pub fn decide(event: &Event) -> Result<Decision, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hmac::{Hmac, KeyInit, Mac};
+    use sha2::Sha256;
 
     // CRM-T259: each limit at its value is allowed and one more is refused.
     #[test]

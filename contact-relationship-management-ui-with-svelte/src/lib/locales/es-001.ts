@@ -134,6 +134,8 @@ export default {
   "import.source": "De dónde viene la lista",
   "import.obtained": "Fecha en que se obtuvo la lista",
   "import.skipDup": "Omitir las filas que se parecen a alguien conocido",
+  "import.duplicatesPartial":
+    "La comprobación de duplicados fue limitada. Una fila sin marcar puede coincidir con un registro que ya tiene.",
   "import.commit": "Importar las filas válidas",
   "import.done.one":
     "{count} lead importado. No se registra ningún consentimiento para él.",
@@ -540,6 +542,8 @@ export default {
   "wf.title": "Reglas de flujo de trabajo",
   "wf.hint":
     "Una regla es un disparador, condiciones y una lista corta de acciones. Nada aquí ejecuta código ni llama a una dirección web.",
+  "wf.adminOnly":
+    "Solo un administrador puede ver o cambiar las reglas de flujo.",
   "wf.new": "Nuevo flujo",
   "wf.name": "Nombre",
   "wf.enabled": "Activo",

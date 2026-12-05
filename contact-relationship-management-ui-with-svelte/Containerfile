@@ -26,7 +26,10 @@ WORKDIR /app
 COPY --from=build /src/build ./build
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/package.json ./
-ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+# BODY_SIZE_LIMIT: adapter-node refuses a request body over 512K unless told otherwise, so uploads
+# need the service's default largest attachment, 10 MiB (CRM-T345). A deployment that raises
+# CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES on the service must raise this too.
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 BODY_SIZE_LIMIT=10M
 USER nonroot:nonroot
 EXPOSE 3000
 ENTRYPOINT ["/nodejs/bin/node", "build"]

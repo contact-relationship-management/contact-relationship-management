@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COLUMN_NAMES,
   DEMO_EMAIL,
@@ -575,5 +575,524 @@ describe("the stalled deal flag, as the service derives it (CRM-R4, CRM-D20)", (
     expect(
       deals().filter((d) => d.stalled && d.closed_at === null).length,
     ).toBeGreaterThan(2);
+  });
+});
+
+describe("demo additional routes, groupings, FX unconverted, and error branches", () => {
+  beforeEach(() => resetDemo());
+
+  const req = (method: string, path: string, body?: unknown, search = "") =>
+    demoHandle(method, path, new URLSearchParams(search), body);
+
+  it("edits deal numeric amounts, account industries, follow-up dates, and record external links", () => {
+    expect(req("PUT", "deals/deal-1", { amount_minor: 12345.6 }).status).toBe(
+      200,
+    );
+    expect(
+      req("PUT", "accounts/acc-1", { industry: "  Energy  " }).status,
+    ).toBe(200);
+    expect(req("PUT", "accounts/acc-1", { industry: "   " }).status).toBe(200);
+
+    const fu = (
+      req("GET", "insights/followups").body as {
+        overdue: { pid: string }[];
+      }
+    ).overdue[0]!;
+    expect(req("PUT", `activities/${fu.pid}`, {}).status).toBe(422);
+    expect(
+      req("PUT", `activities/${fu.pid}`, { due_on: "not-a-date" }).status,
+    ).toBe(422);
+    expect(
+      req("PUT", `activities/${fu.pid}`, { due_on: "2026-12-01" }).status,
+    ).toBe(200);
+
+    expect(req("GET", "accounts/acc-1/external-links").status).toBe(200);
+    expect(
+      req("POST", "contacts/con-1/external-links", {
+        system: "other",
+        url: "https://example.test/c1",
+        label: "Profile",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("POST", "contacts/con-1/merge", {
+        into_pid: "con-2",
+        reason: "dedup",
+      }).status,
+    ).toBe(200);
+    expect(req("GET", "deals/deal-1/external-links").status).toBe(200);
+    expect(req("GET", "leads/lead-1/external-links").status).toBe(200);
+  });
+
+  it("rejects closed ticket handover, non-open customer reply, and non-owner view edits", () => {
+    expect(req("POST", "tickets/tkt-1/status", { to: "resolved" }).status).toBe(
+      200,
+    );
+    expect(req("POST", "tickets/tkt-1/status", { to: "closed" }).status).toBe(
+      200,
+    );
+    expect(
+      req("POST", "tickets/tkt-1/assign", {
+        assignee_ref: "person:ada",
+        reason: "late",
+      }).status,
+    ).toBe(422);
+    expect(req("POST", "tickets/tkt-1/customer-reply").status).toBe(422);
+
+    const views = req("GET", "views").body as { pid: string; mine: boolean }[];
+    const shared = views.find((v) => !v.mine);
+    if (shared) {
+      expect(req("PUT", `views/${shared.pid}`, { name: "x" }).status).toBe(403);
+    }
+  });
+
+  it("evaluates every report grouping and handles unconverted FX currencies", () => {
+    const specs = [
+      { kind: "contact", group_by: "status", measure: "count", filter: {} },
+      {
+        kind: "contact",
+        group_by: "account_tier",
+        measure: "count",
+        filter: {},
+      },
+      { kind: "contact", group_by: "owner", measure: "count", filter: {} },
+      {
+        kind: "contact",
+        group_by: "created_month",
+        measure: "count",
+        filter: {},
+      },
+      {
+        kind: "contact",
+        group_by: "created_fiscal_year",
+        measure: "count",
+        filter: {},
+      },
+      { kind: "account", group_by: "industry", measure: "count", filter: {} },
+      { kind: "deal", group_by: "stage", measure: "count", filter: {} },
+      { kind: "deal", group_by: "closed_month", measure: "count", filter: {} },
+      {
+        kind: "deal",
+        group_by: "closed_fiscal_year",
+        measure: "count",
+        filter: {},
+      },
+      { kind: "ticket", group_by: "channel", measure: "count", filter: {} },
+      { kind: "ticket", group_by: "assignee", measure: "count", filter: {} },
+      {
+        kind: "ticket",
+        group_by: "opened_month",
+        measure: "count",
+        filter: {},
+      },
+      {
+        kind: "ticket",
+        group_by: "opened_fiscal_quarter",
+        measure: "count",
+        filter: {},
+      },
+      {
+        kind: "ticket",
+        group_by: "opened_fiscal_year",
+        measure: "count",
+        filter: {},
+      },
+    ];
+    for (const spec of specs) {
+      expect(req("POST", "reports/run", spec).status).toBe(200);
+    }
+
+    // Two FX rates on the same pair trigger latest-rate sorting, and converting to CHF exercises unconverted paths.
+    expect(
+      req("PUT", "fx-rates", {
+        from: "GBP",
+        to: "EUR",
+        rate: "1.18",
+        effective_on: "2025-01-01",
+        source: "test",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "fx-rates", {
+        from: "GBP",
+        to: "EUR",
+        rate: "1.20",
+        effective_on: "2026-01-01",
+        source: "test",
+      }).status,
+    ).toBe(200);
+    const unconverted = req("POST", "reports/run", {
+      kind: "deal",
+      group_by: "currency",
+      measure: "sum_amount",
+      filter: {},
+      convert_to: "CHF",
+    });
+    expect(unconverted.status).toBe(200);
+    const datedUnconverted = req("POST", "reports/run", {
+      kind: "deal",
+      group_by: "currency",
+      measure: "sum_amount",
+      filter: { state: ["won"] },
+      convert_to: "CHF",
+      rate_basis: "close_day",
+    });
+    expect(datedUnconverted.status).toBe(200);
+    expect(
+      req(
+        "GET",
+        "accounts/acc-1/clv",
+        undefined,
+        "convert_to=CHF&rate_basis=close_day",
+      ).status,
+    ).toBe(200);
+  });
+
+  it("exercises quota splits, clawbacks, teams, territories, bridges, and unsupported methods", () => {
+    expect(req("GET", "quotas/splits/deal-1").status).toBe(200);
+    const wonDeal = (
+      req("GET", "deals").body as {
+        pid: string;
+        won: boolean;
+        owner_ref: string | null;
+        amount_minor: number | null;
+      }[]
+    ).find((d) => d.won && d.owner_ref && (d.amount_minor ?? 0) > 10)!;
+    expect(
+      req("PUT", `quotas/clawbacks/${wonDeal.pid}`, {
+        owner_ref: wonDeal.owner_ref,
+        amount_minor: 0,
+      }).status,
+    ).toBe(422);
+    expect(
+      req("PUT", `quotas/clawbacks/${wonDeal.pid}`, {
+        owner_ref: wonDeal.owner_ref,
+        amount_minor: (wonDeal.amount_minor ?? 0) + 1000,
+      }).status,
+    ).toBe(422);
+    expect(
+      req("PUT", `quotas/clawbacks/${wonDeal.pid}`, {
+        owner_ref: wonDeal.owner_ref,
+        amount_minor: 5,
+        reason: "first",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", `quotas/clawbacks/${wonDeal.pid}`, {
+        owner_ref: wonDeal.owner_ref,
+        amount_minor: 10,
+        reason: "updated",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas", {
+        owner_ref: "person:ada",
+        period_from: "2026-01-01",
+        period_to: "2026-12-31",
+        currency: "GBP",
+        amount_minor: 1000,
+        plan_pid: "no-such-plan",
+      }).status,
+    ).toBe(422);
+    expect(
+      req("PUT", "quotas/teams", { name: "Beta", members: ["person:ada"] })
+        .status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/teams", { name: "Alpha", members: ["person:grace"] })
+        .status,
+    ).toBe(200);
+    expect(req("GET", "quotas/teams/attainment").status).toBe(200);
+    expect(
+      req("PUT", "quotas/territories", {
+        name: "North",
+        owner_ref: "person:ada",
+        accounts: ["acc-1"],
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/territories", {
+        name: "East",
+        owner_ref: "person:grace",
+        accounts: ["acc-2"],
+      }).status,
+    ).toBe(200);
+    expect(req("GET", "quotas/territories/attainment").status).toBe(200);
+    const wf = (req("GET", "workflows").body as { pid: string }[])[0]!;
+    expect(req("POST", "bridges/unknown").status).toBe(404);
+    expect(req("GET", "no-such-endpoint").status).toBe(404);
+    expect(req("PATCH", `workflows/${wf.pid}`).status).toBe(405);
+    expect(req("PATCH", "fx-rates").status).toBe(405);
+    expect(req("PATCH", "quotas/plans").status).toBe(405);
+    expect(req("PATCH", "quotas").status).toBe(405);
+  });
+
+  it("handles close-day CLV unconverted currencies, split remainders, and KB article ranking", () => {
+    // Set non-divisible amount (101) on an open deal, close it won, and apply a 3-way split
+    // to exercise largest-remainder allocation and close-day CLV unconverted aggregation.
+    expect(req("PUT", "deals/deal-1", { amount_minor: 101 }).status).toBe(200);
+    expect(
+      req("POST", "deals/deal-1/stage", { stage_pid: "stg-5" }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/splits/deal-1", {
+        shares: [
+          { owner_ref: "person:ada", share_bps: 3333 },
+          { owner_ref: "person:grace", share_bps: 3333 },
+          { owner_ref: "person:lin", share_bps: 3334 },
+        ],
+      }).status,
+    ).toBe(200);
+    expect(req("GET", "quotas/attainment").status).toBe(200);
+
+    const clv = req(
+      "GET",
+      "accounts/acc-1/clv",
+      undefined,
+      "convert_to=CHF&rate_basis=close_day",
+    );
+    expect(clv.status).toBe(200);
+    const clvBody = clv.body as { unconverted: { currency: string }[] };
+    expect(clvBody.unconverted.length).toBeGreaterThanOrEqual(1);
+
+    // Update a ticket title to match multiple seeded KB articles and query suggested-articles.
+    const kb = req("GET", "kb/articles").body as { title: string }[];
+    const words = kb
+      .slice(0, 3)
+      .map((a) => a.title)
+      .join(" ");
+    expect(req("PUT", "tickets/tkt-1", { title: words }).status).toBe(200);
+    const suggested = req("GET", "tickets/tkt-1/suggested-articles");
+    expect(suggested.status).toBe(200);
+    expect((suggested.body as unknown[]).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("exercises quota overlaps, team/territory attainment sorting, erase guards, FX multi-date sorting, and 404/405 guards", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const year = today.slice(0, 4);
+
+    // 1. Overlapping quotas (422) and split remainder allocation through attainmentRows.
+    const deal1 = (
+      req("GET", "deals").body as { pid: string; currency: string }[]
+    ).find((d) => d.pid === "deal-1")!;
+    expect(req("PUT", "deals/deal-1", { amount_minor: 101 }).status).toBe(200);
+    expect(
+      req("POST", "deals/deal-1/stage", { stage_pid: "stg-5" }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/splits/deal-1", {
+        shares: [
+          { owner_ref: "person:ada", share_bps: 3333 },
+          { owner_ref: "person:grace", share_bps: 3333 },
+          { owner_ref: "person:lin", share_bps: 3334 },
+        ],
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas", {
+        owner_ref: "person:ada",
+        period_from: `${year}-01-01`,
+        period_to: `${year}-12-31`,
+        currency: deal1.currency,
+        amount_minor: 5000,
+      }).status,
+    ).toBe(200);
+    // Overlapping period for the same worker and currency is refused (422).
+    expect(
+      req("PUT", "quotas", {
+        owner_ref: "person:ada",
+        period_from: `${year}-06-01`,
+        period_to: `${year}-12-31`,
+        currency: deal1.currency,
+        amount_minor: 2000,
+      }).status,
+    ).toBe(422);
+    // Also give person:grace a quota in a different currency so team-attainment records other_currencies.
+    const otherCurrency = deal1.currency === "USD" ? "EUR" : "USD";
+    expect(
+      req("PUT", "quotas", {
+        owner_ref: "person:grace",
+        period_from: `${year}-01-01`,
+        period_to: `${year}-12-31`,
+        currency: otherCurrency,
+        amount_minor: 5000,
+      }).status,
+    ).toBe(200);
+    expect(
+      req("GET", "quotas/attainment", undefined, `at=${today}`).status,
+    ).toBe(200);
+
+    // 2. Multiple teams and territories + duplicate territory account (422).
+    expect(
+      req("PUT", "quotas/teams", {
+        name: "Zulu Team",
+        members: ["person:grace"],
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/teams", {
+        name: "Alpha Team",
+        members: ["person:ada"],
+      }).status,
+    ).toBe(200);
+    expect(
+      req("GET", "quotas/team-attainment", undefined, `at=${today}`).status,
+    ).toBe(200);
+
+    expect(
+      req("PUT", "quotas/territories", {
+        name: "South",
+        owner_ref: "person:ada",
+        accounts: ["acc-1"],
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "quotas/territories", {
+        name: "North",
+        owner_ref: "person:grace",
+        accounts: ["acc-2"],
+      }).status,
+    ).toBe(200);
+    // Assigning an account already in another territory is refused (422).
+    expect(
+      req("PUT", "quotas/territories", {
+        name: "West",
+        owner_ref: "person:lin",
+        accounts: ["acc-1"],
+      }).status,
+    ).toBe(422);
+    expect(req("GET", "quotas/territory-attainment").status).toBe(200);
+
+    // 3. Multi-date FX rate sorting + multi-currency close_day & as-of unconverted report sorting.
+    // Seeded deals hold GBP, JPY, and KWD: set two GBP->CHF dates and one JPY->CHF date,
+    // leaving KWD unrated, and also query AUD with no rates so all three currencies are unconverted.
+    expect(
+      req("PUT", "fx-rates", {
+        from: "GBP",
+        to: "CHF",
+        rate: "1.10",
+        effective_on: "2020-01-01",
+        source: "test",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "fx-rates", {
+        from: "GBP",
+        to: "CHF",
+        rate: "1.12",
+        effective_on: "2021-01-01",
+        source: "test",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("PUT", "fx-rates", {
+        from: "JPY",
+        to: "CHF",
+        rate: "0.006",
+        effective_on: "2020-01-01",
+        source: "test",
+      }).status,
+    ).toBe(200);
+    // Mark all open deals won (including deal-2 in JPY, deal-5 in KWD, and unlinked deal-7)
+    // so GBP, JPY, and KWD all appear in close_day reports, acc-2 CLV, and unassigned territory revenue.
+    for (const d of req("GET", "deals").body as {
+      pid: string;
+      won: boolean;
+      closed_at: string | null;
+    }[]) {
+      if (!d.closed_at) {
+        req("POST", `deals/${d.pid}/stage`, { stage_pid: "stg-5" });
+      }
+    }
+    expect(req("GET", "quotas/territory-attainment").status).toBe(200);
+    expect(
+      req("POST", "reports/run", {
+        kind: "deal",
+        group_by: "stage",
+        measure: "sum_amount",
+        filter: { state: ["won"] },
+        convert_to: "CHF",
+        rate_basis: "close_day",
+      }).status,
+    ).toBe(200);
+    // Target AUD with no rates leaves multiple currencies (GBP, JPY, KWD) unconverted and sorted.
+    expect(
+      req("POST", "reports/run", {
+        kind: "deal",
+        group_by: "stage",
+        measure: "sum_amount",
+        filter: {},
+        convert_to: "AUD",
+      }).status,
+    ).toBe(200);
+    expect(
+      req("POST", "reports/run", {
+        kind: "deal",
+        group_by: "stage",
+        measure: "sum_amount",
+        filter: { state: ["won"] },
+        convert_to: "AUD",
+        rate_basis: "close_day",
+      }).status,
+    ).toBe(200);
+    // Close-day CLV on acc-2 (holds both GBP and JPY won deals via con-3) exercises rates & unconverted sort.
+    expect(
+      req(
+        "GET",
+        "accounts/acc-2/clv",
+        undefined,
+        "convert_to=CHF&rate_basis=close_day",
+      ).status,
+    ).toBe(200);
+    expect(
+      req(
+        "GET",
+        "accounts/acc-2/clv",
+        undefined,
+        "convert_to=AUD&rate_basis=close_day",
+      ).status,
+    ).toBe(200);
+    // Advance clock 400 days so seeded won deals fall into the prior-year CLV retention bucket.
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + 400 * 86_400_000);
+      expect(req("GET", "accounts/acc-2/clv").status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // 4. Erasing a contact with no open deals but an open ticket is refused (422, open-ticket guard).
+    const contacts = req("GET", "contacts").body as { pid: string }[];
+    let refusedErase = false;
+    for (const c of contacts) {
+      const detail = req("GET", `contacts/${c.pid}`).body as {
+        tickets?: { status: string }[];
+      };
+      if (
+        detail.tickets?.some(
+          (t) => t.status === "open" || t.status === "pending",
+        )
+      ) {
+        const res = req("POST", `contacts/${c.pid}/erase`);
+        expect(res.status).toBe(422);
+        expect(JSON.stringify(res.body)).toContain("open ticket");
+        refusedErase = true;
+        break;
+      }
+    }
+    expect(refusedErase).toBe(true);
+
+    // 5. Remaining 404/405 guards across sub-routers.
+    expect(req("GET", "insights/no-such-insight").status).toBe(404);
+    expect(req("DELETE", "break-glass").status).toBe(404);
+    expect(req("DELETE", "kb/articles/kb-1").status).toBe(404);
+    expect(req("PATCH", "commission-plans").status).toBe(405);
+    const rep = (req("GET", "reports").body as { pid: string }[])[0]!;
+    expect(req("PATCH", `reports/${rep.pid}`).status).toBe(405);
+    const cf = (req("GET", "custom-fields").body as { pid: string }[])[0]!;
+    expect(req("PATCH", `custom-fields/${cf.pid}`).status).toBe(405);
+    expect(req("PATCH", "contacts/con-1/custom-fields").status).toBe(405);
+    const tpl = (req("GET", "email-templates").body as { pid: string }[])[0]!;
+    expect(req("PATCH", `email-templates/${tpl.pid}`).status).toBe(405);
   });
 });

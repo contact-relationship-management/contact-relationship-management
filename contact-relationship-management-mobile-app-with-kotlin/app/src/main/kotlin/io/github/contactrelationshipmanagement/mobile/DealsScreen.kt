@@ -17,7 +17,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.contactrelationshipmanagement.mobile.core.Deal
+import io.github.lilydesignsystem.compose.AlertKind
 import io.github.lilydesignsystem.compose.BadgeKind
+import io.github.lilydesignsystem.compose.LilyAlert
 import io.github.lilydesignsystem.compose.LilyBadge
 import io.github.lilydesignsystem.compose.LilyCard
 
@@ -25,6 +27,9 @@ import io.github.lilydesignsystem.compose.LilyCard
 fun DealsScreen(model: CrmViewModel) {
     Loading(model.deals, model::loadDeals) { grouped ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (model.isDemo) {
+                item { LilyAlert(stringResource(R.string.demo_message), kind = AlertKind.Warning, heading = stringResource(R.string.demo_heading)) }
+            }
             if (grouped.boards.all { board -> board.columns.all { it.deals.isEmpty() } } && grouped.unplaced.isEmpty()) {
                 item { Text(stringResource(R.string.deals_empty)) }
             }

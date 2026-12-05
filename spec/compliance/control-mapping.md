@@ -8,7 +8,7 @@ Evidence paths are relative to the repository root.
 
 | Control | Reference | Status | Evidence / note |
 |---|---|---|---|
-| Authenticated access to every non-public route | NIST AC-3, IA-2; HIPAA §164.312(d); ISO A.5.15, A.8.5; GDPR 32 | Implemented when `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=1`; production refuses to start without it | `src/auth.rs`, `src/hardening.rs` (CRM-T30), `tests/enforcement.rs` |
+| Authenticated access to every non-public route | NIST AC-3, IA-2; HIPAA §164.312(d); ISO A.5.15, A.8.5; GDPR 32 | Implemented when `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=1`; production refuses to start without it | `src/auth/`, `src/hardening.rs` (CRM-T30), `tests/requests/enforcement.rs` |
 | Fail-safe default | NIST SA-8, CM-6 | Implemented | production boot check, T30 |
 | Attribute-based authorization, least privilege | NIST AC-6; HIPAA §164.312(a)(1); ISO A.8.2 | Partial | contact and deal reads/writes are record-checked; other handlers use the coarse gate (auth.md known limits) |
 | Data masking by role | NIST AC-3(7) | Partial (CRM-T32) | contacts, deals, forecast and snapshots, sales dashboard, insights money views, campaign cost/ROI, bundled contact rows; persona matrix pinned over the reference policy |
@@ -107,6 +107,6 @@ whether the region's own shape can be expressed is not known until its law is re
 
 Several rows read **Deployer** or **Gap**. That is the honest state: the code
 side of production hardening is largely in place after CRM-T30–T40, but the
-access model is not complete (masking of insights, read auditing of deals and
-accounts, step-up re-authentication), real sending is absent (T39),
-and no external assurance exists (T42).
+access model is not complete (full per-record ABAC on leads/accounts and
+step-up re-authentication), live provider trials and legal agreements remain
+open (T39, CRM-G2), and no external assurance exists (T42).

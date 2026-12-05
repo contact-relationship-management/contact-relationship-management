@@ -556,4 +556,25 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn skipped_dst_windows_are_ignored_and_past_horizon_returns_none() {
+        // 2026-03-29 is Europe/London spring forward (01:00 -> 02:00), so 01:30 does not exist.
+        let week = Week {
+            mon: vec![hours("09:00", "10:00")],
+            sun: vec![hours("01:30", "03:00")],
+            ..Week::default()
+        };
+        let cal = Calendar::build("Europe/London", &week, &[]).unwrap();
+        let start = utc("2026-03-29T00:00:00Z");
+        // Skips Sunday's nonexistent 01:30 window and lands in Monday 09:00..10:00 BST (08:00..09:00 UTC).
+        let end = cal.add_working_seconds(start, 1800).unwrap();
+        assert_eq!(end, utc("2026-03-30T08:30:00Z"));
+        assert_eq!(
+            cal.working_seconds_between(start, utc("2026-03-30T08:30:00Z")),
+            Some(1800)
+        );
+        // Exceeding the search horizon returns None instead of looping forever.
+        assert_eq!(cal.add_working_seconds(start, 3600 * 100_000), None);
+    }
 }

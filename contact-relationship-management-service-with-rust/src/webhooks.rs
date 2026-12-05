@@ -7,7 +7,10 @@
 //! - **fan out** marks each outbox row it handled in the same transaction that creates its
 //!   deliveries, and `(subscription, event)` is unique;
 //! - **send** first *claims* a delivery by pushing its next attempt five minutes ahead, so a
-//!   second run skips it, and a crash mid-send only delays the retry.
+//!   second run skips it, and a crash mid-send only delays the retry. The time written is the
+//!   claim: a run renews it just before sending, and one whose claim another run has since taken
+//!   neither sends nor records a failure over that run's result (CRM-T343). A `2xx` is recorded
+//!   whoever holds the claim, as the receiver has it.
 //!
 //! The statements are `sqlx` ones (CRM-D24, CRM-T206).
 
@@ -194,21 +197,47 @@ async fn fan_out(pool: &PgPool, now: Timestamp, report: &mut Report) -> Result<(
     txn.commit().await
 }
 
-/// Claim up to [`SEND_BATCH`] due deliveries and return their ids.
-async fn claim_due(pool: &PgPool, now: Timestamp) -> Result<Vec<i32>, sqlx::Error> {
-    sqlx::query_scalar!(
+/// A delivery this run holds: until another run writes a different time to it.
+#[derive(Debug, Clone, Copy)]
+struct Claim {
+    id: i32,
+    until: Timestamp,
+}
+
+/// Claim up to [`SEND_BATCH`] due deliveries.
+async fn claim_due(pool: &PgPool, now: Timestamp) -> Result<Vec<Claim>, sqlx::Error> {
+    sqlx::query_as!(
+        Claim,
         "UPDATE webhook_deliveries SET next_attempt_at = $2 + make_interval(secs => $3) \
          WHERE id IN (SELECT d.id FROM webhook_deliveries d \
                       JOIN webhook_subscriptions s ON s.id = d.subscription_id \
                       WHERE d.status = 'pending' AND d.next_attempt_at <= $2 AND s.enabled \
                       ORDER BY d.next_attempt_at, d.id LIMIT $1 \
                       FOR UPDATE OF d SKIP LOCKED) \
-         RETURNING id",
+         RETURNING id, next_attempt_at AS \"until: Timestamp\"",
         SEND_BATCH,
         now,
         f64::from(i32::try_from(CLAIM_SECONDS).unwrap_or(300_i32)),
     )
     .fetch_all(pool)
+    .await
+}
+
+/// Take the claim up again, from `at`, just before sending: a batch of slow receivers outlives
+/// the claim made at its start. `None` when another run has taken the delivery or finished it.
+async fn renew(pool: &PgPool, claim: Claim, at: Timestamp) -> Result<Option<Claim>, sqlx::Error> {
+    sqlx::query_as!(
+        Claim,
+        "UPDATE webhook_deliveries \
+         SET next_attempt_at = $3::timestamptz + make_interval(secs => $4) \
+         WHERE id = $1 AND status = 'pending' AND next_attempt_at = $2 \
+         RETURNING id, next_attempt_at AS \"until: Timestamp\"",
+        claim.id,
+        claim.until,
+        at,
+        f64::from(i32::try_from(CLAIM_SECONDS).unwrap_or(300_i32)),
+    )
+    .fetch_optional(pool)
     .await
 }
 
@@ -224,8 +253,18 @@ pub async fn run(
 ) -> Result<Report, sqlx::Error> {
     let mut report = Report::default();
     fan_out(pool, now, &mut report).await?;
-    for id in claim_due(pool, now).await? {
-        send_one(pool, sender, id, now, &mut report).await?;
+    let started = std::time::Instant::now();
+    for claim in claim_due(pool, now).await? {
+        // `now` plus the time this run has taken; a time past the end of the calendar stops it.
+        let Some(at) = jiff::SignedDuration::try_from(started.elapsed())
+            .ok()
+            .and_then(|taken| now.checked_add(taken))
+        else {
+            break;
+        };
+        if let Some(claim) = renew(pool, claim, at).await? {
+            send_one(pool, sender, claim, now, &mut report).await?;
+        }
     }
     Ok(report)
 }
@@ -343,17 +382,20 @@ async fn prepare(pool: &PgPool, id: i32, now: Timestamp) -> Result<Loaded, sqlx:
 async fn send_one(
     pool: &PgPool,
     sender: &dyn Sender,
-    id: i32,
+    claim: Claim,
     now: Timestamp,
     report: &mut Report,
 ) -> Result<(), sqlx::Error> {
+    let id = claim.id;
+    // What a result that is not a receiver's acceptance may be written over: this claim only.
+    let held = Some(claim.until);
     let prepared = match prepare(pool, id, now).await? {
         Loaded::Skip => return Ok(()),
         Loaded::Close(closed, why, attempts) => {
             if closed == Closed::Dead {
                 report.dead = report.dead.tally(1);
             }
-            return finish(pool, id, closed.status(), attempts, None, Some(why)).await;
+            return finish(pool, id, closed.status(), attempts, None, Some(why), held).await;
         }
         Loaded::Send(prepared) => prepared,
     };
@@ -364,7 +406,7 @@ async fn send_one(
     {
         report.dead = report.dead.tally(1);
         let why = format!("{host} is not a declared outside host (CRM-R106)");
-        finish(pool, id, "dead", prepared.attempts, None, Some(&why)).await?;
+        finish(pool, id, "dead", prepared.attempts, None, Some(&why), held).await?;
         let mut txn = pool.begin().await?;
         Audit::record_on(
             &mut txn,
@@ -385,7 +427,7 @@ async fn send_one(
     match outcome {
         Outcome::Status(code) if (200..300).contains(&code) => {
             report.delivered = report.delivered.tally(1);
-            finish(pool, id, "delivered", attempts, Some(code), None).await
+            finish(pool, id, "delivered", attempts, Some(code), None, None).await
         }
         Outcome::Status(410) => {
             report.subscriptions_disabled = report.subscriptions_disabled.tally(1);
@@ -411,11 +453,12 @@ async fn send_one(
                     status,
                     Some(&why),
                     Some(next),
+                    held,
                 )
                 .await
             } else {
                 report.dead = report.dead.tally(1);
-                finish(pool, id, "dead", attempts, status, Some(&why)).await
+                finish(pool, id, "dead", attempts, status, Some(&why), held).await
             }
         }
     }
@@ -450,6 +493,7 @@ async fn disable_gone(
         Some(410),
         Some(WHY),
         None,
+        None,
     )
     .await?;
     Audit::record_on(
@@ -472,11 +516,15 @@ async fn finish(
     attempts: i32,
     code: Option<u16>,
     why: Option<&str>,
+    held: Option<Timestamp>,
 ) -> Result<(), sqlx::Error> {
     let mut conn = pool.acquire().await?;
-    record_attempt(&mut conn, id, status, attempts, code, why, None).await
+    record_attempt(&mut conn, id, status, attempts, code, why, None, held).await
 }
 
+/// Write a result, never over a delivery already `delivered`; with `held`, only while that claim
+/// still stands.
+#[expect(clippy::too_many_arguments, reason = "one column each, and the claim")]
 async fn record_attempt(
     conn: &mut PgConnection,
     id: i32,
@@ -485,18 +533,21 @@ async fn record_attempt(
     code: Option<u16>,
     why: Option<&str>,
     next: Option<Timestamp>,
+    held: Option<Timestamp>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE webhook_deliveries SET status = $2::text, attempts = $3, last_status = $4, \
          last_error = $5, next_attempt_at = COALESCE($6, next_attempt_at), \
          delivered_at = CASE WHEN $2::text = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END, \
-         updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+         updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status <> 'delivered' \
+         AND ($7::timestamptz IS NULL OR (status = 'pending' AND next_attempt_at = $7))",
         id,
         status,
         attempts,
         code.map(i32::from),
         why,
         next,
+        held,
     )
     .execute(conn)
     .await

@@ -218,6 +218,19 @@ async fn move_rows(txn: &mut PgConnection, survivor: Uuid, merged: Uuid) -> Resu
     .await?;
     out.moved
         .insert("working_group_members".into(), json!(moved));
+    // A hard bounce or complaint is about the mailbox, so it follows the merge (CRM-T363). It is
+    // copied, not moved: the merged contact keeps its own, and an unmerge lifts neither. A
+    // suppression the survivor already has stays as it is.
+    let copied = sqlx::query_scalar!(
+        "INSERT INTO email_suppressions (contact_pid, reason, created_at) \
+         SELECT $1::uuid, reason, created_at FROM email_suppressions WHERE contact_pid = $2 \
+         ON CONFLICT (contact_pid) DO NOTHING RETURNING contact_pid",
+        survivor,
+        merged,
+    )
+    .fetch_all(&mut *txn)
+    .await?;
+    out.moved.insert("email_suppressions".into(), json!(copied));
     Ok(out)
 }
 

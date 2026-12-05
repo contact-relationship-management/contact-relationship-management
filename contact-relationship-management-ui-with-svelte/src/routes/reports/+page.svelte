@@ -145,24 +145,34 @@
     closeDay = s.rate_basis === "close_day";
   }
 
+  let runSeq = 0;
+
   async function run() {
+    const seq = ++runSeq;
     error = null;
     try {
-      result = await runReport(spec());
+      const next = await runReport(spec());
+      if (seq === runSeq) result = next;
     } catch (cause) {
-      result = null;
-      error = errorMessage(cause);
+      if (seq === runSeq) {
+        result = null;
+        error = errorMessage(cause);
+      }
     }
   }
 
   async function open(pid: string, s: ReportSpec) {
+    const seq = ++runSeq;
     error = null;
     load(s);
     try {
-      result = await runSavedReport(pid);
+      const next = await runSavedReport(pid);
+      if (seq === runSeq) result = next;
     } catch (cause) {
-      result = null;
-      error = errorMessage(cause);
+      if (seq === runSeq) {
+        result = null;
+        error = errorMessage(cause);
+      }
     }
   }
 

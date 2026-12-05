@@ -122,6 +122,8 @@ export default {
   "import.source": "목록의 출처",
   "import.obtained": "목록을 입수한 날짜",
   "import.skipDup": "이미 아는 사람으로 보이는 행 제외",
+  "import.duplicatesPartial":
+    "중복 확인이 일부로 제한되었습니다. 표시되지 않은 행도 기존 레코드와 일치할 수 있습니다.",
   "import.commit": "유효한 행 가져오기",
   "import.done.other":
     "리드 {count}건을 가져왔습니다. 동의는 기록되어 있지 않습니다.",
@@ -521,6 +523,7 @@ export default {
   "wf.title": "워크플로 규칙",
   "wf.hint":
     "규칙은 트리거, 조건, 짧은 작업 목록으로 이루어집니다. 여기서는 코드를 실행하거나 웹 주소를 호출하지 않습니다.",
+  "wf.adminOnly": "워크플로 규칙은 관리자만 보거나 변경할 수 있습니다.",
   "wf.new": "새 워크플로",
   "wf.name": "이름",
   "wf.enabled": "켜짐",

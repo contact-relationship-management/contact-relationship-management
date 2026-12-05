@@ -55,6 +55,17 @@ impl std::fmt::Display for CryptoError {
 
 impl std::error::Error for CryptoError {}
 
+/// Whether `stored` is marked as sealed (`enc:v<number>:`) in a format other than [`PREFIX`].
+fn is_other_format(stored: &str) -> bool {
+    !stored.starts_with(PREFIX)
+        && stored
+            .strip_prefix("enc:v")
+            .and_then(|rest| rest.split_once(':'))
+            .is_some_and(|(version, _)| {
+                !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
+            })
+}
+
 /// A set of named keys, one of them active for new writes.
 #[derive(Clone)]
 pub struct Keyring {
@@ -159,6 +170,10 @@ impl Keyring {
     /// fails authentication.
     pub fn open(&self, stored: &str) -> Result<String, CryptoError> {
         let Some(rest) = stored.strip_prefix(PREFIX) else {
+            // CRM-R113: a format this build does not know is refused, not passed as plaintext.
+            if is_other_format(stored) {
+                return Err(CryptoError::Malformed);
+            }
             return Ok(stored.to_string());
         };
         let (kid, blob) = rest.split_once(':').ok_or(CryptoError::Malformed)?;
@@ -256,6 +271,7 @@ pub fn open(stored: &str) -> Result<String, CryptoError> {
         None if stored.starts_with(PREFIX) => {
             Err(CryptoError::UnknownKey("(none configured)".into()))
         }
+        None if is_other_format(stored) => Err(CryptoError::Malformed),
         None => Ok(stored.to_string()),
     }
 }
@@ -371,6 +387,19 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_sealed_format_is_refused_and_never_passed_as_plaintext() {
+        let ring = ring(&[("k1", 1)]);
+        for stored in ["enc:v2:k1:AAAA", "enc:v10:anything"] {
+            assert_eq!(ring.open(stored), Err(CryptoError::Malformed), "{stored}");
+            assert_eq!(open(stored), Err(CryptoError::Malformed), "{stored}");
+        }
+        // Text that only looks a little like the marker is still legacy plaintext.
+        for stored in ["enc:vendor: call back", "enc:v:x", "enc:v2 no colon"] {
+            assert_eq!(ring.open(stored).unwrap(), stored);
+        }
+    }
+
+    #[test]
     fn bad_specs_are_rejected() {
         assert!(Keyring::from_spec("").is_err());
         assert!(Keyring::from_spec("nocolon").is_err());
@@ -396,5 +425,22 @@ mod tests {
         );
         assert_eq!(ring.open("enc:v1:k1:!!!"), Err(CryptoError::Malformed));
         assert_eq!(ring.open("enc:v1:k1:AAAA"), Err(CryptoError::Malformed));
+        assert!(ring.needs_rotation("enc:v1:nocolon"));
+    }
+
+    #[test]
+    fn process_keyring_seals_opens_and_refuses_ciphertext_when_unconfigured() {
+        let prev = current();
+        install(Some(ring(&[("k1", 7)])));
+        let sealed = seal("sensitive@example.org").unwrap();
+        assert!(sealed.starts_with(PREFIX));
+        assert_eq!(open(&sealed).unwrap(), "sensitive@example.org");
+        install(None);
+        assert_eq!(seal("plain").unwrap(), "plain");
+        assert_eq!(open("plain").unwrap(), "plain");
+        assert!(matches!(open(&sealed), Err(CryptoError::UnknownKey(_))));
+        if let Some(arc) = prev {
+            install(Some((*arc).clone()));
+        }
     }
 }

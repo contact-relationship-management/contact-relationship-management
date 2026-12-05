@@ -13,8 +13,8 @@ your option:
 - [OGL-UK-3.0](https://spdx.org/licenses/OGL-UK-3.0.html) (UK Open Government Licence v3.0)
 - [CC-BY-SA-4.0](https://spdx.org/licenses/CC-BY-SA-4.0.html) (Creative Commons Attribution Share Alike 4.0 International)
 
-This is the expression declared by the Rust service, the matcher and the
-Svelte front end.
+This is the expression declared by the Rust service, domain library, matcher,
+Svelte front end, documentation site, and Swift/Kotlin mobile apps.
 
 Copyright (c) Joel Parker Henderson <joel@joelparkerhenderson.com>
 

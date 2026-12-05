@@ -311,3 +311,64 @@ async fn a_failure_part_way_leaves_both_contacts_unchanged() {
     })
     .await;
 }
+
+/// CRM-T378: the task gives each survivor the suppression an earlier merge left behind.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_repair_task_restores_suppressions_lost_by_earlier_merges() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut pids = Vec::new();
+        for name in ["A", "B", "C", "Gone", "Erased", "Bystander"] {
+            let pid = seed_contact!(&request, name).await;
+            pids.push(pid.parse::<uuid::Uuid>().unwrap());
+        }
+        let [a, b, c, gone, erased, bystander] = pids[..] else {
+            panic!("six contacts")
+        };
+        // As an earlier build left them: merged, with the suppression on the merged contact only.
+        for (from, into) in [(a, b), (b, c), (gone, erased)] {
+            sqlx::query(
+                "UPDATE contacts SET merged_into_pid = $2, deleted_at = now() WHERE pid = $1",
+            )
+            .bind(from)
+            .bind(into)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "UPDATE contacts SET person_ref = 'person:00000000-0000-0000-0000-000000000000' \
+             WHERE pid = $1",
+        )
+        .bind(erased)
+        .execute(pool)
+        .await
+        .unwrap();
+        for pid in [a, gone] {
+            sqlx::query(
+                "INSERT INTO email_suppressions (contact_pid, reason) VALUES ($1, 'complaint')",
+            )
+            .bind(pid)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        let restore = contact_relationship_management::tasks::restore_suppressions::restore;
+        assert_eq!(restore(pool).await.unwrap(), 2, "B and C");
+        assert_eq!(restore(pool).await.unwrap(), 0, "nothing left to copy");
+
+        let mut suppressed: Vec<uuid::Uuid> =
+            sqlx::query_scalar("SELECT contact_pid FROM email_suppressions")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        suppressed.sort();
+        let mut expected = vec![a, b, c, gone];
+        expected.sort();
+        assert_eq!(suppressed, expected, "not {erased} or {bystander}");
+    })
+    .await;
+}

@@ -30,14 +30,8 @@ fn insight_key(
     path: &str,
     query: &str,
 ) -> String {
-    use sha2::{Digest, Sha256};
-    let digest =
-        Sha256::digest(format!("{token}|{glass}|{zone}|{generation}|{path}?{query}").as_bytes());
-    let hex = digest.iter().fold(String::new(), |mut acc, b| {
-        use std::fmt::Write as _;
-        let _ = write!(acc, "{b:02x}");
-        acc
-    });
+    let keyed = format!("{token}|{glass}|{zone}|{generation}|{path}?{query}");
+    let hex = crate::rules::digest::hex(&crate::rules::digest::sha256(&[keyed.as_bytes()]));
     format!("crm:insight:{hex}")
 }
 

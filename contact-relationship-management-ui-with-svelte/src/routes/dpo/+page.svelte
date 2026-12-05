@@ -10,6 +10,7 @@
   import DataTable from "#lib/components/DataTable.svelte";
   import { consentByAccount, dpo } from "#lib/api/crm.js";
   import { t, tf } from "#lib/i18n.svelte.js";
+  import { formatDateTime } from "#lib/locale-format.js";
 
   type DpoView = Awaited<ReturnType<typeof dpo>>;
   type ByAccount = Awaited<ReturnType<typeof consentByAccount>>;
@@ -70,7 +71,10 @@
 {#if error}<p class="error" data-testid="error">{error}</p>{/if}
 
 {#if view}
-  <p class="muted">{view.note}</p>
+  <p class="muted">
+    {view.note}
+    {#if view.as_of}· {t("rpt.asOf")}: {formatDateTime(view.as_of)}{/if}
+  </p>
   <section class="tiles" data-testid="dpo-tiles">
     <div class="tile"><strong>{view.contacts}</strong><span>{t("dpo.contacts")}</span></div>
     {#each Object.entries(view.consent_coverage) as [state, count] (state)}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (DELETE FROM attachments WHERE ((subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1))) OR (subject_kind = 'lead' AND subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1))) /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ RETURNING pid) INSERT INTO attachment_removals (storage_key) SELECT pid FROM gone RETURNING storage_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_key",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment_removals",
+            "name": "storage_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4a9078888a7bc66622dcb59ece42cd2f3b19e08e5873e318371edf29db64a7f9"
+}

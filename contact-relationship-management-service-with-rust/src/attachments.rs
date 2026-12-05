@@ -10,6 +10,8 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use crate::arith::Tally;
+
 /// How long a scan may take.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -108,12 +110,56 @@ pub async fn get(dir: &Path, key: Uuid) -> std::io::Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// When the disk refuses for any other reason.
+/// When the disk refuses, or the directory the file was stored in is not there: that is a volume
+/// that is not mounted, not a file that is gone.
 pub async fn remove(dir: &Path, key: Uuid) -> std::io::Result<()> {
-    match tokio::fs::remove_file(place(dir, key)).await {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+    let path = place(dir, key);
+    match tokio::fs::remove_file(&path).await {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            match path.parent() {
+                // The directory of a stored file is never removed.
+                Some(shard) if tokio::fs::try_exists(shard).await? => Ok(()),
+                _ => Err(error),
+            }
+        }
+        other => other,
     }
+}
+
+/// Remove the files queued under `keys` and take those removed off the queue (CRM-T325). Returns
+/// how many are still queued.
+pub async fn remove_queued(pool: &sqlx::PgPool, dir: &Path, keys: &[Uuid]) -> usize {
+    let mut left = 0_usize;
+    for key in keys {
+        if let Err(error) = remove(dir, *key).await {
+            tracing::error!(%error, %key, "attachment file not removed; it stays queued");
+            left = left.tally(1);
+        } else if let Err(error) = sqlx::query!(
+            "DELETE FROM attachment_removals WHERE storage_key = $1",
+            key
+        )
+        .execute(pool)
+        .await
+        {
+            // The file is gone; the next retry finds that and clears the row.
+            tracing::warn!(%error, %key, "attachment removal not cleared from the queue");
+        }
+    }
+    left
+}
+
+/// Try again every removal still queued. Returns how many are still queued.
+///
+/// # Errors
+///
+/// When the queue cannot be read.
+pub async fn retry_removals(pool: &sqlx::PgPool, dir: &Path) -> Result<usize, sqlx::Error> {
+    let keys = sqlx::query_scalar!(
+        "SELECT storage_key FROM attachment_removals ORDER BY queued_at, storage_key"
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(remove_queued(pool, dir, &keys).await)
 }
 
 #[cfg(test)]

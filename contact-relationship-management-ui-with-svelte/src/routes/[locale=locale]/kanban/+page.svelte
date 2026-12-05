@@ -50,7 +50,7 @@
       id: d.pid,
       columnId: d.stage_pid,
       title: d.name,
-      subtitle: money(d.amount_minor, d.currency, i18n.locale),
+      subtitle: money(d.amount_minor_text ?? d.amount_minor, d.currency, i18n.locale),
     })),
   );
 

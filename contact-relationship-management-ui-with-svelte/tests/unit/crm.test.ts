@@ -14,7 +14,11 @@ import {
   i18n,
   isPluralForm,
   isRtl,
+  placeholderText,
+  pluralCategories,
+  pluralCategory,
   translate,
+  translatePlural,
 } from "../../src/lib/i18n.svelte";
 
 describe("money", () => {
@@ -136,6 +140,17 @@ describe("i18n", () => {
     // A language the UI has no strings for falls back to English.
     i18n.set("tr");
     expect(i18n.locale).toBe("en-001");
+    expect(i18n.locales).toEqual(LOCALES);
+  });
+
+  it("handles invalid locales in plural and placeholder helpers", () => {
+    expect(pluralCategories("bad_locale!")).toEqual(["one", "other"]);
+    expect(pluralCategory(1, "bad_locale!")).toBe("one");
+    expect(pluralCategory(3, "bad_locale!")).toBe("other");
+    expect(
+      translatePlural("kanban.cards", 1, "unloaded-locale" as never),
+    ).toContain("{count}");
+    expect(placeholderText(1234, "bad_locale!" as never)).toBe("1234");
   });
 });
 
@@ -181,6 +196,14 @@ describe("api path map", () => {
     await crm.stakeholdersView();
     await crm.partnershipsRegister();
     await crm.membershipsView(90);
+    await crm.requestBreakGlass("urgent care audit", 15);
+    await crm.listBreakGlass();
+    await crm.reviewBreakGlass("bg-1", "confirmed");
+    await crm.uploadAttachment(
+      "contacts",
+      "c1",
+      new File(["hello"], "note.txt", { type: "text/plain" }),
+    );
     expect(calls).toEqual([
       "/api/proxy/contacts",
       "/api/proxy/contacts/c1",
@@ -210,6 +233,10 @@ describe("api path map", () => {
       "/api/proxy/insights/stakeholders",
       "/api/proxy/insights/partnerships",
       "/api/proxy/insights/memberships?days=90",
+      "/api/proxy/break-glass",
+      "/api/proxy/break-glass",
+      "/api/proxy/break-glass/bg-1/review",
+      "/api/proxy/contacts/c1/attachments?name=note.txt",
     ]);
     vi.unstubAllGlobals();
   });

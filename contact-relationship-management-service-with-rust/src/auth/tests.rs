@@ -981,6 +981,51 @@ fn deal_resource_attrs_map_owner_and_status() {
     assert!(!deal_resource_attrs(&a_deal(None, false, false)).contains_key("owner"));
 }
 
+#[test]
+fn lead_resource_attrs_map_owner_status_and_source() {
+    let owner = uuid::Uuid::new_v4();
+    let now = crate::clock::now();
+    let lead = crate::models::_entities::leads::Model {
+        created_at: now,
+        updated_at: now,
+        id: 1,
+        pid: uuid::Uuid::new_v4(),
+        source: "referral".to_string(),
+        campaign_pid: None,
+        contact_pid: None,
+        display_name: "Ada".to_string(),
+        email: Some("ada@example.test".to_string()),
+        email_domain: Some("example.test".to_string()),
+        score: 40,
+        campaign_click: false,
+        unsubscribed: false,
+        status: "qualified".to_string(),
+        owner_ref: Some(format!("person:{owner}")),
+        board_position: 0,
+        deleted_at: None,
+    };
+    let attrs = lead_resource_attrs(&lead);
+    assert_eq!(attrs["owner"], vec![owner.to_string()]);
+    assert_eq!(attrs["owner_ref"], vec![format!("person:{owner}")]);
+    assert_eq!(attrs["status"], vec!["qualified".to_string()]);
+    assert_eq!(attrs["source"], vec!["referral".to_string()]);
+
+    let policy = Policy::from_json(
+        r#"{ "rules": [
+            { "effect": "allow", "actions": ["read"], "when": { "resource.owner": ["$sub"] } },
+            { "effect": "allow", "actions": ["read"], "obligations": ["mask"], "when": {} }
+        ] }"#,
+    )
+    .expect("policy parses");
+    let mut mine = claims_with_attrs(&[]);
+    mine.sub = owner.to_string();
+    let other = claims_with_attrs(&[]);
+    let own_decision = policy.evaluate_with_resource(&mine, Action::Read, ENTITY, &attrs);
+    assert!(own_decision.allowed && own_decision.obligations.is_empty());
+    let peer_decision = policy.evaluate_with_resource(&other, Action::Read, ENTITY, &attrs);
+    assert!(peer_decision.allowed && peer_decision.obligations == vec!["mask"]);
+}
+
 /// The attributes drive rep ownership through the shared engine:
 /// a `$sub` owner-rule reads the own deal unmasked; anyone else
 /// falls through to the masked-read rule.
@@ -1184,4 +1229,47 @@ fn reference_policy_persona_matrix() {
     );
     assert!(!reference_decision(&[], Action::Write, &none, &break_glass).0);
     assert!(!reference_decision(&[], Action::Destructive, &none, &break_glass).0);
+}
+
+#[test]
+fn workflows_and_bulk_imports_require_destructive_action() {
+    for (method, path) in [
+        (Method::GET, "/api/workflows"),
+        (Method::POST, "/api/workflows"),
+        (Method::PUT, "/api/workflows/123"),
+        (Method::POST, "/api/workflows/123/dry-run"),
+        (Method::POST, "/api/workflows/run-due"),
+        (Method::POST, "/api/contact-imports"),
+        (Method::POST, "/api/account-imports"),
+        (Method::POST, "/api/lead-imports"),
+        (Method::POST, "/api/contact-imports/123/undo"),
+    ] {
+        assert_eq!(
+            derive_action(&method, path),
+            Action::Destructive,
+            "{method} {path} must require Action::Destructive"
+        );
+    }
+}
+
+#[test]
+fn blanket_guard_evaluates_env_after_hours_rules() {
+    let (keys, kid) = test_keys_and_kid();
+    let verifier = Verifier::from_paseto_keys_value(&keys, ISSUER, AUDIENCE).unwrap();
+    let policy = Policy::from_json(
+        r#"{ "rules": [
+            { "effect": "deny", "actions": ["write"], "when": { "env.after_hours": ["true"] } },
+            { "effect": "allow", "actions": ["write"], "when": { "access": ["write"] } }
+        ] }"#,
+    )
+    .unwrap();
+    let token = sign_with_attrs(&kid, 10_000_000_000, &[("access", &["write"])]);
+    let claims = bearer_claims(&bearer(&token), &verifier).unwrap();
+
+    let after = env_attrs_at(22);
+    let err = decide_with_env(&claims, &Method::POST, "/api/leads", &policy, &after).unwrap_err();
+    assert_eq!(err.0, StatusCode::FORBIDDEN);
+
+    let during = env_attrs_at(10);
+    assert!(decide_with_env(&claims, &Method::POST, "/api/leads", &policy, &during).is_ok());
 }

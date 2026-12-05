@@ -130,6 +130,23 @@ pub(crate) struct MembersView {
     as_of: Option<crate::time::Timestamp>,
 }
 
+/// Filter contact rows to those the caller is allowed to read (CRM-T321).
+fn readable_contacts(
+    caller: &crate::auth::MaybeAuthUser,
+    rows: Vec<contacts::Model>,
+) -> Vec<contacts::Model> {
+    rows.into_iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect()
+}
+
 /// `GET /api/insights/cadence?days=` — relationship-cadence aging:
 /// contacts and accounts by days since their last recorded touch
 /// (account touch = a direct account activity **or** one on any of
@@ -139,11 +156,12 @@ pub(crate) struct MembersView {
 pub(super) async fn cadence(
     axa::extract::Query(query): axa::extract::Query<DaysQuery>,
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let threshold = days_or(query.days, 30)?;
     let now = crate::clock::now();
-    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx);
+    let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
     let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
     let touches = super::rollup::touches(crate::db::pool(&ctx)).await?;
 
@@ -306,6 +324,7 @@ pub(super) async fn engagement(
 pub(super) async fn funnel(
     axa::extract::Query(query): axa::extract::Query<FunnelQuery>,
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let pipeline = crate::models::rows::pipeline(
@@ -320,7 +339,18 @@ pub(super) async fn funnel(
         .collect();
     stages.sort_by_key(|stage| stage.position);
     let pipeline_deals: Vec<deals::Model> =
-        crate::models::rows::deals_in_pipeline(crate::db::pool(&ctx), pipeline.pid).await?;
+        crate::models::rows::deals_in_pipeline(crate::db::pool(&ctx), pipeline.pid)
+            .await?
+            .into_iter()
+            .filter(|deal| {
+                crate::auth::authorize_record(
+                    &caller,
+                    authentication_verifier::Action::Read,
+                    &crate::auth::deal_resource_attrs(deal),
+                )
+                .is_ok()
+            })
+            .collect();
     let deal_pids: std::collections::HashSet<Uuid> = pipeline_deals.iter().map(|d| d.pid).collect();
     let audit_rows = crate::models::rows::deal_audits(
         crate::db::pool(&ctx),
@@ -421,7 +451,7 @@ pub(super) async fn members(
     let threshold = days_or(query.days, 30)?;
     let now = crate::clock::now();
     let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
-    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx);
+    let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
     let touches = super::rollup::touches(crate::db::pool(&ctx)).await?;
     // A ticket the caller may not read is not counted (CRM-T321).
     let ticket_rows: Vec<tickets::Model> = crate::auth::readable_ticket_rows(

@@ -31,7 +31,15 @@ fun ContactsScreen(model: CrmViewModel) {
             }
             item {
                 Field(label = stringResource(R.string.contacts_filter)) { semantics ->
-                    OutlinedTextField(model.filter, { model.filter = it }, singleLine = true, modifier = semantics.fillMaxWidth())
+                    NoKeyboardLearning {
+                        OutlinedTextField(
+                            model.filter,
+                            { model.filter = it },
+                            singleLine = true,
+                            keyboardOptions = NoAutocorrect,
+                            modifier = semantics.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             if (shown.isEmpty()) item { Text(stringResource(R.string.contacts_empty)) }

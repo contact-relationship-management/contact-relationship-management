@@ -1,7 +1,7 @@
 # For the Chief Security Officer
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## Security posture in one paragraph
 
@@ -32,9 +32,10 @@ as "built and self-tested", not "verified".
 - **No independent penetration test or threat-modelling exercise** (T42). The
   threat model in [dtac-supporting](../../../../spec/compliance/dtac-supporting.md)
   is a summary, not a structured one.
-- **Release signing has not run on a real release** (T49). The workflow and the
-  verification commands exist; until a tag is pushed they are untested. The actions
-  are pinned by commit hash.
+- **Release signing protects only a deployer who verifies** (T49). Releases are
+  signed, and the build provenance of v0.4.0 was checked on 2026-12-05 with
+  `gh attestation verify`. The actions are pinned by commit hash; their code was
+  not audited.
 - **Field encryption** covers two columns with local keys, no KMS.
 - **Step-up re-authentication** before destructive actions is not built.
 - **Redis holds personal data** (cached insights, grant keys) and must be protected
@@ -72,7 +73,7 @@ re-test after material change.
 ## Suggested security actions, in order
 
 1. Scope and commission the independent penetration test (T42).
-2. Push a first release tag to prove signing and verification (T49).
+2. Verify each release's signature and provenance before deploying it (T49).
 3. Wire alerting for break-glass and for audit-chain verification failures.
 4. Put Redis behind TLS and credentials in every environment.
 5. KMS-backed field keys and wider field coverage (T41 remainder).

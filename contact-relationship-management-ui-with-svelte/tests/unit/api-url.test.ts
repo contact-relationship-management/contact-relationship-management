@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTACT_RELATIONSHIP_MANAGEMENT_API_URL,
   crmApiBase,
+  safeUpstreamUrl,
   upstreamUrl,
 } from "../../src/lib/server/api-url";
 
@@ -45,6 +46,36 @@ describe("upstreamUrl", () => {
     );
     expect(upstreamUrl(crmApiBase("http://crm/api/"), "forecast", "")).toBe(
       "http://crm/api/forecast",
+    );
+  });
+});
+
+describe("safeUpstreamUrl", () => {
+  it("allows normal relative API paths", () => {
+    expect(
+      safeUpstreamUrl(crmApiBase(undefined), "contacts/42", "?limit=5"),
+    ).toBe("http://localhost:1241/api/contacts/42?limit=5");
+  });
+
+  it("refuses path traversal, encoded dots, backslashes, and leading slashes", () => {
+    const base = crmApiBase(undefined);
+    for (const bad of [
+      "../metrics.prom",
+      "contacts/../../metrics.prom",
+      "..%2fmetrics.prom",
+      "%2e%2e/metrics.prom",
+      "/metrics.prom",
+      "contacts\\..\\metrics",
+      "%E0%A4%A",
+    ]) {
+      expect(safeUpstreamUrl(base, bad, ""), bad).toBeNull();
+    }
+    expect(safeUpstreamUrl("not a url", "contacts", "")).toBeNull();
+    expect(
+      safeUpstreamUrl("http://crm.test/api", "", "/../../secret"),
+    ).toBeNull();
+    expect(safeUpstreamUrl("http://crm.test", "contacts", "")).toBe(
+      "http://crm.test/contacts",
     );
   });
 });

@@ -44,6 +44,13 @@ fn answer_for_existing(existing: Option<&Stored>, fingerprint: &str) -> Response
             "Idempotency-Key was already used with a different request",
         );
     }
+    if stored.state == "committed" && stored.stale {
+        return idempotency_problem(
+            StatusCode::CONFLICT,
+            "the original request made a change but its response was not stored; check what was \
+             changed before sending it again with a new key",
+        );
+    }
     if stored.state != "done" {
         let mut response = idempotency_problem(
             StatusCode::CONFLICT,
@@ -111,21 +118,20 @@ pub(crate) async fn idempotency_mw(
         &bytes,
     );
 
-    match idempotency_store::claim(&db, &scope, &key, &fingerprint).await {
-        Ok(true) => {}
-        Ok(false) => {
+    let claim = match idempotency_store::claim(&db, &scope, &key, &fingerprint).await {
+        Ok(Some(claim)) => claim,
+        Ok(None) => {
             return match idempotency_store::lookup(&db, &scope, &key).await {
                 Ok(existing) => answer_for_existing(existing.as_ref(), &fingerprint),
                 Err(error) => idempotency_unavailable(&error),
             };
         }
         Err(error) => return idempotency_unavailable(&error),
-    }
+    };
 
     // We own the key: run the request, then record or forget the outcome.
-    let response = next
-        .run(Request::from_parts(parts, axum::body::Body::from(bytes)))
-        .await;
+    let request = Request::from_parts(parts, axum::body::Body::from(bytes));
+    let response = idempotency_store::holding(claim.clone(), next.run(request)).await;
     let (head, body) = response.into_parts();
     let body = axum::body::to_bytes(body, crate::idempotency::MAX_BODY)
         .await
@@ -140,14 +146,14 @@ pub(crate) async fn idempotency_mw(
             .get(header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        idempotency_store::record(&db, &scope, &key, head.status.as_u16(), content_type, &text)
-            .await
+        idempotency_store::record(&db, &claim, head.status.as_u16(), content_type, &text).await
     } else {
-        // Failed, oversized or not text: forget the key so a retry runs again.
-        idempotency_store::forget(&db, &scope, &key).await
+        // Failed, oversized or not text: forget the key so a retry runs again. Unless a change was
+        // committed and the caller was not told it was refused (a `4xx`): then the key stays.
+        idempotency_store::forget(&db, &claim, !head.status.is_client_error()).await
     };
     if let Err(error) = result {
-        // The work is done but could not be recorded: a retry would repeat it.
+        // A committed change stays marked, so a retry does not repeat it.
         tracing::error!(%error, "idempotency result not recorded");
     }
     match body {
@@ -166,6 +172,7 @@ mod tests {
         Stored {
             fingerprint: fingerprint.to_string(),
             state: state.to_string(),
+            stale: false,
             status: 201,
             content_type: Some("application/json".to_string()),
             body: "{\"id\":1}".to_string(),
@@ -191,6 +198,19 @@ mod tests {
         let response = answer_for_existing(Some(&stored("pending", "f")), "f");
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(response.headers()["retry-after"], "1");
+    }
+
+    #[test]
+    fn a_change_without_a_stored_response_is_not_run_again() {
+        let mut row = stored("committed", "f");
+        assert_eq!(
+            answer_for_existing(Some(&row), "f").headers()["retry-after"],
+            "1"
+        );
+        row.stale = true;
+        let response = answer_for_existing(Some(&row), "f");
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert!(!response.headers().contains_key("retry-after"));
     }
 
     #[test]

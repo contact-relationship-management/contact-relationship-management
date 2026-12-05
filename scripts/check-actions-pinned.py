@@ -2,12 +2,12 @@
 """Fail if a GitHub Actions workflow uses an action, or a file names a container image, that is not pinned.
 
 A tag such as `@v4` can be moved to different code after it is reviewed; a 40-character commit
-SHA cannot (WPM-R119, WPM-T194). Write `uses: owner/repo@<sha> # v4` so a person can still read
+SHA cannot. Write `uses: owner/repo@<sha> # v4` so a person can still read
 the version; Dependabot updates both. Local actions (`./...`) and `docker://` references with a
 digest are fine.
 
 Container images (service containers in workflows, `image:` in compose files, `FROM` and `COPY --from`
-in a Containerfile, a registry name in a script) must carry `@sha256:<digest>` (WPM-T231): a tag moves.
+in a Containerfile, a registry name in a script) must carry `@sha256:<digest>`: a tag moves.
 
     python3 scripts/check-actions-pinned.py                  # actions and images
     python3 scripts/check-actions-pinned.py --actions-only   # actions only
@@ -46,8 +46,11 @@ def unpinned_images() -> list[str]:
         stages: set[str] = set()
         for number, line in enumerate(lines, 1):
             refs = []
-            if path.suffix in {".yml", ".yaml"} and (m := IMAGE_KEY.match(line)):
-                refs.append(m.group(1))
+            if path.suffix in {".yml", ".yaml"}:
+                if m := IMAGE_KEY.match(line):
+                    refs.append(m.group(1))
+                else:
+                    refs += REGISTRY.findall(line)
             if path.name.startswith("Containerfile") or path.name.startswith("Dockerfile"):
                 if m := FROM.match(line):
                     if m.group(1) not in stages and m.group(1).lower() != "scratch":
@@ -57,7 +60,7 @@ def unpinned_images() -> list[str]:
                 if m := COPY_FROM.search(line):
                     if "/" in m.group(1) and m.group(1) not in stages:
                         refs.append(m.group(1))
-            elif path.suffix == ".sh":
+            elif path.suffix == ".sh" or path.name == "Makefile" or path.parts[0] == "bin":
                 refs += REGISTRY.findall(line)
             for ref in refs:
                 # `$VAR` is resolved elsewhere, `*alias` points at an anchor checked where it is defined, and

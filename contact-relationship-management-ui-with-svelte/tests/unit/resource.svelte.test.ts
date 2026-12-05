@@ -132,6 +132,10 @@ describe("resource", () => {
     await settle();
     expect(r.error).toBeNull();
     expect(r.value).toBe("ok");
+    r.value = "manual";
+    r.error = "manual error";
+    expect(r.value).toBe("manual");
+    expect(r.error).toBe("manual error");
     stop();
   });
 });

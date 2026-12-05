@@ -9,6 +9,7 @@
   import { money } from "#lib/money.js";
   import { ratioLabel } from "#lib/format.js";
   import { i18n, t } from "#lib/i18n.svelte.js";
+  import { formatDateTime } from "#lib/locale-format.js";
 
   const data = resource(async () => {
     const [sales, sla, forecastData, followupData] = await Promise.all([
@@ -22,12 +23,14 @@
       sla,
       totals: forecastData.totals_minor ?? {},
       overdue: followupData.overdue.length,
+      asOf: forecastData.as_of ?? followupData.as_of ?? null,
     };
   });
   const sales = $derived(data.value?.sales ?? null);
   const sla = $derived(data.value?.sla ?? null);
   const totals = $derived<Record<string, number>>(data.value?.totals ?? {});
   const overdue = $derived(data.value?.overdue ?? 0);
+  const asOf = $derived(data.value?.asOf ?? null);
   const error = $derived(data.error);
 
   // Tickets past a first-response or resolution deadline, across priorities.
@@ -81,6 +84,9 @@
       <span>{t("dash.forecast")}</span>
     </div>
   </div>
+  {#if asOf}
+    <p class="muted small">{t("rpt.asOf")}: {formatDateTime(asOf)}</p>
+  {/if}
 {/if}
 
 <style>

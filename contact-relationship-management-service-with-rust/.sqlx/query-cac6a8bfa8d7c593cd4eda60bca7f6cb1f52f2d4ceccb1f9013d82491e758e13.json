@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE below (root, pid) AS ( SELECT pid, pid FROM contacts WHERE person_ref = $1 AND merged_into_pid IS NULL /* deleted_at set or not: an erased contact is deleted */ UNION SELECT below.root, c.pid FROM contacts c JOIN below ON c.merged_into_pid = below.pid /* deleted_at set or not: merged duplicates */ ) SELECT below.root AS \"root!\", COUNT(*) AS \"contacts!\" FROM below JOIN contacts c ON c.pid = below.pid WHERE c.person_ref <> $1 OR c.display_name <> $2 /* deleted_at set or not */ GROUP BY below.root ORDER BY below.root",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "root!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "contacts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "cac6a8bfa8d7c593cd4eda60bca7f6cb1f52f2d4ceccb1f9013d82491e758e13"
+}

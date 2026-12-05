@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT storage_key FROM attachment_removals ORDER BY queued_at, storage_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_key",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment_removals",
+            "name": "storage_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3298c0c6336a50f3d33be1e9bb8ec5400f08f5a6e141d8073afb4d1084355595"
+}

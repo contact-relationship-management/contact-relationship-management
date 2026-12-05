@@ -241,4 +241,13 @@ mod tests {
         registry.replace(HashMap::new());
         assert!(!registry.active("u", now));
     }
+
+    #[test]
+    fn grant_error_fields_and_global_registry_work() {
+        assert_eq!(GrantError::ReasonTooShort.field(), "reason");
+        assert_eq!(GrantError::ReasonTooLong.field(), "reason");
+        assert_eq!(GrantError::MinutesOutOfRange.field(), "minutes");
+        let now = crate::clock::now();
+        assert!(!registry().active("nobody-in-unit-test", now));
+    }
 }

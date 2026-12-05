@@ -126,7 +126,7 @@ case "${stage}" in
     cd "${FE}"
     pnpm install --frozen-lockfile
     pnpm run check
-    # CRM-T274: Vitest enforces the 95% executable-line floor in vite.config.ts.
+    # CRM-T274: Vitest enforces the 99% executable-line floor in vite.config.ts.
     pnpm exec vitest run --coverage --coverage.reporter=text-summary
     pnpm run build
     pnpm run lint
@@ -156,7 +156,7 @@ case "${stage}" in
       && cargo fetch --locked \
       && cargo llvm-cov clean --workspace \
       && cargo llvm-cov --offline --workspace --all-targets \
-        --summary-only --fail-under-lines 95)
+        --summary-only --fail-under-lines 99)
     # CRM-T275: one clean profile merges DB-free service-workspace tests, the normal integration
     # tests, PostgreSQL request tests and the Redis adapter tests before enforcing the executable-
     # line floor. This part therefore needs the same services as test-db.
@@ -213,7 +213,7 @@ case "${stage}" in
     ;;
   scripts)
     # Warnings and errors only; the style and info notes are not gated.
-    shellcheck -S warning scripts/*.sh
+    shellcheck -S warning scripts/*.sh bin/*
     scripts/test-pre-push.sh
     scripts/test-machine-idle.sh
     scripts/test-attest.sh
@@ -234,6 +234,9 @@ case "${stage}" in
     python3 scripts/check-actions-pinned.py
     python3 scripts/check-ci-entry-point.py
     python3 scripts/test_check_ci_entry_point.py
+    # CRM-R114: every runtime dependency is in the cryptography inventory or classed as none.
+    python3 scripts/check-crypto-inventory.py
+    python3 scripts/test_check_crypto_inventory.py
     ;;
   secrets)
     # Reviewed findings, with reasons, are in `.gitleaksignore`. Needs the whole history.
@@ -293,6 +296,12 @@ case "${stage}" in
     # (CycloneDX) written to sbom/ for the release record.
     mkdir -p sbom
     (cd "${SVC}" && cargo audit && cargo deny check advisories bans licenses sources)
+    # CRM-T361: RUSTSEC-2026-0620 is ignored for curve25519-dalek 4.x only (stable builds leave its
+    # faulty backend out). The ignore is by id, so refuse an unfixed 5.0 here.
+    if grep -A1 '^name = "curve25519-dalek"$' "${SVC}/Cargo.lock" | grep -q '^version = "5\.0\.'; then
+      echo "supply-chain: curve25519-dalek 5.0 has RUSTSEC-2026-0620; use 5.1.0 or later" >&2
+      exit 1
+    fi
     # The matcher is published on its own, so it has its own gate.
     (cd "${MATCHER}" && cargo audit && cargo deny check advisories bans licenses sources)
     # cargo cyclonedx writes one per workspace member; the domain crate's dependencies are in the

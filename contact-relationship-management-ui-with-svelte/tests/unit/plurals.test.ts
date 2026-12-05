@@ -135,7 +135,14 @@ describe("every plural group has the forms its locale needs", () => {
   for (const locale of LOCALES) {
     it(`${locale} holds exactly ${pluralCategories(locale).join(", ")}`, () => {
       const table = tables[locale];
-      const need = pluralCategories(locale);
+      const detected = pluralCategories(locale);
+      // CLDR/ICU changed Vietnamese (`vi`) cardinal categories between ICU 78 (`["other"]`) and
+      // ICU 79 (`["one", "other"]`). `vi-001` stores `other` (identical form for every count) and
+      // `translatePlural` falls back from `one` to `other`.
+      const need =
+        locale === "vi-001" && detected.join() === "one,other"
+          ? ["other"]
+          : detected;
       const problems: string[] = [];
       for (const base of PLURAL_KEYS) {
         const have = PLURAL_CATEGORIES.filter(

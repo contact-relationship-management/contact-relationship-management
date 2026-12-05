@@ -116,7 +116,8 @@ async fn shown_hit(
     detail: Option<String>,
 ) -> Result<Option<SearchHit>> {
     let mut title = title;
-    if matches!(kind.as_str(), "contact" | "deal" | "ticket") && auth::require_auth() {
+    let mut detail = detail;
+    if matches!(kind.as_str(), "contact" | "deal" | "ticket" | "lead") && auth::require_auth() {
         let Some(attrs) = crate::notifications::subject_attrs(pool, &kind, pid).await? else {
             return Ok(None);
         };
@@ -125,8 +126,12 @@ async fn shown_hit(
         else {
             return Ok(None);
         };
-        if kind == "ticket" && obligations.iter().any(|o| o == "mask") {
-            title = auth::MASKED.to_string();
+        if obligations.iter().any(|o| o == "mask") {
+            if kind == "ticket" {
+                title = auth::MASKED.to_string();
+            } else if kind == "lead" {
+                detail = None;
+            }
         }
     }
     Ok(Some(SearchHit {

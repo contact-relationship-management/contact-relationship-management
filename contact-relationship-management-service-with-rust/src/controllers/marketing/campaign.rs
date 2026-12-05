@@ -216,7 +216,16 @@ pub(super) async fn campaign_status(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(mask_campaign(&caller, &row)?)
+}
+
+/// Serialise a campaign, masking `cost_minor` when the caller's aggregate reads are masked.
+fn mask_campaign(caller: &MaybeAuthUser, row: &campaigns::Model) -> Result<serde_json::Value> {
+    let mut body = serde_json::to_value(row).map_err(Error::wrap)?;
+    if crate::auth::aggregate_masked(caller).unwrap_or(true) {
+        body = crate::auth::mask_json(body, &["cost_minor"]);
+    }
+    Ok(body)
 }
 
 /// Contacts handled per `run` call when mail really leaves
@@ -294,23 +303,22 @@ pub(super) struct Run<'a> {
     pub(super) audience: &'a std::collections::HashSet<Uuid>,
 }
 
-/// Settle one claimed delivery: re-check consent against the live row,
-/// resolve the address, hand the message to the sender, and record the result.
-pub(super) async fn deliver_one(
-    ctx: &AppContext,
+/// The claimed delivery's contact, when the message may go to them now (CRM-D6): they are still
+/// here, the consent profile allows it, and nothing skips them. Otherwise the delivery is settled
+/// as suppressed and there is none.
+async fn eligible(
+    conn: &mut PgConnection,
     run: &Run<'_>,
-    item: deliveries::Claimed,
+    item: &deliveries::Claimed,
     outcome: &mut RunOutcome,
-) -> Result<()> {
+) -> Result<Option<contacts::Model>> {
     let Run {
         campaign,
-        sender,
         profiles,
         as_of,
         audience,
+        ..
     } = *run;
-    let pool = db::pool(ctx);
-    let mut conn = pool.acquire().await?;
     // The audience was listed a moment ago and consent can change at any time,
     // so read the contact again immediately before sending (CRM-D6).
     let contact = rows::contact(&mut *conn, item.contact_pid).await?;
@@ -324,10 +332,10 @@ pub(super) async fn deliver_one(
         )
         .await?;
         outcome.suppressed = outcome.suppressed.tally(1);
-        return Ok(());
+        return Ok(None);
     };
     let decision = crate::consent_profiles::decide(
-        &mut conn,
+        conn,
         profiles,
         &contact,
         &campaign.purpose,
@@ -351,20 +359,63 @@ pub(super) async fn deliver_one(
         )
         .await?;
         outcome.suppressed = outcome.suppressed.tally(1);
-        return Ok(());
+        return Ok(None);
     }
-    if let Some(reason) = skip_reason(&mut conn, contact.pid, audience).await? {
+    if let Some(reason) = skip_reason(&mut *conn, contact.pid, audience).await? {
         deliveries::settle(&mut *conn, item.id, "suppressed", None, Some(reason)).await?;
         outcome.suppressed = outcome.suppressed.tally(1);
-        return Ok(());
+        return Ok(None);
     }
-    let (message_id, provider_id) = if sender.needs_address() {
-        match send_mail(&mut conn, campaign, sender, &contact, item.id, outcome).await? {
-            Some(sent) => sent,
+    Ok(Some(contact))
+}
+
+/// Settle one claimed delivery: re-check consent against the live row,
+/// resolve the address, hand the message to the sender, and record the result.
+pub(super) async fn deliver_one(
+    ctx: &AppContext,
+    run: &Run<'_>,
+    item: deliveries::Claimed,
+    outcome: &mut RunOutcome,
+) -> Result<()> {
+    let Run {
+        campaign, sender, ..
+    } = *run;
+    let pool = db::pool(ctx);
+    let mut conn = pool.acquire().await?;
+    let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
+        return Ok(());
+    };
+    let (contact, message_id, provider_id) = if sender.needs_address() {
+        // The lookup can take seconds. No connection is held through it, and what was decided
+        // before it is decided again after it: consent can be withdrawn meanwhile (CRM-T365).
+        drop(conn);
+        let address = clients::email_address(&contact.person_ref).await;
+        conn = pool.acquire().await?;
+        let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
+            return Ok(());
+        };
+        let Some(address) = address else {
+            deliveries::settle(
+                &mut *conn,
+                item.id,
+                "no_address",
+                None,
+                Some("no address on file"),
+            )
+            .await?;
+            outcome.no_address = outcome.no_address.tally(1);
+            return Ok(());
+        };
+        match send_mail(
+            &mut conn, campaign, sender, &contact, address, item.id, outcome,
+        )
+        .await?
+        {
+            Some((message_id, provider_id)) => (contact, message_id, provider_id),
             None => return Ok(()),
         }
     } else {
-        (sender.new_message_id(), None)
+        (contact, sender.new_message_id(), None)
     };
     drop(conn);
     // The delivery row and the touch activity commit together.
@@ -390,29 +441,17 @@ pub(super) async fn deliver_one(
     Ok(())
 }
 
-/// Address, render and hand one message to the sender. `None` when the
-/// delivery was settled as not sent (no address, no template, a send error);
-/// otherwise the message id and the provider's id for it.
+/// Render and hand one message to the sender at `address`. `None` when the delivery was settled
+/// as not sent (no template, a send error); otherwise the message id and the provider's id for it.
 async fn send_mail(
     conn: &mut PgConnection,
     campaign: &campaigns::Model,
     sender: &mail::Sender,
     contact: &contacts::Model,
+    address: String,
     delivery_id: i32,
     outcome: &mut RunOutcome,
 ) -> Result<Option<(String, Option<String>)>> {
-    let Some(address) = clients::email_address(&contact.person_ref).await else {
-        deliveries::settle(
-            &mut *conn,
-            delivery_id,
-            "no_address",
-            None,
-            Some("no address on file"),
-        )
-        .await?;
-        outcome.no_address = outcome.no_address.tally(1);
-        return Ok(None);
-    };
     let unsubscribe_url = crate::unsubscribe::current().map(|u| u.url(contact.pid, campaign.pid));
     let Some((subject, text)) =
         // On the connection this send holds: a second one from the pool would wait on it.
@@ -499,7 +538,7 @@ pub(super) async fn run_campaign(
     check_runnable(&campaign, &sender)?;
     if !sender.needs_address() {
         let (row, _) = run_batch(&ctx, campaign.pid, caller.actor()).await?;
-        return format::json(row);
+        return format::json(mask_campaign(&caller, &row)?);
     }
     CampaignSendWorker::perform_later(
         &ctx,
@@ -518,7 +557,7 @@ pub(super) async fn run_campaign(
     };
     Ok(axum::response::IntoResponse::into_response((
         status,
-        axum::Json(row),
+        axum::Json(mask_campaign(&caller, &row)?),
     )))
 }
 
@@ -789,6 +828,12 @@ pub(super) async fn email_suppression(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let contact = rows::contact(pool, pid).await?.ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let found = deliveries::suppression(pool, contact.pid).await?;
     Audit::record_read_on(
         pool,
@@ -818,6 +863,12 @@ pub(super) async fn clear_email_suppression(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let contact = rows::contact(pool, pid).await?.ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Delete,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let mut txn = pool.begin().await?;
     let removed = deliveries::unsuppress(&mut *txn, contact.pid).await?;
     if !removed {

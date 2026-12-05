@@ -143,6 +143,17 @@ themselves.*
   advances due steps idempotently (rerun ⇒ no double-send), logs
   touches, completes after the last step; exit on unsubscribe,
   conversion, or manual exit.
+- A real send, from a nurture step or a campaign, asks for the address first and
+  then decides again whether the message may go (consent, suppression,
+  employment, and that the contact and enrolment are still there), immediately
+  before it hands the message to the mail provider (CRM-D6, CRM-T365). A change
+  made while the provider is being called is not caught.
+- A nurture step's claim is a lease of ten minutes (CRM-T366). A claim abandoned
+  before the hand-off is taken up again. One abandoned at or after the hand-off
+  has an unknown outcome: it is recorded as failed, **not sent again**, and the
+  enrolment moves to its next step with no touch recorded. An attempt that has
+  lost its claim sends nothing. A campaign differs: it sends an abandoned
+  delivery again (CRM-T380).
 
 ## CRM-R10 — Tickets
 
@@ -208,6 +219,9 @@ tickets.*
   transaction rolls back and the caller gets a `500`); an audited read whose audit row cannot
   be written is refused too. No mutation exists without its audit entry
   ([audit.md](audit.md) Integrity).
+- **By owner:** `GET /api/audits?owner=&since=` answers the newest 200 entries since `since` whose
+  snapshot names that owner. The owner is selected before the cap, so other owners' entries never
+  hide them (CRM-T371).
 
 ## CRM-R17 — Family fixtures
 
@@ -267,13 +281,23 @@ data, and show that data past its retention horizon does not linger.*
   every table keyed to the contact (consent history, activities, leads,
   deals as primary contact, tickets, nurture enrolments), with genuine
   exclusions named in the payload rather than silently omitted.
+  It covers what is on the contact and on every contact merged into it, through any
+  number of merges, including the places a merge does not move: the merged contacts'
+  own records, enrolments, employments and their last events, form submissions, working
+  groups, mail suppressions, notifications, workflow runs, and the activities and custom
+  values of the contact's leads (CRM-T382). Link tokens, queued webhooks, stored events,
+  the merge ledger and the audit log are named as exclusions.
 - `POST /api/contacts/{pid}/erase`: anonymise — identity fields
   scrubbed to a tombstone `person:` URN, linked free text scrubbed,
   the row soft-deleted. Refused `422` while the contact has an open
   deal, an open support ticket, or an active nurture enrolment
   ([design.md](design.md) CRM-D14): the field that gates this is
   **not** `Contact::status`, which no endpoint ever transitions.
-  Destructive-classified; audited with per-table counts.
+  `task repair_erasures` lists the erased contacts whose merge chain an earlier
+  erasure missed, and with `apply:yes` scrubs them as an erasure does now, each audited
+  as `erasure_repaired` (CRM-T377).
+  Destructive-classified; audited with per-table counts of every row the erasure
+  touched, deleted rows and merged duplicates' rows included (CRM-T367).
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the
   matching hard-delete sweep across every soft-deleting table, plus a
@@ -342,7 +366,8 @@ that two contact records are the same person, and why.*
   numerals contribute no digits (CRM-T270). With a default calling code, a national number
   loses its trunk prefix only where that code's plan has one (`0` for most, `8` for Russia, Kazakhstan and Belarus,
   `06` for Hungary, none for Italy, Spain and the other plans in the matcher's
-  table), and a code not in the table loses nothing (CRM-T170). When comparing two national
+  table), and a code not in the table loses nothing (CRM-T170). With default code `1`, an eleven-digit
+  number starting with `1` already carries the code and is read as international (CRM-T370). When comparing two national
   numbers with no default calling code, all digits must agree, including any leading zero
   (CRM-T271). Two international numbers likewise compare by their complete normalized digits.
   A field empty on either side counts for nothing, so a sparse record is not punished.
@@ -399,6 +424,13 @@ than either record was, and that the merge is recorded.*
   nurture enrolments, working-group memberships and email deliveries move to
   the survivor. Where the survivor already has the same enrolment or
   membership, the survivor's is kept and the other is dropped.
+- A mailbox suppression (a hard bounce or a complaint) on the merged contact is
+  copied to the survivor, which keeps its own if it has one (CRM-T363). An
+  unmerge leaves both suppressed: like consent, it is never loosened by undoing a
+  merge, and a person can lift it. `task restore_suppressions`, run
+  once after upgrading, copies the suppressions that merges made before this left
+  behind to every contact each was merged into, except erased ones. It is a task
+  because no migration inserts a row (CRM-R100) (CRM-T378).
 - The merged contact is soft-deleted with a `merged_into_pid` pointer. Its
   `person_ref` is not repointed: the person service is a separate system, and
   two person records stay two until someone merges them there.
@@ -417,7 +449,11 @@ than either record was, and that the merge is recorded.*
   for the seam (CRM-D9) and honours idempotency keys (CRM-T52), so a retry does
   not merge twice.
 - A subject-access export (CRM-R20) of the survivor covers the merged-in data,
-  and so does an erasure of it.
+  and so does an erasure of it. An erasure follows merges of merges (CRM-T362):
+  every contact of the chain is scrubbed, with its ledger rows, and is re-pointed
+  at the erased contact, so none of those merges can be undone afterwards. The
+  export follows the chain too, without changing it, for the custom values, files
+  and tags that stay on the merged contacts (CRM-T376).
 - A merge is not undone automatically. To make a manual repair possible, the
   merge records the opaque ids of the rows it moved in a merge ledger (ids are
   not personal data); an unmerge is its own later task.
@@ -529,6 +565,10 @@ change, so another system can react without polling.*
   merged into it. Nothing personal is stored in a delivery.
 - Not built: a retry or replay button, per-subscription rate limits, payload
   customisation, and delivery of events written under the `memory` transport.
+- **A slow run does not undo a newer one** (CRM-T343): a run renews its claim just before each send, skips a delivery
+  another run has taken, and records a failure only while its claim stands. An accepted delivery stays `delivered`.
+  A receiver can still be sent the same event twice (the same `webhook-id`), when a send outlives its claim or the
+  process stops before the result is written.
 
 ## CRM-R29 — Consent per purpose, and double opt-in
 
@@ -606,8 +646,10 @@ see what it did.*
   call is sent through the service's own router with the caller's own `Authorization`
   header, so sign-in, the access policy, masking, idempotency, rate limits and audit decide
   it exactly as they decide the same request from anyone else. There is no second rule set
-  and no service account: a reader cannot write through MCP, a stranger gets masked
-  values, and a caller with no token gets `401` in the tool result.
+  and no service account: a reader cannot write through MCP and a stranger gets masked
+  values. Where sign-in is required, a caller with no valid token is answered HTTP `401`
+  before discovery or any tool (a tool call still carries the `401` in its result), so the
+  address lockout counts it.
 - **Read-only by default.** The tools are lookups: contacts, accounts, leads, deals,
   pipelines, forecast, tickets, activities, campaigns, segments (with the consent purpose to
   gate on), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
@@ -618,7 +660,8 @@ see what it did.*
   report and change nothing, and the agent cannot pass `dry_run` itself. A person makes the
   real change in the CRM. No tool erases a contact, reaches break-glass, or touches webhook
   subscriptions.
-- **Every call is audited, with an agent marker, before it is made**: entity `mcp`, action
+- **Every signed-in call is audited, with an agent marker, before it is made** (a call
+  refused for want of sign-in writes no row): entity `mcp`, action
   `mcp_tool_called`, the caller, the tool, whether it reads, previews or writes, and the target
   pid, never the free text the agent passed. If the row cannot be written the call is not made.
   The REST operation behind it audits as it always does.
@@ -836,6 +879,7 @@ and undo the whole import if it was a mistake.*
   address), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
 - Not built: contacts and accounts import, files over 500 rows, other delimiters or encodings, a column for the lead's source or
   score, updating existing leads, and a background import.
+- **A limited search says so** (CRM-T331): an import preview (leads, and contacts and accounts, CRM-R43) answers `duplicates_partial: true`, and the page warns, when someone was left out: more than 5,000 contacts, 2,000 leads or 5,000 accounts, or a row sharing a name word with more than 200 of them. A row with no advice may then still match.
 
 ## CRM-R35 — Saved views of the lists
 
@@ -957,7 +1001,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Dry run:** `POST /api/workflows/{pid}/dry-run` looks at up to 500 contacts and says how many meet the conditions and, for the first few, what each action would do (including the consent skip). It changes, sends and logs nothing as a run; the dry run itself is audited.
 - **Run log:** each run records the trigger, the record, the depth, an outcome (`done`, `failed`, `blocked`), the reason it fired (trigger and conditions in words) and each step with its result and reason, with no contact data. It is audited as `workflow_run` and survives the workflow's deletion.
 - **Schedule:** the minute tick (and `POST /api/workflows/run-due`) works through contacts in id order, at most 50 runs and 500 contacts per workflow per tick, remembering where it stopped; one replica at a time per workflow.
-- Saving or trying a workflow needs write access; reading the list does not. Saving is audited.
+- `/api/workflows` is **admin only** with any method, reads and dry runs included (admin and service callers): a rule can reassign `owner_ref` and change fields across records without a per-record access check. Saving is audited. The UI's `/workflows` page tells anyone else that it is for administrators and offers no controls (CRM-T375).
 - Not built: triggers on records other than contacts and deals' stage moves (accounts, tickets, leads, web-form and lead-conversion contacts), conditions on anything but the segment clauses, branching or waiting steps, editing a workflow's actions in place beyond replacing it, and a run log across all workflows.
 
 ## CRM-R41 — Typed custom fields
@@ -971,7 +1015,7 @@ recipient would get before anything is sent, and be certain every message carrie
   - `personal`: about a person. Hidden from a masked read (`value: null`, `masked: true`), included in the subject-access export (CRM-R20), deleted when the contact is erased (and when a lead the erasure scrubs is).
   - `sensitive`: as `personal`, and sealed with the field key in the database (CRM-T41); key rotation re-seals it.
 - Writing needs write access to the record (the record-level policy applies to contacts and deals); declaring a field needs write access too.
-- A contact's export and an erasure also cover the values set on contacts merged into it. A merge does not copy values to the survivor, and an unmerge has nothing to undo: values stay on the contact they were set on.
+- A contact's export and an erasure also cover the values set on contacts merged into it and on the contact's leads. A merge does not copy values to the survivor, and an unmerge has nothing to undo: values stay on the contact they were set on.
 - The contact, account, lead and deal pages show the fields as a form; `/custom-fields` declares them.
 - Not built: custom fields in saved views and segment filters, in lists and CSV import, in the search index, or in webhooks and the workflow conditions; a field of type multi-choice, URL or lookup; changing a field's kind or sensitivity (delete and declare it again); erasure of account and deal values (they are not personal subjects).
 
@@ -980,13 +1024,14 @@ recipient would get before anything is sent, and be certain every message carrie
 *As someone who keeps the documents that go with a relationship, I can attach a file to a contact, account, lead or deal, and trust that only safe kinds are accepted, that it is scanned, and that it goes when the person is erased.*
 
 - `POST /api/{contacts|accounts|leads|deals}/{pid}/attachments?name=` takes the file itself as the body. `GET` lists a record's files (metadata); `GET /api/attachments/{pid}/content` downloads one; `DELETE /api/attachments/{pid}` removes the row and the stored file.
-- **Accepted files:** an allow-list by extension (pdf, png, jpg, jpeg, gif, webp, txt, csv, md, docx, xlsx, pptx, odt, ods). Archives, scripts, executables, HTML and SVG are not on it. The stored content type comes from the list, never from the request. For formats with a recognisable start the first bytes must agree with the extension (a `.pdf` that starts with `<script>` is refused). The name is cleaned: no directory part, no control characters, no quotes, at most 120 characters. At most 20 files per record, and a size limit (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES`, default 10 MiB, at most 100 MiB). A file refused is `422` and leaves nothing behind.
+- **Accepted files:** an allow-list by extension (pdf, png, jpg, jpeg, gif, webp, txt, csv, md, docx, xlsx, pptx, odt, ods). Archives, scripts, executables, HTML and SVG are not on it. The stored content type comes from the list, never from the request. For formats with a recognisable start the first bytes must agree with the extension (a `.pdf` that starts with `<script>` is refused). The name is cleaned: no directory part, no control characters, no quotes, at most 120 characters. At most 20 files per record, and a size limit (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES`, default 10 MiB, at most 100 MiB). A file refused is `422` and leaves nothing behind. The UI's server accepts a request body of the default size (`BODY_SIZE_LIMIT=10M` in its image, CRM-T345); a larger service limit needs a larger one there.
 - **Scan hook:** with `CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_SCAN_COMMAND` set (a program and arguments, split on spaces, run without a shell, with the file's path last), each upload is written to `incoming/`, scanned, and moved into place only on exit 0. Exit 1 is an infected file (`422`, audited as `refused_infected`); any other result, a timeout or a failure to start is `503` and the file is not stored: an unscannable file is refused, not trusted.
 - **Storage:** a directory (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR`); unset, attachments answer `503` and say why. A file is stored under a random id, never its name. Its SHA-256 is kept with it and checked on every download; a file that no longer matches is not served.
 - **Downloads** are always `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`, and are audited as a disclosure.
 - **Access:** writing needs write access to the record; reading, listing and downloading need an unmasked read, so a masked reader sees no files.
 - **Audit:** `attachment` `uploaded` (type, size and digest, never the name: a name can be personal), `downloaded`, `deleted`, `refused_infected`.
-- **Subject access and erasure:** the export lists the files of the contact, of contacts merged into it and of its leads (name, type, size, digest). Erasing the contact deletes those rows in the transaction and the files once it has committed; a file that cannot be removed is logged.
+- **Subject access and erasure:** the export lists the files of the contact, of contacts merged into it and of its leads (name, type, size, digest). Erasing the contact deletes those rows in the transaction and the files once it has committed.
+- **A removal is not forgotten** (CRM-T325): erasure and `DELETE /api/attachments/{pid}` queue the stored file's id (`attachment_removals`) in the transaction that deletes the row, and take it off the queue once the file is gone. What fails is logged and retried every hour. A file whose directory is not there (a volume not mounted) counts as not removed. Erasure's `files_not_removed` says how many are still queued; the audit row's `attachments_deleted` counts rows, not files. Files left by an earlier release are not queued.
 - The four record pages show the files with upload, download and delete.
 - Not built: object storage (S3 and similar; the store is one directory, on local disk or a mounted volume), encryption of the files at rest, virus-scan signatures of our own, thumbnails or previews, versions, a file on a ticket or an activity, and a retention sweep of orphan files left by a crash between disk and database.
 
@@ -1193,7 +1238,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - **Admin only.** `/api/commission-plans`, `/api/quotas` and `GET /api/quotas/attainment` are for admin and service callers with any method, reads included: what a person is paid is neither theirs to set nor everyone's to read. Every write and every attainment read is audited.
 - **Plans.** `PUT /api/commission-plans` sets the plan of that name (unique in any case), replacing its tiers; `GET` lists them by name with how many quotas use each; `DELETE` removes one, `409` while a quota is paid under it. Tiers are **marginal**, like tax bands: 1 to 8, the first starting at `0`, each starting above the one before (at most 1000% of the quota), each paying a rate in **basis points** (`500` is 5%, at most `10000`) on the revenue between its start and the next one's.
-- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member. `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
+- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. The UI refuses a typed quota or clawback amount that it would have to round: one with more decimal places than the currency has, or above 2^53 − 1 minor units (CRM-T368). Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member. `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
 - **Attainment.** `GET /api/quotas/attainment?owner_ref=&at=` gives, for each quota whose period contains `at` (today when absent), the worker's **won revenue in the quota's currency** from deals closed in the period, the deals counted, `revenue ÷ quota` as a ratio with both numbers, what remains (zero once met), the commission and each band's revenue and commission. **Other currencies are listed and never converted or added in.**
 - **Exact.** Tier thresholds are whole minor units of the quota (rounded down) so the bands tile with no gap and no overlap; commission is integer arithmetic, rounded half to even once per band.
 - **Who a seller is (CRM-D18).** Quotas, deal owners, splits, clawbacks, territories and teams name a seller by `person:<id>`; the CRM's own record of who acted (`set_by`, a view's or report's owner) is `person:<sign-in subject>`. `worker:<id>` is still accepted on input, everywhere a user is named and in the `owner_ref` filters, and is stored and answered as `person:<id>` with the same id; nothing answers `worker:`. A list naming one person in both forms names them twice (`422`). Migration 54 rewrote the stored `worker:<uuid>` references the same way.
@@ -1897,3 +1942,67 @@ MOB-15); the decision is CRM-D28.
 - Not built: managed app configuration, tablet layouts and the no-copy checks (MOB-13 to MOB-15, CRM-T305), offline use, editing, consent
   changes, push, other locales, store builds, device UI tests, an accessibility audit with users of assistive
   technology.
+
+## CRM-R117 — Work may span several time zones
+
+*As someone working for a global company, a worldwide nonprofit or a multinational agency, or as a nomad worker, I can
+plan and follow work whose people and places are in different time zones, and a person who moves does not move the dates
+already agreed.*
+
+- No plan, project, deal, campaign, partnership, ticket, quota or other piece of work is assumed to have **one** time
+  zone. Its people, sites and customers may each be in a different one, and one person's zone may change.
+- A moment is kept as an instant and shown in the reader's zone. A time that follows a clock somewhere ("09:00 each
+  Monday", working hours) names its IANA zone, and says whether it follows a place or a person.
+- A date with no time (a due date, a closing date, the end of a period) says whose day decides when it begins, ends or is
+  overdue.
+- Anything counted once for several zones (a total by day or month) names the zone it was counted in. The organization's
+  zone is a default for such figures, not a property of every record.
+- Moving a person, or changing a zone setting, does not move a stored instant.
+
+**What exists** (CRM-T171, CRM-T179, CRM-R45): an organization zone; the reader's zone, sent by the web UI, for "today"
+and for showing times; business calendars with a zone each, chosen per SLA policy. **Not built or not checked:** no other
+record keeps a zone of its own; nothing says whose day governs each date-only field; one SLA policy cannot follow several
+zones' hours; month and forecast figures use the organization's zone only. How far the rest already meets this has not
+been audited, and nothing tests it as a whole (CRM-T383).
+
+## Cryptography (CRM-R112 to CRM-R114)
+
+From the [post-quantum guidance](post-quantum-cryptography/index.md); the uses, and what is not met, are in the
+[inventory](post-quantum-cryptography/inventory.md).
+
+## CRM-R112 — The service's own TLS clients offer the post-quantum hybrid first
+
+- The binary's HTTP, SMTP and Redis clients use `rustls` with `aws-lc-rs` and its default groups, whose first is
+  `X25519MLKEM768`.
+- The classical groups stay, so an older peer still connects. No group is pinned and no peer is refused.
+- Not covered: the PostgreSQL connection, which stays on `ring` until `axa` can select another provider (CRM-T357).
+- Tested in `src/tls.rs`: the hybrid is agreed between two ends that have it, `X25519` with one that does not, and
+  `main` installs the provider before the application runs.
+
+## CRM-R113 — A sealed value in an unknown format is refused
+
+- A stored value marked `enc:v<number>:` that is not the format this build reads is an error, with or without keys. It
+  is never returned as plaintext, and rotation does not seal it again.
+- Tested in `src/crypto.rs`.
+
+## CRM-R114 — The cryptography inventory cannot go stale
+
+- A runtime dependency of the Rust crates or the web UI that is neither named in the inventory nor classed as doing no
+  cryptography fails the `pins` stage, as does a name that is no longer a dependency.
+- Tested in `scripts/test_check_crypto_inventory.py`.
+
+## CRM-R115 — Hashes and MACs are computed in one place
+
+- SHA-256 and HMAC-SHA-256 are computed only in the domain's `rules/digest.rs`; no other source of the service or the
+  domain uses the hash crates outside its tests. A test reads the sources.
+- Not covered: AES-GCM in `src/crypto.rs`, sign-in token verification (a library), TLS, and the web UI and apps.
+
+## CRM-R116 — Kept and sent values name their algorithm
+
+- A new audit-chain hash is `sha256:` and the hex. One without a prefix, written before, still verifies; any other
+  name is reported as a break.
+- A new unsubscribe token's first byte names its format, HMAC-SHA-256, and the next four its key. A token from before
+  still verifies. An unknown format or key is refused.
+- A replaced unsubscribe secret listed in `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS` still verifies
+  the links it signed; nothing is signed with it. Each entry has at least 32 characters.
+- Not covered: stored hashes of link tokens, request fingerprints and attachment contents name no algorithm.

@@ -14,7 +14,6 @@
 
 use crate::time::Timestamp;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use sha2::{Digest, Sha256};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -49,12 +48,7 @@ pub fn generate() -> String {
 /// What the database keeps of a token: the lower-case hex of its SHA-256.
 #[must_use]
 pub fn hash(token: &str) -> String {
-    use std::fmt::Write as _;
-    let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(token.as_bytes()) {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::rules::digest::hex(&crate::rules::digest::sha256(&[token.as_bytes()]))
 }
 
 /// Whether `token` could be one of ours, so a path segment of any other shape never reaches the

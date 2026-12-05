@@ -28,6 +28,8 @@ ENV APP_ENV=production \
     PORT=1241
 USER nonroot:nonroot
 EXPOSE 1241
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/app/crm-service", "health"]
 # The binary refuses to start in production without authentication (CRM-T30).
 # Secrets (DB_URL, token keys) come from the orchestrator, never the image.
 ENTRYPOINT ["/app/crm-service", "start"]

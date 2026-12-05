@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_suppressions (contact_pid, reason, created_at) SELECT $1::uuid, reason, created_at FROM email_suppressions WHERE contact_pid = $2 ON CONFLICT (contact_pid) DO NOTHING RETURNING contact_pid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "email_suppressions",
+            "name": "contact_pid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "26d4c62b2debf4615c671444e127054f408d578faac3e98dfc9a7720a4f7c34a"
+}

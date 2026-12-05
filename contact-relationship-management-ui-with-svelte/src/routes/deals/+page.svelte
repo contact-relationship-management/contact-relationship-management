@@ -24,7 +24,11 @@
     money,
   } from "#lib/money.js";
   import { i18n, t, tf } from "#lib/i18n.svelte.js";
-  import { formatDate, formatDecimalText } from "#lib/locale-format.js";
+  import {
+    formatDate,
+    formatDateTime,
+    formatDecimalText,
+  } from "#lib/locale-format.js";
   import { ratioFraction, ratioPercent, stageLabel } from "#lib/format.js";
   import type { ListedDeal, Stage } from "#lib/api/crm.js";
   import ViewBar from "#lib/components/ViewBar.svelte";
@@ -188,18 +192,19 @@
     { id: "expected_close_on", kind: "date", header: t("kanban.closeOn") },
   ]);
   const dealRows = $derived(
-    applyFilter(deals ?? [], view).map((deal) => ({
-      id: deal.pid,
-      name: deal.name,
-      // Major units of the deal's own currency, so the column sorts as numbers.
-      amount_minor:
-        deal.amount_minor === null
-          ? ""
-          : minorToMajor(deal.amount_minor, deal.currency, i18n.locale),
-      currency: deal.currency,
-      state: deal.closed_at === null ? "open" : deal.won ? "won" : "lost",
-      expected_close_on: deal.expected_close_on ?? "",
-    })),
+    applyFilter(deals ?? [], view).map((deal) => {
+      const minor = deal.amount_minor_text ?? deal.amount_minor;
+      return {
+        id: deal.pid,
+        name: deal.name,
+        // Major units of the deal's own currency, so the column sorts as numbers; masked amounts show "—".
+        amount_minor:
+          minor === null ? "—" : minorToMajor(minor, deal.currency, i18n.locale),
+        currency: deal.currency,
+        state: deal.closed_at === null ? "open" : deal.won ? "won" : "lost",
+        expected_close_on: deal.expected_close_on ?? "",
+      };
+    }),
   );
   const shaped = $derived(applyShape(dealRows, dealColumns, view));
   const headings = $derived(
@@ -317,7 +322,10 @@
 
 {#if stageFunnel}
   <h2>{tf("deal.funnelHeading", { name: stageFunnel.pipeline.name })}</h2>
-  <p class="muted">{stageFunnel.derivation}</p>
+  <p class="muted">
+    {stageFunnel.derivation}
+    {#if stageFunnel.as_of}· {t("rpt.asOf")}: {formatDateTime(stageFunnel.as_of)}{/if}
+  </p>
   <DataTable
     label={t("deal.stageFunnel")}
     columns={funnelColumns}

@@ -1,4 +1,6 @@
 //! Command-line tasks.
 
+pub mod repair_erasures;
+pub mod restore_suppressions;
 pub mod rotate_field_keys;
 pub mod seed;

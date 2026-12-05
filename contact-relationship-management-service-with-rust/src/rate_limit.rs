@@ -197,9 +197,8 @@ impl Settable {
 /// block one customer is routinely given, as one address there would be free to replace.
 #[must_use]
 pub fn client_key(subject: Option<&str>, address: Option<IpAddr>) -> String {
-    use sha2::{Digest, Sha256};
     if let Some(subject) = subject {
-        let digest: [u8; 32] = Sha256::digest(subject.as_bytes()).into();
+        let digest = crate::rules::digest::sha256(&[subject.as_bytes()]);
         let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = digest;
         return format!(
             "sub:{:016x}",

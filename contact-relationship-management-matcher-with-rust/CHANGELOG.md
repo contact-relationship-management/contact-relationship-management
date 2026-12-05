@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- With default calling code `1`, an eleven-digit number starting with `1` is read as carrying the code, so
+  `1 415 555 0100` agrees in full with `415 555 0100` and `+1 415 555 0100` instead of only by suffix
+  (CRM-T370).
 - The tuning test checks the README's precision, recall and calibration tables against the labelled
   fixture, with all fields and with email and phone withheld (CRM-T328).
 

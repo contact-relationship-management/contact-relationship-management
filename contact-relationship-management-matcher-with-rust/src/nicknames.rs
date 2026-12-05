@@ -242,7 +242,13 @@ mod tests {
 
     #[test]
     fn extra_classes_extend_the_table() {
-        let n = Nicknames::new(&[vec!["Zbigniew".into(), "Zbyszek".into()]]);
+        let n = Nicknames::new(&[vec![
+            "Zbigniew".into(),
+            "Zbyszek".into(),
+            "zbyszek".into(),
+            "---".into(),
+        ]]);
         assert!(n.related("zbigniew", "zbyszek"));
+        assert!(!n.related("", "zbyszek"));
     }
 }

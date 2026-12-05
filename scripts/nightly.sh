@@ -102,7 +102,8 @@ if [[ "${kind}" == nightly ]]; then
   rm -rf "${checkout:?}/${service}/contact-relationship-management-domain/mutants-out" "${checkout:?}/contact-relationship-management-matcher-with-rust/mutants-out"
   started="${SECONDS}"
   export CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS="${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-8}"
-  run_job mutants --shard "${shard}/7"
+  export CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD="${shard}/7"
+  run_job mutants
   mutants_dir="${checkout}/${service}/contact-relationship-management-domain/mutants-out/mutants.out"
   missed=0
   if [[ -f "${mutants_dir}/missed.txt" ]]; then

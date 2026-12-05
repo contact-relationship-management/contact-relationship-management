@@ -53,6 +53,25 @@ pub async fn of_contact<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Resul
     .await?)
 }
 
+/// The employments of any of the contacts, by organization.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn of_contacts<'e>(
+    db: impl PgExecutor<'e>,
+    contacts: &[Uuid],
+) -> Result<Vec<Employment>> {
+    Ok(sqlx::query_as!(
+        Employment,
+        "SELECT organization_ref, since FROM contact_employments \
+         WHERE contact_pid = ANY($1) ORDER BY organization_ref, since",
+        contacts,
+    )
+    .fetch_all(db)
+    .await?)
+}
+
 /// Record an event id. `false` when it was already recorded: the event was applied before.
 ///
 /// # Errors
@@ -254,13 +273,13 @@ pub async fn note_applied<'e>(
 /// When the query fails.
 pub async fn last_events_of<'e>(
     db: impl PgExecutor<'e>,
-    person_ref: &str,
+    person_refs: &[String],
 ) -> Result<Vec<LastEvent>> {
     Ok(sqlx::query_as!(
         LastEvent,
         "SELECT organization_ref, kind, occurred_at, effective_on FROM employment_last_events \
-         WHERE person_ref = $1 ORDER BY organization_ref",
-        person_ref,
+         WHERE person_ref = ANY($1) ORDER BY organization_ref",
+        person_refs,
     )
     .fetch_all(db)
     .await?)

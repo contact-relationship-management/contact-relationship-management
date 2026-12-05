@@ -32,7 +32,7 @@ function summarize(
 }
 
 for (const { route, path, mode, excluded } of ROUTES) {
-  const title = `${route} (${path}) has no WCAG A/AA violations`;
+  const title = `${route} (${path}, ${mode}) has no WCAG A/AA violations`;
   if (excluded !== undefined) {
     test.skip(`${title}: ${excluded}`, () => {});
     continue;

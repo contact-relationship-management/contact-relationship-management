@@ -139,6 +139,8 @@ export default {
   "import.source": "D'où vient la liste",
   "import.obtained": "Date d'obtention de la liste",
   "import.skipDup": "Écarter les lignes qui ressemblent à quelqu'un de connu",
+  "import.duplicatesPartial":
+    "La recherche de doublons a été limitée. Une ligne non signalée peut quand même correspondre à une fiche existante.",
   "import.commit": "Importer les lignes valides",
   "import.done.one":
     "{count} lead importé. Aucun consentement n'est enregistré pour lui.",
@@ -545,6 +547,8 @@ export default {
   "wf.title": "Règles de workflow",
   "wf.hint":
     "Une règle est un déclencheur, des conditions et une courte liste d'actions. Rien ici n'exécute de code ni n'appelle d'adresse web.",
+  "wf.adminOnly":
+    "Seul un administrateur peut voir ou modifier les règles de workflow.",
   "wf.new": "Nouveau workflow",
   "wf.name": "Nom",
   "wf.enabled": "Actif",

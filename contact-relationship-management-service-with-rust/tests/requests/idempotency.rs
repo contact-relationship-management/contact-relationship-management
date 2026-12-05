@@ -210,15 +210,15 @@ async fn the_store_keeps_its_answers() {
     request::<App, _, _>(|_request, ctx| async move {
         let pool = db::pool(&ctx);
         let (scope, key) = ("store-test", "key");
+        let claim = idempotency_store::claim(pool, scope, key, "one")
+            .await
+            .unwrap()
+            .expect("a new key is claimed");
         assert!(
-            idempotency_store::claim(pool, scope, key, "one")
+            idempotency_store::claim(pool, scope, key, "two")
                 .await
                 .unwrap()
-        );
-        assert!(
-            !idempotency_store::claim(pool, scope, key, "two")
-                .await
-                .unwrap()
+                .is_none()
         );
 
         let running = idempotency_store::lookup(pool, scope, key)
@@ -234,7 +234,7 @@ async fn the_store_keeps_its_answers() {
         assert_eq!(running.content_type, None);
         assert_eq!(running.body, "", "no body yet reads as empty");
 
-        idempotency_store::record(pool, scope, key, 201, Some("text/plain".into()), "made")
+        idempotency_store::record(pool, &claim, 201, Some("text/plain".into()), "made")
             .await
             .unwrap();
         let done = idempotency_store::lookup(pool, scope, key)
@@ -246,7 +246,9 @@ async fn the_store_keeps_its_answers() {
         assert_eq!(done.content_type.as_deref(), Some("text/plain"));
         assert_eq!(done.body, "made");
 
-        idempotency_store::forget(pool, scope, key).await.unwrap();
+        idempotency_store::forget(pool, &claim, false)
+            .await
+            .unwrap();
         assert!(
             idempotency_store::lookup(pool, scope, key)
                 .await
@@ -257,7 +259,108 @@ async fn the_store_keeps_its_answers() {
             idempotency_store::claim(pool, scope, key, "three")
                 .await
                 .unwrap()
+                .is_some()
         );
+    })
+    .await;
+}
+
+/// Make a key look as if it was claimed three minutes ago.
+async fn age(pool: &sqlx::PgPool, key: &str) {
+    sqlx::query(
+        "UPDATE idempotency_keys SET created_at = now() - interval '3 minutes' WHERE key = $1",
+    )
+    .bind(key)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// CRM-T343: the process stops after the change commits and before the response is stored (here:
+/// storing it fails). The retry, however late, must not make the change again.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_change_whose_response_was_lost_is_not_made_again() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        for statement in [
+            "CREATE OR REPLACE FUNCTION lose_the_response() RETURNS trigger LANGUAGE plpgsql
+             AS $$ BEGIN RAISE EXCEPTION 'lost'; END $$",
+            "CREATE TRIGGER lose_the_response BEFORE UPDATE ON idempotency_keys
+             FOR EACH ROW WHEN (NEW.state = 'done') EXECUTE FUNCTION lose_the_response()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        let key = format!("lost-{}", uuid::Uuid::new_v4());
+        let person = a_person();
+        let send = || {
+            request
+                .post("/api/contacts")
+                .add_header("idempotency-key", key.clone())
+                .json(&contact("Lost Answer", &person))
+        };
+        let first = send().await;
+        let soon = send().await;
+        age(pool, &key).await;
+        let late = send().await;
+        for statement in [
+            "DROP TRIGGER lose_the_response ON idempotency_keys",
+            "DROP FUNCTION lose_the_response()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+
+        first.assert_status_ok();
+        assert_eq!(soon.status_code(), 409);
+        assert!(soon.headers().get("retry-after").is_some());
+        assert_eq!(late.status_code(), 409);
+        assert!(late.headers().get("retry-after").is_none());
+        let all: Value = request.get("/api/contacts").await.json();
+        let named = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["display_name"] == "Lost Answer")
+            .count();
+        assert_eq!(named, 1);
+    })
+    .await;
+}
+
+/// CRM-T343: a request whose key was taken over (it ran past two minutes) cannot commit its change;
+/// the request holding the key can.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_request_whose_key_was_taken_over_cannot_commit() {
+    request::<App, _, _>(|_request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let key = format!("taken-{}", uuid::Uuid::new_v4());
+        let claim = || idempotency_store::claim(pool, "store-test", &key, "same");
+        let slow = claim().await.unwrap().unwrap();
+        age(pool, &key).await;
+        let newer = claim().await.unwrap().unwrap();
+
+        let mark = |held| async move {
+            let mut txn = pool.begin().await.unwrap();
+            let marked =
+                idempotency_store::holding(held, idempotency_store::mark_committed(&mut txn)).await;
+            if marked.is_ok() {
+                txn.commit().await.unwrap();
+            }
+            marked
+        };
+        assert!(mark(slow.clone()).await.is_err());
+        mark(newer).await.unwrap();
+        idempotency_store::forget(pool, &slow, false).await.unwrap();
+        let row = idempotency_store::lookup(pool, "store-test", &key)
+            .await
+            .unwrap()
+            .expect("the older request cannot forget the newer one's key");
+        assert_eq!(row.state, "committed");
+        age(pool, &key).await;
+        assert!(claim().await.unwrap().is_none(), "a committed key stays");
     })
     .await;
 }

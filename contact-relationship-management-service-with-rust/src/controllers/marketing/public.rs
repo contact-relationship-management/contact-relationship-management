@@ -35,14 +35,50 @@ pub(super) fn page_text(
         .map_err(|why| crate::controllers::unprocessable(&why))
 }
 
+/// Whether `token` contains only the URL-safe characters a real signed or random link token can
+/// hold. Rejecting anything else before rendering ensures an untrusted path segment can never
+/// break out of an HTML attribute (`href` / `action`) even on `404` invalid-link pages.
+fn is_safe_token(token: &str) -> bool {
+    !token.is_empty()
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Build an internal link path for `token` only when it is safe to embed; `None` omits the
+/// untrusted path from rendered HTML completely.
+fn safe_token_path(prefix: &str, token: &str) -> Option<String> {
+    is_safe_token(token).then(|| format!("/{prefix}/{token}"))
+}
+
+/// Escape characters that could break out of a double-quoted HTML attribute.
+fn escape_attr(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#x27;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// The page's links to the same page in each other language.
-fn language_links(text: &Text, path: &str) -> String {
+fn language_links(text: &Text, path: Option<&str>) -> String {
     use std::fmt::Write as _;
+    let Some(path) = path else {
+        return String::new();
+    };
+    let escaped = escape_attr(path);
     let mut links = String::new();
     for other in public_text::TEXTS.iter().filter(|t| t.lang != text.lang) {
         let _ = write!(
             links,
-            " <a href=\"{path}?lang={lang}\" hreflang=\"{lang}\" lang=\"{lang}\">{name}</a>",
+            " <a href=\"{escaped}?lang={lang}\" hreflang=\"{lang}\" lang=\"{lang}\">{name}</a>",
             lang = other.lang,
             name = other.endonym
         );
@@ -55,11 +91,11 @@ fn language_links(text: &Text, path: &str) -> String {
 
 /// A public page with the headers every one of them needs: nothing cached, no referrer, no
 /// script, no styles, and any form may post only to this origin. It is in `text`'s language and
-/// direction, with links to the page at `path` in the others.
+/// direction, with links to the page at `path` in the others when `path` is safe to link.
 pub(super) fn public_page(
     status: axum::http::StatusCode,
     text: &Text,
-    path: &str,
+    path: Option<&str>,
     title: &str,
     body: &str,
 ) -> Response {
@@ -107,21 +143,23 @@ pub(super) fn unsubscribe_page(
     heading: &str,
     form: bool,
 ) -> Response {
-    let path = format!("/unsubscribe/{token}");
-    let form = if form {
-        format!(
-            "<form method=\"post\" action=\"{path}?lang={lang}\"><button type=\"submit\">\
-             {button}</button></form>",
-            lang = text.lang,
-            button = text.unsubscribe_button
-        )
-    } else {
-        String::new()
+    let path = safe_token_path("unsubscribe", token);
+    let form = match (form, path.as_deref()) {
+        (true, Some(path)) => {
+            let escaped = escape_attr(path);
+            format!(
+                "<form method=\"post\" action=\"{escaped}?lang={lang}\"><button type=\"submit\">\
+                 {button}</button></form>",
+                lang = text.lang,
+                button = text.unsubscribe_button
+            )
+        }
+        _ => String::new(),
     };
     public_page(
         status,
         text,
-        &path,
+        path.as_deref(),
         text.unsubscribe_title,
         &format!("<h1>{heading}</h1>{form}"),
     )
@@ -388,7 +426,7 @@ pub(super) fn callback_authentic(
 ) -> Option<bool> {
     if kind == crate::provider::Kind::Mailgun {
         let key = crate::provider_api::mailgun_signing_key()?;
-        return Some(crate::provider_api::mailgun_verified(
+        return Some(crate::provider_api::mailgun_verify_once(
             &key,
             body,
             jiff::Timestamp::now().as_second(),
@@ -435,10 +473,20 @@ pub(super) async fn provider_webhook(
         None => return Ok(StatusCode::BAD_REQUEST.into_response()),
         Some(Inbound::Respond(_)) => Vec::new(),
         Some(Inbound::Subscribe(url)) => {
+            let client = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(10))
+                .build();
             let confirmed = crate::provider_cloud::subscribe_url_ok(&url)
-                && reqwest::get(&url)
-                    .await
-                    .is_ok_and(|r| r.status().is_success());
+                && crate::residency::permits(&url)
+                && match client {
+                    Ok(client) => client
+                        .get(&url)
+                        .send()
+                        .await
+                        .is_ok_and(|r| r.status().is_success()),
+                    Err(_) => false,
+                };
             return format::json(serde_json::json!({ "confirmed": confirmed }));
         }
         Some(Inbound::Outcomes(outcomes)) => outcomes,
@@ -455,7 +503,7 @@ pub(super) async fn provider_webhook(
 }
 
 /// What the confirm and preference pages say for a link that does not work.
-fn invalid_link(text: &Text, path: &str) -> Response {
+fn invalid_link(text: &Text, path: Option<&str>) -> Response {
     public_page(
         axum::http::StatusCode::NOT_FOUND,
         text,
@@ -490,17 +538,21 @@ pub(super) async fn confirm_page_get(
         Ok(text) => text,
         Err(refused) => return refused.into_response(),
     };
-    let path = format!("/confirm/{token}");
+    let path = safe_token_path("confirm", &token);
     let Some((_, purpose)) = confirm_target(db::pool(&ctx), &token).await else {
-        return invalid_link(text, &path);
+        return invalid_link(text, path.as_deref());
     };
+    let Some(path) = path else {
+        return invalid_link(text, None);
+    };
+    let escaped = escape_attr(&path);
     public_page(
         axum::http::StatusCode::OK,
         text,
-        &path,
+        Some(&path),
         text.confirm_title,
         &format!(
-            "<h1>{heading}</h1><form method=\"post\" action=\"{path}?lang={lang}\">\
+            "<h1>{heading}</h1><form method=\"post\" action=\"{escaped}?lang={lang}\">\
              <button type=\"submit\">{button}</button></form>",
             heading = text
                 .confirm_heading
@@ -526,7 +578,7 @@ pub(super) async fn confirm_post(
         Ok(text) => text,
         Err(refused) => return refused.into_response(),
     };
-    let path = format!("/confirm/{token}");
+    let path = safe_token_path("confirm", &token);
     // The token is spent in the same transaction as the confirmation, so a failure leaves it
     // usable and a second request, even a simultaneous one, finds it spent (CRM-R79).
     let mut purpose = "";
@@ -565,20 +617,20 @@ pub(super) async fn confirm_post(
         Ok(Some(_)) => public_page(
             StatusCode::OK,
             text,
-            &path,
+            path.as_deref(),
             text.confirmed_title,
             &format!(
                 "<h1>{}</h1>",
                 text.confirmed.replace("{purpose}", text.purpose(purpose))
             ),
         ),
-        Ok(None) => invalid_link(text, &path),
+        Ok(None) => invalid_link(text, path.as_deref()),
         Err(error) => {
             tracing::error!(%error, "confirmation failed");
             public_page(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 text,
-                &path,
+                path.as_deref(),
                 text.confirm_title,
                 &format!("<h1>{}</h1>", text.went_wrong),
             )
@@ -603,6 +655,10 @@ async fn preferences_html(
     token: &str,
 ) -> Result<Response> {
     use std::fmt::Write as _;
+    let Some(path) = safe_token_path("preferences", token) else {
+        return Ok(invalid_link(text, None));
+    };
+    let escaped = escape_attr(&path);
     let mut conn = pool.acquire().await?;
     let contact = rows::contact(&mut *conn, contact_pid)
         .await?
@@ -622,7 +678,7 @@ async fn preferences_html(
         let _ = write!(
             rows,
             "<li><strong>{}</strong> {status} \
-             <form method=\"post\" action=\"/preferences/{token}?lang={lang}\">\
+             <form method=\"post\" action=\"{escaped}?lang={lang}\">\
              <input type=\"hidden\" name=\"purpose\" value=\"{}\">\
              <input type=\"hidden\" name=\"action\" value=\"{action}\">\
              <button type=\"submit\">{label}</button></form></li>",
@@ -634,7 +690,7 @@ async fn preferences_html(
     Ok(public_page(
         axum::http::StatusCode::OK,
         text,
-        &format!("/preferences/{token}"),
+        Some(&path),
         text.preferences_title,
         &format!("<h1>{}</h1><ul>{rows}</ul>", text.preferences_heading),
     ))
@@ -652,14 +708,14 @@ pub(super) async fn preferences_page_get(
         Ok(text) => text,
         Err(refused) => return refused.into_response(),
     };
-    let path = format!("/preferences/{token}");
+    let path = safe_token_path("preferences", &token);
     let pool = db::pool(&ctx);
     let Some(contact) = preferences_contact(pool, &token).await else {
-        return invalid_link(text, &path);
+        return invalid_link(text, path.as_deref());
     };
     preferences_html(pool, text, contact, &token)
         .await
-        .unwrap_or_else(|_| invalid_link(text, &path))
+        .unwrap_or_else(|_| invalid_link(text, path.as_deref()))
 }
 
 /// `POST /preferences/{token}` form.
@@ -683,12 +739,12 @@ pub(super) async fn preferences_post(
         Ok(text) => text,
         Err(refused) => return refused.into_response(),
     };
-    let path = format!("/preferences/{token}");
+    let path = safe_token_path("preferences", &token);
     let not_available = || {
         public_page(
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
             text,
-            &path,
+            path.as_deref(),
             text.preferences_title,
             &format!("<h1>{}</h1>", text.not_available),
         )
@@ -708,7 +764,7 @@ pub(super) async fn preferences_post(
         let Some(spent) =
             crate::link_tokens::consume(&mut *txn, crate::link_tokens::PREFERENCES, &token).await?
         else {
-            return Ok(invalid_link(text, &path));
+            return Ok(invalid_link(text, path.as_deref()));
         };
         let contact = rows::contact(&mut *txn, spent.contact)
             .await?
@@ -738,6 +794,82 @@ pub(super) async fn preferences_post(
     .await;
     outcome.unwrap_or_else(|error| {
         tracing::error!(%error, "preference change failed");
-        invalid_link(text, &path)
+        invalid_link(text, path.as_deref())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn malicious_token_is_not_reflected_into_public_html() {
+        let text = &public_text::TEXTS[0];
+        let payload =
+            "\" autofocus onfocus=\"alert(1)\"><script src=\"https://evil.example/x.js\"></script>";
+        let response = unsubscribe_page(
+            axum::http::StatusCode::NOT_FOUND,
+            text,
+            payload,
+            text.link_not_valid,
+            true,
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), 100_000)
+            .await
+            .unwrap();
+        let html = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(!html.contains("<script"), "{html}");
+        assert!(!html.contains("onfocus"), "{html}");
+        assert!(!html.contains("evil.example"), "{html}");
+        assert!(!html.contains("<form"), "unsafe token never builds a form");
+    }
+
+    #[test]
+    fn safe_token_path_accepts_base64url_and_rejects_markup() {
+        assert_eq!(
+            safe_token_path("unsubscribe", "abcDEF_012-9"),
+            Some("/unsubscribe/abcDEF_012-9".to_string())
+        );
+        assert_eq!(safe_token_path("unsubscribe", ""), None);
+        assert_eq!(safe_token_path("unsubscribe", "a\"b"), None);
+        assert_eq!(safe_token_path("unsubscribe", "a<script>"), None);
+        assert_eq!(safe_token_path("confirm", "../admin"), None);
+        assert_eq!(
+            escape_attr("a&b\"c'd<e>f"),
+            "a&amp;b&quot;c&#x27;d&lt;e&gt;f"
+        );
+    }
+
+    #[tokio::test]
+    async fn valid_token_builds_form_and_language_links_with_security_headers() {
+        let text = &public_text::TEXTS[0];
+        let response = unsubscribe_page(
+            axum::http::StatusCode::OK,
+            text,
+            "valid_token-123",
+            text.unsubscribe_title,
+            true,
+        );
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get(axum::http::header::CACHE_CONTROL)
+                .unwrap(),
+            "no-store"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(axum::http::header::REFERRER_POLICY)
+                .unwrap(),
+            "no-referrer"
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), 100_000)
+            .await
+            .unwrap();
+        let html = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(html.contains("action=\"/unsubscribe/valid_token-123?lang="));
+        assert!(html.contains("href=\"/unsubscribe/valid_token-123?lang="));
+    }
 }

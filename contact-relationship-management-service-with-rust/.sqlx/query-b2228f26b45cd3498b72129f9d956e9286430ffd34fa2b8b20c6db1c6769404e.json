@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM idempotency_keys WHERE scope = $1 AND key = $2 AND created_at = $3\n         AND NOT ($4 AND state = 'committed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2228f26b45cd3498b72129f9d956e9286430ffd34fa2b8b20c6db1c6769404e"
+}

@@ -932,4 +932,48 @@ mod tests {
             "language"
         );
     }
+
+    #[test]
+    fn check_reports_empty_multiline_and_malformed_template_fields_and_escapes_apostrophe() {
+        let empty = none();
+        assert!(
+            check("   ", "{{unsubscribe_url}}", &empty, None)
+                .iter()
+                .any(|(f, _)| f == "subject")
+        );
+        assert!(
+            check("line1\nline2", "{{unsubscribe_url}}", &empty, None)
+                .iter()
+                .any(|(f, _)| f == "subject")
+        );
+        assert!(
+            check("hi {{name", "{{unsubscribe_url}}", &empty, None)
+                .iter()
+                .any(|(f, _)| f == "subject")
+        );
+        assert!(
+            check("hi", "   ", &empty, None)
+                .iter()
+                .any(|(f, _)| f == "body")
+        );
+        assert!(
+            check("hi", "body {{bad", &empty, None)
+                .iter()
+                .any(|(f, _)| f == "body")
+        );
+        assert_eq!(
+            escape_html("it's <ok> & \"fine\""),
+            "it&#39;s &lt;ok&gt; &amp; &quot;fine&quot;"
+        );
+        // Unparsable subject and body still render literally rather than failing.
+        let fill = Fill {
+            values: &empty,
+            fallbacks: &empty,
+            language: None,
+            unsubscribe_url: "https://example.invalid/u",
+        };
+        let literal = render("hi {{unclosed", "body {{unclosed", &fill);
+        assert_eq!(literal.subject, "hi {{unclosed");
+        assert_eq!(literal.text, "body {{unclosed");
+    }
 }

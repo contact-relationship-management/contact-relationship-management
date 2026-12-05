@@ -22,10 +22,16 @@ public struct RootView: View {
             } else if model.mustSignIn {
                 NavigationStack { SignInView(model: model) }
             } else {
+                // The screens holding records are rebuilt, empty, when the session changes (MOB-2). Settings is not,
+                // so saving there stays on the screen.
                 TabView {
-                    Tab(S.tabContacts, systemImage: "person.2") { ContactsSplitView(model: model) }
-                    Tab(S.tabDeals, systemImage: "chart.bar.doc.horizontal") { NavigationStack { DealsView(model: model) } }
-                    Tab(S.tabTickets, systemImage: "lifepreserver") { NavigationStack { TicketsView(model: model) } }
+                    Tab(S.tabContacts, systemImage: "person.2") { ContactsSplitView(model: model).id(model.session) }
+                    Tab(S.tabDeals, systemImage: "chart.bar.doc.horizontal") {
+                        NavigationStack { DealsView(model: model) }.id(model.session)
+                    }
+                    Tab(S.tabTickets, systemImage: "lifepreserver") {
+                        NavigationStack { TicketsView(model: model) }.id(model.session)
+                    }
                     Tab(S.tabSettings, systemImage: "gear") { NavigationStack { SettingsView(model: model) } }
                 }
             }

@@ -647,3 +647,65 @@ async fn a_name_that_resolves_to_a_private_address_is_refused() {
         contact_relationship_management::webhooks::public_addresses("127.0.0.1", 443).await;
     assert!(refused.is_err());
 }
+
+/// A first run whose receiver is slow: while it waits, a second run, after the claim has lapsed,
+/// delivers everything; then the first gets its failure.
+struct Overtaken {
+    db: sqlx::PgPool,
+    later: Timestamp,
+    second: Recorder,
+    first_calls: Mutex<u32>,
+}
+
+#[async_trait::async_trait]
+impl Sender for Overtaken {
+    async fn post(
+        &self,
+        _url: &str,
+        _headers: &[(&'static str, String)],
+        _body: String,
+    ) -> Outcome {
+        *self.first_calls.lock().unwrap() += 1;
+        run(&self.db, &self.second, self.later).await.unwrap();
+        Outcome::Status(500)
+    }
+}
+
+/// CRM-T343: a run that another has overtaken neither writes its failure over the delivery nor
+/// sends what the other already sent.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_stale_relay_run_does_not_undo_or_repeat_a_newer_ones_delivery() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let made = subscribe!(request, ["contact.*"]).await;
+        let now = Timestamp::now()
+            .checked_add(SignedDuration::from_secs(1))
+            .unwrap();
+        for _ in 0..2 {
+            emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        }
+        let first = Overtaken {
+            db: pool.clone(),
+            later: now.checked_add(SignedDuration::from_secs(600)).unwrap(),
+            second: Recorder::answering(204),
+            first_calls: Mutex::new(0),
+        };
+        run(pool, &first, now).await.unwrap();
+
+        assert_eq!(
+            *first.first_calls.lock().unwrap(),
+            1,
+            "the other is not sent again"
+        );
+        assert_eq!(first.second.calls().len(), 2);
+        let rows = log!(request, made["pid"].as_str().unwrap()).await;
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(row["status"], "delivered", "{row}");
+            assert_eq!(row["last_status"], 204, "{row}");
+        }
+    })
+    .await;
+}

@@ -292,6 +292,34 @@ pub(crate) struct Phone {
 
 const MIN_PHONE_DIGITS: usize = 7;
 
+/// Find the start of a trailing extension marker (`ext` or `x`) without matching letters inside
+/// a prefix word like `"fax: +44..."`. A marker starts only when preceded by a non-alphabetic
+/// character (whitespace, digit, punctuation) and followed by a non-alphabetic character or digit.
+fn extension_start(lower: &str) -> Option<usize> {
+    let bytes = lower.as_bytes();
+    for (i, ch) in lower.char_indices() {
+        let prev_ok = lower[..i]
+            .chars()
+            .next_back()
+            .is_some_and(|c| !c.is_alphabetic());
+        if !prev_ok {
+            continue;
+        }
+        if lower[i..].starts_with("ext") {
+            let after = bytes.get(i + 3).copied();
+            if after.is_none_or(|b| !b.is_ascii_alphabetic()) {
+                return Some(i);
+            }
+        } else if ch == 'x' {
+            let after = bytes.get(i + 1).copied();
+            if after.is_none_or(|b| !b.is_ascii_alphabetic()) {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
 /// Reduce a phone number to ASCII digits, dropping punctuation and an extension
 /// (`x123`, `ext. 123`). Digits may be typed in any Unicode decimal digit set in
 /// [`DIGIT_ZEROS`] or in full width (`＋８１`). With a default calling code, a national number
@@ -304,11 +332,8 @@ pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
         .map(fold_width)
         .collect::<String>()
         .to_lowercase();
-    let main = lower
-        .find("ext")
-        .or_else(|| lower.find('x'))
-        .map_or(lower.as_str(), |i| &lower[..i]);
-    let plus = main.trim_start().starts_with('+');
+    let main = extension_start(&lower).map_or(lower.as_str(), |i| &lower[..i]);
+    let plus = main.contains('+');
     let mut digits: String = main.chars().filter_map(ascii_digit).collect();
     let mut international = plus;
     if !plus && digits.starts_with("00") {
@@ -317,8 +342,13 @@ pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
     }
     if !international && let Some(code) = default_code {
         if code == "1" {
+            // Ten digits are the national number; eleven starting with 1 already carry the code
+            // (no area code starts with 1).
             if digits.len() == 10 {
                 digits.insert(0, '1');
+                international = true;
+            } else if digits.len() == 11 && digits.starts_with('1') {
+                international = true;
             }
         } else {
             if let Some(trunk) = trunk_prefix(code)
@@ -327,8 +357,8 @@ pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
                 digits = rest.to_string();
             }
             digits.insert_str(0, code);
+            international = true;
         }
-        international = true;
     }
     (digits.len() >= MIN_PHONE_DIGITS).then_some(Phone {
         digits,
@@ -530,6 +560,30 @@ mod tests {
             phone("415 555 0100", Some("1")).unwrap().digits,
             "14155550100"
         );
+        // A prefix word containing 'x' ("fax:") must not truncate the number.
+        let fax = phone("fax: +44 20 7946 0958", None).unwrap();
+        assert_eq!(fax.digits, "442079460958");
+        assert!(fax.international);
+        // A 7-digit US local number is not prefixed with "1" and stays national (so suffix match works).
+        let local = phone("555-0100", Some("1")).unwrap();
+        assert_eq!(local.digits, "5550100");
+        assert!(!local.international);
+        assert_eq!(
+            phone_match(&local, &phone("+1 415 555 0100", None).unwrap()),
+            PhoneMatch::Suffix
+        );
+    }
+
+    #[test]
+    fn with_default_code_1_a_number_typed_with_the_1_is_the_same_line() {
+        let with_code = phone("+1 415 555 0100", Some("1")).unwrap();
+        for typed in ["415 555 0100", "1 415 555 0100", "1 (415) 555-0100"] {
+            let read = phone(typed, Some("1")).unwrap();
+            assert_eq!(read.digits, "14155550100", "{typed}");
+            assert_eq!(phone_match(&read, &with_code), PhoneMatch::Exact, "{typed}");
+        }
+        // Eleven digits that do not start with the code are left as typed.
+        assert!(!phone("2 415 555 0100", Some("1")).unwrap().international);
     }
 
     #[test]
@@ -654,5 +708,47 @@ mod tests {
         assert_eq!(organization("Kabushiki KK"), "kabushiki");
         assert_eq!(job_title("Sr. Eng Mgr"), "senior engineer manager");
         assert_eq!(job_title("VP, Sales"), "vice president sales");
+        assert_eq!(
+            job_title("SVP CFO CMO Dir Jr Asst"),
+            "senior vice president chief financial officer chief marketing officer director junior assistant"
+        );
+    }
+
+    #[test]
+    fn name_fallbacks_and_phone_extensions() {
+        let n = name_of(Some("Ada"), None, Some("Ada Lovelace"));
+        assert_eq!((n.given.as_str(), n.family.as_str()), ("ada", "lovelace"));
+        let family_only = name_of(None, Some("Lovelace"), Some("Ada Lovelace"));
+        assert_eq!(
+            (family_only.given.as_str(), family_only.family.as_str()),
+            ("ada", "lovelace")
+        );
+        let blank_display = name_of(None, None, Some("---"));
+        assert_eq!(
+            (blank_display.given.as_str(), blank_display.family.as_str()),
+            ("", "")
+        );
+        assert_eq!(
+            phone("+44 20 7946 0958 ext. 42", None),
+            phone("+44 20 7946 0958", None)
+        );
+        assert_eq!(
+            phone("+44 20 7946 0958 x99", None),
+            phone("+44 20 7946 0958", None)
+        );
+        // Non-extension words starting with "ext" or "x" do not truncate the number.
+        assert_eq!(
+            phone("+44 20 7946 0958 extra 12", None).unwrap().digits,
+            "44207946095812"
+        );
+        assert_eq!(
+            phone("+44 20 7946 0958 xfoo 12", None).unwrap().digits,
+            "44207946095812"
+        );
+        // Non-ASCII non-digit characters below the lowest Unicode digit range are ignored.
+        assert_eq!(
+            phone("+44 20 7946 0958 é", None),
+            phone("+44 20 7946 0958", None)
+        );
     }
 }

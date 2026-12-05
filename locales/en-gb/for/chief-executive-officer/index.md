@@ -1,7 +1,7 @@
 # For the Chief Executive Officer
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## The decision in one paragraph
 
@@ -27,7 +27,7 @@ fund the remaining external work, not to switch it on.
 | No real email delivery (T39) | Marketing is simulated; a real provider needs contracts and a data-processing agreement | You choose the vendor; legal signs |
 | No independent security test (T42) | Hospitals and government buyers usually require one; our own tests are not independent | An outside firm |
 | No manual accessibility audit (T48) | Public bodies must publish an accessibility statement they can stand behind | People with assistive technology |
-| Release signing is built but has not run on a real release, and no reviewer has checked the API standards draft (T49) | Procurement checklists ask for both | Engineering (tag a first release); an outside reviewer |
+| No reviewer has checked the API standards draft (T49). Releases are signed; the build provenance of v0.4.0 was checked on 2026-12-05 | Procurement checklists ask for both | An outside reviewer |
 
 ## Decisions that are yours
 

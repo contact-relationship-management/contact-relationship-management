@@ -25,13 +25,14 @@ NET=crm-smoke-net PG=crm-smoke-pg RD=crm-smoke-redis MAIL=crm-smoke-mail SVC=crm
 PORT=15150 MAIL_API=18025
 API="http://localhost:${PORT}"
 KEYS="$(mktemp -t crm-smoke-keys.XXXXXX)"
+BODY_FILE="$(mktemp -t crm-smoke-body.XXXXXX)"
 PASSES=0 FAILS=0
 
 say()  { printf '\n== %s\n' "$*"; }
 pass() { PASSES=$((PASSES + 1)); printf '  ok    %s\n' "$*"; }
 fail() { FAILS=$((FAILS + 1)); printf '  FAIL  %s\n' "$*"; }
 check() { local what="$1"; shift; if "$@"; then pass "${what}"; else fail "${what}"; fi; }
-cleanup() { [[ -n "${KEEP:-}" ]] && return; podman rm -f "${SVC}" "${WRK}" "${PG}" "${RD}" "${MAIL}" >/dev/null 2>&1; podman network rm "${NET}" >/dev/null 2>&1; rm -f "${KEYS}"; }
+cleanup() { [[ -n "${KEEP:-}" ]] && return; podman rm -f "${SVC}" "${WRK}" "${PG}" "${RD}" "${MAIL}" >/dev/null 2>&1; podman network rm "${NET}" >/dev/null 2>&1; rm -f "${KEYS}" "${BODY_FILE}"; }
 trap cleanup EXIT
 
 command -v podman >/dev/null && command -v cargo >/dev/null || { echo "podman and cargo are required"; exit 2; }
@@ -46,11 +47,11 @@ KEYS_JSON="$(cat "${KEYS}")"
 
 call() { # TOKEN METHOD PATH [JSON]  -> "status body"
   local token="$1" method="$2" path="$3" body="${4:-}"
-  local args=(-s --max-time 30 -o /tmp/crm-smoke-body.$$ -w '%{http_code}' -X "${method}")
+  local args=(-s --max-time 30 -o "${BODY_FILE}" -w '%{http_code}' -X "${method}")
   [[ -n "${token}" ]] && args+=(-H "authorization: Bearer ${token}")
   [[ -n "${body}" ]] && args+=(-H 'content-type: application/json' -d "${body}")
   local code; code="$(curl "${args[@]}" "${API}${path}")"
-  printf '%s %s' "${code}" "$(cat /tmp/crm-smoke-body.$$)"
+  printf '%s %s' "${code}" "$(cat "${BODY_FILE}")"
 }
 status() { call "$@" | cut -d' ' -f1; }
 body()   { call "$@" | cut -d' ' -f2-; }

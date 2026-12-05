@@ -117,6 +117,8 @@ pub mod crypto;
 pub mod db;
 pub mod deployment;
 pub mod hardening;
+#[cfg(test)]
+mod hostile_input_tests;
 pub mod idempotency;
 pub mod idempotency_store;
 pub mod json;
@@ -143,6 +145,7 @@ pub mod search_docs;
 pub mod settings;
 pub mod streaming;
 pub mod tasks;
+pub mod tls;
 pub mod unsubscribe;
 pub mod validation;
 /// Header-based API versioning (`Accepts-version`) for the REST surface.

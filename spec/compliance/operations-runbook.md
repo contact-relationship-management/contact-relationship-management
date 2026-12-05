@@ -31,7 +31,7 @@ Commands assume the container images from the repository's `Containerfile`s.
    cover them.
 5. Mount an ABAC policy (`CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE`) derived from
    `config/abac-policy.reference.json` and run
-   `cargo test --test enforcement -- --ignored` against it in staging.
+   `cargo test --test main requests::enforcement -- --ignored` against it in staging.
 6. Configure token verification (`CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS_URL` or Keycloak settings).
    See "OAuth 2.0 in front of the service" below.
 7. Restrict `/metrics.prom` and `/api-docs/*` at the ingress to the monitoring
@@ -93,6 +93,12 @@ Commands assume the container images from the repository's `Containerfile`s.
 
 - PostgreSQL 18, TLS required between service and database, a dedicated role
   with DML only, a separate migration role.
+- **Post-quantum key exchange (CRM-R112):** the service's own connection to the database does **not** offer the hybrid
+  yet (CRM-T357, [inventory](../post-quantum-cryptography/inventory.md)). Where that traffic could be recorded, tunnel
+  it through something that does. For other clients of the server, set
+  `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` (OpenSSL 3.5 or later) and test each one. Offer
+  `X25519MLKEM768` on the proxy in front of the API and the UI, and check what is negotiated:
+  `openssl s_client -connect <host>:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -i group`.
 - **Encryption at rest:** use an encrypted volume or managed-database
   encryption with a customer-managed key. The application also encrypts the
   contact channel and activity text (CRM-T41): set `CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS`

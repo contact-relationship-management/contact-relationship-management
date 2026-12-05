@@ -30,7 +30,8 @@ describe("the accessibility route table", () => {
       listed.filter((r) => !found.includes(r)),
       "entries for pages that do not exist",
     ).toEqual([]);
-    expect(new Set(listed).size).toBe(listed.length);
+    const keyed = ROUTES.map((r) => `${r.mode}:${r.route}`);
+    expect(new Set(keyed).size).toBe(keyed.length);
   });
 
   it("gives each page an address that fits its route", () => {

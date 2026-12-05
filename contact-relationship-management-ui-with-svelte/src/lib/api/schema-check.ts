@@ -48,4 +48,87 @@ export type Checks = [
   Serves<ui.UnmergeResult, Sent["ContactUnmerge"]>,
   Serves<ui.StaleDeal, Sent["StaleDeal"]>,
   Serves<ui.BreakGlassGrant, Sent["GrantRecord"]>,
+  Serves<ui.EmailTemplate, Sent["EmailTemplate"]>,
+  Serves<ui.MergeToken, Sent["MergeToken"]>,
+  Serves<ui.LeadImportMapping, Sent["LeadImportMapping"]>,
+  // Closed sets the UI narrows; the OpenAPI document types them as strings.
+  Serves<
+    Omit<ui.LeadImportRow, "status" | "likely_duplicates">,
+    Omit<Sent["LeadImportRow"], "status" | "likely_duplicates">
+  >,
+  Serves<
+    Omit<ui.LeadImportPreview, "report">,
+    Omit<Sent["LeadImportPreview"], "report">
+  >,
+  Serves<ui.LeadImport, Sent["LeadImport"]>,
+  Serves<ui.SearchHit, Sent["SearchHit"]>,
+  Serves<ui.Notification, Sent["Notification"]>,
+  Serves<ui.Segment, Sent["Segment"]>,
+  Serves<ui.SuggestedArticle, Sent["SuggestedArticle"]>,
+  Serves<ui.TicketMovement, Sent["TicketMovement"]>,
+  Serves<ui.ArticleVersion, Sent["ArticleVersion"]>,
+  Serves<ui.StuckTicket, Sent["StuckTicket"]>,
+  Serves<ui.WorkflowConditions, Sent["WorkflowConditions"]>,
+  Serves<Omit<ui.Workflow, "actions">, Omit<Sent["Workflow"], "actions">>,
+  Serves<ui.WorkflowStep, Sent["WorkflowStep"]>,
+  Serves<ui.WorkflowRun, Sent["WorkflowRun"]>,
+  Serves<ui.WorkflowDryRun, Sent["WorkflowDryRun"]>,
+  Serves<
+    Omit<ui.CustomField, "entity" | "kind" | "sensitivity">,
+    Omit<Sent["CustomField"], "entity" | "kind" | "sensitivity">
+  >,
+  Serves<
+    Omit<ui.CustomFieldValue, "kind" | "sensitivity" | "value">,
+    Omit<Sent["CustomFieldValue"], "kind" | "sensitivity" | "value">
+  >,
+  Serves<ui.Attachment, Sent["Attachment"]>,
+  Serves<ui.ContactImportMapping, Sent["ContactImportMapping"]>,
+  Serves<ui.AccountImportMapping, Sent["AccountImportMapping"]>,
+  Serves<Omit<ui.RecordImport, "kind">, Omit<Sent["RecordImport"], "kind">>,
+  Serves<ui.Tag, Sent["Tag"]>,
+  Serves<
+    Omit<ui.ReportSpec, "kind" | "measure" | "rate_basis">,
+    Omit<Sent["ReportSpec"], "kind" | "measure" | "rate_basis">
+  >,
+  Serves<ui.ReportRateUsed, Sent["ReportRateUsed"]>,
+  Serves<ui.ReportUnconverted, Sent["ReportUnconverted"]>,
+  Serves<ui.ReportRow, Sent["ReportRow"]>,
+  Serves<Omit<ui.ReportResult, "spec">, Omit<Sent["ReportResult"], "spec">>,
+  Serves<ui.OrganizationSettings, Sent["OrganizationSettings"]>,
+  Serves<Omit<ui.Report, "spec">, Omit<Sent["Report"], "spec">>,
+  Serves<ui.AttributionAmount, Sent["AttributionAmount"]>,
+  Serves<ui.AttributionCampaign, Sent["AttributionCampaign"]>,
+  Serves<ui.KbListing, Sent["KbListing"]>,
+  Serves<ui.KbArticle, Sent["KbArticle"]>,
+  Serves<ui.KbArticleStats, Sent["KbArticleStats"]>,
+  Serves<ui.KbDeflection, Sent["KbDeflection"]>,
+  Serves<ui.CommissionTier, Sent["CommissionTier"]>,
+  Serves<ui.CommissionPlan, Sent["CommissionPlan"]>,
+  Serves<ui.Quota, Sent["Quota"]>,
+  Serves<ui.CommissionBand, Sent["CommissionBand"]>,
+  Serves<ui.QuotaAttainment, Sent["QuotaAttainment"]>,
+  Serves<ui.DealShare, Sent["DealShare"]>,
+  Serves<Omit<ui.DealDelivery, "mode">, Omit<Sent["DealDelivery"], "mode">>,
+  Serves<Omit<ui.TeamImport, "mode">, Omit<Sent["TeamImport"], "mode">>,
+  Serves<
+    Omit<ui.EmploymentCheck, "mode">,
+    Omit<Sent["EmploymentCheck"], "mode">
+  >,
+  Serves<ui.Clawback, Sent["Clawback"]>,
+  Serves<ui.Team, Sent["Team"]>,
+  Serves<ui.TeamCurrency, Sent["TeamCurrency"]>,
+  Serves<ui.TeamStanding, Sent["TeamStanding"]>,
+  Serves<ui.Territory, Sent["Territory"]>,
+  Serves<ui.TerritoryRevenue, Sent["TerritoryRevenue"]>,
+  Serves<ui.TerritoryStanding, Sent["TerritoryStanding"]>,
+  Serves<ui.Clv, Sent["Clv"]>,
+  Serves<Omit<ui.SavedView, "sort">, Omit<Sent["View"], "sort">>,
+  Serves<ui.TemplatePreview, Sent["EmailTemplatePreview"]>,
+  Serves<ui.Finding, Sent["HygieneFinding"]>,
+  Serves<ui.InsightWindow, Sent["ExecutiveWindow"]>,
+  Serves<ui.AttainmentMeasure, Sent["SlaAttainmentMeasure"]>,
+  Serves<
+    Omit<ui.AttainmentDeadline, "measure" | "outcome">,
+    Omit<Sent["SlaAttainmentDeadline"], "measure" | "outcome">
+  >,
 ];

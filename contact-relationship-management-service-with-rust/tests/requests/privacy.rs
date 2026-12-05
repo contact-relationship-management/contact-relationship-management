@@ -312,3 +312,441 @@ async fn subject_rights_round_trip() {
     })
     .await;
 }
+
+/// CRM-T362: A merged into B, then B into C. Erasing C reaches all three, however far back.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn erasure_reaches_contacts_merged_through_another_merge() {
+    use sqlx::Row as _;
+
+    request::<App, _, _>(|request, ctx| async move {
+        let first = seed_contact!(&request, "Ada Quill").await;
+        let second = seed_contact!(&request, "A. Quill").await;
+        let third = seed_contact!(&request, "Ada Q.").await;
+        let other = seed_contact!(&request, "Unrelated Person").await;
+        request
+            .post("/api/custom-fields")
+            .json(
+                &json!({ "entity": "contact", "key": "hobby", "label": "Hobby",
+                           "kind": "text", "sensitivity": "personal" }),
+            )
+            .await
+            .assert_status_ok();
+        for pid in [&first, &other] {
+            request
+                .put(&format!("/api/contacts/{pid}/custom-fields"))
+                .json(&json!({ "values": { "hobby": "sailing" } }))
+                .await
+                .assert_status_ok();
+        }
+        for (from, into) in [(&first, &second), (&second, &third)] {
+            request
+                .post(&format!("/api/contacts/{from}/merge"))
+                .json(&json!({ "into_pid": into, "reason": "same person", "dry_run": false }))
+                .await
+                .assert_status_ok();
+        }
+
+        request
+            .post(&format!("/api/contacts/{third}/erase"))
+            .await
+            .assert_status_ok();
+
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uuid = |pid: &str| pid.parse::<uuid::Uuid>().unwrap();
+        for pid in [&first, &second, &third] {
+            let row = sqlx::query("SELECT display_name, person_ref FROM contacts WHERE pid = $1")
+                .bind(uuid(pid))
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            assert_eq!(row.get::<String, _>("display_name"), "[erased]", "{pid}");
+            assert_eq!(
+                row.get::<String, _>("person_ref"),
+                "person:00000000-0000-0000-0000-000000000000",
+                "{pid}"
+            );
+        }
+        let ledger = sqlx::query("SELECT merged_person_ref FROM contact_merges")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        assert_eq!(ledger.len(), 2);
+        for row in ledger {
+            assert_eq!(
+                row.get::<String, _>("merged_person_ref"),
+                "person:00000000-0000-0000-0000-000000000000"
+            );
+        }
+        let values = sqlx::query("SELECT subject_pid FROM custom_field_values")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        let held: Vec<uuid::Uuid> = values.iter().map(|r| r.get("subject_pid")).collect();
+        assert_eq!(
+            held,
+            [uuid(&other)],
+            "only the unrelated contact keeps its value"
+        );
+        let kept: Value = request.get(&format!("/api/contacts/{other}")).await.json();
+        assert_eq!(
+            kept["contact"]["display_name"], "Unrelated Person",
+            "{kept}"
+        );
+
+        // The first merge can no longer be undone.
+        let unmerge = request
+            .post(&format!("/api/contacts/{first}/unmerge"))
+            .json(&json!({ "reason": "try", "dry_run": false }))
+            .await;
+        assert!(
+            unmerge.status_code().is_client_error(),
+            "{}",
+            unmerge.text()
+        );
+    })
+    .await;
+}
+
+/// CRM-T367: the audit row counts everything the erasure touched, deleted rows, lead activities and
+/// merged duplicates' rows included.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_erasure_audit_counts_every_row_it_scrubbed() {
+    request::<App, _, _>(|request, ctx| async move {
+        let kept = seed_contact!(&request, "Ada Quill").await;
+        let duplicate = seed_contact!(&request, "A. Quill").await;
+        request
+            .post(&format!("/api/contacts/{duplicate}/merge"))
+            .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uuid = |pid: &str| pid.parse::<uuid::Uuid>().unwrap();
+        let lead = uuid::Uuid::new_v4();
+        let gone_lead = uuid::Uuid::new_v4();
+        // Rows as they could stand: written directly, since some cannot be made through the API.
+        for (pid, deleted) in [(lead, false), (gone_lead, true)] {
+            sqlx::query(
+                "INSERT INTO leads (pid, source, contact_pid, display_name, status, deleted_at) \
+                 VALUES ($1, 'web', $2, 'Ada Quill', 'new', CASE WHEN $3 THEN now() END)",
+            )
+            .bind(pid)
+            .bind(uuid(&kept))
+            .bind(deleted)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        for (kind, subject, deleted) in [
+            ("contact", uuid(&kept), false),
+            ("contact", uuid(&kept), true),
+            ("lead", lead, false),
+            ("lead", gone_lead, false),
+        ] {
+            sqlx::query(
+                "INSERT INTO activities (pid, subject_kind, subject_pid, kind, occurred_at, \
+                 summary, deleted_at) VALUES ($1, $2, $3, 'note', now(), 'Ada Quill rang', \
+                 CASE WHEN $4 THEN now() END)",
+            )
+            .bind(uuid::Uuid::new_v4())
+            .bind(kind)
+            .bind(subject)
+            .bind(deleted)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let group = uuid::Uuid::new_v4();
+        sqlx::query("INSERT INTO working_groups (pid, name) VALUES ($1, 'Pilot')")
+            .bind(group)
+            .execute(pool)
+            .await
+            .unwrap();
+        for contact in [&kept, &duplicate] {
+            sqlx::query(
+                "INSERT INTO working_group_members (group_pid, contact_pid) VALUES ($1, $2)",
+            )
+            .bind(group)
+            .bind(uuid(contact))
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO external_links (pid, subject_kind, subject_pid, system, url) \
+                 VALUES ($1, 'contact', $2, 'other', 'https://example.org/ada')",
+            )
+            .bind(uuid::Uuid::new_v4())
+            .bind(uuid(contact))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO email_suppressions (contact_pid, reason) VALUES ($1, 'bounce_hard')",
+        )
+        .bind(uuid(&kept))
+        .execute(pool)
+        .await
+        .unwrap();
+
+        request
+            .post(&format!("/api/contacts/{kept}/erase"))
+            .await
+            .assert_status_ok();
+
+        let audits: Value = request.get(&format!("/api/audits/{kept}")).await.json();
+        let counted = &audits
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["action"] == "erased")
+            .expect("the erasure is audited")["snapshot"];
+        for (key, expected) in [
+            ("activity_summaries_scrubbed", 4),
+            ("leads_scrubbed", 2),
+            ("working_group_memberships_deleted", 2),
+            ("external_links_deleted", 2),
+            ("email_suppressions_deleted", 1),
+            ("workflow_runs_deleted", 0),
+        ] {
+            assert_eq!(counted[key], expected, "{key}: {counted}");
+        }
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM activities WHERE summary <> '[erased]') \
+             + (SELECT COUNT(*) FROM leads WHERE display_name <> '[erased]') \
+             + (SELECT COUNT(*) FROM working_group_members) \
+             + (SELECT COUNT(*) FROM external_links) \
+             + (SELECT COUNT(*) FROM email_suppressions)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
+    })
+    .await;
+}
+
+/// CRM-T376: the export of C covers what stayed on A after A was merged into B and B into C.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_export_follows_merges_of_merges() {
+    request::<App, _, _>(|request, ctx| async move {
+        let first = seed_contact!(&request, "Ada Quill").await;
+        let second = seed_contact!(&request, "A. Quill").await;
+        let third = seed_contact!(&request, "Ada Q.").await;
+        let other = seed_contact!(&request, "Unrelated Person").await;
+        request
+            .post("/api/custom-fields")
+            .json(
+                &json!({ "entity": "contact", "key": "hobby", "label": "Hobby",
+                           "kind": "text", "sensitivity": "personal" }),
+            )
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        for (pid, hobby, tag) in [(&first, "sailing", "kept"), (&other, "chess", "not-theirs")] {
+            request
+                .put(&format!("/api/contacts/{pid}/custom-fields"))
+                .json(&json!({ "values": { "hobby": hobby } }))
+                .await
+                .assert_status_ok();
+            request
+                .put(&format!("/api/contacts/{pid}/tags"))
+                .json(&json!({ "tags": [tag] }))
+                .await
+                .assert_status_ok();
+            // The row alone: the export reads no file.
+            sqlx::query(
+                "INSERT INTO attachments (pid, subject_kind, subject_pid, name, content_type, \
+                 size_bytes, sha256) VALUES ($1, 'contact', $2, $3, 'text/plain', 1, 'x')",
+            )
+            .bind(uuid::Uuid::new_v4())
+            .bind(pid.parse::<uuid::Uuid>().unwrap())
+            .bind(format!("{tag}.txt"))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        for (from, into) in [(&first, &second), (&second, &third)] {
+            request
+                .post(&format!("/api/contacts/{from}/merge"))
+                .json(&json!({ "into_pid": into, "reason": "same person", "dry_run": false }))
+                .await
+                .assert_status_ok();
+        }
+
+        let export: Value = request
+            .get(&format!("/api/contacts/{third}/subject-access"))
+            .await
+            .json();
+        let fields = export["custom_fields"].as_array().unwrap();
+        assert_eq!(fields.len(), 1, "{export}");
+        assert_eq!(fields[0]["value"], "sailing", "{export}");
+        assert_eq!(export["tags"], json!(["kept"]), "{export}");
+        let files = export["attachments"].as_array().unwrap();
+        assert_eq!(files.len(), 1, "{export}");
+        assert_eq!(files[0]["name"], "kept.txt", "{export}");
+    })
+    .await;
+}
+
+/// CRM-T382: what erasure deletes or scrubs, the export shows, wherever in the merge chain it sits.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_export_has_what_the_erasure_deletes() {
+    request::<App, _, _>(|request, ctx| async move {
+        let merged = seed_contact!(&request, "Ada Quill").await;
+        let kept = seed_contact!(&request, "Ada Q.").await;
+        let other = seed_contact!(&request, "Unrelated Person").await;
+        request
+            .post("/api/custom-fields")
+            .json(
+                &json!({ "entity": "lead", "key": "nickname", "label": "Nickname",
+                           "kind": "text", "sensitivity": "personal" }),
+            )
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uuid = |pid: &str| pid.parse::<uuid::Uuid>().unwrap();
+        let mut leads = Vec::new();
+        // Rows written directly: several are made only by other services or background work.
+        for (contact, mark) in [(&merged, "theirs"), (&other, "someone-else")] {
+            let lead = uuid::Uuid::new_v4();
+            leads.push(lead);
+            for sql in [
+                "INSERT INTO leads (pid, source, contact_pid, display_name, status) \
+                 VALUES ($2, 'web', $1, $3, 'new')",
+                "INSERT INTO activities (pid, subject_kind, subject_pid, kind, occurred_at, \
+                 summary) VALUES (gen_random_uuid(), 'lead', $2, 'note', now(), $3)",
+                "INSERT INTO form_submissions (pid, form, contact_pid, lead_pid, purpose) \
+                 VALUES (gen_random_uuid(), $3, $1, $2, 'marketing')",
+                "INSERT INTO contact_employments (contact_pid, person_ref, organization_ref, \
+                 since, source_event_id) SELECT pid, person_ref, 'organization:' || $3, \
+                 current_date, $2::text FROM contacts WHERE pid = $1",
+                "INSERT INTO employment_last_events (person_ref, organization_ref, kind, \
+                 occurred_at, effective_on, event_id) SELECT person_ref, 'organization:' || $3, \
+                 'hired', now(), current_date, $2::text FROM contacts WHERE pid = $1",
+                "INSERT INTO notifications (pid, recipient_ref, kind, subject_kind, subject_pid, \
+                 source_pid, source_key) VALUES (gen_random_uuid(), 'person:rep', $3, 'contact', \
+                 $1, $2, $3)",
+                "INSERT INTO workflow_runs (pid, workflow_pid, workflow_name, trigger, \
+                 subject_kind, subject_pid, depth, outcome, reason) VALUES (gen_random_uuid(), \
+                 $2, $3, 'contact.updated', 'contact', $1, 0, 'ran', '')",
+                "INSERT INTO email_suppressions (contact_pid, reason) \
+                 SELECT $1, 'bounce_hard' WHERE $2::uuid IS NOT NULL AND $3::text IS NOT NULL",
+            ] {
+                sqlx::query(sql)
+                    .bind(uuid(contact))
+                    .bind(lead)
+                    .bind(mark)
+                    .execute(pool)
+                    .await
+                    .unwrap_or_else(|e| panic!("{sql}: {e}"));
+            }
+            request
+                .put(&format!("/api/leads/{lead}/custom-fields"))
+                .json(&json!({ "values": { "nickname": mark } }))
+                .await
+                .assert_status_ok();
+        }
+        request
+            .post(&format!("/api/contacts/{merged}/merge"))
+            .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+
+        let export: Value = request
+            .get(&format!("/api/contacts/{kept}/subject-access"))
+            .await
+            .json();
+        let listed = |key: &str| export[key].as_array().cloned().unwrap_or_default();
+        for key in [
+            "merged_contacts",
+            "form_submissions",
+            "employments",
+            "employment_last_events",
+            "notifications",
+            "workflow_runs",
+            "email_suppressions",
+        ] {
+            assert!(!listed(key).is_empty(), "{key}: {export}");
+        }
+        assert_eq!(listed("merged_contacts")[0]["pid"], merged.as_str());
+        assert_eq!(listed("activities").len(), 1, "{export}");
+        assert_eq!(listed("custom_fields")[0]["value"], "theirs", "{export}");
+        assert!(!export.to_string().contains("someone-else"), "{export}");
+    })
+    .await;
+}
+
+/// CRM-T377: what an earlier erasure left on a duplicate of a duplicate is found, listed without
+/// a change, and scrubbed only when asked.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_missed_erasure_is_listed_and_then_repaired() {
+    use contact_relationship_management::controllers::privacy::repair_missed_erasures;
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut pids = Vec::new();
+        for name in ["Ada Missed", "Ada Middle", "Ada Erased", "Bystander"] {
+            let pid = seed_contact!(&request, name).await;
+            pids.push(pid.parse::<uuid::Uuid>().unwrap());
+        }
+        let [missed, middle, erased, bystander] = pids[..] else {
+            panic!("four contacts")
+        };
+        // As an earlier erasure left them: the erased contact and its direct duplicate scrubbed,
+        // the duplicate of the duplicate not.
+        for sql in [
+            "UPDATE contacts SET merged_into_pid = $2, deleted_at = now() WHERE pid = $1",
+            "UPDATE contacts SET merged_into_pid = $3, deleted_at = now(), display_name = '[erased]', \
+             person_ref = 'person:00000000-0000-0000-0000-000000000000' \
+             WHERE pid = $2 AND $1::uuid IS NOT NULL",
+            "UPDATE contacts SET deleted_at = now(), display_name = '[erased]', \
+             person_ref = 'person:00000000-0000-0000-0000-000000000000' \
+             WHERE pid = $3 AND $1::uuid IS NOT NULL AND $2::uuid IS NOT NULL",
+        ] {
+            sqlx::query(sql)
+                .bind(missed)
+                .bind(middle)
+                .bind(erased)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+        let name = |pid: uuid::Uuid| async move {
+            sqlx::query_scalar::<_, String>("SELECT display_name FROM contacts WHERE pid = $1")
+                .bind(pid)
+                .fetch_one(pool)
+                .await
+                .unwrap()
+        };
+
+        let listed = repair_missed_erasures(pool, false, None).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!((listed[0].erased, listed[0].contacts), (erased, 1));
+        assert_eq!(name(missed).await, "Ada Missed", "a listing changes nothing");
+
+        let repaired = repair_missed_erasures(pool, true, None).await.unwrap();
+        assert_eq!(repaired.len(), 1);
+        assert_eq!(name(missed).await, "[erased]");
+        assert_eq!(name(bystander).await, "Bystander");
+        let audited: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE entity_pid = $1 AND action = 'erasure_repaired'",
+        )
+        .bind(erased)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(audited, 1);
+        assert!(repair_missed_erasures(pool, true, None).await.unwrap().is_empty());
+    })
+    .await;
+}

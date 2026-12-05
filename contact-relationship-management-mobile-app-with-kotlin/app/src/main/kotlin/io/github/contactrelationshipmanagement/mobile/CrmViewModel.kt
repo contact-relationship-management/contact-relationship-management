@@ -54,7 +54,16 @@ data class LogForm(
     val sending: Boolean = false,
     val sent: Boolean = false,
     val error: Message? = null,
-)
+) {
+    /** A change to what would be sent is a new write, so it takes a new key (MOB-7). */
+    fun withKind(kind: String): LogForm = copy(kind = kind, sent = false, key = IdempotencyKey())
+
+    fun withSummary(summary: String): LogForm =
+        copy(summary = summary, summaryMissing = false, sent = false, key = IdempotencyKey())
+
+    /** The send failed: the same write is tried again, under the same key. */
+    fun failed(error: Message): LogForm = copy(sending = false, error = error)
+}
 
 class CrmViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SettingsStore(application)
@@ -73,6 +82,9 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     var settings by mutableStateOf<Settings?>(null)
         private set
     var signedIn by mutableStateOf(false)
+        private set
+    /** True when the server answered a request without a bearer token (MOB-5). */
+    var isDemo by mutableStateOf(false)
         private set
     var signInMessage by mutableStateOf<Message?>(null)
         private set
@@ -96,9 +108,14 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     /** URLs to open in the system browser (MOB-4). */
     val browserRequests = browser.receiveAsFlow()
 
+    private var initializedConfig = false
+    private var detailSeq = 0
+
     init {
         applyConfiguration()
-        if (settings == null) screen = Screen.Home(Tab.Server)
+        if (settings == null || (settings?.oidc != null && !signedIn)) {
+            screen = Screen.Home(Tab.Server)
+        }
     }
 
     /**
@@ -117,14 +134,18 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
                 val wasManaged = managed
                 managed = false
                 val saved = store.load()
-                serverText = saved.server
-                issuerText = saved.issuer
-                clientIdText = saved.clientId
+                if (!initializedConfig || wasManaged) {
+                    serverText = saved.server
+                    issuerText = saved.issuer
+                    clientIdText = saved.clientId
+                    initializedConfig = true
+                }
                 useSettings((SettingsForm.check(saved.server, saved.issuer, saved.clientId) as? SettingsForm.Result.Valid)?.settings)
                 if (wasManaged) formErrors = null
             }
             is ManagedConfig.Result.Managed -> {
                 managed = true
+                initializedConfig = true
                 serverText = server.orEmpty()
                 issuerText = issuer.orEmpty()
                 clientIdText = clientId.orEmpty()
@@ -133,6 +154,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             }
             is ManagedConfig.Result.Invalid -> {
                 managed = true
+                initializedConfig = true
                 serverText = server.orEmpty()
                 issuerText = issuer.orEmpty()
                 clientIdText = clientId.orEmpty()
@@ -203,7 +225,10 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadContacts() = load({ contacts = it }) { it.contacts() }
 
-    fun loadDetail(pid: String) = load({ detail = it }) { it.contact(pid) }
+    fun loadDetail(pid: String) {
+        val seq = ++detailSeq
+        load({ if (seq == detailSeq) detail = it }) { it.contact(pid) }
+    }
 
     fun loadDeals() = load({ deals = it }) { DealBoard.group(it.pipelines(), it.deals()) }
 
@@ -212,24 +237,38 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     private fun <T> load(set: (Load<T>) -> Unit, fetch: (ApiClient) -> T) {
         val api = client() ?: return set(Load.Failed(Message(R.string.no_server)))
         set(Load.Loading)
+        val epoch = session.epoch
         viewModelScope.launch {
-            set(
-                try {
-                    Load.Loaded(withContext(Dispatchers.IO) { fetch(api) })
-                } catch (e: ApiException) {
-                    if (e is ApiException.Unauthorized) signOut()
-                    Load.Failed(Messages.error(e, settings?.oidc != null))
+            val answer = try {
+                Result.success(withContext(Dispatchers.IO) { fetch(api) })
+            } catch (e: ApiException) {
+                Result.failure(e)
+            }
+            // Asked by an earlier session: neither its records nor its refusal belong to this one.
+            if (epoch != session.epoch) return@launch
+            answer.fold(
+                onSuccess = {
+                    if (session.accessToken == null) isDemo = true
+                    set(Load.Loaded(it))
+                },
+                onFailure = {
+                    val e = it as ApiException
+                    if (e is ApiException.Unauthorized) {
+                        signOut()
+                        screen = Screen.Home(Tab.Server)
+                    }
+                    set(Load.Failed(Messages.error(e, settings?.oidc != null)))
                 },
             )
         }
     }
 
     fun setLogKind(kind: String) {
-        logForm = logForm.copy(kind = kind, sent = false)
+        logForm = logForm.withKind(kind)
     }
 
     fun setLogSummary(summary: String) {
-        logForm = logForm.copy(summary = summary, summaryMissing = false, sent = false)
+        logForm = logForm.withSummary(summary)
     }
 
     /** Sends the form; a retry after a failure reuses the form's key (MOB-7). */
@@ -242,14 +281,25 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         }
         val api = client() ?: return
         logForm = form.copy(sending = true, error = null)
+        val epoch = session.epoch
         viewModelScope.launch {
-            logForm = try {
+            val failure = try {
                 withContext(Dispatchers.IO) { api.logActivity(ActivityPayload(form.kind, form.summary, "contact", pid), form.key) }
-                loadDetail(pid)
-                LogForm(kind = form.kind, sent = true)
+                null
             } catch (e: ApiException) {
-                if (e is ApiException.Unauthorized) signOut()
-                logForm.copy(sending = false, error = Messages.error(e, settings?.oidc != null))
+                e
+            }
+            if (epoch != session.epoch) return@launch
+            when (failure) {
+                null -> {
+                    loadDetail(pid)
+                    logForm = LogForm(kind = form.kind, sent = true)
+                }
+                is ApiException.Unauthorized -> {
+                    signOut()
+                    screen = Screen.Home(Tab.Server)
+                }
+                else -> logForm = logForm.failed(Messages.error(failure, settings?.oidc != null))
             }
         }
     }
@@ -272,20 +322,24 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         val oidc = settings?.oidc ?: return
         when (val completion = session.complete(uri)) {
             is Session.Completion.Refused -> signInMessage = Messages.callback(completion.error)
-            is Session.Completion.Exchange -> viewModelScope.launch {
-                try {
-                    val token = withContext(Dispatchers.IO) {
-                        OidcClient(oidc).exchange(completion.endpoints, completion.code, completion.verifier)
+            is Session.Completion.Exchange -> {
+                val epoch = session.epoch
+                viewModelScope.launch {
+                    try {
+                        val token = withContext(Dispatchers.IO) {
+                            OidcClient(oidc).exchange(completion.endpoints, completion.code, completion.verifier)
+                        }
+                        // Signed out or reconfigured while the code was being exchanged: the token is not used.
+                        if (epoch != session.epoch) return@launch
+                        session.signedIn(token.accessToken)
+                        clearSessionData()
+                        signedIn = true
+                        isDemo = false
+                        signInMessage = null
+                        select(Tab.Contacts)
+                    } catch (e: ApiException) {
+                        if (epoch == session.epoch) signInMessage = Messages.error(e)
                     }
-                    session.signedIn(token.accessToken)
-                    signedIn = true
-                    signInMessage = null
-                    contacts = Load.Idle
-                    deals = Load.Idle
-                    tickets = Load.Idle
-                    select(Tab.Contacts)
-                } catch (e: ApiException) {
-                    signInMessage = Messages.error(e)
                 }
             }
         }
@@ -298,5 +352,18 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     fun signOut() {
         session.signOut()
         signedIn = false
+        isDemo = false
+        clearSessionData()
+        if (screen !is Screen.Home) screen = Screen.Home(Tab.Server)
+    }
+
+    /** Drops what was read, searched for or typed under a session (MOB-1, MOB-15). */
+    private fun clearSessionData() {
+        contacts = Load.Idle
+        detail = Load.Idle
+        deals = Load.Idle
+        tickets = Load.Idle
+        filter = ""
+        logForm = LogForm()
     }
 }

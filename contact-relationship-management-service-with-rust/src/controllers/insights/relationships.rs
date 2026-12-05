@@ -99,10 +99,21 @@ pub(crate) struct MembershipsView {
 #[debug_handler]
 pub(super) async fn stakeholders(
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let now = crate::clock::now();
-    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx);
+    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx)
+        .into_iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect();
     let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
     let last_touch: std::collections::BTreeMap<Uuid, crate::time::Timestamp> =
         super::rollup::touches(crate::db::pool(&ctx))

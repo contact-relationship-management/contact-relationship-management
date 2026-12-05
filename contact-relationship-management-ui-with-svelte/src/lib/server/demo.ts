@@ -2653,6 +2653,7 @@ function leadImports(
         valid: 0,
         invalid: 0,
         likely_duplicates: 0,
+        duplicates_partial: false,
       });
     }
     for (const [field, column] of Object.entries(mapping)) {
@@ -2702,6 +2703,7 @@ function leadImports(
       invalid: report.filter((r) => r.status === "invalid").length,
       likely_duplicates: report.filter((r) => r.likely_duplicates.length > 0)
         .length,
+      duplicates_partial: false,
     });
   }
   if (method === "POST" && id === undefined) {

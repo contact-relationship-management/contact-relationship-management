@@ -71,12 +71,25 @@ pub(crate) struct ConsentByAccount {
 pub(super) async fn dpo(
     axa::extract::Query(query): axa::extract::Query<DaysQuery>,
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let window_days = days_or(query.days, 30)?;
     let now = crate::clock::now();
     let since = now.checked_sub_days(window_days).or_overflow("since")?;
-    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx);
+    let masked =
+        crate::auth::aggregate_masked(&caller).map_err(crate::controllers::record_rejection)?;
+    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx)
+        .into_iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect();
     let mut coverage: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for contact in &contact_rows {
         {
@@ -89,29 +102,34 @@ pub(super) async fn dpo(
     let withdrawals_in_window =
         super::rollup::withdrawals_since(crate::db::pool(&ctx), since).await?;
     let per_source = super::rollup::consent_events_by_source(crate::db::pool(&ctx)).await?;
-    // Duplicate hygiene: live contacts sharing a person_ref.
-    let mut by_person: std::collections::BTreeMap<&str, Vec<&contacts::Model>> =
-        std::collections::BTreeMap::new();
-    for contact in &contact_rows {
+    // Duplicate hygiene: live contacts sharing a person_ref (omitted for masked callers so
+    // person_ref identities are not disclosed to masked roles).
+    let duplicates: Vec<DuplicatePersonRef> = if masked {
+        Vec::new()
+    } else {
+        let mut by_person: std::collections::BTreeMap<&str, Vec<&contacts::Model>> =
+            std::collections::BTreeMap::new();
+        for contact in &contact_rows {
+            by_person
+                .entry(contact.person_ref.as_str())
+                .or_default()
+                .push(contact);
+        }
         by_person
-            .entry(contact.person_ref.as_str())
-            .or_default()
-            .push(contact);
-    }
-    let duplicates: Vec<DuplicatePersonRef> = by_person
-        .iter()
-        .filter(|(_, group)| group.len() > 1)
-        .map(|(person_ref, group)| DuplicatePersonRef {
-            person_ref: (*person_ref).to_string(),
-            contacts: group
-                .iter()
-                .map(|c| DuplicateContact {
-                    pid: c.pid,
-                    display_name: c.display_name.clone(),
-                })
-                .collect(),
-        })
-        .collect();
+            .iter()
+            .filter(|(_, group)| group.len() > 1)
+            .map(|(person_ref, group)| DuplicatePersonRef {
+                person_ref: (*person_ref).to_string(),
+                contacts: group
+                    .iter()
+                    .map(|c| DuplicateContact {
+                        pid: c.pid,
+                        display_name: c.display_name.clone(),
+                    })
+                    .collect(),
+            })
+            .collect()
+    };
     Ok(conditional(
         &headers,
         serde_json::json!(DpoView {
@@ -139,13 +157,24 @@ pub(super) async fn dpo(
 pub(super) async fn consent_by_account(
     axa::extract::Query(query): axa::extract::Query<DaysQuery>,
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let window = days_or(query.days, 30)?;
     let now = crate::clock::now();
     let since = now.checked_sub_days(window).or_overflow("since")?;
     let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
-    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx);
+    let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx)
+        .into_iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                &caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect();
     let withdrawals = super::rollup::withdrawals_by_account(crate::db::pool(&ctx), since).await?;
     let rows: Vec<ConsentAccount> = account_rows
         .iter()

@@ -1457,3 +1457,345 @@ async fn a_mail_event_is_refused_when_it_cannot_be_trusted_or_read() {
     .await;
     settings::update(|s| s.webhook_secret = None);
 }
+
+/// CRM-T363: a hard bounce stays in force when its contact is merged into another, and an unmerge
+/// leaves both suppressed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_keeps_a_mailbox_suppression_and_an_unmerge_does_not_lift_it() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let kept = seed_contact!(&request, "Ada Lovelace").await;
+        let bounced = seed_contact!(&request, "A. Lovelace").await;
+        give_address!(&request, kept, "ada@example.test");
+        give_address!(&request, bounced, "ada@example.test");
+        deliveries::suppress(
+            contact_relationship_management::db::pool(&ctx),
+            bounced.parse::<Uuid>().unwrap(),
+            "bounce_hard",
+        )
+        .await
+        .unwrap();
+
+        request
+            .post(&format!("/api/contacts/{bounced}/merge"))
+            .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        let state: Value = request
+            .get(&format!("/api/contacts/{kept}/email-suppression"))
+            .await
+            .json();
+        assert_eq!(state["suppressed"], true, "{state}");
+        assert_eq!(state["reason"], "bounce_hard");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_ok();
+        assert_eq!(recorder.sent().len(), 0, "a suppressed mailbox was mailed");
+
+        request
+            .post(&format!("/api/contacts/{bounced}/unmerge"))
+            .json(&json!({ "reason": "not the same", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        for pid in [&kept, &bounced] {
+            let state: Value = request
+                .get(&format!("/api/contacts/{pid}/email-suppression"))
+                .await
+                .json();
+            assert_eq!(state["suppressed"], true, "{pid}: {state}");
+        }
+
+        // Both already suppressed: the merge keeps the survivor's own row and does not fail.
+        request
+            .post(&format!("/api/contacts/{bounced}/merge"))
+            .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+    })
+    .await;
+}
+
+/// A person service that answers only when told to: `asked` fires when a lookup arrives, and the
+/// answer waits for `answer`.
+async fn paused_person_service() -> (
+    String,
+    std::sync::Arc<tokio::sync::Notify>,
+    std::sync::Arc<tokio::sync::Notify>,
+) {
+    let asked = std::sync::Arc::new(tokio::sync::Notify::new());
+    let answer = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (saw, go) = (asked.clone(), answer.clone());
+    let app = axum::Router::new().fallback(move || {
+        let (saw, go) = (saw.clone(), go.clone());
+        async move {
+            saw.notify_one();
+            go.notified().await;
+            axum::Json(json!({ "email": "ada@example.test" }))
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, asked, answer)
+}
+
+/// POST `path` while the address lookup is paused, withdraw the contact's consent, then let the
+/// lookup answer. Gives what `path` answered.
+macro_rules! withdraw_during_lookup {
+    ($request:expr, $path:expr, $contact:expr, $asked:expr, $answer:expr) => {{
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http;
+        });
+        let send = async { $request.post($path).await.json::<Value>() };
+        let withdraw = async {
+            $asked.notified().await;
+            $request
+                .post(&format!("/api/contacts/{}/consent", $contact))
+                .json(&json!({ "action": "withdrawn", "source": "test" }))
+                .await
+                .assert_status_ok();
+            $answer.notify_one();
+        };
+        let (answered, ()) = tokio::join!(send, withdraw);
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Stub;
+        });
+        answered
+    }};
+}
+
+/// CRM-T365: consent withdrawn while the person service is still answering. Nothing is handed to
+/// the mail provider.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn consent_withdrawn_during_the_address_lookup_stops_a_nurture_send() {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1", "body": "Hello" }] }))
+            .await
+            .json();
+        let sequence_pid = sequence["pid"].as_str().unwrap().to_string();
+        request
+            .post(&format!(
+                "/api/nurture-sequences/{sequence_pid}/enrollments"
+            ))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+
+        let swept = withdraw_during_lookup!(&request, "/api/nurture/advance", ada, asked, answer);
+
+        assert_eq!(recorder.sent().len(), 0, "mailed after the withdrawal");
+        assert_eq!(swept["sent"], 0, "{swept}");
+        let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+        assert_eq!(state, "failed", "the claim is settled, not left in flight");
+    })
+    .await;
+}
+
+/// The same for a campaign.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn consent_withdrawn_during_the_address_lookup_stops_a_campaign_send() {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+
+        let path = format!("/api/campaigns/{campaign}/run");
+        withdraw_during_lookup!(&request, &path, ada, asked, answer);
+
+        assert_eq!(recorder.sent().len(), 0, "mailed after the withdrawal");
+        let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+        assert_eq!(state, "suppressed");
+    })
+    .await;
+}
+
+/// One contact enrolled in a two-step sequence, with a claim on the first step left in flight
+/// `age` ago as a stopped process would leave it. `note` is what the claim had recorded.
+macro_rules! left_in_flight {
+    ($request:expr, $ctx:expr, $age:expr, $note:expr) => {{
+        let ada = seed_contact!($request, "Ada Lovelace").await;
+        give_address!($request, ada, "ada@example.test");
+        let sequence: Value = $request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1", "body": "One" },
+                { "delay_hours": 0, "template_ref": "welcome-2", "body": "Two" } ] }))
+            .await
+            .json();
+        let sequence_pid = sequence["pid"].as_str().unwrap().to_string();
+        $request
+            .post(&format!("/api/nurture-sequences/{sequence_pid}/enrollments"))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+        sqlx::query(
+            "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid, state, attempts, \
+             updated_at, error) SELECT $1, s.pid, $2::uuid, 'sending', 1, \
+             now() - $3::interval, $4 FROM nurture_steps s WHERE s.position = 0",
+        )
+        .bind(Uuid::new_v4())
+        .bind(&ada)
+        .bind($age)
+        .bind($note)
+        .execute(contact_relationship_management::db::pool($ctx))
+        .await
+        .unwrap();
+    }};
+}
+
+async fn first_delivery(pool: &sqlx::PgPool) -> (String, Option<String>) {
+    sqlx::query_as("SELECT state, error FROM email_deliveries ORDER BY id LIMIT 1")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// CRM-T366: a claim abandoned before the message reached the provider is taken up again.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_claim_abandoned_before_the_hand_off_is_sent_once() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        left_in_flight!(
+            &request,
+            &ctx,
+            "11 minutes",
+            Some(deliveries::NOT_YET_HANDED_OFF)
+        );
+        let swept: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(swept["sent"], 1, "{swept}");
+        assert_eq!(recorder.sent().len(), 1);
+        assert_eq!(recorder.sent()[0].subject, "welcome-1");
+        let (state, _) = first_delivery(contact_relationship_management::db::pool(&ctx)).await;
+        assert_eq!(state, "sent");
+    })
+    .await;
+}
+
+/// CRM-T366: a claim still inside its lease is left alone.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_claim_inside_its_lease_is_left_alone() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        left_in_flight!(
+            &request,
+            &ctx,
+            "1 minute",
+            Some(deliveries::NOT_YET_HANDED_OFF)
+        );
+        let swept: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(swept["held"], 1, "{swept}");
+        assert_eq!(recorder.sent().len(), 0);
+    })
+    .await;
+}
+
+/// CRM-T366: when it is not known whether the provider got the message, it is not sent again; the
+/// sequence goes on to the next step.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_step_with_an_unknown_outcome_is_not_sent_again() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        left_in_flight!(&request, &ctx, "11 minutes", None::<&str>);
+        let first: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(first["sent"], 0, "{first}");
+        assert_eq!(recorder.sent().len(), 0, "the step may already have gone");
+        let (state, why) = first_delivery(contact_relationship_management::db::pool(&ctx)).await;
+        assert_eq!(state, "failed");
+        assert!(why.unwrap().starts_with("permanent: outcome unknown"));
+
+        let second: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(second["sent"], 1, "{second}");
+        let subjects: Vec<String> = recorder.sent().iter().map(|m| m.subject.clone()).collect();
+        assert_eq!(subjects, ["welcome-2"]);
+    })
+    .await;
+}
+
+/// CRM-T366: an attempt that has lost its claim to a later one hands nothing over.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_superseded_nurture_attempt_sends_nothing() {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1", "body": "Hello" }] }))
+            .await
+            .json();
+        let sequence_pid = sequence["pid"].as_str().unwrap().to_string();
+        request
+            .post(&format!(
+                "/api/nurture-sequences/{sequence_pid}/enrollments"
+            ))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http;
+        });
+        let send = async { request.post("/api/nurture/advance").await.json::<Value>() };
+        let take_over = async {
+            asked.notified().await;
+            sqlx::query("UPDATE email_deliveries SET attempts = attempts + 1")
+                .execute(pool)
+                .await
+                .unwrap();
+            answer.notify_one();
+        };
+        let (swept, ()) = tokio::join!(send, take_over);
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Stub;
+        });
+
+        assert_eq!(swept["sent"], 0, "{swept}");
+        assert_eq!(recorder.sent().len(), 0);
+        assert_eq!(
+            first_delivery(pool).await.0,
+            "sending",
+            "left to the later attempt"
+        );
+    })
+    .await;
+}

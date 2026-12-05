@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorMessage } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import { articleStatus, articleVersions, kbDeflection, listArticles } from "#lib/api/crm.js";
@@ -9,13 +10,19 @@
   let query = $state("");
   // The search runs when the box is committed, not on every keystroke.
   let applied = $state("");
+  let actionError = $state<string | null>(null);
   const list = resource(() => listArticles(applied || undefined));
   const articles = $derived(list.value);
   const error = $derived(list.error);
 
   async function publish(article: Article) {
-    await articleStatus(article.pid, "published");
-    await list.reload();
+    actionError = null;
+    try {
+      await articleStatus(article.pid, "published");
+      await list.reload();
+    } catch (cause) {
+      actionError = errorMessage(cause);
+    }
   }
 
   // What the public help centre has done lately (CRM-R57); a reader without the right gets nothing.
@@ -107,6 +114,9 @@
       <span class="chip">{selected.status}</span>
       {#if selected.status === "draft"}
         <button onclick={() => void publish(selected)}>{t("article.publish")}</button>
+      {/if}
+      {#if actionError}
+        <p class="error" role="alert" data-testid="action-error">{actionError}</p>
       {/if}
       {#if earlier.length > 0}
         <h2>{t("article.earlier")}</h2>

@@ -302,3 +302,64 @@ async fn likely_duplicates_can_be_left_out_and_a_long_file_goes_in_batches() {
     })
     .await;
 }
+
+/// CRM-T331: past the contact pool a known person is not found, and every preview says the search
+/// was limited; so does the contact's own duplicate search.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_search_cut_off_by_the_pool_says_so() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let preview = |name: &'static str| {
+            request
+                .post("/api/lead-imports/preview")
+                .json(&json!({ "csv": format!("Full Name\n{name}\n"), "mapping": { "display_name": "Full Name" } }))
+        };
+        // Exactly the pool: 4999 others and the one looked for. Nothing is left out.
+        sqlx::query(
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+             marketing_consent) SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+             'Filler' || n, 'active', 'email', 'unknown' FROM generate_series(1, 4999) n",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let first: Value = request
+            .post("/api/contacts")
+            .json(&json!({ "person_ref": a_person(), "display_name": "Katherine Johnson" }))
+            .await
+            .json();
+        let within: Value = preview("Katherine Johnson").await.json();
+        assert_eq!(within["duplicates_partial"], false, "{within}");
+        assert_eq!(within["likely_duplicates"], 1, "{within}");
+
+        // One more contact than the pool holds, added last.
+        request
+            .post("/api/contacts")
+            .json(&json!({ "person_ref": a_person(), "display_name": "Dorothy Vaughan" }))
+            .await
+            .assert_status_ok();
+        let beyond: Value = preview("Dorothy Vaughan").await.json();
+        assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
+        assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
+        let contacts: Value = request
+            .post("/api/contact-imports/preview")
+            .json(&json!({
+                "csv": "Name,Email\nDorothy Vaughan,d@x.test\n",
+                "mapping": { "display_name": "Name", "email": "Email" }
+            }))
+            .await
+            .json();
+        assert_eq!(contacts["duplicates_partial"], true, "{contacts}");
+        let own: Value = request
+            .get(&format!(
+                "/api/contacts/{}/duplicates",
+                first["pid"].as_str().unwrap()
+            ))
+            .await
+            .json();
+        assert_eq!(own["truncated"], false, "5000 others is the pool: {own}");
+    })
+    .await;
+}

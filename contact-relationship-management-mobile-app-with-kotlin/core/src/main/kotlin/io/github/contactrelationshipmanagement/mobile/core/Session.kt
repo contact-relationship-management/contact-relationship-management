@@ -8,6 +8,13 @@ public class Session {
     @Volatile public var accessToken: String? = null
         private set
 
+    /**
+     * Which signed-in state this is: it changes on every sign-in and sign-out. A request takes it when it starts, and
+     * its answer is dropped if it has changed, so one user's answer never fills another's screen (MOB-2).
+     */
+    @Volatile public var epoch: Int = 0
+        private set
+
     private var pending: Pending? = null
 
     private data class Pending(val request: AuthorizationRequest, val endpoints: OidcEndpoints)
@@ -33,10 +40,12 @@ public class Session {
 
     public fun signedIn(token: String) {
         accessToken = token
+        epoch += 1
     }
 
     public fun signOut() {
         accessToken = null
+        epoch += 1
         synchronized(this) { pending = null }
     }
 

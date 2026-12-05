@@ -755,4 +755,63 @@ mod tests {
             "status is active and channel is email or phone"
         );
     }
+
+    #[test]
+    fn every_action_describes_itself_in_words() {
+        assert_eq!(
+            Action::CreateTask {
+                summary: "Call back".into(),
+                assignee_ref: None,
+                due_in_days: Some(2),
+            }
+            .describe(),
+            "create a task: Call back"
+        );
+        assert_eq!(
+            Action::Notify {
+                recipient_ref: "person:1".into(),
+            }
+            .describe(),
+            "notify person:1"
+        );
+        assert_eq!(
+            Action::SetField {
+                field: "status".into(),
+                value: Some("active".into()),
+            }
+            .describe(),
+            "set status to active"
+        );
+        assert_eq!(
+            Action::SetField {
+                field: "owner_ref".into(),
+                value: None,
+            }
+            .describe(),
+            "clear owner_ref"
+        );
+        assert_eq!(
+            Action::EnrolNurture {
+                sequence_pid: Uuid::nil(),
+            }
+            .describe(),
+            format!("enrol in nurture sequence {}", Uuid::nil())
+        );
+        assert_eq!(
+            Action::SendWebhook {
+                event: "updated".into(),
+            }
+            .describe(),
+            "send the webhook event workflow.updated"
+        );
+        assert_eq!(
+            Action::AssignOwner {
+                pool: vec!["person:1".into(), "person:2".into()],
+                strategy: "round_robin".into(),
+                notify: false,
+            }
+            .describe(),
+            "assign the lead to one of 2 workers (round_robin)"
+        );
+    }
 }

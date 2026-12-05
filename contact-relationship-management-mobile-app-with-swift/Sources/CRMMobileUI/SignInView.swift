@@ -26,6 +26,7 @@ struct SignInView: View {
 
     private func signIn() async {
         guard let issuer = model.issuer else { return }
+        let started = model.session
         working = true
         defer { working = false }
         problem = nil
@@ -38,7 +39,7 @@ struct SignInView: View {
                 using: url, callbackURLScheme: AuthorizationRequest.callbackScheme, preferredBrowserSession: .ephemeral)
             let code = try attempt.code(from: callback)
             let tokens = try await oidc.exchange(code: code, for: attempt, at: configuration)
-            model.signedIn(tokens.accessToken)
+            model.signedIn(tokens.accessToken, startedIn: started)
         } catch ASWebAuthenticationSessionError.canceledLogin {
             // The user closed the sign-in page; nothing to say.
         } catch {

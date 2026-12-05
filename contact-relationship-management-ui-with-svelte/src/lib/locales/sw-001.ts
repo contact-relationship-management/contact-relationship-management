@@ -128,6 +128,8 @@ export default {
   "import.source": "Orodha ilitoka wapi",
   "import.obtained": "Tarehe orodha ilipopatikana",
   "import.skipDup": "Acha safu mlalo zinazofanana na mtu tunayemfahamu",
+  "import.duplicatesPartial":
+    "Ukaguzi wa nakala ulikuwa na kikomo. Safu ambayo haijawekwa alama bado inaweza kulingana na rekodi uliyo nayo.",
   "import.commit": "Ingiza safu mlalo halali",
   "import.done.one":
     "Kiongozi mtarajiwa {count} ameingizwa. Hakuna idhini iliyorekodiwa kwake.",
@@ -529,6 +531,8 @@ export default {
   "wf.title": "Kanuni za mtiririko wa kazi",
   "wf.hint":
     "Kanuni ni kichocheo, masharti na orodha fupi ya vitendo. Hakuna kinachoendesha msimbo au kuita anwani ya wavuti hapa.",
+  "wf.adminOnly":
+    "Ni msimamizi pekee anayeweza kuona au kubadilisha kanuni za mtiririko wa kazi.",
   "wf.new": "Mtiririko mpya wa kazi",
   "wf.name": "Jina",
   "wf.enabled": "Umewashwa",

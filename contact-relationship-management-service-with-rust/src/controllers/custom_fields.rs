@@ -396,10 +396,9 @@ pub(super) async fn subject(
             rows::account(pool, pid).await?.ok_or(Error::NotFound)?;
             None
         }
-        _ => {
-            rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
-            None
-        }
+        _ => Some(auth::lead_resource_attrs(
+            &rows::lead(pool, pid).await?.ok_or(Error::NotFound)?,
+        )),
     };
     let Some(attrs) = attrs else {
         return Ok(false);
@@ -603,11 +602,12 @@ pub(crate) async fn export_for(
     conn: &mut PgConnection,
     contact: Uuid,
 ) -> Result<Vec<serde_json::Value>> {
-    let defs = defs(&mut *conn, Some("contact")).await?;
+    let defs = defs(&mut *conn, None).await?;
     let rows = sqlx::query!(
-        "SELECT field_pid, subject_pid, value FROM custom_field_values WHERE subject_pid = $1 \
-         OR subject_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
-         /* whatever deleted_at holds: a merged duplicate is the subject's */) ORDER BY id",
+        "SELECT field_pid, subject_pid, value FROM custom_field_values WHERE subject_pid IN (SELECT \
+         pid FROM leads WHERE contact_pid = $1 /* deleted_at set or not */) OR subject_pid IN (WITH RECURSIVE chain(pid) AS (\
+           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain) ORDER BY id",
         contact,
     )
     .fetch_all(&mut *conn)
@@ -622,11 +622,19 @@ pub(crate) async fn export_for(
         } else {
             row.value
         };
-        out.push(serde_json::json!({
+        let from = if def.entity == "lead" {
+            "from_lead"
+        } else {
+            "from_contact"
+        };
+        let mut item = serde_json::json!({
             "key": def.key, "label": def.label, "sensitivity": def.sensitivity,
-            "from_contact": row.subject_pid,
             "value": rules::to_json(&def.kind, &value),
-        }));
+        });
+        if let Some(members) = item.as_object_mut() {
+            members.insert(from.to_string(), serde_json::json!(row.subject_pid));
+        }
+        out.push(item);
     }
     Ok(out)
 }

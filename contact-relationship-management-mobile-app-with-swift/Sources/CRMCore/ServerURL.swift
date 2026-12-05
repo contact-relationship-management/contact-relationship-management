@@ -15,8 +15,9 @@ public struct ServerURL: Sendable, Hashable, CustomStringConvertible {
     /// The URL with no trailing `/`.
     public let url: URL
 
-    /// The hosts `http` is allowed to: this device, and the Android emulator's alias for its host.
-    public static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1", "10.0.2.2"]
+    /// The hosts `http` is allowed to on iOS: this device's loopback addresses only.
+    /// (`10.0.2.2` is the Android emulator alias, not loopback on iOS.)
+    public static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
 
     public init(_ text: String) throws(ServerURLError) {
         if text.isEmpty { throw .empty }

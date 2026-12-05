@@ -91,7 +91,7 @@ Matcher 0.2.2 with default settings. The fixture contains 44 pairs labelled as t
 | 0.9 | 0.702 | 0.909 |
 | 0.95 | 0.727 | 0.909 |
 | 0.99 | 0.884 | 0.864 |
-| 0.999 | 0.938 | 0.682 |
+| 0.999 | 0.935 | 0.659 |
 
 | Score band | Pairs | Labelled same | Mean score | Observed share same |
 |---|---|---|---|---|
@@ -114,7 +114,7 @@ Matcher 0.2.2 with default settings. The fixture contains 44 pairs labelled as t
 | 0.9 | 0.667 | 0.773 |
 | 0.95 | 0.702 | 0.750 |
 | 0.99 | 0.875 | 0.636 |
-| 0.999 | 0.833 | 0.227 |
+| 0.999 | 0.818 | 0.205 |
 
 | Score band | Pairs | Labelled same | Mean score | Observed share same |
 |---|---|---|---|---|
@@ -166,6 +166,7 @@ own data, under the same data-protection rules as that data.
   suffix of an international one is only partial evidence because its numbering plan is unknown.
   There is no country-code database beyond a table of which calling codes' plans have a trunk
   prefix (`0`, `8` or `06`) to drop from a national number, and a code not in it drops nothing.
+  With default code `1`, ten digits gain the `1`, and eleven starting with `1` are read as carrying it.
 - No date of birth or address.
 - It is advice. It merges and deletes nothing.
 

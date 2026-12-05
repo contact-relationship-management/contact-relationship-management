@@ -1,7 +1,7 @@
 # Regulatory posture
 
 > ⚠️ **Not ready for production.** No real personal data. Delivery is simulated unless
-> `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE` is `smtp`, `brevo` or `mailjet` (production also needs
+> `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE` is `smtp`, `brevo`, `mailjet`, `ses`, `azure`, `mailgun` or `sendgrid` (production also needs
 > `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION=1`); this file does not record a send through a live provider.
 > The deployer owns the provider's agreement and evidence (CRM-T333). See the
 > [path to production](../locales/en-us/path-to-production/index.md).
@@ -55,7 +55,7 @@ this file is legal advice.
   [MHRA](https://www.gov.uk/government/organisations/medicines-and-healthcare-products-regulatory-agency);
   elsewhere for the regulator the register names for that region (*not yet read*). The project as shipped is not a device and has not
   sought the regulator's view (see
-  [AI_STATEMENT](special-files-for-public-repos/AI_STATEMENT.md)). A
+  [AI_STATEMENT](../AI_STATEMENT.md)). A
   manufacturer's risk management under ISO 14971 would start from
   [compliance/risk-management.md](compliance/risk-management.md).
 

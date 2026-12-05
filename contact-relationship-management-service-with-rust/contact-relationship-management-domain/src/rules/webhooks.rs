@@ -6,8 +6,6 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
 
 /// The longest address accepted.
 pub const MAX_URL_LEN: usize = 2048;
@@ -206,12 +204,10 @@ pub fn sign(secret: &str, id: &str, timestamp: i64, body: &str) -> Result<String
     let key = STANDARD
         .decode(secret.strip_prefix("whsec_").unwrap_or(secret))
         .map_err(|_| "signing secret is not valid base64".to_string())?;
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|e| e.to_string())?;
-    mac.update(format!("{id}.{timestamp}.{body}").as_bytes());
-    Ok(format!(
-        "v1,{}",
-        STANDARD.encode(mac.finalize().into_bytes())
-    ))
+    let signed = format!("{id}.{timestamp}.{body}");
+    let mac = super::digest::hmac_sha256(&key, &[signed.as_bytes()])
+        .ok_or_else(|| "signing secret is refused".to_string())?;
+    Ok(format!("v1,{}", STANDARD.encode(mac)))
 }
 
 /// The `webhook-signature` header: one signature per secret that is still valid,

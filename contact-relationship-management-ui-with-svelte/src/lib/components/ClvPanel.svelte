@@ -4,6 +4,7 @@
   comes from the service; amounts of different currencies are never added.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { accountClv, type Clv } from "#lib/api/crm.js";
   import { money } from "#lib/money.js";
   import { errorMessage } from "#lib/errors.js";
@@ -30,7 +31,10 @@
   /** A percentage typed in the page's format (`12.5`, or `12,5` in German) is 1250 basis points. */
   const bps = (percent: string) => parseScaled(percent, 2);
 
-  async function run() {
+  let requestSeq = 0;
+
+  async function run(targetPid: string = pid) {
+    const seq = ++requestSeq;
     error = null;
     const typed = [margin, retention, discount].filter((x) => x.trim()).map(bps);
     const typedYears = years.trim() ? parseNumber(years) : 0;
@@ -39,7 +43,7 @@
       return;
     }
     try {
-      result = await accountClv(pid, {
+      const next = await accountClv(targetPid, {
         marginBps: margin.trim() ? (bps(margin) ?? undefined) : undefined,
         retentionBps: !fromHistory && retention.trim() ? (bps(retention) ?? undefined) : undefined,
         retentionFromHistory: fromHistory,
@@ -48,12 +52,16 @@
         years: fromHistory || retention.trim() ? typedYears : undefined,
         discountBps: discount.trim() ? (bps(discount) ?? undefined) : undefined,
       });
+      if (seq === requestSeq) result = next;
     } catch (cause) {
-      error = errorMessage(cause);
+      if (seq === requestSeq) error = errorMessage(cause);
     }
   }
   $effect(() => {
-    void run();
+    const currentPid = pid;
+    untrack(() => {
+      void run(currentPid);
+    });
   });
 </script>
 

@@ -297,7 +297,7 @@ Brand byte arrays by role, such as `EncapsulationKey`, `Ciphertext` and `SharedS
 
 **Check.** The same run-time check as JavaScript. A type check is not evidence that a connection is hybrid.
 
-### C#
+### C
 
 **Assessment.** Good on Linux, uneven elsewhere. **.NET uses the operating system's cryptography**, so one program differs by platform. .NET 10 added `MLKem`, `MLDsa` and `SlhDsa`, and .NET Framework gets types through `Microsoft.Bcl.Cryptography` [NETX]. In .NET 11's source `MLKem` carries no experimental mark, `MLDsa` carries it on some members (pre-hash and external mu), and `SlhDsa` is still experimental (`SYSLIB5006`) [NETSRC].
 
@@ -406,69 +406,69 @@ Read 2026-11-25.
 
 Policy and standards:
 
-- [NCSC25] UK National Cyber Security Centre, Timelines for migration to post-quantum cryptography, v1.0, 20 March 2025 (file of August 2026): https://www.ncsc.gov.uk/guidance/pqc-migration-timelines
-- [NCSC24] UK National Cyber Security Centre, Next steps in preparing for post-quantum cryptography, v2.0, 14 August 2024: https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography
-- [IR8547] NIST IR 8547, Transition to Post-Quantum Cryptography Standards, final, October 2026: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
-- [EO14412] Executive Order 14412, 22 June 2026: https://www.govinfo.gov/content/pkg/DCPD-202600417/html/DCPD-202600417.htm
-- [EU] European Commission, Post-quantum cryptography, and the coordinated implementation roadmap: https://digital-strategy.ec.europa.eu/en/policies/post-quantum-cryptography and https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography
-- [DORA] Delegated Regulation (EU) 2024/1774, Article 6 and recital 9, in an unofficial copy: https://www.springlex.eu/en/packages/dora/rts-rmf-regulation/article-6/
-- [PCI] Two secondary accounts of PCI DSS 12.3.3: https://postquantum.com/security-pqc/pci-dss-v4-quantum-cryptographic-requirements/ and https://www.halock.com/are-you-keeping-an-inventory-of-cipher-suites-and-certificates-for-the-new-pci-dss
-- [FRONT] Wu and others, a review in Frontiers in Health Services, 16 July 2026: https://www.frontiersin.org/journals/health-services/articles/10.3389/frhs.2026.1901282/full
-- [RFC10024] https://www.rfc-editor.org/info/rfc10024
-- [RFC9964] https://www.rfc-editor.org/info/rfc9964
-- [PASETO] https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions
-- [CBOM] https://cyclonedx.org/capabilities/cbom/
+- [NCSC25] UK National Cyber Security Centre, Timelines for migration to post-quantum cryptography, v1.0, 20 March 2025 (file of August 2026): <https://www.ncsc.gov.uk/guidance/pqc-migration-timelines>
+- [NCSC24] UK National Cyber Security Centre, Next steps in preparing for post-quantum cryptography, v2.0, 14 August 2024: <https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography>
+- [IR8547] NIST IR 8547, Transition to Post-Quantum Cryptography Standards, final, October 2026: <https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf>
+- [EO14412] Executive Order 14412, 22 June 2026: <https://www.govinfo.gov/content/pkg/DCPD-202600417/html/DCPD-202600417.htm>
+- [EU] European Commission, Post-quantum cryptography, and the coordinated implementation roadmap: <https://digital-strategy.ec.europa.eu/en/policies/post-quantum-cryptography> and <https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography>
+- [DORA] Delegated Regulation (EU) 2024/1774, Article 6 and recital 9, in an unofficial copy: <https://www.springlex.eu/en/packages/dora/rts-rmf-regulation/article-6/>
+- [PCI] Two secondary accounts of PCI DSS 12.3.3: <https://postquantum.com/security-pqc/pci-dss-v4-quantum-cryptographic-requirements/> and <https://www.halock.com/are-you-keeping-an-inventory-of-cipher-suites-and-certificates-for-the-new-pci-dss>
+- [FRONT] Wu and others, a review in Frontiers in Health Services, 16 July 2026: <https://www.frontiersin.org/journals/health-services/articles/10.3389/frhs.2026.1901282/full>
+- [RFC10024] <https://www.rfc-editor.org/info/rfc10024>
+- [RFC9964] <https://www.rfc-editor.org/info/rfc9964>
+- [PASETO] <https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions>
+- [CBOM] <https://cyclonedx.org/capabilities/cbom/>
 
 Platforms:
 
-- [CF] Cloudflare, post-quantum support, as read; some of its library rows are behind the libraries' own pages: https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/
-- [LIBOQS] https://github.com/open-quantum-safe/liboqs
-- [OPENSSH] https://www.openssh.com/pq.html
-- [PG] https://www.postgresql.org/docs/18/runtime-config-connection.html
+- [CF] Cloudflare, post-quantum support, as read; some of its library rows are behind the libraries' own pages: <https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/>
+- [LIBOQS] <https://github.com/open-quantum-safe/liboqs>
+- [OPENSSH] <https://www.openssh.com/pq.html>
+- [PG] <https://www.postgresql.org/docs/18/runtime-config-connection.html>
 
 Rust:
 
-- [RUSTLS] The `rustls` manual, defaults, and the crate's features, 0.23.46: https://docs.rs/rustls/latest/rustls/manual/_05_defaults/index.html
-- [RUSTLS-PQ] https://docs.rs/rustls-post-quantum/latest/rustls_post_quantum/
-- [AWSLCRS] https://docs.rs/aws-lc-rs/latest/aws_lc_rs/
-- [RUSTCRYPTO] https://docs.rs/ml-kem/latest/ml_kem/ and https://docs.rs/ml-dsa/latest/ml_dsa/
-- [LIBCRUX] https://github.com/cryspen/libcrux
-- [SQLX] https://docs.rs/crate/sqlx/latest/features
+- [RUSTLS] The `rustls` manual, defaults, and the crate's features, 0.23.46: <https://docs.rs/rustls/latest/rustls/manual/_05_defaults/index.html>
+- [RUSTLS-PQ] <https://docs.rs/rustls-post-quantum/latest/rustls_post_quantum/>
+- [AWSLCRS] <https://docs.rs/aws-lc-rs/latest/aws_lc_rs/>
+- [RUSTCRYPTO] <https://docs.rs/ml-kem/latest/ml_kem/> and <https://docs.rs/ml-dsa/latest/ml_dsa/>
+- [LIBCRUX] <https://github.com/cryspen/libcrux>
+- [SQLX] <https://docs.rs/crate/sqlx/latest/features>
 
 Python:
 
-- [PYCA] https://cryptography.io/en/latest/changelog/ and https://cryptography.io/en/latest/hazmat/primitives/hpke/
-- [PYSSL] https://docs.python.org/3/whatsnew/3.15.html
+- [PYCA] <https://cryptography.io/en/latest/changelog/> and <https://cryptography.io/en/latest/hazmat/primitives/hpke/>
+- [PYSSL] <https://docs.python.org/3/whatsnew/3.15.html>
 
 Java:
 
-- [JEP527] https://openjdk.org/jeps/527
-- [JDK21] https://www.oracle.com/java/technologies/javase/21all-relnotes.html
-- [JDK25] https://www.oracle.com/java/technologies/javase/25all-relnotes.html
-- [JDK27] https://www.oracle.com/java/technologies/javase/27-relnote-issues.html
-- [CONSCRYPT] https://github.com/google/conscrypt/releases
-- [TINK] https://developers.google.com/tink/supported-key-types
+- [JEP527] <https://openjdk.org/jeps/527>
+- [JDK21] <https://www.oracle.com/java/technologies/javase/21all-relnotes.html>
+- [JDK25] <https://www.oracle.com/java/technologies/javase/25all-relnotes.html>
+- [JDK27] <https://www.oracle.com/java/technologies/javase/27-relnote-issues.html>
+- [CONSCRYPT] <https://github.com/google/conscrypt/releases>
+- [TINK] <https://developers.google.com/tink/supported-key-types>
 
 JavaScript and TypeScript:
 
-- [NODE] https://nodejs.org/api/webcrypto.html, https://nodejs.org/api/crypto.html, https://nodejs.org/api/tls.html and https://nodejs.org/en/blog/release/v24.7.0
-- [BCD] MDN browser compatibility data, `SubtleCrypto`: https://github.com/mdn/browser-compat-data/blob/main/api/SubtleCrypto.json
-- [NOBLE] https://github.com/paulmillr/noble-post-quantum
+- [NODE] <https://nodejs.org/api/webcrypto.html>, <https://nodejs.org/api/crypto.html>, <https://nodejs.org/api/tls.html> and <https://nodejs.org/en/blog/release/v24.7.0>
+- [BCD] MDN browser compatibility data, `SubtleCrypto`: <https://github.com/mdn/browser-compat-data/blob/main/api/SubtleCrypto.json>
+- [NOBLE] <https://github.com/paulmillr/noble-post-quantum>
 
 C#:
 
-- [NETX] https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography#post-quantum-cryptography
-- [NET11] https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries#cryptography
-- [NETSRC] https://github.com/dotnet/runtime/tree/release/11.0/src/libraries/Common/src/System/Security/Cryptography
-- [SCHANNEL] https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later
-- [MSID] https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/CHANGELOG.md
-- [BCCS] https://github.com/bcgit/bc-csharp
+- [NETX] <https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography#post-quantum-cryptography>
+- [NET11] <https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries#cryptography>
+- [NETSRC] <https://github.com/dotnet/runtime/tree/release/11.0/src/libraries/Common/src/System/Security/Cryptography>
+- [SCHANNEL] <https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later>
+- [MSID] <https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/CHANGELOG.md>
+- [BCCS] <https://github.com/bcgit/bc-csharp>
 
 Go:
 
-- [GO124] https://go.dev/doc/go1.24
-- [GO126] https://go.dev/doc/go1.26
-- [GO127] https://go.dev/doc/go1.27
-- [GOFIPS] https://go.dev/doc/security/fips140
-- [JWX] https://github.com/lestrrat-go/jwx/tree/v4.6.0
-- [CIRCL] https://github.com/cloudflare/circl
+- [GO124] <https://go.dev/doc/go1.24>
+- [GO126] <https://go.dev/doc/go1.26>
+- [GO127] <https://go.dev/doc/go1.27>
+- [GOFIPS] <https://go.dev/doc/security/fips140>
+- [JWX] <https://github.com/lestrrat-go/jwx/tree/v4.6.0>
+- [CIRCL] <https://github.com/cloudflare/circl>

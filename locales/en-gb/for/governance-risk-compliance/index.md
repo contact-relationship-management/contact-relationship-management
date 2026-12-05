@@ -1,7 +1,7 @@
 # Governance, Risk, Compliance
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## Where to start
 
@@ -46,7 +46,7 @@ accessibility (T48), and data classification, which is the adopter's call.
 | Audit | Implemented and tested: hash-chained, append-only, in-transaction, read auditing including lists, deal lists and insights. **Deployer:** anchor the chain head outside the database |
 | Privacy rights | Implemented: subject access export, erasure (refused while obligations are open), retention sweep. **Deployer:** lawful basis, retention schedule, records of processing |
 | Encryption | Partly: field-level AES-256-GCM on two columns with local keys, no KMS. Encryption at rest and in transit are the deployer's |
-| Supply chain | Implemented: `cargo audit`, `cargo deny`, `pnpm audit`, SBOMs, base images pinned by digest, Dependabot updates. **Gap:** the signed-release workflow has not run on a real release (T49) |
+| Supply chain | Implemented: `cargo audit`, `cargo deny`, `pnpm audit`, SBOMs, base images pinned by digest, Dependabot updates, signed releases (v0.4.0 provenance checked 2026-12-05). **Deployer:** verify before deploying (T49) |
 | Accessibility | Partly: automated axe scans and an honest public statement. **Gap:** no manual audit (T48), translations unreviewed |
 | Independent assurance | **Gap:** none (T42) |
 | Email and marketing law | Consent-first send path implemented; real sending exists only as an SMTP path for development; the unsubscribe link, suppression list and a signed outcome webhook exist, but no provider is integrated and the processor agreement and legal review are open (T39) |

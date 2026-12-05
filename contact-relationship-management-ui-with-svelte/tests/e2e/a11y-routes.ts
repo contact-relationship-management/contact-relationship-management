@@ -24,6 +24,7 @@ export interface Entry {
 
 export const ROUTES: Entry[] = [
   { route: "/", path: "/", mode: "public" },
+  { route: "/", path: "/", mode: "tour" },
   { route: "/tour", path: "/tour", mode: "public" },
   { route: "/signin", path: "/signin", mode: "public" },
   { route: "/accessibility", path: "/accessibility", mode: "public" },

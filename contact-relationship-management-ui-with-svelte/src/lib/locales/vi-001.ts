@@ -119,6 +119,8 @@ export default {
   "import.source": "Danh sách đến từ đâu",
   "import.obtained": "Ngày có được danh sách",
   "import.skipDup": "Bỏ qua các hàng giống người đã biết",
+  "import.duplicatesPartial":
+    "Việc kiểm tra trùng lặp bị giới hạn. Một hàng không được đánh dấu vẫn có thể trùng với bản ghi bạn đã có.",
   "import.commit": "Nhập các hàng hợp lệ",
   "import.done.other":
     "Đã nhập {count} khách hàng tiềm năng. Chưa ghi nhận sự đồng ý nào cho họ.",
@@ -518,6 +520,8 @@ export default {
   "wf.title": "Quy tắc quy trình tự động",
   "wf.hint":
     "Một quy tắc gồm điều kiện kích hoạt, các điều kiện và một danh sách ngắn các hành động. Không có gì ở đây chạy mã hay gọi địa chỉ web.",
+  "wf.adminOnly":
+    "Chỉ quản trị viên mới có thể xem hoặc thay đổi quy tắc quy trình.",
   "wf.new": "Quy trình mới",
   "wf.name": "Tên",
   "wf.enabled": "Bật",

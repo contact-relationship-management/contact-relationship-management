@@ -317,7 +317,7 @@ export function currencyCode(text: string): string | null {
 
 /** `minor` units of `currency` as a plain number of major units (`1500` yen is 1500, `150050` euro cents 1500.5). */
 export function minorToMajor(
-  minor: number,
+  minor: number | string,
   currency: string,
   locale: string = currentLocale(),
 ): number {
@@ -337,18 +337,20 @@ export function majorToMinor(
 }
 
 /**
- * For a form: `text` typed in `locale` as minor units of the currency typed in `code`. Throws a
- * translated {@link PageError} when no currency is given (none is ever assumed) or the amount is
- * not a number in the page's own format, so the form shows why instead of sending a guess.
+ * For a form that sends the amount as a JSON number: `text` typed in `locale` as minor units of the
+ * currency typed in `code`. Throws a translated {@link PageError} when no currency is given (none is
+ * ever assumed), when the amount is not a number in the page's own format, when it has more decimal
+ * places than the currency has, or when a JavaScript number cannot hold it exactly, so the form shows
+ * why instead of sending a rounded amount (CRM-T368).
  */
 export function formMinor(
   text: string,
   code: string | null | undefined,
   locale: string = currentLocale(),
 ): { minor: number; currency: string } {
-  const currency = currencyCode(code ?? "");
-  if (currency === null) throw new PageError(t("money.currencyRequired"));
-  const minor = toMinor(text, currency, locale);
-  if (minor === null) throw new PageError(t("money.amountInvalid"));
-  return { minor, currency };
+  const exact = formMinorText(text, code, locale);
+  const minor = Number(exact.minor);
+  if (!Number.isSafeInteger(minor))
+    throw new PageError(t("money.amountInvalid"));
+  return { minor, currency: exact.currency };
 }

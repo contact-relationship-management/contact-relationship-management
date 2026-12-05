@@ -114,6 +114,8 @@ pub(crate) struct ContactPreview {
     valid: usize,
     invalid: usize,
     likely_duplicates: usize,
+    /// The search for duplicates was limited, so a row with no advice may still match someone.
+    duplicates_partial: bool,
 }
 
 /// The preview of an account import.
@@ -127,6 +129,8 @@ pub(crate) struct AccountPreview {
     valid: usize,
     invalid: usize,
     likely_duplicates: usize,
+    /// The search for duplicates was limited, so a row with no advice may still match someone.
+    duplicates_partial: bool,
 }
 
 /// One import.
@@ -229,7 +233,7 @@ async fn analyse_contacts(
     caller: &MaybeAuthUser,
     table: &csv_rules::Table,
     mapping: &ContactMapping,
-) -> Result<(Vec<RowReport>, Vec<Option<ContactRow>>)> {
+) -> Result<(Vec<RowReport>, Vec<Option<ContactRow>>, bool)> {
     let columns = rules::resolve_contact(mapping, &table.headers).map_err(|m| unprocessable(&m))?;
     let judged: Vec<std::result::Result<ContactRow, String>> = table
         .rows
@@ -250,10 +254,11 @@ async fn analyse_contacts(
                 .map_err(Clone::clone)
         })
         .collect();
-    let (reports, _) = advise(ctx, caller, for_advice).await?;
+    let (reports, _, partial) = advise(ctx, caller, for_advice).await?;
     Ok((
         reports,
         judged.into_iter().map(std::result::Result::ok).collect(),
+        partial,
     ))
 }
 
@@ -263,16 +268,21 @@ async fn analyse_accounts(
     ctx: &AppContext,
     table: &csv_rules::Table,
     mapping: &AccountMapping,
-) -> Result<(Vec<RowReport>, Vec<Option<AccountRow>>)> {
+) -> Result<(Vec<RowReport>, Vec<Option<AccountRow>>, bool)> {
     let columns = rules::resolve_account(mapping, &table.headers).map_err(|m| unprocessable(&m))?;
     let mut known: HashMap<String, (Uuid, String)> = HashMap::new();
-    let pool_size = i64::try_from(ACCOUNT_POOL).unwrap_or(i64::MAX);
-    for account in sqlx::query!(
+    // One more than the pool holds, to know whether anyone was left out.
+    let pool_size = i64::try_from(ACCOUNT_POOL).unwrap_or(i64::MAX).tally(1);
+    let accounts = sqlx::query!(
         "SELECT pid, display_name FROM accounts WHERE deleted_at IS NULL ORDER BY id LIMIT $1",
         pool_size,
     )
     .fetch_all(db::pool(ctx))
-    .await?
+    .await?;
+    let partial = i64::try_from(accounts.len()).unwrap_or(i64::MAX) >= pool_size;
+    for account in accounts
+        .into_iter()
+        .take(usize::try_from(ACCOUNT_POOL).unwrap_or(usize::MAX))
     {
         known.insert(
             rules::account_key(&account.display_name),
@@ -324,7 +334,7 @@ async fn analyse_accounts(
             }
         }
     }
-    Ok((reports, rows))
+    Ok((reports, rows, partial))
 }
 
 fn counts(report: Option<&Vec<RowReport>>) -> (usize, usize, usize) {
@@ -364,9 +374,12 @@ async fn preview_contacts(
     Json(payload): Json<ContactPreviewPayload>,
 ) -> Result<Response> {
     let table = read(&payload.csv)?;
-    let report = match &payload.mapping {
-        Some(mapping) => Some(analyse_contacts(&ctx, &caller, &table, mapping).await?.0),
-        None => None,
+    let (report, duplicates_partial) = match &payload.mapping {
+        Some(mapping) => {
+            let (report, _, partial) = analyse_contacts(&ctx, &caller, &table, mapping).await?;
+            (Some(report), partial)
+        }
+        None => (None, false),
     };
     let (valid, invalid, likely) = counts(report.as_ref());
     audit_preview(
@@ -385,6 +398,7 @@ async fn preview_contacts(
         valid,
         invalid,
         likely_duplicates: likely,
+        duplicates_partial,
     })
 }
 
@@ -396,9 +410,12 @@ async fn preview_accounts(
     Json(payload): Json<AccountPreviewPayload>,
 ) -> Result<Response> {
     let table = read(&payload.csv)?;
-    let report = match &payload.mapping {
-        Some(mapping) => Some(analyse_accounts(&ctx, &table, mapping).await?.0),
-        None => None,
+    let (report, duplicates_partial) = match &payload.mapping {
+        Some(mapping) => {
+            let (report, _, partial) = analyse_accounts(&ctx, &table, mapping).await?;
+            (Some(report), partial)
+        }
+        None => (None, false),
     };
     let (valid, invalid, likely) = counts(report.as_ref());
     audit_preview(
@@ -417,6 +434,7 @@ async fn preview_accounts(
         valid,
         invalid,
         likely_duplicates: likely,
+        duplicates_partial,
     })
 }
 
@@ -612,7 +630,7 @@ async fn commit_contacts(
     let today = super::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     check_commit(&payload.source_note, payload.obtained_on, today)?;
     let table = read(&payload.csv)?;
-    let (reports, judged) = analyse_contacts(&ctx, &caller, &table, &payload.mapping).await?;
+    let (reports, judged, _) = analyse_contacts(&ctx, &caller, &table, &payload.mapping).await?;
     let invalid = reports.iter().filter(|r| r.status == "invalid").count();
     let (to_save, skipped) = select_rows(&reports, judged, payload.skip_likely_duplicates);
     let import = open_import(
@@ -686,7 +704,7 @@ async fn commit_accounts(
     let today = super::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     check_commit(&payload.source_note, payload.obtained_on, today)?;
     let table = read(&payload.csv)?;
-    let (reports, judged) = analyse_accounts(&ctx, &table, &payload.mapping).await?;
+    let (reports, judged, _) = analyse_accounts(&ctx, &table, &payload.mapping).await?;
     let invalid = reports.iter().filter(|r| r.status == "invalid").count();
     let (to_save, skipped) = select_rows(&reports, judged, payload.skip_likely_duplicates);
     let import = open_import(

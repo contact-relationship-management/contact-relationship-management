@@ -24,7 +24,12 @@ use uuid::Uuid;
 pub const MAX_ATTEMPTS: i32 = 5;
 
 /// A `sending` row not touched for this long is taken to be abandoned.
-const ABANDONED_MINUTES: i32 = 10;
+pub const ABANDONED_MINUTES: i32 = 10;
+
+/// What a nurture claim records until the moment it hands the message to the provider. An abandoned
+/// claim that still says this was never sent, and may be taken up again (CRM-T366); any other may
+/// have been.
+pub const NOT_YET_HANDED_OFF: &str = "claimed; not yet handed to the provider";
 
 /// A claimed delivery.
 #[derive(Debug, Clone, Copy)]

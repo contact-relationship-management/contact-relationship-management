@@ -75,6 +75,16 @@
       error = errorMessage(cause);
     }
   }
+  function safeHttpUrl(raw: string): URL | null {
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "https:" || parsed.protocol === "http:"
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
+  }
 </script>
 
 <h2>{t("contact.links")}</h2>
@@ -85,15 +95,20 @@
   {:else}
     <ul data-testid="links">
       {#each links as link (link.pid)}
+        {@const parsed = safeHttpUrl(link.url)}
         <li data-testid="link">
           <span class="chip">{systemName(link.system)}</span>
-          <a
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${link.label ?? new URL(link.url).hostname} (${t("contact.linkOpens")})`}
-            data-testid="link-open">{link.label ?? new URL(link.url).hostname}</a
-          >
+          {#if parsed}
+            <a
+              href={parsed.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${link.label ?? parsed.hostname} (${t("contact.linkOpens")})`}
+              data-testid="link-open">{link.label ?? parsed.hostname}</a
+            >
+          {:else}
+            <span data-testid="link-open">{link.label ?? link.url}</span>
+          {/if}
           <button onclick={() => void drop(link)} data-testid="link-remove">
             {t("contact.linkRemove")}
           </button>

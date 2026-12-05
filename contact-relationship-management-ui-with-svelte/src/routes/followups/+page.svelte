@@ -14,7 +14,7 @@
   } from "@lilydesignsystem/svelte-calendar";
   import { editFollowup, followups } from "#lib/api/crm.js";
   import { i18n, t, tn } from "#lib/i18n.svelte.js";
-  import { formatDate } from "#lib/locale-format.js";
+  import { formatDate, formatDateTime } from "#lib/locale-format.js";
   import { browserLanguages, calendarLocale, todayIso, weekInfo } from "#lib/reader-calendar.js";
 
   let kindFilter = $state("");
@@ -123,7 +123,12 @@
 <h1>{t("nav.followups")}</h1>
 {#if error}<p class="error" data-testid="error">{error}</p>{/if}
 {#if moveError}<p class="error" role="alert" data-testid="move-error">{moveError}</p>{/if}
-{#if note}<p class="muted">{note}</p>{/if}
+{#if note || list.value?.as_of}
+  <p class="muted">
+    {note}
+    {#if list.value?.as_of}{note ? " · " : ""}{t("rpt.asOf")}: {formatDateTime(list.value.as_of)}{/if}
+  </p>
+{/if}
 
 <p>
   <label>

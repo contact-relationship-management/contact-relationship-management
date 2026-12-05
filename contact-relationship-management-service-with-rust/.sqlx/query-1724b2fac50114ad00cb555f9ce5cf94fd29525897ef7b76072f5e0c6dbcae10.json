@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT t.name FROM taggings g JOIN tags t ON t.pid = g.tag_pid WHERE ((g.subject_kind = 'contact' AND g.subject_pid IN (WITH RECURSIVE chain(pid) AS (SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) OR (g.subject_kind = 'lead' AND g.subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1))) /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY t.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tags",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1724b2fac50114ad00cb555f9ce5cf94fd29525897ef7b76072f5e0c6dbcae10"
+}

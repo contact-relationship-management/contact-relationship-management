@@ -7,14 +7,20 @@ public enum MoneyError: Error, Equatable, Sendable {
 }
 
 public enum Money {
-    /// How many minor digits `currency` has; two when the platform does not know the code.
+    /// ISO 4217 minor-unit exponents that differ from the usual 2, matching the Rust service and
+    /// Svelte UI (`src/lib/money.ts`). Using CLDR's `NumberFormatter.maximumFractionDigits` would
+    /// wrongly scale currencies whose display digits differ from ISO 4217 (e.g. `IQD`, `IRR`).
+    private static let isoMinorDigits: [String: Int] = [
+        "BIF": 0, "CLP": 0, "DJF": 0, "GNF": 0, "ISK": 0, "JPY": 0, "KMF": 0,
+        "KRW": 0, "PYG": 0, "RWF": 0, "UGX": 0, "UYI": 0, "VND": 0, "VUV": 0,
+        "XAF": 0, "XOF": 0, "XPF": 0,
+        "BHD": 3, "IQD": 3, "JOD": 3, "KWD": 3, "LYD": 3, "OMR": 3, "TND": 3,
+        "CLF": 4, "UYW": 4,
+    ]
+
+    /// How many ISO 4217 minor digits `currency` has; two when unknown or standard.
     public static func minorDigits(_ currency: String) -> Int {
-        let code = currency.uppercased()
-        guard Locale.commonISOCurrencyCodes.contains(code) else { return 2 }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = code
-        return formatter.maximumFractionDigits
+        isoMinorDigits[currency.uppercased()] ?? 2
     }
 
     /// The amount `minorText` minor units of `currency`, exactly, as a `Decimal`.
@@ -25,7 +31,8 @@ public enum Money {
         else { throw .notAnInteger(minorText) }
         var scaled = Decimal()
         var value = minor
-        _ = NSDecimalMultiplyByPowerOf10(&scaled, &value, Int16(-minorDigits(currency)), .plain)
+        let status = NSDecimalMultiplyByPowerOf10(&scaled, &value, Int16(-minorDigits(currency)), .plain)
+        guard status == .noError else { throw .notAnInteger(minorText) }
         return scaled
     }
 

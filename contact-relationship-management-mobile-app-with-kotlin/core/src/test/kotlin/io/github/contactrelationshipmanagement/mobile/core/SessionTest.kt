@@ -42,4 +42,16 @@ class SessionTest {
         session.signOut()
         assertNull(session.accessToken)
     }
+
+    @Test fun everySignInAndSignOutIsANewEpoch() {
+        val session = Session()
+        val seen = mutableListOf(session.epoch)
+        session.signedIn("a")
+        seen += session.epoch
+        session.signOut()
+        seen += session.epoch
+        session.signedIn("b")
+        seen += session.epoch
+        assertEquals(seen.size, seen.toSet().size, "an answer for an earlier user would be accepted")
+    }
 }

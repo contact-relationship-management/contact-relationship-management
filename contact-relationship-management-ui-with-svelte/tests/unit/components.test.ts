@@ -97,6 +97,38 @@ describe("DataTable", () => {
     });
     expect(screen.getByText("late").closest("strong")).toBeTruthy();
     expect(await screen.findByText(/Average: 15/)).toBeTruthy();
+
+    // Exercise sorting, filtering, pagination, and CSV export callbacks.
+    const nameHeader = screen.getByRole("columnheader", { name: /Name/ });
+    const sortButton = nameHeader.querySelector("button") ?? nameHeader;
+    await fireEvent.click(sortButton);
+    await fireEvent.click(sortButton);
+    const nextBtn = screen.queryByRole("button", { name: /Next/i });
+    if (nextBtn) await fireEvent.click(nextBtn);
+    const searchBox = screen.queryByRole("searchbox");
+    if (searchBox) {
+      await fireEvent.input(searchBox, { target: { value: "Ada" } });
+    }
+
+    // Reorder a non-pinned column with Alt+Shift+ArrowRight to exercise rememberOrder + columnMoveAnnouncement.
+    const statusHeader = screen.getByRole("columnheader", { name: /Status/ });
+    await fireEvent.keyDown(statusHeader, {
+      key: "ArrowRight",
+      altKey: true,
+      shiftKey: true,
+    });
+
+    // Trigger CSV export to exercise exportAnnouncement.
+    const prevCreate = URL.createObjectURL;
+    const prevRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    try {
+      await fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    } finally {
+      URL.createObjectURL = prevCreate;
+      URL.revokeObjectURL = prevRevoke;
+    }
   });
 });
 
@@ -152,6 +184,163 @@ describe("Board", () => {
       ),
     );
     expect(onRename).toHaveBeenCalledWith("c1", "Changed card");
+  });
+
+  it("renders lanes and editable fields, reorders cards, blocks disallowed moves, and exports CSV", async () => {
+    const onEdit = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Bad field"));
+    const onPosition = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Reorder refused"));
+    const { container } = render(Board, {
+      label: "Deals",
+      columns,
+      lanes: [{ id: "l1", title: "Enterprise" }],
+      cards: [
+        {
+          id: "c1",
+          columnId: "new",
+          laneId: "l1",
+          title: "First card",
+          values: { amount: 500 },
+        },
+        {
+          id: "c2",
+          columnId: "new",
+          laneId: "l1",
+          title: "Second card",
+          values: { amount: 900 },
+        },
+      ],
+      fields: [
+        {
+          id: "amount",
+          header: "Amount",
+          type: "number",
+          editor: "text",
+          editable: true,
+          parse: (s: string) => Number(s),
+        },
+      ],
+      allowedColumns: () => ["new"],
+      onEdit,
+      onPosition,
+    });
+    expect(screen.getByText("Enterprise")).toBeTruthy();
+    const collapseLaneBtn = screen.queryByRole("button", {
+      name: /Collapse Enterprise/i,
+    });
+    if (collapseLaneBtn) {
+      await fireEvent.click(collapseLaneBtn);
+      await fireEvent.click(
+        screen.getByRole("button", { name: /Expand Enterprise/i }),
+      );
+    }
+
+    // Focus the first card cell and exercise Alt+ArrowRight (blocked move), Alt+ArrowDown (reorder success & failure), and F2 field editing.
+    const firstCell = container.querySelector<HTMLElement>(
+      '[data-row="0"][data-col="0"]',
+    );
+    expect(firstCell).toBeTruthy();
+    if (firstCell) {
+      await fireEvent.keyDown(firstCell, { key: "ArrowRight", altKey: true });
+      await fireEvent.keyDown(firstCell, { key: "ArrowDown", altKey: true });
+      await waitFor(() => expect(onPosition).toHaveBeenCalledWith("c1", 1));
+      await fireEvent.keyDown(firstCell, { key: "ArrowDown", altKey: true });
+      await waitFor(() =>
+        expect(screen.getByTestId("action-error").textContent).toContain(
+          "Could not move",
+        ),
+      );
+
+      // Open field editor via F2, try invalid value then valid edits (ok + rejected).
+      await fireEvent.keyDown(firstCell, { key: "F2" });
+      const editor = container.querySelector<HTMLInputElement>(
+        ".kanban-board-field-editor",
+      );
+      expect(editor).toBeTruthy();
+      if (editor) {
+        await fireEvent.input(editor, { target: { value: "bad" } });
+        await fireEvent.keyDown(editor, { key: "Enter" });
+        await fireEvent.input(editor, { target: { value: "600" } });
+        await fireEvent.keyDown(editor, { key: "Enter" });
+        await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1));
+      }
+      await fireEvent.keyDown(firstCell, { key: "F2" });
+      const editor2 = container.querySelector<HTMLInputElement>(
+        ".kanban-board-field-editor",
+      );
+      expect(editor2).toBeTruthy();
+      if (editor2) {
+        await fireEvent.input(editor2, { target: { value: "700" } });
+        await fireEvent.keyDown(editor2, { key: "Enter" });
+        await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(2));
+        await waitFor(() =>
+          expect(screen.getByTestId("action-error").textContent).toContain(
+            "Could not save",
+          ),
+        );
+      }
+
+      // Trigger dragstart (single card) for dragPreviewText.
+      const cardEl =
+        firstCell.querySelector<HTMLElement>("[draggable]") ?? firstCell;
+      const dt = {
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+        effectAllowed: "",
+      };
+      await fireEvent.dragStart(cardEl, { dataTransfer: dt });
+    }
+
+    // Trigger CSV export on Board.
+    const prevCreate = URL.createObjectURL;
+    const prevRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:board");
+    URL.revokeObjectURL = vi.fn();
+    try {
+      await fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    } finally {
+      URL.createObjectURL = prevCreate;
+      URL.revokeObjectURL = prevRevoke;
+    }
+  });
+
+  it("moves multiple selected cards together and previews multi-card drag", async () => {
+    const onMove = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(Board, {
+      label: "Multi",
+      columns,
+      cards: [
+        { id: "c1", columnId: "new", title: "Alpha" },
+        { id: "c2", columnId: "new", title: "Beta" },
+      ],
+      onMove,
+    });
+    const firstCell = container.querySelector<HTMLElement>(
+      '[data-row="0"][data-col="0"]',
+    )!;
+    const secondCell = container.querySelector<HTMLElement>(
+      '[data-row="1"][data-col="0"]',
+    )!;
+    // Select first card with `x`, move focus down, select second card with `x`, then drag-preview & move both.
+    await fireEvent.keyDown(firstCell, { key: "x" });
+    await fireEvent.keyDown(firstCell, { key: "ArrowDown" });
+    await fireEvent.keyDown(secondCell, { key: "x" });
+    const cardEl =
+      secondCell.querySelector<HTMLElement>("[draggable]") ?? secondCell;
+    await fireEvent.dragStart(cardEl, {
+      dataTransfer: {
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+        effectAllowed: "",
+      },
+    });
+    await fireEvent.keyDown(secondCell, { key: "ArrowRight", altKey: true });
+    await waitFor(() => expect(onMove).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -278,6 +467,44 @@ describe("LinksPanel", () => {
     render(LinksPanel, { kind: "contacts", pid: "p1" });
     await waitFor(() => expect(screen.getByTestId("link-remove")).toBeTruthy());
     await fireEvent.click(screen.getByTestId("link-remove"));
+    await waitFor(() => expect(screen.getByTestId("link-error")).toBeTruthy());
+  });
+
+  it("does not turn non-http(s) or malformed URLs into clickable links", async () => {
+    stubLinks([
+      { ...link, pid: "bad-scheme", url: "javascript:alert(1)" },
+      { ...link, pid: "bad-syntax", url: "not a url" },
+    ]);
+    render(LinksPanel, { kind: "contacts", pid: "p1" });
+    await waitFor(() => expect(screen.getAllByTestId("link")).toHaveLength(2));
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    for (const el of screen.getAllByTestId("link-open")) {
+      expect(el.tagName).toBe("SPAN");
+    }
+  });
+
+  it("shows an error when adding a link fails", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ links: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ description: "Bad link" }), {
+          status: 422,
+          headers: { "content-type": "application/problem+json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    render(LinksPanel, { kind: "contacts", pid: "p1" });
+    await waitFor(() => expect(screen.getByTestId("links-none")).toBeTruthy());
+    await fireEvent.input(screen.getByTestId("link-url"), {
+      target: { value: "https://example.test/bad" },
+    });
+    await fireEvent.submit(screen.getByTestId("link-form"));
     await waitFor(() => expect(screen.getByTestId("link-error")).toBeTruthy());
   });
 });

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT g.name FROM working_group_members m JOIN working_groups g ON g.pid = m.group_pid WHERE m.contact_pid = ANY($1) /* deleted_at set or not: a closed group still named the person */ ORDER BY g.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "working_groups",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2cc6cfaf4b58c7d2cc4635610c1bd8bb42c62511619761d050670adce4662d4c"
+}

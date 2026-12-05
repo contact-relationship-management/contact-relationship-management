@@ -20,7 +20,20 @@
   } from "#lib/api/crm.js";
   import { t } from "#lib/i18n.svelte.js";
 
-  const list = resource(listWorkflows);
+  // `/api/workflows` is for administrators with any method (CRM-R40): anyone else is told so
+  // and offered no controls.
+  let forbidden = $state(false);
+  const list = resource(async () => {
+    try {
+      const rules = await listWorkflows();
+      forbidden = false;
+      return rules;
+    } catch (cause) {
+      if ((cause as { status?: unknown }).status !== 403) throw cause;
+      forbidden = true;
+      return [];
+    }
+  });
   const workflows = $derived(list.value ?? []);
 
   const TRIGGERS = [
@@ -197,7 +210,13 @@
 <h1>{t("wf.title")}</h1>
 <p class="muted">{t("wf.hint")}</p>
 
-<p><button onclick={() => start(null)} data-testid="workflow-new">{t("wf.new")}</button></p>
+{#if list.error}<p class="error" role="alert" data-testid="workflow-list-error">{list.error}</p>{/if}
+
+{#if forbidden}
+  <p role="status" data-testid="workflow-admin-only">{t("wf.adminOnly")}</p>
+{:else}
+  <p><button onclick={() => start(null)} data-testid="workflow-new">{t("wf.new")}</button></p>
+{/if}
 
 <ul data-testid="workflow-list">
   {#each workflows as workflow (workflow.pid)}

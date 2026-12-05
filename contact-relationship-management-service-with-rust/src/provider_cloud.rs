@@ -8,11 +8,10 @@
 //! Read [`crate::provider`] for the shared caveats.
 
 use crate::rules::absent::OrEmpty;
+use crate::rules::digest;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::mail::{Message, SendError};
 use crate::provider::{Inbound, Outcome, classify, person_text, tag_of, unsubscribe_pairs};
@@ -21,25 +20,17 @@ use crate::provider::{Inbound, Outcome, classify, person_text, tag_of, unsubscri
 const SES_TAG: &str = "crm_message_id";
 
 fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
+    digest::hex(bytes)
 }
 
 /// Empty when the key is refused, which HMAC does for no length; the provider then rejects the
 /// request's signature.
 fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(key) else {
-        return Vec::new();
-    };
-    mac.update(data);
-    mac.finalize().into_bytes().to_vec()
+    digest::hmac_sha256(key, &[data]).map_or_else(Vec::new, |tag| tag.to_vec())
 }
 
 fn sha256_hex(data: &[u8]) -> String {
-    hex(&Sha256::digest(data))
+    hex(&digest::sha256(&[data]))
 }
 
 // ---------------------------------------------------------------- Amazon SES
@@ -352,7 +343,7 @@ pub fn azure_headers(
         "CONTACT_RELATIONSHIP_MANAGEMENT_AZURE_ACCESS_KEY is not base64".to_string()
     })?;
     let date = now.strftime_utc("%a, %d %b %Y %H:%M:%S GMT").to_string();
-    let content_hash = STANDARD.encode(Sha256::digest(body));
+    let content_hash = STANDARD.encode(digest::sha256(&[body]));
     let to_sign = format!("POST\n{path_and_query}\n{date};{host};{content_hash}");
     let signature = STANDARD.encode(hmac(&key, to_sign.as_bytes()));
     Ok(vec![
@@ -660,7 +651,7 @@ mod tests {
         assert_eq!(value("x-ms-date"), "Tue, 13 Oct 2026 01:02:03 GMT");
         assert_eq!(
             value("x-ms-content-sha256"),
-            STANDARD.encode(Sha256::digest(b"{}"))
+            STANDARD.encode(digest::sha256(&[b"{}"]))
         );
         assert!(value("authorization").starts_with(
             "HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature="

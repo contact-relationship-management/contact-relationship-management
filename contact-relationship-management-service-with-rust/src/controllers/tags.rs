@@ -355,8 +355,9 @@ pub(crate) async fn export_for<'e>(
 ) -> Result<Vec<String>> {
     Ok(sqlx::query_scalar!(
         "SELECT DISTINCT t.name FROM taggings g JOIN tags t ON t.pid = g.tag_pid \
-         WHERE ((g.subject_kind = 'contact' AND (g.subject_pid = $1 OR g.subject_pid IN \
-           (SELECT pid FROM contacts WHERE merged_into_pid = $1))) \
+         WHERE ((g.subject_kind = 'contact' AND g.subject_pid IN (WITH RECURSIVE chain(pid) AS (\
+           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) \
      OR (g.subject_kind = 'lead' AND g.subject_pid IN \
            (SELECT pid FROM leads WHERE contact_pid = $1))) \
          /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY t.name",

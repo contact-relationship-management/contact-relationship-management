@@ -15,13 +15,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.contactrelationshipmanagement.mobile.core.Ticket
+import io.github.lilydesignsystem.compose.AlertKind
 import io.github.lilydesignsystem.compose.BadgeKind
+import io.github.lilydesignsystem.compose.LilyAlert
 import io.github.lilydesignsystem.compose.LilyBadge
 
 @Composable
 fun TicketsScreen(model: CrmViewModel) {
     Loading(model.tickets, model::loadTickets) { tickets ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (model.isDemo) {
+                item { LilyAlert(stringResource(R.string.demo_message), kind = AlertKind.Warning, heading = stringResource(R.string.demo_heading)) }
+            }
             if (tickets.isEmpty()) item { Text(stringResource(R.string.tickets_empty)) }
             items(tickets, key = { it.pid }) { ticket ->
                 TicketRow(ticket)

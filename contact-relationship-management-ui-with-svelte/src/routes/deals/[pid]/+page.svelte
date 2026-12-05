@@ -145,9 +145,7 @@
 {:else}
   <h1 data-testid="record-title">{deal.name}</h1>
   <p>
-    {#if exactMinor(deal) !== null}<strong
-        >{money(exactMinor(deal), deal.currency, i18n.locale)}</strong
-      >{/if}
+    <strong>{money(exactMinor(deal), deal.currency, i18n.locale)}</strong>
     {#if deal.closed_at}<span class="chip">{deal.won ? "won" : "closed"}</span
       >{/if}
   </p>

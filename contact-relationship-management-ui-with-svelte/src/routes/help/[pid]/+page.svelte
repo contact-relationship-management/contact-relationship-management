@@ -17,18 +17,26 @@
   let voted = $state<boolean | null>(null);
 
   $effect(() => {
+    let active = true;
     const pid = page.params.pid ?? "";
     article = null;
     missing = false;
+    error = null;
     voted = null;
     kbArticle(pid).then(
-      (found) => (article = found),
+      (found) => {
+        if (active) article = found;
+      },
       (cause) => {
+        if (!active) return;
         // Decided by the status the call failed with, never by the words of the error.
         if (cause instanceof ApiError && cause.status === 404) missing = true;
         else error = errorMessage(cause);
       },
     );
+    return () => {
+      active = false;
+    };
   });
 
   async function vote(helpful: boolean) {

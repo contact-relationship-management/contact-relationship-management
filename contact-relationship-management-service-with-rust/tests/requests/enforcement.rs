@@ -952,7 +952,9 @@ async fn mcp_tool_calls_are_decided_as_the_caller() {
             .await
             .json();
         assert_eq!(done["result"]["isError"], false, "{done}");
-        let anonymous: Value = call(None, "list_contacts", json!({})).await.json();
+        let anonymous = call(None, "list_contacts", json!({})).await;
+        assert_eq!(anonymous.status_code(), 401);
+        let anonymous: Value = anonymous.json();
         assert_eq!(anonymous["result"]["isError"], true);
         assert!(
             anonymous["result"]["content"][0]["text"]
@@ -975,7 +977,8 @@ async fn mcp_tool_calls_are_decided_as_the_caller() {
             "a reader cannot even preview a merge: {preview}"
         );
 
-        // Every call left an audit row naming the caller and the agent marker.
+        // Every signed-in call left an audit row naming the caller and the agent marker; the
+        // anonymous one was refused before any row was written.
         let svc = sign_as(&kid, "mcp-svc", &[("svc", &["true"])]);
         let audits: Value = request
             .get("/api/audits/recent")
@@ -988,7 +991,7 @@ async fn mcp_tool_calls_are_decided_as_the_caller() {
             .iter()
             .filter(|a| a["action"] == "mcp_tool_called")
             .collect();
-        assert!(rows.len() >= 6, "{audits}");
+        assert_eq!(rows.len(), 5, "{audits}");
         assert!(rows.iter().any(|a| a["actor"] == "mcp-reader"));
         assert!(
             rows.iter().all(|a| a["snapshot"]["agent"] == true),
@@ -1489,13 +1492,14 @@ fn draft_without_name(draft: &Value) -> Value {
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
-async fn a_reader_may_list_workflows_but_not_save_or_try_one() {
+async fn only_admins_or_services_may_manage_or_run_workflows() {
     let (keys, kid) = keys_and_kid();
+    // The built-in policy: it is the one that gives `access=admin` the admin-only routes.
     let _scope = scoped(|s| {
         s.require_auth = true;
         s.paseto_keys = Some(keys.to_string());
-        s.abac_policy = Some(test_policy());
     });
+    let admin = sign_as(&kid, "workflows-admin", &[("access", &["admin"])]);
     let writer = sign_as(&kid, "workflows-writer", &[("access", &["write"])]);
     let reader = sign_as(&kid, "workflows-reader", &[]);
 
@@ -1504,31 +1508,41 @@ async fn a_reader_may_list_workflows_but_not_save_or_try_one() {
         let draft = json!({ "name": "Greet", "trigger": "contact_created",
                             "actions": [{ "type": "create_task", "summary": "Say hello" }] });
         assert_eq!(request.get("/api/workflows").await.status_code(), 401);
-        assert_eq!(
-            request
-                .post("/api/workflows")
-                .add_header("authorization", bearer(&reader))
-                .json(&draft)
-                .await
-                .status_code(),
-            403
-        );
+        for token in [&reader, &writer] {
+            assert_eq!(
+                request
+                    .post("/api/workflows")
+                    .add_header("authorization", bearer(token))
+                    .json(&draft)
+                    .await
+                    .status_code(),
+                403
+            );
+            assert_eq!(
+                request
+                    .get("/api/workflows")
+                    .add_header("authorization", bearer(token))
+                    .await
+                    .status_code(),
+                403
+            );
+        }
         let made: Value = request
             .post("/api/workflows")
-            .add_header("authorization", bearer(&writer))
+            .add_header("authorization", bearer(&admin))
             .json(&draft)
             .await
             .json();
         let pid = made["pid"].as_str().unwrap();
         request
             .get("/api/workflows")
-            .add_header("authorization", bearer(&reader))
+            .add_header("authorization", bearer(&admin))
             .await
             .assert_status_ok();
         assert_eq!(
             request
                 .post(&format!("/api/workflows/{pid}/dry-run"))
-                .add_header("authorization", bearer(&reader))
+                .add_header("authorization", bearer(&writer))
                 .await
                 .status_code(),
             403
@@ -2561,6 +2575,46 @@ async fn ticket_counts_leave_out_what_the_caller_may_not_read() {
                 < pack_service["tickets_opened"].as_u64().unwrap(),
             "{pack_reader} {pack_service}"
         );
+    })
+    .await;
+}
+
+/// CRM-T359: a sign-in token as long as one signed with ML-DSA-65 would be (a 3,309-byte
+/// signature is 4,412 characters in base64url) passes every layer of the service. The signature
+/// here is Ed25519 and the length comes from a long claim.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+async fn a_token_of_post_quantum_size_is_accepted() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let long = "x".repeat(4_412);
+    let token = sign_as(&kid, "svc-user", &[("svc", &["true"]), ("pad", &[&long])]);
+    assert!(token.len() > 6_000, "{} characters", token.len());
+
+    request::<App, _, _>(|request, _ctx| async move {
+        let bearer = format!("Bearer {token}");
+        for path in ["/api/contacts", "/api/insights/executive"] {
+            let answer = request
+                .get(path)
+                .add_header("authorization", bearer.clone())
+                .await;
+            assert_eq!(answer.status_code(), 200, "{path}");
+        }
+        let created = request
+            .post("/api/contacts")
+            .add_header("authorization", bearer)
+            .add_header("idempotency-key", "post-quantum-size")
+            .json(&json!({
+                "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                "display_name": "Long Token",
+            }))
+            .await;
+        assert_eq!(created.status_code(), 200, "{}", created.text());
     })
     .await;
 }

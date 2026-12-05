@@ -503,43 +503,24 @@ async fn sweep_waiting(
             done.resolved = done.resolved.tally(1);
         } else {
             let escalate = action == "escalate";
-            let mut txn = pool.begin().await?;
-            sqlx::query!(
-                "UPDATE tickets SET wait_limit_exceeded_at = $2, \
-                 assignee_ref = CASE WHEN $3 THEN $4 ELSE assignee_ref END \
-                 WHERE id = $1 AND deleted_at IS NULL",
-                ticket.id,
+            if mark_wait_exceeded(
+                pool,
+                caller,
+                pid,
                 now,
+                since,
+                action,
                 escalate,
                 escalate_to.as_deref(),
             )
-            .execute(&mut *txn)
-            .await?;
-            if escalate {
-                done.escalated = done.escalated.tally(1);
-                crate::models::ticket_movements::record(
-                    &mut *txn,
-                    crate::models::ticket_movements::Move {
-                        ticket_pid: pid,
-                        from_ref: ticket.assignee_ref.as_deref(),
-                        to_ref: escalate_to.as_deref(),
-                        via: crate::models::ticket_movements::Via::Escalation,
-                        reason: "the ticket waited past its policy's limit",
-                        actor_ref: caller.actor(),
-                    },
-                )
-                .await?;
-                Audit::record_on(
-                    &mut txn,
-                    "ticket",
-                    pid,
-                    "ticket_escalated",
-                    caller.actor(),
-                    Some(serde_json::json!({ "to": escalate_to, "via": "wait_limit" })),
-                )
-                .await?;
+            .await?
+            {
+                if escalate {
+                    done.escalated = done.escalated.tally(1);
+                }
+                done.exceeded = done.exceeded.tally(1);
             }
-            txn.commit().await?;
+            continue;
         }
         let mut conn = pool.acquire().await?;
         streaming::emit_in(
@@ -555,6 +536,77 @@ async fn sweep_waiting(
         done.exceeded = done.exceeded.tally(1);
     }
     Ok(done)
+}
+
+/// Lock one pending ticket and mark its wait limit exceeded (and optionally escalate) atomically.
+/// Returns `true` if this call applied the change, or `false` if another sweep already did.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper factoring the locked wait-exceeded transaction out of sweep_waiting"
+)]
+async fn mark_wait_exceeded(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    pid: Uuid,
+    now: DateTimeWithTimeZone,
+    since: DateTimeWithTimeZone,
+    action: &str,
+    escalate: bool,
+    escalate_to: Option<&str>,
+) -> Result<bool> {
+    let mut txn = pool.begin().await?;
+    let Some(locked) = rows::ticket_for_update(&mut *txn, pid).await? else {
+        return Ok(false);
+    };
+    if locked.status != "pending" || locked.wait_limit_exceeded_at.is_some() {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "UPDATE tickets SET wait_limit_exceeded_at = $2, \
+         assignee_ref = CASE WHEN $3 THEN $4 ELSE assignee_ref END \
+         WHERE id = $1 AND deleted_at IS NULL",
+        locked.id,
+        now,
+        escalate,
+        escalate_to,
+    )
+    .execute(&mut *txn)
+    .await?;
+    if escalate {
+        crate::models::ticket_movements::record(
+            &mut *txn,
+            crate::models::ticket_movements::Move {
+                ticket_pid: pid,
+                from_ref: locked.assignee_ref.as_deref(),
+                to_ref: escalate_to,
+                via: crate::models::ticket_movements::Via::Escalation,
+                reason: "the ticket waited past its policy's limit",
+                actor_ref: caller.actor(),
+            },
+        )
+        .await?;
+        Audit::record_on(
+            &mut txn,
+            "ticket",
+            pid,
+            "ticket_escalated",
+            caller.actor(),
+            Some(serde_json::json!({ "to": escalate_to, "via": "wait_limit" })),
+        )
+        .await?;
+    }
+    streaming::emit_in(
+        &mut txn,
+        "ticket",
+        "ticket_wait_limit_exceeded",
+        &pid.to_string(),
+        NO_TITLE,
+        caller.actor(),
+        Some(serde_json::json!({ "waiting_since": since, "action": action })),
+    )
+    .await?;
+    txn.commit().await?;
+    Ok(true)
 }
 
 /// Close each `resolved` ticket that has stayed so for longer than its policy's `auto_close_days`
@@ -586,7 +638,7 @@ async fn sweep_closing(
         if now.duration_since(since) <= allowed {
             continue;
         }
-        transition(
+        match transition(
             ctx,
             caller,
             ticket.pid,
@@ -594,8 +646,17 @@ async fn sweep_closing(
             Some("auto_close"),
             Mover::Service,
         )
-        .await?;
-        closed = closed.tally(1);
+        .await
+        {
+            Ok(_) => closed = closed.tally(1),
+            Err(
+                Error::NotFound
+                | Error::CustomError(axum::http::StatusCode::UNPROCESSABLE_ENTITY, _),
+            ) => {
+                // Another sweep or customer/agent action moved the ticket off `resolved` first.
+            }
+            Err(error) => return Err(error),
+        }
     }
     Ok(closed)
 }
@@ -851,6 +912,7 @@ async fn ticket_customer_reply(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let ticket = find_ticket(db::pool(&ctx), pid).await?;
+    authorize_ticket(&caller, authentication_verifier::Action::Write, &ticket)?;
     match ticket.status.as_str() {
         "pending" => {
             transition(
@@ -863,7 +925,7 @@ async fn ticket_customer_reply(
             )
             .await
         }
-        "open" => format::json(ticket),
+        "open" => format::json(mask_ticket_if_needed(&caller, ticket)),
         other => Err(unprocessable(&format!(
             "a customer reply does not reopen a {other} ticket"
         ))),
@@ -1006,7 +1068,37 @@ async fn transition(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(mask_ticket_for_mover(mover, caller, row))
+}
+
+/// Mask `ticket.title` for API callers when their read decision carries a `mask` obligation.
+fn mask_ticket_for_mover(
+    mover: Mover,
+    caller: &MaybeAuthUser,
+    ticket: tickets::Model,
+) -> tickets::Model {
+    if matches!(mover, Mover::Person) {
+        mask_ticket_if_needed(caller, ticket)
+    } else {
+        ticket
+    }
+}
+
+/// Mask `ticket.title` when `caller`'s read decision on this ticket carries a `mask` obligation.
+pub(super) fn mask_ticket_if_needed(
+    caller: &MaybeAuthUser,
+    mut ticket: tickets::Model,
+) -> tickets::Model {
+    if crate::auth::authorize_record(
+        caller,
+        authentication_verifier::Action::Read,
+        &crate::auth::ticket_resource_attrs(&ticket),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        ticket.title = crate::auth::MASKED.to_string();
+    }
+    ticket
 }
 
 /// `POST /api/tickets/{pid}/assign` — hand the ticket to another person, or to no one, with a reason
@@ -1142,7 +1234,7 @@ async fn ticket_priority(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(mask_ticket_if_needed(&caller, row))
 }
 
 /// `POST /api/sla/sweep` — persist breach facts and emit
@@ -1168,10 +1260,25 @@ async fn sla_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> Resu
             continue;
         }
         let mut txn = pool.begin().await?;
+        let Some(locked) = rows::ticket_for_update(&mut *txn, ticket.pid).await? else {
+            continue;
+        };
+        let clock = sla::clock_now(now, locked.paused_at);
+        let first = locked
+            .first_response_due_at
+            .is_some_and(|due| sla::first_response_breached(clock, due, locked.first_responded_at));
+        let resolution = locked
+            .resolution_due_at
+            .is_some_and(|due| sla::resolution_breached(clock, due, locked.resolved_at));
+        let new_first = first && !locked.first_response_breached;
+        let new_resolution = resolution && !locked.resolution_breached;
+        if !new_first && !new_resolution {
+            continue;
+        }
         sqlx::query!(
             "UPDATE tickets SET first_response_breached = first_response_breached OR $2, \
              resolution_breached = resolution_breached OR $3 WHERE id = $1 AND deleted_at IS NULL",
-            ticket.id,
+            locked.id,
             new_first,
             new_resolution,
         )
@@ -1458,10 +1565,16 @@ pub(crate) struct SuggestedArticle {
 #[debug_handler]
 async fn suggested_articles(
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let ticket = find_ticket(pool, pid).await?;
+    let obligations = authorize_ticket(&caller, Action::Read, &ticket)?;
+    if obligations.iter().any(|o| o == "mask") {
+        // A masked ticket's title is hidden; matching articles against it would leak its words.
+        return format::json(Vec::<SuggestedArticle>::new());
+    }
     let published = rows::published_articles_by_id(pool).await?;
     let texts: Vec<_> = published
         .iter()

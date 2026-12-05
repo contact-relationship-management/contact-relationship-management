@@ -9,15 +9,46 @@
 
 import type { RequestHandler } from "./$types";
 import { CONTACT_RELATIONSHIP_MANAGEMENT_API_URL } from "#lib/server/config.js";
-import { upstreamUrl } from "#lib/server/api-url.js";
+import { safeUpstreamUrl } from "#lib/server/api-url.js";
 import { exchangeToken } from "#lib/server/auth.js";
 import { DEMO_TOUR_ENABLED } from "#lib/server/config.js";
 import { demoHandleFor, isDemoSession } from "#lib/server/demo.js";
 
+const NO_STORE = { "cache-control": "no-store" } as const;
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+function crossSiteMutation(request: Request, url: URL): boolean {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return false;
+  const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return true;
+  }
+  const origin = request.headers.get("origin");
+  if (origin && origin !== url.origin) {
+    return true;
+  }
+  return false;
+}
+
 const proxy: RequestHandler = async ({ request, params, url, locals }) => {
+  // Defense-in-depth CSRF check on mutating proxy requests before stripping `Origin`
+  // and injecting the server-side Bearer token.
+  if (crossSiteMutation(request, url)) {
+    return new Response(JSON.stringify({ error: "forbidden" }), {
+      status: 403,
+      headers: { "content-type": "application/json", ...NO_STORE },
+    });
+  }
+
   // Guided tour: a demo session is answered from fictitious data and is never
-  // forwarded to the service.
-  if (DEMO_TOUR_ENABLED && isDemoSession(locals.sessionId)) {
+  // forwarded to the service — even when the tour is turned off.
+  if (isDemoSession(locals.sessionId)) {
+    if (!DEMO_TOUR_ENABLED) {
+      return new Response(JSON.stringify({ error: "unauthorized" }), {
+        status: 401,
+        headers: { "content-type": "application/json", ...NO_STORE },
+      });
+    }
     let body: unknown = null;
     const query = new URLSearchParams(url.searchParams);
     const path = params.path ?? "";
@@ -43,6 +74,7 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
           "content-type": "text/plain; charset=utf-8",
           "content-disposition": 'attachment; filename="sample.txt"',
           "x-content-type-options": "nosniff",
+          ...NO_STORE,
         },
       });
     }
@@ -55,23 +87,35 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
     );
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...NO_STORE },
     });
   }
 
-  const target = upstreamUrl(
+  const target = safeUpstreamUrl(
     CONTACT_RELATIONSHIP_MANAGEMENT_API_URL,
     params.path ?? "",
     url.search,
   );
+  if (target === null) {
+    return new Response(JSON.stringify({ error: "invalid_path" }), {
+      status: 400,
+      headers: { "content-type": "application/json", ...NO_STORE },
+    });
+  }
 
-  // Copy request headers, but drop hop-by-hop / origin-specific ones and
-  // never forward the browser's cookie to the entity service.
+  // Copy request headers, but drop hop-by-hop, origin-specific, and client-forged auth or
+  // forwarding headers, and never forward the browser's cookie to the entity service.
   const headers = new Headers(request.headers);
   headers.delete("cookie");
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
+  headers.delete("authorization");
+  headers.delete("forwarded");
+  headers.delete("x-forwarded-for");
+  headers.delete("x-forwarded-host");
+  headers.delete("x-forwarded-proto");
+  headers.delete("x-real-ip");
   // The browser's `Origin` names this UI, not the service, so the service's cross-site write
   // guard (axa 0.13) would refuse it as a mismatch whenever there is no `Sec-Fetch-Site`, as
   // in a request the UI's own server makes. `Sec-Fetch-Site` is kept: a write another site
@@ -81,20 +125,40 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
 
   // Session → short-lived PASETO, server-side only (PF-T18).
   if (locals.sessionId) {
-    const token = await exchangeToken(locals.sessionId);
-    if (token) headers.set("authorization", `Bearer ${token}`);
+    try {
+      const token = await exchangeToken(locals.sessionId);
+      if (token) headers.set("authorization", `Bearer ${token}`);
+    } catch {
+      return new Response(JSON.stringify({ error: "upstream_unavailable" }), {
+        status: 502,
+        headers: { "content-type": "application/json", ...NO_STORE },
+      });
+    }
   }
 
-  const init: RequestInit = { method: request.method, headers };
+  const init: RequestInit = {
+    method: request.method,
+    headers,
+    redirect: "manual",
+  };
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.arrayBuffer();
   }
 
   // The platform's `fetch`, not SvelteKit's: SvelteKit's sets `Origin` to this UI on a request
   // to another origin, which would undo the line above (CRM-T237).
-  const upstream = await globalThis.fetch(target, init);
+  let upstream: Response;
+  try {
+    upstream = await globalThis.fetch(target, init);
+  } catch {
+    return new Response(JSON.stringify({ error: "upstream_unavailable" }), {
+      status: 502,
+      headers: { "content-type": "application/json", ...NO_STORE },
+    });
+  }
 
   const responseHeaders = new Headers();
+  responseHeaders.set("cache-control", "no-store");
   for (const name of [
     "content-type",
     "etag",

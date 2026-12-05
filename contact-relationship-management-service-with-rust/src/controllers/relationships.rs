@@ -423,7 +423,17 @@ async fn update_contact(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    if auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::contact_resource_attrs(&row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = auth::mask_text_json(body, &["preferred_channel"]);
+    }
+    format::json(body)
 }
 
 /// `GET /api/contacts` — active contacts.
@@ -978,7 +988,17 @@ async fn repoint_contact(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    if auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::contact_resource_attrs(&row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = auth::mask_text_json(body, &["preferred_channel"]);
+    }
+    format::json(body)
 }
 
 /// `POST /api/accounts`.
@@ -1365,7 +1385,7 @@ pub(super) async fn authorize_subject_write<'e>(
 /// what the subject's own read would hide. One decision per subject. An activity whose subject is
 /// gone is `None`, as no decision can be made on it. With enforcement off every row is shown as
 /// it is.
-async fn readable_activities(
+pub(crate) async fn readable_activities(
     pool: &PgPool,
     caller: &MaybeAuthUser,
     rows: Vec<activities::Model>,
@@ -1440,6 +1460,19 @@ async fn activity_done(
     )
     .await?;
     txn.commit().await?;
+    let mut row = row;
+    if auth::require_auth() {
+        let masked =
+            crate::notifications::subject_attrs(db::pool(&ctx), &row.subject_kind, row.subject_pid)
+                .await?
+                .is_none_or(|attrs| {
+                    auth::authorize_record(&caller, authentication_verifier::Action::Read, &attrs)
+                        .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+                });
+        if masked {
+            row.summary = auth::MASKED.to_string().into();
+        }
+    }
     format::json(row)
 }
 

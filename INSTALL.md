@@ -57,6 +57,7 @@ service refuses to start with a bad combination.
 | `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_BATCH` | Contacts sent per batch (default 200); the job runs batches until done |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS` | Development only; refused in production |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET` | 32+ characters; signs the unsubscribe link in every message. Required with `smtp` |
+| `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS` | Replaced secrets, comma-separated. Links already sent keep working while their secret is listed. To rotate: set the new secret and list the old one |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_URL` | The address recipients reach this service at, for the link (`https` in production). Required with `smtp` |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET` | 32+ characters; enables `POST /webhooks/email` for provider outcomes (delivered, hard or soft bounce, complaint). Requests carry `X-CRM-Timestamp` and `X-CRM-Signature: sha256=` (HMAC-SHA256 of `timestamp.body`); five-minute window |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION` | Required to use any real mode in production, because the vendor, agreement and legal review is open (CRM-T39) |

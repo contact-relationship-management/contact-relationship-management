@@ -1758,6 +1758,20 @@ test.describe("break-glass page (CRM-T44)", () => {
   });
 });
 
+test("the workflows page says it is for administrators (CRM-T375)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.route("**/api/proxy/workflows", (route) =>
+    route.fulfill({ status: 403, json: { description: "forbidden" } }),
+  );
+  await page.goto("/workflows");
+  await expect(page.getByTestId("workflow-admin-only")).toContainText(
+    "Only an administrator",
+  );
+  await expect(page.getByTestId("workflow-new")).toHaveCount(0);
+});
+
 test("responses carry the security headers and a CSP (CRM-T33)", async ({
   page,
 }) => {

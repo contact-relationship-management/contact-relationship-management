@@ -989,5 +989,6 @@ mod tests {
             .filter
             .insert("created_fiscal_year".into(), vec!["2026".into()]);
         assert!(plan(&filtered).is_err());
+        assert!(fields("unknown_kind").is_empty());
     }
 }

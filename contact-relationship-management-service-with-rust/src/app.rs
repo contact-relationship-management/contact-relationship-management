@@ -203,7 +203,8 @@ fn spawn_break_glass_refresh(ctx: &AppContext, poll: Option<redis_store::Shared>
     });
 }
 
-/// Drop expired idempotency keys and spent link tokens, every hour.
+/// Drop expired idempotency keys and spent link tokens, and retry attachment files not yet removed,
+/// every hour.
 fn spawn_token_sweep(ctx: &AppContext) {
     // CRM-T52: drop idempotency keys past their 24 hours.
     let pool = crate::db::pool(ctx).clone();
@@ -220,6 +221,14 @@ fn spawn_token_sweep(ctx: &AppContext) {
             // CRM-R79: link tokens that expired or were spent more than a week ago.
             if let Err(error) = crate::link_tokens::sweep(&pool).await {
                 tracing::warn!(%error, "link token cleanup failed");
+            }
+            // CRM-T325: files whose rows are gone and whose removal has not succeeded yet.
+            if let Some(dir) = crate::settings::current().attachment_dir.clone() {
+                match crate::attachments::retry_removals(&pool, std::path::Path::new(&dir)).await {
+                    Ok(0) => {}
+                    Ok(left) => tracing::warn!(left, "attachment files still to be removed"),
+                    Err(error) => tracing::warn!(%error, "attachment removal retry failed"),
+                }
             }
             tokio::time::sleep(std::time::Duration::from_hours(1)).await;
         }
@@ -409,6 +418,7 @@ impl App {
         // CRM-T30: fail closed. (Here because every server start reaches it.)
         crate::hardening::check_process(ctx.environment.is_production_like())
             .map_err(Error::string)?;
+        crate::hardening::check_abac_policy().map_err(Error::string)?;
         // a numeric setting out of range or unreadable stops the start; the value is not shown.
         crate::settings::current()
             .refuse_unusable()
@@ -470,12 +480,12 @@ impl App {
                 middleware::require_auth::require_auth_mw,
             ))
             .layer(axum::middleware::from_fn_with_state(
-                (guard, shared),
+                (guard.clone(), shared.clone()),
                 middleware::abuse_guard::abuse_guard_mw,
             ));
         // CRM-T224: axa's lockout by client address, outside the abuse guard and sign-in so it
         // sees their `401`s, and inside `axa`'s stack so it reads the address that stack resolved.
-        let api = match address_lockout {
+        let api = match address_lockout.clone() {
             Some(limiter) => api.layer(axum::middleware::from_fn_with_state(
                 limiter,
                 axa::ratelimit::lock_out_failures,
@@ -494,7 +504,9 @@ impl App {
             // Outside the problem layer so errors carry the policy too.
             .layer(axum::middleware::from_fn(middleware::no_store::no_store_mw));
         // The MCP endpoint (CRM-R30) calls the service's own router, as it stands above, with the
-        // caller's credentials; it is added last so it is not inside those layers itself.
+        // caller's credentials; it is added last so it is not inside `require_version_mw` or
+        // `problem_mw` (MCP speaks JSON-RPC), while still sitting behind the rate limiter, address
+        // lockout and `no-store` headers so unauthenticated callers cannot flood `/mcp`.
         // `merge` keeps the fallback of the router it is given, so this order matters:
         // the other way round, a request for an unknown path skips every layer above.
         // That inner router is called directly, so it is given the limit `axa` sets from outside.
@@ -503,7 +515,16 @@ impl App {
         let inner = api.clone().layer(axum::extract::DefaultBodyLimit::max(
             ctx.config.http.body_limit,
         ));
-        let router = crate::mcp::router(inner, crate::db::pool(ctx).clone()).merge(api);
+        let mcp = crate::mcp::router(inner, crate::db::pool(ctx).clone());
+        let mcp = match address_lockout {
+            Some(limiter) => mcp.layer(axum::middleware::from_fn_with_state(
+                limiter,
+                axa::ratelimit::lock_out_failures,
+            )),
+            None => mcp,
+        };
+        let mcp = mcp.layer(axum::middleware::from_fn(middleware::no_store::no_store_mw));
+        let router = mcp.merge(api);
         Ok(if ctx.environment.is_production_like() {
             middleware::secure_headers::install(router)
         } else {
@@ -534,6 +555,8 @@ impl App {
     /// Register the command-line tasks.
     pub fn register_tasks(tasks: &mut Tasks) {
         tasks.register(tasks::seed::Seed);
+        tasks.register(tasks::repair_erasures::RepairErasures);
+        tasks.register(tasks::restore_suppressions::RestoreSuppressions);
         tasks.register(tasks::rotate_field_keys::RotateFieldKeys);
         // tasks-inject (do not remove)
     }
@@ -547,7 +570,7 @@ impl App {
         let pool = crate::db::pool(ctx);
         sqlx::raw_sql(
             "TRUNCATE wpm_events, contact_employments, fx_rates, reports, taggings, tags, \
-             record_imports, attachments, custom_field_values, custom_field_defs, workflow_runs, \
+             record_imports, attachments, attachment_removals, custom_field_values, custom_field_defs, workflow_runs, \
              workflows, email_templates, saved_views, lead_imports, notifications, \
              form_submissions, webhook_deliveries, webhook_subscriptions, idempotency_keys, \
              email_deliveries, email_events, email_suppressions",

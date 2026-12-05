@@ -169,6 +169,9 @@
   </fieldset>
 
   {#if preview.report}
+    {#if preview.duplicates_partial}
+      <p role="status" data-testid="duplicates-partial">{t("import.duplicatesPartial")}</p>
+    {/if}
     <p data-testid="summary">
       {t("import.rows")}: {preview.rows} · {t("import.valid")}: {preview.valid} ·
       {t("import.invalid")}: {preview.invalid} · {t("import.lookslike")}: {preview.likely_duplicates}

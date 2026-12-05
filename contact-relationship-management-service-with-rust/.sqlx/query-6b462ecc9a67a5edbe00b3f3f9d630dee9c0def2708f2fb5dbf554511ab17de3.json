@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM external_links WHERE subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 /* deleted_at set or not: a merged duplicate is deleted */))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b462ecc9a67a5edbe00b3f3f9d630dee9c0def2708f2fb5dbf554511ab17de3"
+}

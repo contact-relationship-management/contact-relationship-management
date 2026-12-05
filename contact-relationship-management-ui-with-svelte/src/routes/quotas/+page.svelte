@@ -40,6 +40,7 @@
     arrow,
     formatBasisPoints,
     formatDate,
+    formatDateTime,
     formatPercentValue,
     parseNumber,
     parseScaled,
@@ -228,6 +229,9 @@
 {#if error}<p class="error" role="alert" data-testid="quota-error">{error}</p>{/if}
 
 <h2>{t("quota.standing")}</h2>
+{#if standing.value?.as_of}
+  <p class="muted small">{t("rpt.asOf")}: {formatDateTime(standing.value.as_of)}</p>
+{/if}
 {#if rows.length === 0}
   <p class="muted" data-testid="quota-standing-none">{t("quota.standingNone")}</p>
 {:else}
@@ -463,6 +467,9 @@
 </form>
 
 {#if teamList.length > 0}
+  {#if teamStanding.value?.as_of}
+    <p class="muted small">{t("rpt.asOf")}: {formatDateTime(teamStanding.value.as_of)}</p>
+  {/if}
   <table data-testid="team-list">
     <thead>
       <tr>
@@ -547,6 +554,9 @@
 </form>
 
 {#if territoryRows.length > 0 || unassigned.length > 0}
+  {#if territoryStanding.value?.as_of}
+    <p class="muted small">{t("rpt.asOf")}: {formatDateTime(territoryStanding.value.as_of)}</p>
+  {/if}
   <table data-testid="territory-list">
     <thead>
       <tr>

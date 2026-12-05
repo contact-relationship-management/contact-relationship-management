@@ -39,7 +39,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
   try {
     upstream = await verifyMagicLink(token);
   } catch {
-    return { error: "serviceUnavailable" as const };
+    return { error: "serviceUnavailable" as const, title: TITLE };
   }
   if (!upstream.ok) {
     return { error: "invalidToken" as const, title: TITLE };

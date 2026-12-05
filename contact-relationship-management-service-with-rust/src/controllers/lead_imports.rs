@@ -28,7 +28,7 @@ use crate::rules::imports::{self as rules, Mapping};
 use crate::validation::Problems;
 
 /// Existing leads compared against, newest first.
-const LEAD_POOL: u64 = 2000;
+const LEAD_POOL: usize = 2000;
 /// Candidates compared per row: those sharing a word of the name, at most this many.
 const PER_ROW: usize = 200;
 /// Duplicates reported per row.
@@ -105,6 +105,8 @@ pub(crate) struct Preview {
     valid: usize,
     invalid: usize,
     likely_duplicates: usize,
+    /// The search for duplicates was limited, so a row with no advice may still match someone.
+    duplicates_partial: bool,
 }
 
 fn tokens(name: &str) -> Vec<String> {
@@ -124,15 +126,18 @@ struct Known {
 }
 
 /// Everyone the rows are compared with (contacts the caller may read, then leads), and an index
-/// of them by the words of their names.
+/// of them by the words of their names. The flag says the pool was cut off.
 async fn load_pool(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
-) -> Result<(Vec<Known>, HashMap<String, Vec<usize>>)> {
+) -> Result<(Vec<Known>, HashMap<String, Vec<usize>>, bool)> {
     // Everyone the rows are compared with: contacts the caller may read, then leads.
     let database = db::pool(ctx);
+    // One more than each pool holds, to know whether anyone was left out.
     let mut contact_rows =
-        rows::first_contacts(database, crate::rules::bounds::len_i64(DUPLICATE_POOL)).await?;
+        rows::first_contacts(database, crate::rules::bounds::len_i64(DUPLICATE_POOL + 1)).await?;
+    let mut partial = contact_rows.len() > DUPLICATE_POOL;
+    contact_rows.truncate(DUPLICATE_POOL);
     contact_rows.retain(|row| {
         auth::authorize_record(
             caller,
@@ -152,7 +157,9 @@ async fn load_pool(
             matched: match_contact(c, &accounts),
         })
         .collect();
-    for lead in rows::newest_leads(database, i64::try_from(LEAD_POOL).unwrap_or(i64::MAX)).await? {
+    let leads = rows::newest_leads(database, crate::rules::bounds::len_i64(LEAD_POOL + 1)).await?;
+    partial |= leads.len() > LEAD_POOL;
+    for lead in leads.into_iter().take(LEAD_POOL) {
         pool.push(Known {
             kind: "lead",
             pid: Some(lead.pid),
@@ -178,8 +185,12 @@ async fn load_pool(
             }
         }
     }
-    Ok((pool, by_word))
+    Ok((pool, by_word, partial))
 }
+
+/// What the advice found: a report and the judged row for each line, and whether the search was
+/// limited.
+pub(super) type Advice = (Vec<RowReport>, Vec<Option<rules::Row>>, bool);
 
 /// Judge every row and, for the valid ones, find who they look like.
 async fn analyse(
@@ -187,7 +198,7 @@ async fn analyse(
     caller: &MaybeAuthUser,
     table: &rules::Table,
     mapping: &Mapping,
-) -> Result<(Vec<RowReport>, Vec<Option<rules::Row>>)> {
+) -> Result<Advice> {
     let columns = rules::resolve(mapping, &table.headers).map_err(|m| unprocessable(&m))?;
     let judged = table
         .rows
@@ -203,8 +214,8 @@ pub(super) async fn advise(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
     rows: Vec<std::result::Result<rules::Row, String>>,
-) -> Result<(Vec<RowReport>, Vec<Option<rules::Row>>)> {
-    let (mut pool, mut by_word) = load_pool(ctx, caller).await?;
+) -> Result<Advice> {
+    let (mut pool, mut by_word, mut partial) = load_pool(ctx, caller).await?;
     let mut reports = Vec::with_capacity(rows.len());
     let mut judged = Vec::with_capacity(rows.len());
     for (offset, judgement) in rows.into_iter().enumerate() {
@@ -228,14 +239,16 @@ pub(super) async fn advise(
             query = query.organization(company);
         }
         let mut seen = HashSet::new();
-        let candidates: Vec<usize> = tokens(&row.name)
+        let mut candidates: Vec<usize> = tokens(&row.name)
             .iter()
             .filter_map(|w| by_word.get(w))
             .flatten()
             .copied()
             .filter(|i| seen.insert(*i))
-            .take(PER_ROW)
+            .take(PER_ROW + 1)
             .collect();
+        partial |= candidates.len() > PER_ROW;
+        candidates.truncate(PER_ROW);
         let picked: Vec<&Known> = candidates.iter().filter_map(|i| pool.get(*i)).collect();
         let compared: Vec<MatchContact> = picked.iter().map(|p| p.matched.clone()).collect();
         let mut likely: Vec<Likeness> = matcher()
@@ -275,7 +288,7 @@ pub(super) async fn advise(
         });
         judged.push(Some(row));
     }
-    Ok((reports, judged))
+    Ok((reports, judged, partial))
 }
 
 fn read(csv: &str) -> Result<rules::Table> {
@@ -292,9 +305,12 @@ async fn preview(
 ) -> Result<Response> {
     let table = read(&payload.csv)?;
     let suggested = rules::suggest(&table.headers);
-    let report = match &payload.mapping {
-        Some(mapping) => Some(analyse(&ctx, &caller, &table, mapping).await?.0),
-        None => None,
+    let (report, duplicates_partial) = match &payload.mapping {
+        Some(mapping) => {
+            let (report, _, partial) = analyse(&ctx, &caller, &table, mapping).await?;
+            (Some(report), partial)
+        }
+        None => (None, false),
     };
     let (valid, invalid, likely) = report.as_ref().map_or((0, 0, 0), |r| {
         (
@@ -322,6 +338,7 @@ async fn preview(
         valid,
         invalid,
         likely_duplicates: likely,
+        duplicates_partial,
     })
 }
 
@@ -413,7 +430,7 @@ async fn commit(
     }
     problems.finish()?;
     let table = read(&payload.csv)?;
-    let (reports, judged) = analyse(&ctx, &caller, &table, &payload.mapping).await?;
+    let (reports, judged, _) = analyse(&ctx, &caller, &table, &payload.mapping).await?;
     let invalid = reports.iter().filter(|r| r.status == "invalid").count();
     let mut to_save = Vec::new();
     let mut skipped = 0_usize;

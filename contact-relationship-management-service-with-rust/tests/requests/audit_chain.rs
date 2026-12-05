@@ -172,3 +172,43 @@ async fn the_owner_query_returns_only_that_owners_entries() {
     })
     .await;
 }
+
+/// CRM-T371: another owner's later entries do not hide this owner's.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_owner_query_filters_before_it_limits() {
+    request::<App, _, _>(|request, ctx| async move {
+        let mine = format!("person:{}", uuid::Uuid::new_v4());
+        let theirs = format!("person:{}", uuid::Uuid::new_v4());
+        // Unchained rows, written directly: only their owners and order matter here.
+        for (owner, rows) in [(&mine, 1_i32), (&theirs, 2_000)] {
+            sqlx::query(
+                "INSERT INTO audit_logs (entity, entity_pid, action, actor, snapshot) \
+                 SELECT 'contact', gen_random_uuid(), 'changed', 'test', \
+                 jsonb_build_object('owner', $1::text) FROM generate_series(1, $2)",
+            )
+            .bind(owner)
+            .bind(rows)
+            .execute(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+        }
+        let found: Vec<Value> = request
+            .get("/api/audits")
+            .add_query_param("owner", &mine)
+            .add_query_param("since", "2000-01-01T00:00:00Z")
+            .await
+            .json();
+        assert_eq!(found.len(), 1, "{found:?}");
+        // The page is still capped, at 200.
+        let page: Vec<Value> = request
+            .get("/api/audits")
+            .add_query_param("owner", &theirs)
+            .add_query_param("since", "2000-01-01T00:00:00Z")
+            .await
+            .json();
+        assert_eq!(page.len(), 200);
+    })
+    .await;
+}

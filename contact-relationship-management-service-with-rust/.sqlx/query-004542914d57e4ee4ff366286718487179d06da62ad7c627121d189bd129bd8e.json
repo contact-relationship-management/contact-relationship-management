@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO idempotency_keys (scope, key, fingerprint, state)\n           VALUES ($1, $2, $3, 'in_progress')\n           ON CONFLICT (scope, key) DO UPDATE SET fingerprint = EXCLUDED.fingerprint,\n             state = 'in_progress', status = NULL, content_type = NULL, body = NULL,\n             created_at = now()\n           WHERE idempotency_keys.created_at < now() - interval '24 hours'\n              OR (idempotency_keys.state = 'in_progress'\n                  AND idempotency_keys.created_at < now() - interval '2 minutes')\n           RETURNING created_at AS \"at: Timestamp\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at: Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "idempotency_keys",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "004542914d57e4ee4ff366286718487179d06da62ad7c627121d189bd129bd8e"
+}

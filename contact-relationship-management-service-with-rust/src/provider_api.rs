@@ -8,10 +8,11 @@
 //! `SendGrid`'s signed Event Webhook uses ECDSA; that check is **not built**, so
 //! a `SendGrid` callback is authenticated by the shared secret instead.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 use crate::rules::absent::OrEmpty;
-use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
-use sha2::Sha256;
 
 use crate::mail::{Message, SendError};
 use crate::provider::{Outcome, classify, person_text, tag_of, unsubscribe_pairs};
@@ -62,42 +63,80 @@ pub fn interpret_mailgun(status: u16, body: &str) -> Result<Option<String>, Send
     Err(classify(status, &detail))
 }
 
-/// Whether a Mailgun webhook is signed with `key` and recent.
-#[must_use]
-pub fn mailgun_verified(key: &str, body: &[u8], now: i64) -> bool {
-    let Ok(value) = serde_json::from_slice::<Value>(body) else {
-        return false;
-    };
+/// Maximum number of recent Mailgun `(timestamp, token)` keys held in memory for replay
+/// deduplication within [`MAILGUN_TOLERANCE_SECS`].
+const MAILGUN_REPLAY_CAP: usize = 10_000;
+
+fn mailgun_replay_cache() -> &'static Mutex<HashMap<String, i64>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Verify Mailgun's HMAC-SHA256 signature and timestamp window, returning the replay key
+/// (`"{timestamp}:{token}"`) and timestamp on success.
+fn parse_mailgun_signature(key: &str, body: &[u8], now: i64) -> Option<(String, i64)> {
+    let value = serde_json::from_slice::<Value>(body).ok()?;
     let field = |name: &str| {
         value
             .pointer(&format!("/signature/{name}"))
             .and_then(Value::as_str)
     };
-    let (Some(timestamp), Some(token), Some(signature)) =
-        (field("timestamp"), field("token"), field("signature"))
-    else {
-        return false;
-    };
-    let Ok(sent_at) = timestamp.parse::<i64>() else {
-        return false;
-    };
+    let (timestamp, token, signature) = (field("timestamp")?, field("token")?, field("signature")?);
+    let sent_at = timestamp.parse::<i64>().ok()?;
     if now
         .checked_sub(sent_at)
         .and_then(i64::checked_abs)
         .is_none_or(|age| age > MAILGUN_TOLERANCE_SECS)
         || token.is_empty()
     {
+        return None;
+    }
+    let given = crate::rules::webhooks::unhex(signature)?;
+    if !crate::rules::digest::hmac_sha256_verify(
+        key.as_bytes(),
+        &[timestamp.as_bytes(), token.as_bytes()],
+        &given,
+    ) {
+        return None;
+    }
+    Some((format!("{timestamp}:{token}"), sent_at))
+}
+
+/// Whether a Mailgun webhook is signed with `key` and recent.
+#[must_use]
+pub fn mailgun_verified(key: &str, body: &[u8], now: i64) -> bool {
+    parse_mailgun_signature(key, body, now).is_some()
+}
+
+/// Verify a Mailgun webhook signature and reject replayed `(timestamp, token)` pairs within
+/// [`MAILGUN_TOLERANCE_SECS`] (AG-19). Only validly signed tokens are recorded, so unauthenticated
+/// probes cannot pollute or evict the cache.
+#[must_use]
+pub fn mailgun_verify_once(key: &str, body: &[u8], now: i64) -> bool {
+    let Some((replay_key, sent_at)) = parse_mailgun_signature(key, body, now) else {
+        return false;
+    };
+    let mut cache = mailgun_replay_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    cache.retain(|_, ts| {
+        now.checked_sub(*ts)
+            .and_then(i64::checked_abs)
+            .is_some_and(|age| age <= MAILGUN_TOLERANCE_SECS)
+    });
+    if cache.contains_key(&replay_key) {
         return false;
     }
-    let Some(given) = crate::rules::webhooks::unhex(signature) else {
-        return false;
-    };
-    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(key.as_bytes()) else {
-        return false;
-    };
-    mac.update(timestamp.as_bytes());
-    mac.update(token.as_bytes());
-    mac.verify_slice(&given).is_ok()
+    if cache.len() >= MAILGUN_REPLAY_CAP
+        && let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, ts)| **ts)
+            .map(|(k, _)| k.clone())
+    {
+        cache.remove(&oldest);
+    }
+    cache.insert(replay_key, sent_at);
+    true
 }
 
 /// The signing key for Mailgun webhooks, if configured.
@@ -240,6 +279,8 @@ pub fn sendgrid_outcomes(body: &[u8]) -> Option<Vec<Outcome>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hmac::{Hmac, KeyInit, Mac};
+    use sha2::Sha256;
 
     fn from() -> lettre::message::Mailbox {
         "CRM <crm@example.test>".parse().unwrap()
@@ -415,5 +456,40 @@ mod tests {
             ]
         );
         assert!(sendgrid_outcomes(b"nope").is_none());
+    }
+
+    #[test]
+    fn mailgun_replay_tokens_are_rejected_within_window() {
+        let key = "signing-key-replay-test";
+        let now = 1_700_000_000_i64;
+        let sign = |ts: i64, tok: &str| {
+            let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+            mac.update(ts.to_string().as_bytes());
+            mac.update(tok.as_bytes());
+            let hex: String =
+                mac.finalize()
+                    .into_bytes()
+                    .iter()
+                    .fold(String::new(), |mut out, b| {
+                        use std::fmt::Write as _;
+                        let _ = write!(out, "{b:02x}");
+                        out
+                    });
+            json!({ "signature": { "timestamp": ts.to_string(), "token": tok, "signature": hex } })
+                .to_string()
+        };
+        let valid = sign(now, "unique-replay-tok-1");
+        let forged = json!({
+            "signature": { "timestamp": now.to_string(), "token": "unique-replay-tok-1", "signature": "00" }
+        })
+        .to_string();
+        // Forged probe must not poison the valid token.
+        assert!(!mailgun_verify_once(key, forged.as_bytes(), now));
+        assert!(mailgun_verify_once(key, valid.as_bytes(), now));
+        // Immediate replay within the 5-minute window is rejected.
+        assert!(!mailgun_verify_once(key, valid.as_bytes(), now + 10));
+        // A distinct token at the same timestamp still passes.
+        let other = sign(now, "unique-replay-tok-2");
+        assert!(mailgun_verify_once(key, other.as_bytes(), now + 10));
     }
 }

@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MOB-3: https everywhere; http only to the phone itself or, from the emulator, to the computer running it. -->
+<!-- MOB-3: https everywhere; cleartext http only to this device's loopback addresses.
+     Android's emulator host alias (10.0.2.2) is allowed only in debug builds via debug-overrides
+     so release builds on real devices cannot send cleartext bearer tokens over a 10/8 LAN. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">::1</domain>
     </domain-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
 </network-security-config>

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The lead, contact and account import pages warn when the duplicate check was limited (CRM-T331). The 21 messages are machine-written and unreviewed.
+
+- **The container refused any attachment over 512 KiB** with a 413, though the service accepts 10 MiB. The image now sets `BODY_SIZE_LIMIT=10M`. If you run `node build` yourself, or raised the service's attachment limit, set `BODY_SIZE_LIMIT` to match (CRM-T345).
+
+- The workflow rules page tells anyone but an administrator that it is for administrators, and offers them no controls; it also shows why the list could not be loaded instead of an empty list (CRM-T375).
+
+- The quota and clawback forms refuse an amount they would have to round (more decimal places than the currency has, or above 2^53 − 1 minor units) instead of sending a nearby number (CRM-T368).
+
 - Reviewers can retry a failed duplicate search while keeping their contact edit open. After a merge or undo,
   the page clears the old candidates while it fetches fresh results (CRM-T62).
 

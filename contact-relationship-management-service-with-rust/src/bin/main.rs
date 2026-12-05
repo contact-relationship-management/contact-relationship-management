@@ -7,9 +7,12 @@
 #![deny(missing_docs)]
 
 use contact_relationship_management::app::App;
+use contact_relationship_management::tls;
 
 #[tokio::main]
 async fn main() -> axa::Result<()> {
+    // CRM-R112: before anything can install `ring`, which has no post-quantum key exchange.
+    tls::install_provider();
     App::run(axa::cli::parse(
         env!("CARGO_PKG_NAME"),
         env!("CARGO_PKG_VERSION"),

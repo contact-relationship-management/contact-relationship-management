@@ -136,12 +136,16 @@ public struct OIDCClient: Sendable {
     public func configuration() async throws(SignInError) -> OIDCConfiguration {
         guard let url = issuer.appending("/.well-known/openid-configuration") else { throw .discovery("bad issuer") }
         let data: Data
-        do { (data, _) = try await session.data(from: url, delegate: NoRedirects.shared) } catch {
+        let response: URLResponse
+        do { (data, response) = try await session.data(from: url, delegate: NoRedirects.shared) } catch {
             throw .discovery(error.localizedDescription)
+        }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw .discovery(Problem.message(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data))
         }
         let configuration: OIDCConfiguration
         do { configuration = try JSONDecoder.crm.decode(OIDCConfiguration.self, from: data) } catch {
-            throw .discovery("\(error)")
+            throw .discovery("invalid discovery response")
         }
         try configuration.check(issuer: issuer)
         return configuration
@@ -163,7 +167,7 @@ public struct OIDCClient: Sendable {
             throw .tokenExchange(Problem.message(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data))
         }
         do { return try JSONDecoder.crm.decode(TokenResponse.self, from: data) } catch {
-            throw .tokenExchange("\(error)")
+            throw .tokenExchange("invalid token response")
         }
     }
 }

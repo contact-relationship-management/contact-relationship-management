@@ -93,7 +93,10 @@ fn rpc_error(
     let body = json!({ "jsonrpc": "2.0", "id": id, "error": error });
     (
         status,
-        [(header::CONTENT_TYPE, "application/json")],
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
         body.to_string(),
     )
         .into_response()
@@ -237,6 +240,31 @@ async fn handle(
         && let Err(response) = check_modern(&headers, method, &params, &id)
     {
         return response;
+    }
+
+    // When sign-in is required, reject unauthenticated callers before discovery or tool calls
+    // (and before any audit row is written), returning HTTP 401 so address lockout counts failures.
+    if crate::auth::require_auth() && caller.0.is_none() {
+        if method == "tools/call" {
+            let mut response = tool_result(
+                &format!(
+                    "{NOTICE}\nThe CRM answered 401: you are not signed in, or the token is not valid."
+                ),
+                None,
+                true,
+                era,
+                &id,
+            );
+            *response.status_mut() = StatusCode::UNAUTHORIZED;
+            return response;
+        }
+        return rpc_error(
+            StatusCode::UNAUTHORIZED,
+            &id,
+            code::INVALID_REQUEST,
+            "authentication required",
+            None,
+        );
     }
 
     match (era, method) {

@@ -674,6 +674,8 @@ export interface LeadImportPreview {
   valid: number;
   invalid: number;
   likely_duplicates: number;
+  /** The search for duplicates was limited (CRM-T331). */
+  duplicates_partial: boolean;
 }
 
 /** One import record. */
@@ -1090,7 +1092,7 @@ export function executivePack(
   window: { from: string; to: string };
   deals_won: number;
   deals_lost: number;
-  won_value_by_currency_minor: Record<string, number>;
+  won_value_by_currency_minor: Record<string, number> | null;
   lost_reasons: Record<string, number>;
   new_leads: number;
   tickets_opened: number;
@@ -1107,7 +1109,7 @@ export function executivePack(
 export function forecastTrends(init?: FetchLike): Promise<{
   as_of: string;
   note: string;
-  series: Array<{ taken_on: string; totals: Record<string, number> }>;
+  series: Array<{ taken_on: string; totals: Record<string, number> | null }>;
 }> {
   return api("/insights/forecast-trends", init);
 }
@@ -1178,7 +1180,12 @@ export interface StuckTicket {
 export function stuckTickets(
   days = 7,
   init?: FetchLike,
-): Promise<{ derivation: string; days: number; tickets: StuckTicket[] }> {
+): Promise<{
+  as_of?: string;
+  derivation: string;
+  days: number;
+  tickets: StuckTicket[];
+}> {
   return api(`/insights/stuck-tickets?days=${days}`, init);
 }
 
@@ -1706,6 +1713,7 @@ export interface RecordImportPreview {
   valid: number;
   invalid: number;
   likely_duplicates: number;
+  duplicates_partial: boolean;
 }
 
 /** One contact or account import record. */

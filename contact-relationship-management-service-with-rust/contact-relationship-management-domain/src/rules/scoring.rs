@@ -310,5 +310,16 @@ mod tests {
             &Weights::default(),
         );
         assert_eq!(dragged.score, 15 /* 20+15+10-30 */);
+        let warm = score(
+            &LeadFacts {
+                source: "referral".to_string(),
+                known_contact: true,
+                campaign_click: true,
+                ..facts()
+            },
+            &Weights::default(),
+        );
+        assert_eq!(warm.score, 45);
+        assert_eq!(warm.label, "warm");
     }
 }

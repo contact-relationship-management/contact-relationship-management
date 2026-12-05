@@ -8,8 +8,7 @@
 //! The routes run on `sqlx` (CRM-D24, CRM-T206), and so, since CRM-T216, do [`export_for`] and
 //! [`erase_rows`], which the privacy routes call.
 
-use crate::arith::Tally;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use axa::error::ErrorDetail;
 use axa::prelude::*;
@@ -18,7 +17,6 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, StatusCode, header};
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::custom_fields::subject;
@@ -82,13 +80,7 @@ impl From<Stored> for AttachmentView {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut acc, b| {
-            let _ = write!(acc, "{b:02x}");
-            acc
-        })
+    crate::rules::digest::hex(&crate::rules::digest::sha256(&[bytes]))
 }
 
 fn unavailable(message: &str) -> Error {
@@ -366,14 +358,17 @@ async fn remove(
     let dir = directory()?;
     find_for(&ctx, &caller, pid, authentication_verifier::Action::Write).await?;
     let mut txn = db::pool(&ctx).begin().await?;
-    sqlx::query!("DELETE FROM attachments WHERE pid = $1", pid)
-        .execute(&mut *txn)
-        .await?;
+    sqlx::query!(
+        "WITH gone AS (DELETE FROM attachments WHERE pid = $1 RETURNING pid) \
+         INSERT INTO attachment_removals (storage_key) SELECT pid FROM gone",
+        pid
+    )
+    .execute(&mut *txn)
+    .await?;
     Audit::record_on(&mut txn, "attachment", pid, "deleted", caller.actor(), None).await?;
     txn.commit().await?;
-    if let Err(error) = store::remove(&dir, pid).await {
-        tracing::error!(%error, %pid, "attachment file not removed");
-    }
+    // A file that cannot be removed now stays queued, and is logged.
+    store::remove_queued(db::pool(&ctx), Path::new(&dir), &[pid]).await;
     format::json(super::PidRef {
         pid: pid.to_string(),
     })
@@ -415,8 +410,9 @@ pub(crate) async fn export_for<'e>(
     Ok(sqlx::query_as!(
         Stored,
         "SELECT pid, subject_kind, subject_pid, name, content_type, size_bytes, sha256, \
-         uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN \
-           (SELECT pid FROM contacts WHERE merged_into_pid = $1))) \
+         uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND subject_pid IN (WITH RECURSIVE chain(pid) AS (\
+           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) \
      OR (subject_kind = 'lead' AND subject_pid IN \
            (SELECT pid FROM leads WHERE contact_pid = $1))) \
          /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY id",
@@ -434,31 +430,25 @@ pub(crate) async fn erase_rows<'e>(
     contact: Uuid,
 ) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "DELETE FROM attachments WHERE ((subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN \
+        "WITH gone AS (DELETE FROM attachments WHERE ((subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN \
            (SELECT pid FROM contacts WHERE merged_into_pid = $1))) \
      OR (subject_kind = 'lead' AND subject_pid IN \
            (SELECT pid FROM leads WHERE contact_pid = $1))) \
-         /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ RETURNING pid",
+         /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ RETURNING pid) \
+         INSERT INTO attachment_removals (storage_key) SELECT pid FROM gone RETURNING storage_key",
         contact,
     )
     .fetch_all(db)
     .await?)
 }
 
-/// Remove files from disk after the rows are gone; returns how many could not be removed.
-pub(crate) async fn remove_files(keys: &[Uuid]) -> usize {
+/// Remove the files [`erase_rows`] queued, after its transaction committed; returns how many are
+/// still queued.
+pub(crate) async fn remove_files(pool: &sqlx::PgPool, keys: &[Uuid]) -> usize {
     let Some(dir) = settings::current().attachment_dir.clone() else {
         return keys.len();
     };
-    let dir = PathBuf::from(dir);
-    let mut left = 0;
-    for key in keys {
-        if let Err(error) = store::remove(&dir, *key).await {
-            tracing::error!(%error, %key, "attachment file not removed");
-            left = left.tally(1);
-        }
-    }
-    left
+    store::remove_queued(pool, Path::new(&dir), keys).await
 }
 
 /// The attachment routes.

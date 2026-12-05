@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE idempotency_keys SET state = 'done', status = $4, content_type = $5,\n         body = $6 WHERE scope = $1 AND key = $2 AND created_at = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20ed1cb60bccb94c9d51f1454dc8b623e47808c640f59ac36041072127f4e0b1"
+}

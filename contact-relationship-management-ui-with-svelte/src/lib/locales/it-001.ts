@@ -137,6 +137,8 @@ export default {
   "import.source": "Origine dell'elenco",
   "import.obtained": "Data di acquisizione dell'elenco",
   "import.skipDup": "Escludi le righe che sembrano persone già note",
+  "import.duplicatesPartial":
+    "Il controllo dei duplicati è stato limitato. Una riga non segnalata può comunque corrispondere a un record esistente.",
   "import.commit": "Importa le righe valide",
   "import.done.one":
     "Importato {count} lead. Per questo lead non è registrato alcun consenso.",
@@ -546,6 +548,8 @@ export default {
   "wf.title": "Regole dei flussi di lavoro",
   "wf.hint":
     "Una regola è un evento scatenante, delle condizioni e un breve elenco di azioni. Qui nulla esegue codice né chiama un indirizzo web.",
+  "wf.adminOnly":
+    "Solo un amministratore può vedere o modificare le regole dei flussi di lavoro.",
   "wf.new": "Nuovo flusso di lavoro",
   "wf.name": "Nome",
   "wf.enabled": "Attivo",

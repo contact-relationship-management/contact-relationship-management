@@ -474,6 +474,7 @@ Loco calls a service through hooks, so an auditor has to read the framework as w
 SeaORM stays until a separate change moves the service to sqlx. What this conversion finds goes back into axa and its guide.
 
 - **Compression is gzip, Brotli and deflate, not Zstd** (CRM-T264). axa's `zstd` feature builds the C zstd library, and the service leaves it off: a request body sent as `Content-Encoding: zstd` is refused with a `415` problem, and a caller that accepts only Zstd is answered uncompressed. Browsers that accept Zstd also accept Brotli and gzip, and every `/api/*` answer is `no-store`, which axa never compresses (CRM-T228).
+- **The UI's proxy says `no-store` itself** (CRM-T342): every answer under `/api/proxy/`, forwarded, refused or from the tour, whatever the service's own header says. A unit test covers the forwarded answer, a browser test the tour's.
 
 ## CRM-D24 — Queries move from SeaORM to sqlx, one area at a time
 
@@ -598,3 +599,19 @@ the way the Keycloak path already accepts one. They have no server of their own.
   rep cannot paste a phone number into another app; the call and the email are made from the contact's own record, if
   that is built later, and never through the clipboard.
 - **What would change it.** A deployer who needs offline use: a task with its own threat model.
+
+## CRM-D29 — The process installs `aws-lc-rs`; the database waits for `axa`
+
+*Decided 2026-12-04, for CRM-R112.*
+
+`ring` has no post-quantum key exchange, and it was the provider of every connection the service made. The binary now
+installs `aws-lc-rs` as the process default first in `main`, before `axa` or the token verifier can install `ring`.
+
+- **Why the process default.** `reqwest`, `lettre` and `redis` all take it, so one call covers them without a setting
+  in each client.
+- **Why `ring` stays in the tree.** `axa` and `authentication-verifier` depend on it directly. Banning it would fail
+  the build for a thing this repository cannot remove.
+- **Why not patch the database path.** Overriding `axa`'s crates here would break "works on its own" with published
+  dependencies and would need re-doing at each upgrade. The change belongs in `axa` (CRM-T357).
+- **Why the tests keep `ring`.** `axa-test` installs it before each test. The provider is tested directly instead.
+- **What would change it.** `axa` selecting the provider: then `sqlx` moves too, and `ring` can be banned.

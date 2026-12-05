@@ -38,10 +38,13 @@
   let result = $state<Attribution | null>(null);
   let error = $state<string | null>(null);
 
+  let attrSeq = 0;
+
   async function run() {
+    const seq = ++attrSeq;
     error = null;
     try {
-      result = await attribution({
+      const next = await attribution({
         model,
         windowDays,
         from,
@@ -55,9 +58,12 @@
         rateDate,
         rateBasis: closeDay && convertTo.trim() ? "close_day" : undefined,
       });
+      if (seq === attrSeq) result = next;
     } catch (cause) {
-      result = null;
-      error = errorMessage(cause);
+      if (seq === attrSeq) {
+        result = null;
+        error = errorMessage(cause);
+      }
     }
   }
 

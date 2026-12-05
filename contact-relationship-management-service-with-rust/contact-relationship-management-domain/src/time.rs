@@ -777,4 +777,113 @@ mod tests {
         assert_eq!(whole_days(Date::from_ymd(2026, 2, 1).unwrap() - day), -28);
         assert_eq!(whole_days(SignedDuration::from_hours(-47)), -1);
     }
+
+    #[test]
+    fn clock_schemas_conversions_and_chrono_text_edges() {
+        let now = Timestamp::now();
+        let today = Date::today_utc();
+        assert_eq!(now.date_utc(), today);
+
+        let raw_date = civil::date(2026, 11, 17);
+        let wrapped = Date::from(raw_date);
+        assert_eq!(civil::Date::from(wrapped), raw_date);
+        assert_eq!(
+            <Timestamp as schemars::JsonSchema>::schema_name(),
+            "DateTime"
+        );
+        assert_eq!(<Date as schemars::JsonSchema>::schema_name(), "Date");
+        assert!(<Timestamp as schemars::JsonSchema>::inline_schema());
+        assert!(<Date as schemars::JsonSchema>::inline_schema());
+        let ts_schema = schemars::schema_for!(Timestamp);
+        let d_schema = schemars::schema_for!(Date);
+        assert!(ts_schema.as_object().is_some());
+        assert!(d_schema.as_object().is_some());
+
+        // Postgres epoch overflow boundaries.
+        assert!(Timestamp::from_pg_micros(i64::MAX).is_err());
+        assert!(Timestamp::from_pg_micros(i64::MIN).is_err());
+
+        // chrono_text negative years, negative offsets, leap/invalid times, and RFC 3339 fractions.
+        assert_eq!(
+            "-0001-01-01".parse::<Date>().unwrap(),
+            Date::from_ymd(-1, 1, 1).unwrap()
+        );
+        assert_eq!(
+            "2026-01-01T05:00:00-05:00".parse::<Timestamp>().unwrap(),
+            at("2026-01-01T10:00:00Z")
+        );
+        assert_eq!(
+            "2026-01-01T05:00:00\u{2212}05:00"
+                .parse::<Timestamp>()
+                .unwrap(),
+            at("2026-01-01T10:00:00Z")
+        );
+        assert!(Timestamp::parse_rfc3339("2026-01-01T00:00:00+24:00").is_none());
+        assert!("2026-01-01T00:00:00+99:00".parse::<Timestamp>().is_err());
+        assert!("2026-01-01X00:00:00Z".parse::<Timestamp>().is_err());
+        assert!("2026-01-01T25:00:00Z".parse::<Timestamp>().is_err());
+        assert!(Timestamp::parse_rfc3339("2026-01-01X00:00:00Z").is_none());
+        let with_frac = Timestamp::parse_rfc3339("2026-01-01T00:00:00.123456789-02:00").unwrap();
+        assert_eq!(with_frac.to_rfc3339_z(), "2026-01-01T02:00:00.123456789Z");
+
+        // Comprehensive invalid date/timestamp/RFC 3339 inputs covering chrono_text error paths.
+        for bad_date in [
+            "",
+            "abc",
+            "2026",
+            "2026-01",
+            "2026-13-01",
+            "2026-01-32",
+            "+99999999999999999999-01-01",
+            "-99999999999999999999-01-01",
+            "2026-01-01 trailing",
+            "99999-01-01",
+            "-99999-01-01",
+        ] {
+            assert!(
+                bad_date.parse::<Date>().is_err(),
+                "expected err for {bad_date}"
+            );
+            assert!(
+                Date::parse_ymd(bad_date).is_none(),
+                "expected none for {bad_date}"
+            );
+        }
+        assert!(Date::parse_ymd("2026 -01-01").is_none());
+        assert!(Date::parse_ymd("2026-01-01 ").is_none());
+
+        for bad_ts in [
+            "",
+            "2026-01-01",
+            "2026-01-01T",
+            "2026-01-01T10",
+            "2026-01-01T10:20",
+            "2026-01-01T10:60:00Z",
+            "2026-01-01T10:00:61Z",
+            "2026-01-01T10:00:00.Z",
+            "2026-01-01T10:00:00",
+            "2026-01-01T10:00:00+1:00",
+            "2026-01-01T10:00:00+01:99",
+            "2026-01-01T10:00:00+01",
+            "2026-01-01T10:00:00+01:0",
+            "2026-01-01T10:00:00Z extra",
+            "2026-01-01T10:00:00+0100",
+            "2026-13-01T10:00:00Z",
+            "2026-01-01T10:00:00?",
+        ] {
+            assert!(
+                Timestamp::parse_rfc3339(bad_ts).is_none(),
+                "expected rfc3339 none for {bad_ts}"
+            );
+            if !matches!(
+                bad_ts,
+                "2026-01-01T10:00:00+0100" | "2026-01-01T10:00:00+01"
+            ) {
+                assert!(
+                    bad_ts.parse::<Timestamp>().is_err(),
+                    "expected ts err for {bad_ts}"
+                );
+            }
+        }
+    }
 }

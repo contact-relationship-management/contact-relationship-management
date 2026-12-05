@@ -117,6 +117,8 @@ export default {
   "import.source": "名单来源",
   "import.obtained": "名单获取日期",
   "import.skipDup": "跳过看起来像已知联系人的行",
+  "import.duplicatesPartial":
+    "重复项检查范围有限。未标记的行仍可能与现有记录匹配。",
   "import.commit": "导入有效行",
   "import.done.other": "已导入 {count} 条线索。未为其记录任何同意。",
   "import.undo": "撤销此次导入",
@@ -489,6 +491,7 @@ export default {
   "wf.title": "工作流规则",
   "wf.hint":
     "规则由触发器、条件和一个简短的操作列表组成。这里不会运行代码，也不会调用网址。",
+  "wf.adminOnly": "只有管理员可以查看或更改工作流规则。",
   "wf.new": "新建工作流",
   "wf.name": "名称",
   "wf.enabled": "开启",

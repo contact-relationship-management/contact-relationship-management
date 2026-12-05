@@ -136,6 +136,8 @@ export default {
   "import.obtained": "Data em que a lista foi obtida",
   "import.skipDup":
     "Deixar de fora linhas parecidas com alguém que já conhecemos",
+  "import.duplicatesPartial":
+    "A verificação de duplicados foi limitada. Uma linha não assinalada ainda pode corresponder a um registo existente.",
   "import.commit": "Importar as linhas válidas",
   "import.done.one":
     "{count} lead importado. Nenhum consentimento está registrado para ele.",
@@ -542,6 +544,8 @@ export default {
   "wf.title": "Regras de fluxo de trabalho",
   "wf.hint":
     "Uma regra é um gatilho, condições e uma lista curta de ações. Nada aqui executa código nem chama um endereço web.",
+  "wf.adminOnly":
+    "Só um administrador pode ver ou alterar as regras de fluxo de trabalho.",
   "wf.new": "Novo fluxo de trabalho",
   "wf.name": "Nome",
   "wf.enabled": "Ativo",

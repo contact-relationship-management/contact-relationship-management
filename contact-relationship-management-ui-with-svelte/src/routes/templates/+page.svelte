@@ -53,18 +53,27 @@
 
   // Render the draft as it is typed, a moment after the last change.
   $effect(() => {
+    let active = true;
     const draft = { subject, body, fallbacks: clean(fallbacks), language: language.trim() || null };
     const missing = [...blank];
     const timer = setTimeout(async () => {
       try {
-        preview = await previewTemplate(draft, missing);
-        previewError = null;
+        const next = await previewTemplate(draft, missing);
+        if (active) {
+          preview = next;
+          previewError = null;
+        }
       } catch (cause) {
-        preview = null;
-        previewError = errorMessage(cause);
+        if (active) {
+          preview = null;
+          previewError = errorMessage(cause);
+        }
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   });
 
   const clean = (all: Record<string, string>) =>

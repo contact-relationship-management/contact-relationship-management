@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { api, newIdempotencyKey } from "#lib/api/client.js";
+import { describe, expect, it, vi } from "vitest";
+import { api, newIdempotencyKey, readerZone } from "#lib/api/client.js";
 
 type Call = { url: string; init: RequestInit };
 
@@ -70,5 +70,43 @@ describe("Idempotency-Key", () => {
     const keys = new Set(Array.from({ length: 50 }, newIdempotencyKey));
     expect(keys.size).toBe(50);
     for (const k of keys) expect(k).toMatch(/^[\x21-\x7e]{1,255}$/);
+  });
+
+  it("falls back when crypto.randomUUID or crypto is unavailable", () => {
+    const origCrypto = globalThis.crypto;
+    try {
+      Object.defineProperty(globalThis, "crypto", {
+        configurable: true,
+        value: {
+          getRandomValues: (arr: Uint8Array) => {
+            arr.fill(0xab);
+            return arr;
+          },
+        },
+      });
+      expect(newIdempotencyKey()).toBe("ab".repeat(16));
+
+      Object.defineProperty(globalThis, "crypto", {
+        configurable: true,
+        value: undefined,
+      });
+      expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      Object.defineProperty(globalThis, "crypto", {
+        configurable: true,
+        value: origCrypto,
+      });
+    }
+  });
+
+  it("returns null from readerZone when Intl.DateTimeFormat throws", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => {
+      throw new Error("no icu");
+    });
+    try {
+      expect(readerZone()).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -5,18 +5,23 @@
 //! Every message carries a link that withdraws the recipient's marketing
 //! consent. The link holds no secret of the recipient's: it is the contact
 //! and campaign identifiers plus an HMAC-SHA256 tag, so it cannot be forged
-//! or enumerated. It carries no expiry, because a recipient must be able to
+//! or enumerated. Its first byte names the format, and so the algorithm, and the
+//! next four the key (CRM-R116); a key that has been replaced still verifies while
+//! it is listed in `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS`, and links sent
+//! before links named anything still verify under any listed key. It carries no expiry, because a recipient must be able to
 //! unsubscribe from an old message. The withdrawal itself is the ordinary
 //! consent change (append-only history, enrolments exited, audited).
 
 use std::sync::{Arc, RwLock};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
 use uuid::Uuid;
 
-type Tag = Hmac<Sha256>;
+use crate::rules::digest;
+
+/// The token format: version 2 is HMAC-SHA-256 over the version, the key id and the identifiers.
+/// A version 1 token had neither: 32 bytes of identifiers and 32 of tag.
+const VERSION: u8 = 2;
 
 /// Shortest accepted `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET`.
 const MIN_SECRET: usize = 32;
@@ -25,6 +30,8 @@ const MIN_SECRET: usize = 32;
 #[derive(Clone)]
 pub struct Unsubscriber {
     secret: Vec<u8>,
+    /// Replaced secrets, accepted and never signed with.
+    previous: Vec<Vec<u8>>,
     base: String,
 }
 
@@ -33,6 +40,7 @@ impl std::fmt::Debug for Unsubscriber {
         f.debug_struct("Unsubscriber")
             .field("base", &self.base)
             .field("secret", &"<redacted>")
+            .field("previous", &self.previous.len())
             .finish()
     }
 }
@@ -68,40 +76,86 @@ impl Unsubscriber {
         }
         Ok(Self {
             secret: secret.as_bytes().to_vec(),
+            previous: Vec::new(),
             base,
         })
     }
 
-    /// `None` when the key is refused, which HMAC does for no length; the token then fails closed.
-    fn mac(&self, payload: &[u8]) -> Option<Tag> {
-        let mut mac = Tag::new_from_slice(&self.secret).ok()?;
-        mac.update(payload);
-        Some(mac)
+    /// Also accept links signed with `secrets` (comma-separated), which have been replaced.
+    ///
+    /// # Errors
+    ///
+    /// A message when one is shorter than a secret may be.
+    pub fn with_previous(mut self, secrets: &str) -> Result<Self, String> {
+        for secret in secrets.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if secret.len() < MIN_SECRET {
+                return Err(format!(
+                    "every CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS entry must be at least {MIN_SECRET} characters"
+                ));
+            }
+            self.previous.push(secret.as_bytes().to_vec());
+        }
+        Ok(self)
     }
 
-    /// The token for one recipient of one campaign.
+    fn keys(&self) -> impl Iterator<Item = &[u8]> {
+        std::iter::once(self.secret.as_slice()).chain(self.previous.iter().map(Vec::as_slice))
+    }
+
+    /// Names a key without revealing it: the first bytes of a MAC of a fixed label under it.
+    fn key_id(secret: &[u8]) -> Option<[u8; 4]> {
+        let [a, b, c, d, ..] = digest::hmac_sha256(secret, &[b"crm-unsubscribe-key-id"])?;
+        Some([a, b, c, d])
+    }
+
+    /// The token for one recipient of one campaign. Empty when the key is refused, which HMAC does
+    /// for no length; no one's token is empty.
     #[must_use]
     pub fn token(&self, contact: Uuid, campaign: Uuid) -> String {
-        let mut payload = Vec::with_capacity(32);
-        payload.extend_from_slice(contact.as_bytes());
-        payload.extend_from_slice(campaign.as_bytes());
-        let Some(mac) = self.mac(&payload) else {
+        let Some(kid) = Self::key_id(&self.secret) else {
             return String::new();
         };
-        payload.extend_from_slice(&mac.finalize().into_bytes());
-        URL_SAFE_NO_PAD.encode(payload)
+        let mut signed = vec![VERSION];
+        signed.extend_from_slice(&kid);
+        signed.extend_from_slice(contact.as_bytes());
+        signed.extend_from_slice(campaign.as_bytes());
+        let Some(tag) = digest::hmac_sha256(&self.secret, &[&signed]) else {
+            return String::new();
+        };
+        signed.extend_from_slice(&tag);
+        URL_SAFE_NO_PAD.encode(signed)
     }
 
     /// The contact and campaign a genuine token names, or `None` when it is
-    /// malformed or its tag does not verify (compared in constant time).
+    /// malformed, names a format or key not accepted here, or its tag does not
+    /// verify (compared in constant time).
     #[must_use]
     pub fn verify(&self, token: &str) -> Option<(Uuid, Uuid)> {
         let bytes = URL_SAFE_NO_PAD.decode(token).ok()?;
-        if bytes.len() != 32 + 32 {
-            return None;
-        }
-        let (payload, tag) = bytes.split_at(32);
-        self.mac(payload)?.verify_slice(tag).ok()?;
+        let (signed, tag) = bytes.split_at_checked(bytes.len().checked_sub(32)?)?;
+        let payload = match signed.len() {
+            // Version 1, sent before links named their format and key.
+            32 => {
+                self.keys()
+                    .find(|key| digest::hmac_sha256_verify(key, &[signed], tag))?;
+                signed
+            }
+            37 => {
+                let (head, payload) = signed.split_at_checked(5)?;
+                let (version, kid) = head.split_first()?;
+                if *version != VERSION {
+                    return None;
+                }
+                let key = self
+                    .keys()
+                    .find(|key| Self::key_id(key).is_some_and(|id| id == kid))?;
+                if !digest::hmac_sha256_verify(key, &[signed], tag) {
+                    return None;
+                }
+                payload
+            }
+            _ => return None,
+        };
         let (contact, campaign) = payload.split_at_checked(16)?;
         let contact = Uuid::from_slice(contact).ok()?;
         let campaign = Uuid::from_slice(campaign).ok()?;
@@ -158,7 +212,14 @@ pub fn init(smtp_mode: bool, production: bool) -> Result<(), String> {
     let secret = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET").ok();
     let url = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_URL").ok();
     match (secret, url) {
-        (Some(secret), Some(url)) => install(Some(Unsubscriber::new(&secret, &url, production)?)),
+        (Some(secret), Some(url)) => {
+            let previous =
+                std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS")
+                    .unwrap_or_default();
+            install(Some(
+                Unsubscriber::new(&secret, &url, production)?.with_previous(&previous)?,
+            ));
+        }
         (None, None) if !smtp_mode => install(None),
         _ => {
             return Err(
@@ -232,10 +293,58 @@ mod tests {
         assert!(Unsubscriber::new(SECRET, "http://x.test", true).is_err());
         assert!(Unsubscriber::new(SECRET, "http://localhost:1241", false).is_ok());
         assert!(Unsubscriber::new(SECRET, "ftp://x.test", false).is_err());
+        assert!(Unsubscriber::new(SECRET, "https://x.test /bad", true).is_err());
+    }
+
+    #[test]
+    fn install_and_current_round_trip() {
+        let prev = current();
+        install(Some(make()));
+        assert!(current().is_some());
+        install(None);
+        assert!(current().is_none());
+        if let Some(arc) = prev {
+            install(Some((*arc).clone()));
+        }
     }
 
     #[test]
     fn debug_hides_the_secret() {
         assert!(!format!("{:?}", make()).contains(SECRET));
+    }
+
+    /// CRM-R116: a link sent before links named anything, and one signed with a replaced secret,
+    /// still work; an unknown format or key does not.
+    #[test]
+    fn old_links_survive_the_new_format_and_a_new_secret() {
+        let (contact, campaign) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut version_one = Vec::new();
+        version_one.extend_from_slice(contact.as_bytes());
+        version_one.extend_from_slice(campaign.as_bytes());
+        let tag = digest::hmac_sha256(SECRET.as_bytes(), &[&version_one]).unwrap();
+        version_one.extend_from_slice(&tag);
+        let version_one = URL_SAFE_NO_PAD.encode(version_one);
+        let version_two = make().token(contact, campaign);
+
+        let rotated = Unsubscriber::new(&SECRET.replace('0', "9"), "https://x.test", true).unwrap();
+        for token in [&version_one, &version_two] {
+            assert_eq!(make().verify(token), Some((contact, campaign)));
+            assert_eq!(rotated.verify(token), None, "the old secret is not listed");
+            let kept = rotated
+                .clone()
+                .with_previous(&format!(" {SECRET} ,"))
+                .unwrap();
+            assert_eq!(kept.verify(token), Some((contact, campaign)));
+        }
+
+        let mut bytes = URL_SAFE_NO_PAD.decode(&version_two).unwrap();
+        assert_eq!(bytes[0], VERSION);
+        // A format this build does not know, tagged correctly under a known key.
+        bytes[0] = 3;
+        bytes.truncate(37);
+        let tag = digest::hmac_sha256(SECRET.as_bytes(), &[&bytes]).unwrap();
+        bytes.extend_from_slice(&tag);
+        assert_eq!(make().verify(&URL_SAFE_NO_PAD.encode(bytes)), None);
+        assert!(rotated.with_previous("short").is_err());
     }
 }

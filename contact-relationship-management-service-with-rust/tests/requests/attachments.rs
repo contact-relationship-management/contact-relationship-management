@@ -264,3 +264,48 @@ async fn subject_access_lists_the_files_and_erasure_deletes_them() {
     })
     .await;
 }
+
+async fn queued(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query(sqlx::AssertSqlSafe(
+        "SELECT count(*) AS n FROM attachment_removals".to_string(),
+    ))
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .try_get::<i64, _>("n")
+    .unwrap()
+}
+
+/// CRM-T325: with the volume away at the time of an erasure, the removal is remembered and done
+/// when it is back; an absent volume never counts as an absent file.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_file_that_could_not_be_removed_is_retried_until_it_is_gone() {
+    let dir = Dir::new();
+    let path = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| s.attachment_dir = Some(path));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let contact = seed_contact!(&request, "Away Volume").await;
+        upload!(&request, contact, "a.txt", b"first".to_vec()).assert_status_ok();
+        let away = Dir(dir.0.with_extension("away"));
+        std::fs::rename(&dir.0, &away.0).unwrap();
+
+        let erased: Value = request
+            .post(&format!("/api/contacts/{contact}/erase"))
+            .await
+            .json();
+        assert_eq!(erased["files_not_removed"], 1, "{erased}");
+        assert_eq!(queued(pool).await, 1);
+        let retry = contact_relationship_management::attachments::retry_removals;
+        assert_eq!(retry(pool, &dir.0).await.unwrap(), 1, "still away");
+
+        std::fs::rename(&away.0, &dir.0).unwrap();
+        assert_eq!(dir.files(), 1);
+        assert_eq!(retry(pool, &dir.0).await.unwrap(), 0);
+        assert_eq!(dir.files(), 0);
+        assert_eq!(queued(pool).await, 0);
+    })
+    .await;
+}

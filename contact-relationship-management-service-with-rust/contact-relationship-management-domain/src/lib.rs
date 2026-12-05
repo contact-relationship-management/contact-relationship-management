@@ -71,5 +71,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod hostile;
+#[cfg(test)]
+mod hostile_input_tests;
 pub mod rules;
 pub mod time;

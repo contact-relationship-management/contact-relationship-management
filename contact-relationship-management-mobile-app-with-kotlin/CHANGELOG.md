@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Signing out clears the contacts, deals, tickets, search text and log draft held in memory, and an answer to a request made before a sign-in or sign-out is discarded (CRM-T342).
+- The app compiles again: an edit to the log form takes a new `Idempotency-Key`, a retry keeps it (CRM-T364).
 - First version (CRM-T303, spec/mobile-apps): contacts with a name filter, a contact's details, activities, deals and
   tickets, logging an activity with an `Idempotency-Key`, deals by pipeline and stage, tickets with SLA breach badges,
   a demo-server warning, and OIDC sign-in with PKCE in the browser. Records are kept in memory only; the server URL, the

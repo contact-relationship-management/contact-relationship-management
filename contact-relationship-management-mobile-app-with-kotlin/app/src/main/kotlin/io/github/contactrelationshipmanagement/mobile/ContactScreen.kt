@@ -128,14 +128,16 @@ fun LogActivityScreen(model: CrmViewModel, pid: String) {
             required = true,
             requiredLabel = stringResource(R.string.required),
         ) { semantics ->
-            OutlinedTextField(
-                form.summary,
-                model::setLogSummary,
-                isError = summaryError != null,
-                minLines = 3,
-                keyboardOptions = NoAutocorrect,
-                modifier = semantics.fillMaxWidth().focusRequester(summaryFocus).noKeyboardLearning(),
-            )
+            NoKeyboardLearning {
+                OutlinedTextField(
+                    form.summary,
+                    model::setLogSummary,
+                    isError = summaryError != null,
+                    minLines = 3,
+                    keyboardOptions = NoAutocorrect,
+                    modifier = semantics.fillMaxWidth().focusRequester(summaryFocus),
+                )
+            }
         }
         Button(onClick = { model.sendLog(pid) }, enabled = !form.sending) {
             Text(stringResource(if (form.error != null) R.string.retry else R.string.log_send))

@@ -80,11 +80,34 @@ fn the_policy_comes_from_the_file_or_inline_and_falls_back_to_the_default() {
 
 #[test]
 #[serial]
-fn a_reload_swaps_the_live_policy() {
+fn a_reload_swaps_the_live_policy_and_keeps_previous_on_error() {
     let _restore = Restore;
-    use_file(Some(&file(CUSTOM)), None);
+    let custom = Policy::from_json(CUSTOM).unwrap();
+    let path = file(CUSTOM);
+    use_file(Some(&path), None);
     reload_policy();
-    assert_eq!(*policy().current(), Policy::from_json(CUSTOM).unwrap());
+    assert_eq!(*policy().current(), custom);
+
+    // A corrupted or unreadable policy file during reload must keep the previous policy
+    // rather than silently failing open to `Policy::default_policy()`.
+    std::fs::write(&path, "{ not valid json").unwrap();
+    reload_policy();
+    assert_eq!(
+        *policy().current(),
+        custom,
+        "corrupted policy file must keep previous policy"
+    );
+    use_file(
+        Some(std::path::Path::new("/nonexistent/crm/policy.json")),
+        None,
+    );
+    reload_policy();
+    assert_eq!(
+        *policy().current(),
+        custom,
+        "unreadable policy file must keep previous policy"
+    );
+
     use_file(None, None);
     reload_policy();
     assert_eq!(*policy().current(), Policy::default_policy());

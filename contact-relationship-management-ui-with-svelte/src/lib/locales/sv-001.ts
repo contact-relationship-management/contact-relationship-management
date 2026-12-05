@@ -127,6 +127,8 @@ export default {
   "import.source": "Varifrån listan kommer",
   "import.obtained": "Datum då listan erhölls",
   "import.skipDup": "Utelämna rader som liknar någon vi redan känner till",
+  "import.duplicatesPartial":
+    "Dubblettkontrollen var begränsad. En rad utan markering kan ändå motsvara en post du redan har.",
   "import.commit": "Importera de giltiga raderna",
   "import.done.one":
     "{count} lead importerades. Inget samtycke är registrerat för den.",
@@ -529,6 +531,8 @@ export default {
   "wf.title": "Arbetsflödesregler",
   "wf.hint":
     "En regel består av en utlösare, villkor och en kort lista med åtgärder. Ingenting här kör kod eller anropar en webbadress.",
+  "wf.adminOnly":
+    "Endast en administratör kan se eller ändra arbetsflödesregler.",
   "wf.new": "Nytt arbetsflöde",
   "wf.name": "Namn",
   "wf.enabled": "På",

@@ -122,6 +122,7 @@ public object Oidc {
         } catch (_: URISyntaxException) {
             return false
         }
+        if (uri.rawUserInfo != null || uri.rawFragment != null) return false
         val host = uri.host?.lowercase() ?: return false
         return when (uri.scheme?.lowercase()) {
             "https" -> true
@@ -146,10 +147,14 @@ public object Oidc {
 
     private fun parseQuery(query: String?): Map<String, String> {
         if (query.isNullOrEmpty()) return emptyMap()
-        return query.split("&").filter { it.isNotEmpty() }.associate { part ->
-            val key = part.substringBefore("=")
-            val value = if ('=' in part) part.substringAfter("=") else ""
-            URLDecoder.decode(key, StandardCharsets.UTF_8) to URLDecoder.decode(value, StandardCharsets.UTF_8)
+        return try {
+            query.split("&").filter { it.isNotEmpty() }.associate { part ->
+                val key = part.substringBefore("=")
+                val value = if ('=' in part) part.substringAfter("=") else ""
+                URLDecoder.decode(key, StandardCharsets.UTF_8) to URLDecoder.decode(value, StandardCharsets.UTF_8)
+            }
+        } catch (_: IllegalArgumentException) {
+            emptyMap()
         }
     }
 }

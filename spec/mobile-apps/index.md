@@ -36,6 +36,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
 - **MOB-2 Tokens are held in memory.** The access token lives in the process and goes when the app ends; the user signs
   in again. A refresh token is not requested (`offline_access` is not asked for). Keeping a token in the Keychain or the
   Android Keystore is a later task, for a deployer who asks for it.
+  Signing out, or a change that signs out, also drops the records, the search text and the log draft held in memory,
+  and what a request or sign-in started before it brings back is ignored (Android CRM-T342, iOS CRM-T381).
 - **MOB-3 The server URL is checked, never corrected.** The issuer URL is checked the same way. It must parse, have a host, carry no user,
   password, query or fragment, and use `https`, or `http` to `localhost`, `127.0.0.1`, `::1` or (Android emulator) `10.0.2.2`. Anything else
   is an error shown at the field; the app does not add a scheme, strip a path or swap `http` for `https`. A trailing
@@ -82,7 +84,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   - *Managed.* A deployer may supply the server URL, the issuer and the client ID as managed app configuration (iOS
     `com.apple.configuration.managed`, Android application restrictions). A value supplied that way is shown and cannot be
     edited in the app, and it passes the MOB-3 check like a typed one: one that fails is an error at start-up, not
-    replaced by a default or by a typed value (RCA-IN-2). Removing the configuration returns the settings to what the user
+    replaced by a default or by a typed value (RCA-IN-2). A change of
+    the server, the issuer or the client ID signs the user out (CRM-T369). Removing the configuration returns the settings to what the user
     typed. Wiping an app's data, blocking copy to other apps and requiring a passcode are the device management's to
     enforce; the app does not implement or weaken them.
   - *Personal.* The user types the settings, as now. MOB-1 and MOB-2 are what make a personal device acceptable: no

@@ -40,7 +40,10 @@ describe("verify load", () => {
       url: new URL("http://localhost/verify?token=abc"),
       cookies,
     } as unknown as Parameters<typeof load>[0]);
-    expect(result).toEqual({ error: "serviceUnavailable" });
+    expect(result).toEqual({
+      error: "serviceUnavailable",
+      title: "Sign-in link — Contact Relationship Management",
+    });
   });
 
   it("returns invalidToken when the upstream responds not-ok", async () => {

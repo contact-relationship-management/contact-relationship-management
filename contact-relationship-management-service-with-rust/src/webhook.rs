@@ -7,8 +7,7 @@
 //! a replay is harmless because each (message, event) is recorded once.
 
 use crate::rules::absent::OrEmpty;
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use crate::rules::digest;
 
 /// How far the timestamp may be from now, in seconds.
 pub const TOLERANCE_SECS: i64 = 300;
@@ -22,30 +21,13 @@ pub fn secret() -> Option<String> {
     crate::settings::current().webhook_secret.clone()
 }
 
-/// `None` when the key is refused, which HMAC does for no length; a caller then fails closed.
-fn tag(secret: &str, timestamp: &str, body: &[u8]) -> Option<Hmac<Sha256>> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
-    mac.update(timestamp.as_bytes());
-    mac.update(b".");
-    mac.update(body);
-    Some(mac)
-}
-
 /// The signature header value for a request (used by tests and by a sender). Empty when the key
 /// is refused, which no receiver accepts.
 #[must_use]
 pub fn sign(secret: &str, timestamp: &str, body: &[u8]) -> String {
-    tag(secret, timestamp, body).map_or_else(String::new, |mac| {
-        format!("sha256={}", hex(&mac.finalize().into_bytes()))
-    })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
+    let parts: [&[u8]; 3] = [timestamp.as_bytes(), b".", body];
+    digest::hmac_sha256(secret.as_bytes(), &parts)
+        .map_or_else(String::new, |mac| format!("sha256={}", digest::hex(&mac)))
 }
 
 /// Whether the request is authentic and fresh.
@@ -67,7 +49,8 @@ pub fn verify(secret: &str, timestamp: &str, signature: &str, body: &[u8], now: 
     else {
         return false;
     };
-    tag(secret, timestamp.trim(), body).is_some_and(|mac| mac.verify_slice(&given).is_ok())
+    let parts: [&[u8]; 3] = [timestamp.trim().as_bytes(), b".", body];
+    digest::hmac_sha256_verify(secret.as_bytes(), &parts, &given)
 }
 
 /// Whether a request to a signed webhook is authentic: `None` when no secret is configured (the
@@ -112,23 +95,19 @@ pub fn presented(authorization: Option<&str>, token_header: Option<&str>) -> Vec
 
 /// HMAC of a credential under the secret, so a comparison is over fixed-size
 /// digests whatever the credential's length.
-fn credential_mac(secret: &str, credential: &str) -> Option<Hmac<Sha256>> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
-    mac.update(b"token.");
-    mac.update(credential.as_bytes());
-    Some(mac)
+fn credential_parts(credential: &str) -> [&[u8]; 2] {
+    [b"token.", credential.as_bytes()]
 }
 
 /// Whether any presented credential is the secret (compared in constant time).
 #[must_use]
 pub fn token_ok(secret: &str, presented: &[String]) -> bool {
-    let Some(expected) = credential_mac(secret, secret).map(|mac| mac.finalize().into_bytes())
-    else {
+    let key = secret.as_bytes();
+    let Some(expected) = digest::hmac_sha256(key, &credential_parts(secret)) else {
         return false;
     };
     presented.iter().fold(false, |ok, candidate| {
-        ok | credential_mac(secret, candidate)
-            .is_some_and(|mac| mac.verify_slice(&expected).is_ok())
+        ok | digest::hmac_sha256_verify(key, &credential_parts(candidate), &expected)
     })
 }
 
@@ -182,5 +161,12 @@ mod tests {
         assert!(!verify(S, "0", "sha256=zz", b"", 0));
         assert!(!verify(S, "0", "sha256=abc", b"", 0));
         assert!(!verify(S, "0", "sha256=é", b"", 0));
+    }
+
+    #[test]
+    fn signed_request_returns_none_when_no_secret_is_configured() {
+        if secret().is_none() {
+            assert_eq!(signed_request(&axum::http::HeaderMap::new(), b"{}"), None);
+        }
     }
 }

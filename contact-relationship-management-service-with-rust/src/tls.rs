@@ -1,0 +1,110 @@
+//! The TLS provider of the process (CRM-R112, CRM-D29): `rustls` over `aws-lc-rs`, whose first
+//! key-exchange group is the post-quantum hybrid `X25519MLKEM768`.
+//!
+//! The group list is `rustls`'s own default: the hybrid first and the classical groups kept after
+//! it, so an older peer still connects. Nothing here pins or reorders it.
+//!
+//! **What this does not cover.** The HTTP clients, the SMTP sender and the Redis connections take
+//! the process default, so they offer the hybrid. **The PostgreSQL connection does not:** `axa`
+//! and its adapters turn on `sqlx`'s `ring` backend, which `sqlx` prefers over any other and
+//! which has no post-quantum group. See `spec/post-quantum-cryptography/inventory.md`.
+
+use rustls::crypto::CryptoProvider;
+
+/// The provider this service installs: `aws-lc-rs` with `rustls`'s default groups.
+#[must_use]
+pub fn provider() -> CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
+/// Make [`provider`] the process default.
+///
+/// Call it first in `main`: `axa` and the token verifier each install `ring` if nothing is
+/// installed yet, and the first installation is the one that stays. Calling it again is harmless.
+pub fn install_provider() {
+    // An error means a default is installed already.
+    let _ = provider().install_default();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use rustls::crypto::CryptoProvider;
+    use rustls::pki_types::{PrivatePkcs8KeyDer, ServerName};
+    use rustls::{ClientConfig, NamedGroup, RootCertStore, ServerConfig};
+    use rustls::{ClientConnection, ServerConnection};
+
+    use super::provider;
+
+    /// The group a client with this service's provider agrees with a server that has `server`'s.
+    fn negotiated(server: CryptoProvider) -> NamedGroup {
+        let signed = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        let cert = signed.cert.der().clone();
+        let key = PrivatePkcs8KeyDer::from(signed.signing_key.serialize_der());
+        let mut roots = RootCertStore::empty();
+        roots.add(cert.clone()).unwrap();
+        let client_config = ClientConfig::builder_with_provider(Arc::new(provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let server_config = ServerConfig::builder_with_provider(Arc::new(server))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key.into())
+            .unwrap();
+        let name = ServerName::try_from("localhost").unwrap();
+        let mut client = ClientConnection::new(Arc::new(client_config), name).unwrap();
+        let mut server = ServerConnection::new(Arc::new(server_config)).unwrap();
+        for _ in 0..8 {
+            let mut wire = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut wire).unwrap();
+            }
+            let mut unread = wire.as_slice();
+            while !unread.is_empty() {
+                server.read_tls(&mut unread).unwrap();
+                server.process_new_packets().unwrap();
+            }
+            let mut wire = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut wire).unwrap();
+            }
+            let mut unread = wire.as_slice();
+            while !unread.is_empty() {
+                client.read_tls(&mut unread).unwrap();
+                client.process_new_packets().unwrap();
+            }
+            if !client.is_handshaking() && !server.is_handshaking() {
+                break;
+            }
+        }
+        assert!(!client.is_handshaking(), "the handshake did not finish");
+        client.negotiated_key_exchange_group().unwrap().name()
+    }
+
+    #[test]
+    fn the_hybrid_group_is_negotiated() {
+        assert_eq!(negotiated(provider()), NamedGroup::X25519MLKEM768);
+    }
+
+    /// An older peer is not refused: `ring` has no post-quantum group.
+    #[test]
+    fn a_classical_peer_still_connects() {
+        assert_eq!(
+            negotiated(rustls::crypto::ring::default_provider()),
+            NamedGroup::X25519
+        );
+    }
+
+    /// The installation only holds if it comes before anything else can install `ring`.
+    #[test]
+    fn main_installs_the_provider_before_the_app_runs() {
+        let main = include_str!("bin/main.rs");
+        let install = main.find("tls::install_provider()").expect("not installed");
+        let run = main.find("App::run(").expect("no App::run");
+        assert!(install < run);
+    }
+}

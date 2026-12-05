@@ -483,22 +483,54 @@ async fn shares(conn: &mut PgConnection, deal: Uuid) -> Result<Vec<Share>> {
     .collect()
 }
 
-async fn deal_exists(conn: &mut PgConnection, deal: Uuid) -> Result<()> {
-    sqlx::query_scalar!(
-        "SELECT 1 AS \"one!\" FROM deals WHERE pid = $1 AND deleted_at IS NULL",
-        deal
-    )
-    .fetch_optional(conn)
-    .await?
-    .map(|_| ())
-    .ok_or(Error::NotFound)
+/// Check that `deal` exists and `caller` is allowed `action` on it; when `need_unmasked` is true,
+/// also refuse callers whose read of the deal is masked (clawbacks expose/oracle deal amounts).
+async fn authorize_deal(
+    conn: &mut PgConnection,
+    caller: &MaybeAuthUser,
+    deal_pid: Uuid,
+    action: authentication_verifier::Action,
+    need_unmasked: bool,
+) -> Result<()> {
+    let deal = crate::models::rows::deal(&mut *conn, deal_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let attrs = crate::auth::deal_resource_attrs(&deal);
+    let obligations =
+        crate::auth::authorize_record(caller, action, &attrs).map_err(super::record_rejection)?;
+    if need_unmasked {
+        let masked = if action == authentication_verifier::Action::Read {
+            obligations.iter().any(|o| o == "mask")
+        } else {
+            crate::auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs)
+                .map_or(true, |obs| obs.iter().any(|o| o == "mask"))
+        };
+        if masked {
+            return Err(super::record_rejection((
+                axum::http::StatusCode::FORBIDDEN,
+                "deal clawbacks disclose deal amounts and need an unmasked read".to_string(),
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// `GET /api/quotas/splits/{pid}` — how a deal is credited. `404` for an unknown deal.
 #[debug_handler]
-async fn get_split(State(ctx): State<AppContext>, PidPath(pid): PidPath) -> Result<Response> {
+async fn get_split(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
     let mut conn = db::pool(&ctx).acquire().await?;
-    deal_exists(&mut conn, pid).await?;
+    authorize_deal(
+        &mut conn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Read,
+        false,
+    )
+    .await?;
     format::json(SplitView {
         deal_pid: pid,
         shares: shares(&mut conn, pid).await?,
@@ -546,7 +578,14 @@ async fn set_split(
     problems.finish()?;
     let who = owner_of(&caller)?;
     let mut txn = db::pool(&ctx).begin().await?;
-    deal_exists(&mut txn, pid).await?;
+    authorize_deal(
+        &mut txn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Write,
+        false,
+    )
+    .await?;
     sqlx::query!("DELETE FROM deal_splits WHERE deal_pid = $1", pid)
         .execute(&mut *txn)
         .await?;
@@ -586,6 +625,14 @@ async fn remove_split(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let mut txn = db::pool(&ctx).begin().await?;
+    authorize_deal(
+        &mut txn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Write,
+        false,
+    )
+    .await?;
     let gone = sqlx::query!("DELETE FROM deal_splits WHERE deal_pid = $1", pid)
         .execute(&mut *txn)
         .await?;
@@ -678,9 +725,20 @@ async fn clawbacks_of(conn: &mut PgConnection, deal: Uuid) -> Result<Vec<Clawbac
 /// `GET /api/quotas/clawbacks/{pid}` — what has been taken back on a deal. `404` for an unknown
 /// deal.
 #[debug_handler]
-async fn get_clawbacks(State(ctx): State<AppContext>, PidPath(pid): PidPath) -> Result<Response> {
+async fn get_clawbacks(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
     let mut conn = db::pool(&ctx).acquire().await?;
-    deal_exists(&mut conn, pid).await?;
+    authorize_deal(
+        &mut conn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Read,
+        true,
+    )
+    .await?;
     format::json(clawbacks_of(&mut conn, pid).await?)
 }
 
@@ -710,7 +768,14 @@ async fn set_clawback(
     problems.finish()?;
     let who = owner_of(&caller)?;
     let mut txn = db::pool(&ctx).begin().await?;
-    deal_exists(&mut txn, pid).await?;
+    authorize_deal(
+        &mut txn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Write,
+        true,
+    )
+    .await?;
     let Some((_, credit)) = credit_of(&mut txn, pid, &payload.owner_ref).await? else {
         return Err(super::unprocessable(
             "/owner_ref: the deal is not won, or does not credit that worker",
@@ -761,6 +826,14 @@ async fn remove_clawback(
 ) -> Result<Response> {
     query.owner_ref = user_ref::normalise(&query.owner_ref);
     let mut txn = db::pool(&ctx).begin().await?;
+    authorize_deal(
+        &mut txn,
+        &caller,
+        pid,
+        authentication_verifier::Action::Write,
+        true,
+    )
+    .await?;
     let gone = sqlx::query!(
         "DELETE FROM deal_clawbacks WHERE deal_pid = $1 AND owner_ref = $2",
         pid,

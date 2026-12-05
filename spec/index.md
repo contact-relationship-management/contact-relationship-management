@@ -65,6 +65,7 @@ them.
 | [arithmetic/index.md](arithmetic/index.md)         | Math must not panic: `checked_*` and `None`, never a panic or a wrap |
 | [audit.md](audit.md)                               | Audit trail, events, consent history                                    |
 | [architecture.md](architecture.md)                 | Editions, layering, pure-core rules, persistence                        |
+| [post-quantum-cryptography/inventory.md](post-quantum-cryptography/inventory.md) | What cryptography the project uses, and what is not covered (CRM-R112 to R114) |
 | [testing.md](testing.md)                           | Test strategy per edition                                               |
 | [regulatory.md](regulatory.md)                     | Demo status; data-protection and e-privacy (marketing consent) posture  |
 | [worldwide.md](worldwide.md)                       | Worldwide equity: CRM-R95 (confirmed), CRM-D19 (confirmed), audit, tasks; CRM-D21 (confirmed, in design.md) |

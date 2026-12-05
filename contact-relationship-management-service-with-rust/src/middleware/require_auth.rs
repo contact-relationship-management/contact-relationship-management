@@ -21,3 +21,22 @@ pub(crate) async fn require_auth_mw(req: Request, next: Next) -> Response {
         Err((status, msg)) => (status, msg).into_response(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Router, body::Body, http::Request, routing::get};
+    use tower::ServiceExt as _;
+
+    #[tokio::test]
+    async fn require_auth_middleware_allows_health_path() {
+        let app = Router::new()
+            .route("/health", get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(require_auth_mw));
+        let res = app
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), axum::http::StatusCode::OK);
+    }
+}

@@ -24,7 +24,7 @@ include = ["src/**/*", "migrations/**/*", ".sqlx/**/*", ".cargo/config.toml", "s
 
 [workspace.dependencies]
 # The shared plumbing. `sqlx`: `AppContext::db` is the `PgPool` (CRM-D24); `queue` is the Postgres job queue.
-axa = { version = "0.24.1", features = ["postgres-sqlx", "queue", "redis", "problem", "ratelimit", "cursor-pagination"] }
+axa = { version = "0.24.2", features = ["postgres-sqlx", "queue", "redis", "problem", "ratelimit", "cursor-pagination"] }
 
 [dependencies]
 axa = { workspace = true }
@@ -43,7 +43,7 @@ async-trait = { version = "0.1" }
 tower = { version = "0.5", features = ["util"] }
 axum = { version = "0.8" }
 tracing = { version = "0.1" }
-contact-relationship-management-matcher = "0.2.1"
+contact-relationship-management-matcher = "0.2.2"
 # Plain SQL, checked at build time against `.sqlx/` (CRM-D24). TLS to the database is rustls with
 # the webpki roots, the backend axa's own sqlx uses; it was enabled through SeaORM until CRM-T232.
 sqlx = { version = "0.9", default-features = false, features = [
@@ -60,7 +60,7 @@ sqlx = { version = "0.9", default-features = false, features = [
 # writes its `Timestamp` and `Date` as `timestamptz` and `date`.
 contact-relationship-management-domain = { version = "0.3.0", path = "contact-relationship-management-domain", features = ["postgres"] }
 # CRM-T258: instants, dates and zones. The bundled time-zone database, as the distroless image has none.
-jiff = { version = "1.0.0", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 url = "2.5"
 thiserror = "2.0"
 csv = "1.4"
@@ -83,7 +83,16 @@ reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "form",
 ] }
-# reqwest takes no bundled TLS provider; axa installs `ring` at boot and before each test (`axa::tls::install_provider`).
+# reqwest takes no bundled TLS provider. The binary installs `aws-lc-rs` first (CRM-R112, `src/tls.rs`); the tests keep
+# the `ring` that `axa::tls::install_provider` installs.
+# CRM-D29: the provider of the process, with the hybrid `X25519MLKEM768` first.
+rustls = { version = "0.23.46", default-features = false, features = [
+  "aws_lc_rs",
+  "logging",
+  "prefer-post-quantum",
+  "std",
+  "tls12",
+] }
 
 # Outbound SMTP for the real send path (CRM-T39). rustls with ring and bundled web PKI
 # roots; no OpenSSL.
@@ -101,9 +110,9 @@ lettre = { version = "0.11.24", default-features = false, features = [
 entity-ref = "0.2.1"
 
 # Offline PASETO v4.public verification + the shared ABAC engine.
-authentication-verifier = { version = "0.9.3", default-features = false }
+authentication-verifier = { version = "0.9.4", default-features = false }
 aes-gcm = "0.11"
-redis = { version = "1.8.1", default-features = false, features = ["tokio-comp", "connection-manager", "tokio-rustls-comp", "tls-rustls-webpki-roots"] }
+redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "connection-manager", "tokio-rustls-comp", "tls-rustls-webpki-roots"] }
 
 [features]
 # PASETO bearer verification (the family default): `Verifier`, the boot key
@@ -129,7 +138,7 @@ required-features = []
 contact-relationship-management-domain = { path = "contact-relationship-management-domain", features = ["postgres", "test-support"] }
 # A local OIDC provider so tests/keycloak_guard.rs can push a Keycloak access
 # token through the real guard without a Keycloak container. Tests only.
-authentication-verifier = { version = "0.9.3", default-features = false, features = ["test-idp"] }
+authentication-verifier = { version = "0.9.4", default-features = false, features = ["test-idp"] }
 axa-test = { version = "0.15.1" }
 # `TestServer` for the unit tests that serve a bare router (src/controllers).
 axum-test = { version = "21.1.0" }
@@ -142,6 +151,8 @@ tokio = { version = "1.54", default-features = false, features = [
   "test-util",
 ] }
 serial_test = { version = "4.0.1" }
+# A throwaway certificate for the in-memory handshake in `src/tls.rs` (CRM-R112).
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 # Mint PASETO v4.public tokens + a matching Ed25519 key set in-process so
 # the auth path is verified without the auth service or a network.
 ed25519-dalek = { version = "3.0.0" }

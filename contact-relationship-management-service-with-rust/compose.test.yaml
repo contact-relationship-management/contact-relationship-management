@@ -23,7 +23,6 @@ services:
     # Fully qualified: podman refuses a short name (or prompts for a
     # registry), which would hang an unattended run.
     image: docker.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
-    container_name: mxi-contact-relationship-management-test-db
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -35,7 +34,7 @@ services:
       # Override to run two services' databases side by side:
       #   TEST_DB_PORT=5433 podman compose -f compose.test.yaml up -d --wait
       # (then PG_PORT=5433 scripts/ci-check.sh test-db)
-      - "${TEST_DB_PORT:-5432}:5432"
+      - "127.0.0.1:${TEST_DB_PORT:-5432}:5432"
     volumes:
       # One shared init script rather than a copy per service; it enables
       # the extensions in template1, so every database created later
@@ -58,10 +57,9 @@ services:
       start_period: 5s
 
   redis:
-    image: docker.io/library/redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
-    container_name: mxi-contact-relationship-management-test-redis
+    image: docker.io/library/redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
     ports:
-      - "${TEST_REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${TEST_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s

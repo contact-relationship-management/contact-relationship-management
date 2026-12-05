@@ -252,7 +252,10 @@
 {#if stuck.error}
   <p class="error">{t("common.error")}: {stuck.error}</p>
 {:else if stuck.value}
-  <p class="muted small">{stuck.value.derivation}</p>
+  <p class="muted small">
+    {stuck.value.derivation}
+    {#if stuck.value.as_of}· {t("rpt.asOf")}: {formatDateTime(stuck.value.as_of)}{/if}
+  </p>
   <DataTable
     label={t("ticket.stuck")}
     columns={stuckColumns}

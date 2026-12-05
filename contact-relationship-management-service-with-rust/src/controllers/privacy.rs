@@ -68,13 +68,162 @@ pub(crate) struct SubjectAccessExport {
     attachments: Vec<super::attachments::AttachmentView>,
     /// The names of the tags on the contact, on contacts merged into it and on its leads (CRM-R47).
     tags: Vec<String>,
+    #[serde(flatten)]
+    across_merges: AcrossMerges,
+    /// What the export does not cover, and where to ask for it.
+    exclusions: [&'static str; 4],
+}
+
+/// What the contact, or a contact merged into it, is still named by (CRM-T382): the places the
+/// erasure deletes from that a merge does not move to the survivor.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AcrossMerges {
+    /// The records of the contacts merged into this one, through any number of merges.
+    merged_contacts: Vec<contacts::Model>,
     /// The employments the worker service told the CRM of (CRM-R92): the organization and the date.
     employments: Vec<crate::models::employments::Employment>,
     /// The last hire or leave the worker service told the CRM of, by organization, kept to put
     /// its events in order (CRM-R93).
     employment_last_events: Vec<crate::models::employments::LastEvent>,
-    /// What the export does not cover, and where to ask for it.
-    exclusions: [&'static str; 3],
+    form_submissions: Vec<FormSubmission>,
+    /// The working groups naming the contact, by name.
+    working_groups: Vec<String>,
+    /// Why mail to the contact's mailbox is stopped.
+    email_suppressions: Vec<Suppression>,
+    /// Alerts to the organization's users about the contact.
+    notifications: Vec<NotificationAbout>,
+    /// Automated actions run on the contact.
+    workflow_runs: Vec<WorkflowRunAbout>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct FormSubmission {
+    created_at: crate::time::Timestamp,
+    form: String,
+    purpose: String,
+    confirmation_sent_at: Option<crate::time::Timestamp>,
+    confirmed_at: Option<crate::time::Timestamp>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct Suppression {
+    created_at: crate::time::Timestamp,
+    reason: String,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct NotificationAbout {
+    created_at: crate::time::Timestamp,
+    kind: String,
+    recipient_ref: String,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct WorkflowRunAbout {
+    created_at: crate::time::Timestamp,
+    workflow_name: String,
+    trigger: String,
+    outcome: String,
+    reason: String,
+}
+
+/// The contact's pid and that of every contact merged into it, through any number of merges.
+async fn merge_chain(conn: &mut PgConnection, contact: Uuid) -> Result<Vec<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "WITH RECURSIVE chain(pid) AS (\
+           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not: a merged duplicate is the subject's */) \
+         SELECT pid AS \"pid!\" FROM chain",
+        contact,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn across_merges(
+    conn: &mut PgConnection,
+    contact: Uuid,
+    chain: &[Uuid],
+) -> Result<AcrossMerges> {
+    let merged_contacts = sqlx::query_as!(
+        contacts::Model,
+        "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
+         status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
+         \"consent_changed_at: crate::models::DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
+         crate::models::DateTimeWithTimeZone\", stakeholder_role, influence, interest, \
+         merged_into_pid, family_name, given_name, consent_jurisdiction FROM contacts \
+         WHERE pid = ANY($1) AND pid <> $2 /* deleted_at set or not: merged duplicates */ ORDER BY id",
+        chain,
+        contact,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut person_refs: Vec<String> = merged_contacts
+        .iter()
+        .map(|c| c.person_ref.clone())
+        .collect();
+    person_refs.extend(
+        sqlx::query_scalar!(
+            "SELECT person_ref FROM contacts WHERE pid = $1 /* deleted_at set or not */",
+            contact,
+        )
+        .fetch_all(&mut *conn)
+        .await?,
+    );
+    let form_submissions = sqlx::query_as!(
+        FormSubmission,
+        "SELECT created_at, form, purpose, confirmation_sent_at, confirmed_at \
+         FROM form_submissions WHERE contact_pid = ANY($1) ORDER BY id",
+        chain,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let working_groups = sqlx::query_scalar!(
+        "SELECT DISTINCT g.name FROM working_group_members m \
+         JOIN working_groups g ON g.pid = m.group_pid WHERE m.contact_pid = ANY($1) \
+         /* deleted_at set or not: a closed group still named the person */ ORDER BY g.name",
+        chain,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let email_suppressions = sqlx::query_as!(
+        Suppression,
+        "SELECT created_at, reason FROM email_suppressions WHERE contact_pid = ANY($1) \
+         ORDER BY created_at",
+        chain,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let notifications = sqlx::query_as!(
+        NotificationAbout,
+        "SELECT created_at, kind, recipient_ref FROM notifications \
+         WHERE subject_kind = 'contact' AND subject_pid = ANY($1) ORDER BY id",
+        chain,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let workflow_runs = sqlx::query_as!(
+        WorkflowRunAbout,
+        "SELECT created_at, workflow_name, trigger, outcome, reason FROM workflow_runs \
+         WHERE subject_kind = 'contact' AND subject_pid = ANY($1) ORDER BY id",
+        chain,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(AcrossMerges {
+        merged_contacts,
+        employments: crate::models::employments::of_contacts(&mut *conn, chain).await?,
+        employment_last_events: crate::models::employments::last_events_of(
+            &mut *conn,
+            &person_refs,
+        )
+        .await?,
+        form_submissions,
+        working_groups,
+        email_suppressions,
+        notifications,
+        workflow_runs,
+    })
 }
 
 /// `GET /api/contacts/{pid}/subject-access` — everything CRM holds
@@ -111,6 +260,7 @@ async fn subject_access(
     let cpid = contact.pid;
     // Every row keyed to the contact, deleted or not: a soft-deleted row is still the subject's.
     let mut conn = pool.acquire().await?;
+    let chain = merge_chain(&mut conn, cpid).await?;
     let export = SubjectAccessExport {
         as_of: crate::clock::now(),
         contact: contact.clone(),
@@ -123,18 +273,13 @@ async fn subject_access(
         ticket_movements: crate::models::ticket_movements::of_contact(&mut *conn, cpid).await?,
         ticket_reopenings: crate::models::ticket_movements::reopenings_of_contact(&mut *conn, cpid)
             .await?,
-        nurture_enrollments: rows::all_enrollments_of_contact(&mut *conn, cpid).await?,
+        nurture_enrollments: rows::all_enrollments_of_contacts(&mut *conn, &chain).await?,
         email_deliveries: rows::all_deliveries_of_contact(&mut *conn, cpid).await?,
         external_links: rows::all_links_of_subject(&mut *conn, cpid).await?,
         custom_fields: super::custom_fields::export_for(&mut conn, cpid).await?,
         attachments: super::attachments::export_for(&mut *conn, cpid).await?,
         tags: super::tags::export_for(&mut *conn, cpid).await?,
-        employments: crate::models::employments::of_contact(&mut *conn, cpid).await?,
-        employment_last_events: crate::models::employments::last_events_of(
-            &mut *conn,
-            &contact.person_ref,
-        )
-        .await?,
+        across_merges: across_merges(&mut conn, cpid, &chain).await?,
         exclusions: [
             "campaign delivery/open/click counters: aggregate counters. Which messages were \
              sent to this contact is in email_deliveries (state, time and message id, no \
@@ -143,6 +288,9 @@ async fn subject_access(
              subject; request its own export if the account itself is a data subject",
             "upstream person/organization/worker records: held by the identity services, \
              not CRM — coordinate subject access there too",
+            "technical copies: unsubscribe and confirmation link tokens (hashes), queued webhook \
+             deliveries and stored events (references and a display name), the merge ledger and \
+             the append-only audit log; ask the operator for these",
         ],
     };
     drop(conn);
@@ -207,7 +355,7 @@ async fn erase_attached(txn: &mut PgConnection, contact: Uuid) -> Result<(Vec<Uu
 }
 
 /// The places [`scrub_linked`] scrubs, one statement each.
-const SCRUBBED_PLACES: usize = 16;
+const SCRUBBED_PLACES: usize = 18;
 
 /// Scrub what is keyed to the erased contact `cpid` and to the duplicates merged into it, one
 /// statement each, in the order of the audit row's counts. Returns the rows each one changed.
@@ -221,9 +369,19 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
     // purpose: `[erased]` is not personal data.
     affected.push(
         sqlx::query!(
-            "UPDATE activities SET summary = $2 WHERE deleted_at IS NULL AND (\
-             (subject_kind = 'contact' AND subject_pid = $1) OR (subject_kind = 'ticket' AND subject_pid IN \
-             (SELECT pid FROM tickets WHERE contact_pid = $1)))",
+            "UPDATE activities SET summary = $2 WHERE \
+             (subject_kind = 'contact' AND (subject_pid = $1 OR subject_pid IN \
+               (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+               /* deleted_at set or not: a merged duplicate is deleted */))) \
+             OR (subject_kind = 'lead' AND subject_pid IN \
+               (SELECT pid FROM leads WHERE contact_pid = $1 OR contact_pid IN \
+                 (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+                 /* deleted_at set or not */) /* deleted_at set or not */)) \
+             OR (subject_kind = 'ticket' AND subject_pid IN \
+               (SELECT pid FROM tickets WHERE contact_pid = $1 OR contact_pid IN \
+                 (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+                 /* deleted_at set or not */) /* deleted_at set or not */)) \
+             /* deleted_at set or not: a deleted activity still names the person */",
             cpid,
             ERASED,
         )
@@ -233,8 +391,11 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
     );
     affected.push(
         sqlx::query!(
-            "UPDATE leads SET display_name = $2, email = NULL \
-             WHERE contact_pid = $1 AND deleted_at IS NULL",
+            "UPDATE leads SET display_name = $2, email = NULL, email_domain = NULL \
+             WHERE contact_pid = $1 OR contact_pid IN \
+             (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */) \
+             /* deleted_at set or not: a deleted lead still names the person */",
             cpid,
             ERASED,
         )
@@ -244,7 +405,9 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
     );
     affected.push(
         sqlx::query!(
-            "DELETE FROM working_group_members WHERE contact_pid = $1",
+            "DELETE FROM working_group_members WHERE contact_pid = $1 OR contact_pid IN \
+             (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */)",
             cpid
         )
         .execute(&mut *txn)
@@ -278,7 +441,9 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
     );
     affected.push(
         sqlx::query!(
-            "DELETE FROM external_links WHERE subject_kind = 'contact' AND subject_pid = $1",
+            "DELETE FROM external_links WHERE subject_kind = 'contact' AND (subject_pid = $1 \
+             OR subject_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */))",
             cpid,
         )
         .execute(&mut *txn)
@@ -315,7 +480,9 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
     );
     affected.push(
         sqlx::query!(
-            "UPDATE contact_merges SET merged_person_ref = $2 WHERE survivor_pid = $1",
+            "UPDATE contact_merges SET merged_person_ref = $2 WHERE survivor_pid = $1 OR survivor_pid IN \
+             (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */)",
             cpid,
             TOMBSTONE_PERSON,
         )
@@ -413,58 +580,59 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .await?
         .rows_affected(),
     );
+    // A mailbox suppression is about this person's mailbox (see CRM-T379).
+    affected.push(
+        sqlx::query!(
+            "DELETE FROM email_suppressions WHERE contact_pid = $1 OR contact_pid IN \
+             (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */)",
+            cpid,
+        )
+        .execute(&mut *txn)
+        .await?
+        .rows_affected(),
+    );
+    affected.push(
+        sqlx::query!(
+            "DELETE FROM workflow_runs WHERE subject_kind = 'contact' AND (subject_pid = $1 \
+             OR subject_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */))",
+            cpid,
+        )
+        .execute(&mut *txn)
+        .await?
+        .rows_affected(),
+    );
     // One count for each statement above; a different number is a mistake in this function, and no
     // count is invented for a place that is missing.
     <[u64; SCRUBBED_PLACES]>::try_from(affected)
         .map_err(|_| Error::string("the erasure counted an unexpected number of places"))
 }
 
-/// `POST /api/contacts/{pid}/erase` — anonymise (CRM-D14): scrub the
-/// contact's identity fields to a tombstone and soft-delete the row,
-/// scrub the personal free text linked to it (activity summaries
-/// logged directly about the contact, the lead record's name/email),
-/// and remove working-group roster entries naming it. Ticket titles are
-/// scrubbed (CRM-T325). Deals, tickets
-/// and consent history remain — keyed to a pid that no longer
-/// identifies anyone — under the same "financial/operational rows
-/// remain" posture the family uses elsewhere (WPM keeps payroll rows;
-/// CRM has no monetary field on Contact itself to null, so nothing
-/// analogous to WPM's `salary_minor` needs clearing here — the
-/// monetary data lives on Deal rows, which stay for revenue-reporting
-/// continuity). Refused while a live engagement exists (CRM-R20).
-/// Destructive-classified; audited with counts.
-#[debug_handler]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the audit row names the count of every place the erasure touched"
-)]
-async fn erase(
-    State(ctx): State<AppContext>,
-    caller: MaybeAuthUser,
-    PidPath(pid): PidPath,
-) -> Result<Response> {
-    let mut txn = db::pool(&ctx).begin().await?;
-    let contact = rows::contact_for_update(&mut *txn, pid)
-        .await?
-        .ok_or(Error::NotFound)?;
-    auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Destructive,
-        &auth::contact_resource_attrs(&contact),
-    )
-    .map_err(record_rejection)?;
+/// Everything erasure does to the rows of `contact` and of every contact merged into it, whatever
+/// the number of merges: the audit snapshot of what was changed, and the attachment files to remove
+/// once the transaction has committed.
+async fn scrub_person(
+    txn: &mut PgConnection,
+    contact: &contacts::Model,
+) -> Result<(serde_json::Value, Vec<Uuid>)> {
     let cpid = contact.pid;
-    let (open_deal, open_ticket, active_nurture) = (
-        has_open_deal(&mut txn, cpid).await?,
-        has_open_ticket(&mut txn, cpid).await?,
-        has_active_nurture(&mut txn, cpid).await?,
-    );
-    if !rules::erasable(open_deal, open_ticket, active_nurture) {
-        return Err(unprocessable(
-            "erasure requires no open deal, no open ticket, and no active nurture \
-             enrolment (a live engagement is the lawful basis for holding the data)",
-        ));
-    }
+    // A duplicate of a duplicate is this person too (CRM-T362). Point every contact of the chain at
+    // this one, first, so that each "merged into it" lookup below and in the other modules reaches
+    // them all. None of them can be unmerged afterwards.
+    sqlx::query!(
+        "WITH RECURSIVE chain AS (\
+           SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+           /* deleted_at set or not: a merged duplicate is deleted */ \
+           UNION \
+           SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not */) \
+         UPDATE contacts SET merged_into_pid = $1 WHERE pid IN (SELECT pid FROM chain) \
+         AND pid <> $1 AND merged_into_pid <> $1",
+        cpid,
+    )
+    .execute(&mut *txn)
+    .await?;
     // The person references of this contact and the duplicates merged into it, read before they
     // are scrubbed: the order of their employment events is kept by reference (CRM-R93).
     let mut person_refs = vec![contact.person_ref.clone()];
@@ -492,7 +660,19 @@ async fn erase(
     )
     .execute(&mut *txn)
     .await?;
-    let affected = scrub_linked(&mut txn, cpid).await?;
+    // Declared preference and role fields, on this contact and the duplicates merged into it
+    // (AG-07).
+    sqlx::query(
+        "UPDATE contacts SET preferred_channel = $2, stakeholder_role = NULL, influence = NULL, \
+         interest = NULL, consent_jurisdiction = NULL \
+         WHERE id = $1 OR merged_into_pid = $3",
+    )
+    .bind(contact.id)
+    .bind(ERASED)
+    .bind(cpid)
+    .execute(&mut *txn)
+    .await?;
+    let affected = scrub_linked(txn, cpid).await?;
     let [
         activities,
         leads,
@@ -510,40 +690,171 @@ async fn erase(
         ticket_titles,
         movement_reasons,
         event_labels,
+        suppressions,
+        workflow_runs,
     ] = affected;
     // The rows go in the transaction; the files go once it has committed.
-    let (files, tags_removed) = erase_attached(&mut txn, cpid).await?;
+    let (files, tags_removed) = erase_attached(txn, cpid).await?;
+    let counts = serde_json::json!({
+        "activity_summaries_scrubbed": activities,
+        "leads_scrubbed": leads,
+        "working_group_memberships_deleted": memberships,
+        "notifications_deleted": notifications,
+        "form_submissions_deleted": submissions,
+        "external_links_deleted": links,
+        "webhook_deliveries_cancelled": webhooks,
+        "merged_duplicates_scrubbed": merged,
+        "purposes_withdrawn": purposes,
+        "link_tokens_deleted": tokens,
+        "employments_deleted": employments,
+        "employment_last_events_deleted": employment_events_deleted,
+        "custom_field_values_deleted": custom_field_values,
+        "ticket_titles_scrubbed": ticket_titles,
+        "ticket_movement_reasons_scrubbed": movement_reasons,
+        "event_labels_scrubbed": event_labels,
+        "email_suppressions_deleted": suppressions,
+        "workflow_runs_deleted": workflow_runs,
+        "attachments_deleted": files.len(),
+        "taggings_deleted": tags_removed,
+    });
+    Ok((counts, files))
+}
+
+/// An erased contact with contacts merged into it that still name the person (CRM-T377).
+#[derive(Debug)]
+pub struct Missed {
+    /// The erased contact.
+    pub erased: Uuid,
+    /// How many contacts merged into it still hold a name or a person reference.
+    pub contacts: i64,
+    /// Attachment files still on disk after a repair.
+    pub files_not_removed: usize,
+}
+
+/// Find what erasures made before CRM-T362 missed (a duplicate of a duplicate kept its name and
+/// person reference), and with `apply` scrub it as an erasure does now, one transaction and one
+/// `erasure_repaired` audit row per erased contact. Without `apply` nothing changes.
+///
+/// # Errors
+///
+/// A database or key error. Contacts repaired before it stay repaired.
+pub async fn repair_missed_erasures(
+    pool: &sqlx::PgPool,
+    apply: bool,
+    actor: Option<&str>,
+) -> Result<Vec<Missed>> {
+    let found = sqlx::query!(
+        "WITH RECURSIVE below (root, pid) AS ( \
+             SELECT pid, pid FROM contacts WHERE person_ref = $1 AND merged_into_pid IS NULL \
+             /* deleted_at set or not: an erased contact is deleted */ \
+             UNION \
+             SELECT below.root, c.pid FROM contacts c JOIN below ON c.merged_into_pid = below.pid \
+             /* deleted_at set or not: merged duplicates */ \
+         ) \
+         SELECT below.root AS \"root!\", COUNT(*) AS \"contacts!\" \
+         FROM below JOIN contacts c ON c.pid = below.pid \
+         WHERE c.person_ref <> $1 OR c.display_name <> $2 \
+         /* deleted_at set or not */ GROUP BY below.root ORDER BY below.root",
+        TOMBSTONE_PERSON,
+        ERASED,
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut missed = Vec::new();
+    for row in found {
+        let mut files_not_removed = 0;
+        if apply {
+            let mut txn = pool.begin().await?;
+            let contact = sqlx::query_as!(
+                contacts::Model,
+                "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, \
+                 display_name, status, job_title, preferred_channel, marketing_consent, \
+                 consent_changed_at AS \"consent_changed_at: crate::models::DateTimeWithTimeZone\", \
+                 deleted_at AS \"deleted_at: crate::models::DateTimeWithTimeZone\", stakeholder_role, \
+                 influence, interest, merged_into_pid, family_name, given_name, \
+                 consent_jurisdiction FROM contacts WHERE pid = $1 \
+                 /* deleted_at set or not: an erased contact is deleted */ FOR UPDATE",
+                row.root,
+            )
+            .fetch_one(&mut *txn)
+            .await?;
+            let (counts, files) = scrub_person(&mut txn, &contact).await?;
+            Audit::record_on(
+                &mut txn,
+                "contact",
+                row.root,
+                "erasure_repaired",
+                actor,
+                Some(counts),
+            )
+            .await?;
+            txn.commit().await?;
+            files_not_removed = super::attachments::remove_files(pool, &files).await;
+        }
+        missed.push(Missed {
+            erased: row.root,
+            contacts: row.contacts,
+            files_not_removed,
+        });
+    }
+    Ok(missed)
+}
+
+/// `POST /api/contacts/{pid}/erase` — anonymise (CRM-D14): scrub the
+/// contact's identity fields to a tombstone and soft-delete the row,
+/// scrub the personal free text linked to it (activity summaries
+/// logged directly about the contact, the lead record's name/email),
+/// and remove working-group roster entries naming it. Ticket titles are
+/// scrubbed (CRM-T325). Deals, tickets
+/// and consent history remain — keyed to a pid that no longer
+/// identifies anyone — under the same "financial/operational rows
+/// remain" posture the family uses elsewhere (WPM keeps payroll rows;
+/// CRM has no monetary field on Contact itself to null, so nothing
+/// analogous to WPM's `salary_minor` needs clearing here — the
+/// monetary data lives on Deal rows, which stay for revenue-reporting
+/// continuity). Refused while a live engagement exists (CRM-R20).
+/// Destructive-classified; audited with counts.
+#[debug_handler]
+async fn erase(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
+    let mut txn = db::pool(&ctx).begin().await?;
+    let contact = rows::contact_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Destructive,
+        &auth::contact_resource_attrs(&contact),
+    )
+    .map_err(record_rejection)?;
+    let cpid = contact.pid;
+    let (open_deal, open_ticket, active_nurture) = (
+        has_open_deal(&mut txn, cpid).await?,
+        has_open_ticket(&mut txn, cpid).await?,
+        has_active_nurture(&mut txn, cpid).await?,
+    );
+    if !rules::erasable(open_deal, open_ticket, active_nurture) {
+        return Err(unprocessable(
+            "erasure requires no open deal, no open ticket, and no active nurture \
+             enrolment (a live engagement is the lawful basis for holding the data)",
+        ));
+    }
+    let (counts, files) = scrub_person(&mut txn, &contact).await?;
     Audit::record_on(
         &mut txn,
         "contact",
         cpid,
         "erased",
         caller.actor(),
-        Some(serde_json::json!({
-            "activity_summaries_scrubbed": activities,
-            "leads_scrubbed": leads,
-            "working_group_memberships_deleted": memberships,
-            "notifications_deleted": notifications,
-            "form_submissions_deleted": submissions,
-            "external_links_deleted": links,
-            "webhook_deliveries_cancelled": webhooks,
-            "merged_duplicates_scrubbed": merged,
-            "purposes_withdrawn": purposes,
-            "link_tokens_deleted": tokens,
-            "employments_deleted": employments,
-            "employment_last_events_deleted": employment_events_deleted,
-            "custom_field_values_deleted": custom_field_values,
-            "ticket_titles_scrubbed": ticket_titles,
-            "ticket_movement_reasons_scrubbed": movement_reasons,
-            "event_labels_scrubbed": event_labels,
-            "attachments_deleted": files.len(),
-            "taggings_deleted": tags_removed,
-        })),
+        Some(counts),
     )
     .await?;
     txn.commit().await?;
     // The rows are committed; a file that could not be removed is reported, never hidden.
-    let files_not_removed = super::attachments::remove_files(&files).await;
+    let files_not_removed = super::attachments::remove_files(db::pool(&ctx), &files).await;
     format::json(Erased {
         erased: cpid,
         files_not_removed: u64::try_from(files_not_removed).unwrap_or(u64::MAX),
@@ -562,7 +873,8 @@ async fn erase(
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct Erased {
     erased: Uuid,
-    /// Attachment files still on disk after their rows were deleted; an operator must remove them.
+    /// Attachment files still on disk after their rows were deleted; they are queued and retried
+    /// every hour.
     files_not_removed: u64,
     note: &'static str,
 }

@@ -271,9 +271,10 @@ function readStoredLocale(): Locale {
 }
 
 // Reactive current-locale state; mutating it re-renders every `t(...)`.
-let current = $state<Locale>(readStoredLocale());
+const initialLocale = readStoredLocale();
+let current = $state<Locale>(initialLocale);
 // A stored non-English choice is fetched at start-up; English shows until it lands.
-if (browser && current !== DEFAULT_LOCALE) void loadLocale(current);
+if (browser && initialLocale !== DEFAULT_LOCALE) void loadLocale(initialLocale);
 
 /** Reactive current-locale store with persistence. */
 export const i18n = {

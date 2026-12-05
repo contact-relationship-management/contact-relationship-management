@@ -403,6 +403,11 @@ mod tests {
                 .contains("tier")
         );
         assert!(row(&["", "", "", ""]).unwrap_err().contains("no name"));
+        assert!(
+            row(&["Engine\nCo", "", "", ""])
+                .unwrap_err()
+                .contains("line break")
+        );
     }
 
     #[test]

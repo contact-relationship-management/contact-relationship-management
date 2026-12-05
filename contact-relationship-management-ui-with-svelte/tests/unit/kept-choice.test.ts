@@ -57,4 +57,21 @@ describe("a kept choice", () => {
     expect(() => choice.onChange("large")).not.toThrow();
     expect(keptChoice("size", "medium", undefined).value).toBe("medium");
   });
+
+  it("falls back to no storage when window.localStorage getter throws", () => {
+    const desc = Object.getOwnPropertyDescriptor(window, "localStorage");
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    try {
+      const choice = keptChoice("size", "medium");
+      expect(choice.value).toBe("medium");
+      expect(() => choice.onChange("large")).not.toThrow();
+    } finally {
+      if (desc) Object.defineProperty(window, "localStorage", desc);
+    }
+  });
 });

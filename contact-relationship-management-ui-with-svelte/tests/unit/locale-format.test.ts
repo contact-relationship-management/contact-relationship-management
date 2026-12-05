@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DASH,
+  backArrow,
   formatBasisPoints,
   formatDate,
   formatDateTime,
@@ -24,6 +25,7 @@ import {
   formatPercentValue,
   formatSigned,
   formatTime,
+  isCivilDate,
   numberToInput,
   parseNumber,
   parseScaled,
@@ -168,6 +170,15 @@ describe("numbers typed in the page's locale", () => {
     expect(numberToInput(2.5, "de-de")).toBe("2,5");
     expect(numberToInput(1234.5, "en-001")).toBe("1234.5");
     expect(numberToInput(null)).toBe("");
+  });
+
+  it("identifies civil dates and flips back arrows for right-to-left locales", () => {
+    expect(isCivilDate("2026-10-30")).toBe(true);
+    expect(isCivilDate("2026-10-30T10:00:00Z")).toBe(false);
+    expect(isCivilDate("not-a-date")).toBe(false);
+    expect(isCivilDate(42)).toBe(false);
+    expect(backArrow("en-001")).toBe("←");
+    expect(backArrow("ar-001")).toBe("→");
   });
 });
 

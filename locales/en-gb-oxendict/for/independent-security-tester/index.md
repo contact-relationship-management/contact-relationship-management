@@ -1,7 +1,7 @@
 # Independent Security Tester
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## Why this exists
 
@@ -68,7 +68,6 @@ at volume.
    review.
 5. The **known weaknesses**, so testers spend their time on what is not already
    written down:
-   - release signing is built but has not run on a real release (T49);
    - field encryption covers two columns with local keys, no KMS;
    - step-up re-authentication is not built;
    - break-glass cannot be revoked, only expire, and no alert is wired;
@@ -109,8 +108,8 @@ at volume.
 ## Order of work
 
 1. Close what is cheap and known first, so the testers do not spend the budget
-   rediscovering it: a first signed release (T49), alerting on break-glass
-   and on audit verification failures, Redis behind TLS and credentials.
+   rediscovering it: alerting on break-glass and on audit verification
+   failures, Redis behind TLS and credentials.
 2. Prepare the staging build, accounts and seed data.
 3. Agree scope, contract and rules of engagement.
 4. Test; receive critical findings at once.

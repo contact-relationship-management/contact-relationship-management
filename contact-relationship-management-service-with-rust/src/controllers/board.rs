@@ -240,7 +240,17 @@ async fn edit_deal(
     )
     .await?;
     txn.commit().await?;
-    format::json(ExactDeal::from(row))
+    let mut body = serde_json::to_value(ExactDeal::from(row.clone())).map_err(Error::wrap)?;
+    if auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::deal_resource_attrs(&row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = auth::mask_json(body, &["amount_minor", "amount_minor_text"]);
+    }
+    format::json(body)
 }
 
 /// `PUT /api/leads/{pid}` — edit a lead in place.
@@ -258,6 +268,15 @@ async fn edit_lead(
     problems.require_text("display_name", &name);
     problems.finish()?;
     let mut txn = db::pool(&ctx).begin().await?;
+    let lead = rows::lead_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &auth::lead_resource_attrs(&lead),
+    )
+    .map_err(record_rejection)?;
     let row = sqlx::query_as!(
         leads::Model,
         "UPDATE leads SET display_name = $2 WHERE pid = $1 AND deleted_at IS NULL \
@@ -280,7 +299,7 @@ async fn edit_lead(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(super::sales::mask_lead_if_needed(&caller, &row))
 }
 
 /// `PUT /api/tickets/{pid}` — edit a ticket in place.
@@ -331,7 +350,7 @@ async fn edit_ticket(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(super::support::mask_ticket_if_needed(&caller, row))
 }
 
 /// `PUT /api/deals/{pid}/position` — reorder an open deal within its stage.
@@ -361,7 +380,18 @@ async fn deal_position(
     }
     Audit::record_on(&mut txn, "deal", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
-    format::json(rows::deal(pool, pid).await?.ok_or(Error::NotFound)?)
+    let row = rows::deal(pool, pid).await?.ok_or(Error::NotFound)?;
+    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    if auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::deal_resource_attrs(&row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = auth::mask_json(body, &["amount_minor"]);
+    }
+    format::json(body)
 }
 
 /// `PUT /api/leads/{pid}/position` — reorder a lead within its status column.
@@ -377,6 +407,12 @@ async fn lead_position(
     let lead = rows::lead_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &auth::lead_resource_attrs(&lead),
+    )
+    .map_err(record_rejection)?;
     let column: Vec<_> = rows::lead_column(&mut *txn, &lead.status)
         .await?
         .into_iter()
@@ -393,7 +429,8 @@ async fn lead_position(
     }
     Audit::record_on(&mut txn, "lead", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
-    format::json(rows::lead(pool, pid).await?.ok_or(Error::NotFound)?)
+    let row = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
+    format::json(super::sales::mask_lead_if_needed(&caller, &row))
 }
 
 /// `PUT /api/tickets/{pid}/position` — reorder a ticket within its status column.
@@ -426,7 +463,8 @@ async fn ticket_position(
     }
     Audit::record_on(&mut txn, "ticket", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
-    format::json(rows::ticket(pool, pid).await?.ok_or(Error::NotFound)?)
+    let row = rows::ticket(pool, pid).await?.ok_or(Error::NotFound)?;
+    format::json(super::support::mask_ticket_if_needed(&caller, row))
 }
 
 /// `PUT /api/activities/{pid}` — change a follow-up's due day or summary.
@@ -527,7 +565,27 @@ async fn edit_activity(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(mask_activity_if_needed(db::pool(&ctx), &caller, row).await?)
+}
+
+/// Mask `activity.summary` when `caller`'s read decision on the activity's subject is masked.
+async fn mask_activity_if_needed(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    mut row: activities::Model,
+) -> Result<activities::Model> {
+    if auth::require_auth() {
+        let masked = crate::notifications::subject_attrs(pool, &row.subject_kind, row.subject_pid)
+            .await?
+            .is_none_or(|attrs| {
+                auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs)
+                    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+            });
+        if masked {
+            row.summary = auth::MASKED.to_string().into();
+        }
+    }
+    Ok(row)
 }
 
 /// The board-edit routes.

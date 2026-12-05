@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up (origin, pid, reason, created_at) AS ( SELECT contact_pid, contact_pid, reason, created_at FROM email_suppressions UNION SELECT up.origin, c.merged_into_pid, up.reason, up.created_at FROM up JOIN contacts c ON c.pid = up.pid WHERE c.merged_into_pid IS NOT NULL /* deleted_at set or not: merged duplicates */ ) INSERT INTO email_suppressions (contact_pid, reason, created_at) SELECT DISTINCT ON (up.pid) up.pid, up.reason, up.created_at FROM up JOIN contacts c ON c.pid = up.pid WHERE up.pid <> up.origin AND c.person_ref <> 'person:00000000-0000-0000-0000-000000000000' /* deleted_at set or not: a contact in the middle of a chain is deleted */ ORDER BY up.pid, (up.reason = 'complaint') DESC, up.created_at ON CONFLICT (contact_pid) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "62f83d1dbb7aca9d7c0934743d737aa058702fe409a7a613275988d372f63013"
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A sign-in, refusal or answer that arrives from an earlier session is ignored, and the contacts, deals and tickets screens are rebuilt empty on sign-out and on a change of server, issuer or client ID (CRM-T381). A sign-in still in progress when the configuration changed could set the token for the new one.
+- A managed change of the client ID signs the user out, as a change of server or issuer does (CRM-T369).
 - First version (CRM-T302): contacts, a contact with its activities, deals and tickets, logging an activity, deals by
   pipeline and stage, tickets with SLA breaches, OIDC sign-in with PKCE, and the demo warning. Lily for Swift at the
   commit in `lily-design-system.lock`.

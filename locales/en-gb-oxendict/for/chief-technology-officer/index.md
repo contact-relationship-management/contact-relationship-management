@@ -1,7 +1,7 @@
 # For the Chief Technology Officer
 
 > Engineering briefing, not legal advice, certification or an audit. It states
-> what the repository shows as of 2026-10-11. Nothing here claims accreditation.
+> what the repository shows as of 2026-10-11 (release signing as of 2026-12-05). Nothing here claims accreditation.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ on GitHub Actions and Woodpecker. One command reproduces it: `scripts/ci-check.s
 ## Recommended technical sequence
 
 1. KMS-backed field keys and broader field coverage (T41 remainder).
-2. Tag a first release to prove keyless signing and verification (T49), and
-   have a reviewer check the API standards draft.
+2. Have a reviewer check the API standards draft (T49). Releases are signed;
+   the build provenance of v0.4.0 was checked on 2026-12-05.
 3. Build the `Deprecation` and `Sunset` headers with the first deprecation.
 4. Commission the independent test (T42) against a staging build.

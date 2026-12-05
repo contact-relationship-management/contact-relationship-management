@@ -253,6 +253,46 @@ async fn create_lead(
     format::json(serde_json::json!({ "pid": row.pid, "score": breakdown }))
 }
 
+/// One lead as `caller`'s record-level ABAC policy allows it to be read, or `None` when denied.
+/// Under a `mask` obligation, `email` and `email_domain` are redacted to `null` (and omitted when
+/// narrowing by tag so tag filters cannot disclose masked records).
+pub(super) fn readable_lead(
+    row: &leads::Model,
+    caller: &MaybeAuthUser,
+    drop_masked: bool,
+) -> Option<serde_json::Value> {
+    let obligations = auth::authorize_record(
+        caller,
+        authentication_verifier::Action::Read,
+        &auth::lead_resource_attrs(row),
+    )
+    .ok()?;
+    let mut value = serde_json::json!(row);
+    if obligations.iter().any(|o| o == "mask") {
+        if drop_masked {
+            return None;
+        }
+        value = auth::mask_json(value, &["email", "email_domain"]);
+    }
+    Some(value)
+}
+
+/// Mask a lead JSON response when the caller reads it masked (or has no read grant).
+pub(super) fn mask_lead_if_needed(caller: &MaybeAuthUser, row: &leads::Model) -> serde_json::Value {
+    let value = serde_json::json!(row);
+    if auth::authorize_record(
+        caller,
+        authentication_verifier::Action::Read,
+        &auth::lead_resource_attrs(row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        auth::mask_json(value, &["email", "email_domain"])
+    } else {
+        value
+    }
+}
+
 /// `GET /api/leads` — the queue, score-sorted (CRM-R3).
 #[debug_handler]
 async fn list_leads(
@@ -262,23 +302,30 @@ async fn list_leads(
     uri: axum::http::Uri,
 ) -> Result<Response> {
     let page = Page::new(&uri, 1000)?;
-    let (limit, offset) = page.bounds();
     let pool = db::pool(&ctx);
     let tagged: Option<Vec<Uuid>> = super::tags::filter_pids(db::pool(&ctx), "lead", &tag)
         .await?
         .map(|pids| pids.into_iter().collect());
-    let rows = rows::leads_page(pool, tagged.as_deref(), limit, offset).await?;
-    let (rows, more) = page.split(rows);
+    let (tagged, caller_ref) = (tagged.as_deref(), &caller);
+    let filled = page
+        .fill(|limit, offset| async move {
+            let rows = rows::leads_page(pool, tagged, limit, offset).await?;
+            Ok(rows
+                .iter()
+                .map(|row| readable_lead(row, caller_ref, tagged.is_some()))
+                .collect())
+        })
+        .await?;
     Audit::record_read_on(
         pool,
         "lead",
         Uuid::nil(),
         "lead_list_read",
         caller.actor(),
-        Some(serde_json::json!({ "returned": rows.len() })),
+        Some(serde_json::json!({ "returned": filled.rows.len() })),
     )
     .await?;
-    page.respond(rows, more)
+    page.respond_filled(filled)
 }
 
 /// `GET /api/leads/{pid}`: the lead and its live score breakdown.
@@ -334,8 +381,18 @@ async fn get_lead(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
-    let lead = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
+    let mut lead = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
+    let obligations = auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::lead_resource_attrs(&lead),
+    )
+    .map_err(record_rejection)?;
     let breakdown = score_lead(pool, &lead).await?;
+    if obligations.iter().any(|o| o == "mask") {
+        lead.email = None;
+        lead.email_domain = None;
+    }
     Audit::record_read_on(pool, "lead", lead.pid, "lead_read", caller.actor(), None).await?;
     format::json(LeadDetail {
         lead,
@@ -469,6 +526,12 @@ async fn lead_status(
     let lead = rows::lead_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &auth::lead_resource_attrs(&lead),
+    )
+    .map_err(record_rejection)?;
     lifecycle::check("lead", lifecycle::LEAD, &lead.status, &payload.to)
         .map_err(|e| unprocessable(&e.to_string()))?;
     let from = lead.status.clone();
@@ -908,7 +971,22 @@ async fn deal_stage(
         "deal_lost" => Metrics::global().deal_lost_total.inc(),
         _ => {}
     }
-    format::json(row)
+    deal_response(&caller, &row)
+}
+
+/// Serialise a deal for a mutation response, masking `amount_minor` if the caller's read is masked.
+fn deal_response(caller: &MaybeAuthUser, row: &deals::Model) -> Result<Response> {
+    let mut body = serde_json::to_value(row).map_err(Error::wrap)?;
+    if auth::authorize_record(
+        caller,
+        authentication_verifier::Action::Read,
+        &auth::deal_resource_attrs(row),
+    )
+    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
+    {
+        body = auth::mask_json(body, &["amount_minor"]);
+    }
+    format::json(body)
 }
 
 /// `POST /api/deals/{pid}/reopen` — reasoned reopen to the prior
@@ -964,7 +1042,7 @@ async fn reopen_deal(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    deal_response(&caller, &row)
 }
 
 /// Each open deal with its stage's probability. A deal whose stage is gone is `404`, as before.

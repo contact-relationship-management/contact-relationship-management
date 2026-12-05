@@ -119,6 +119,8 @@ export default {
   "import.source": "リストの入手元",
   "import.obtained": "リストの入手日",
   "import.skipDup": "既知の相手に見える行を除外する",
+  "import.duplicatesPartial":
+    "重複の確認は一部に限られました。印のない行でも、既存のレコードと一致する可能性があります。",
   "import.commit": "有効な行をインポート",
   "import.done.other":
     "{count} 件のリードをインポートしました。同意は記録されていません。",
@@ -520,6 +522,8 @@ export default {
   "wf.title": "ワークフロールール",
   "wf.hint":
     "ルールは、トリガー、条件、短いアクションのリストで構成されます。ここではコードの実行や Web アドレスの呼び出しは行われません。",
+  "wf.adminOnly":
+    "ワークフロールールを表示または変更できるのは管理者だけです。",
   "wf.new": "新しいワークフロー",
   "wf.name": "名前",
   "wf.enabled": "オン",

@@ -10,13 +10,14 @@
 //! - Same key while the first attempt is still running → `409` with
 //!   `Retry-After: 1`.
 //! - A first attempt that did not succeed (non-`2xx`) is forgotten, so the
-//!   retry runs again; so is one that crashed (taken over after 2 minutes).
+//!   retry runs again; so is one that crashed before changing anything (taken
+//!   over after 2 minutes).
+//! - An attempt that committed a change but stored no response (a crash, a
+//!   `5xx`, a response too large) is never run again: the retry gets `409`.
 //! - Keys expire after 24 hours.
 //!
 //! The record is a Postgres row guarded by a primary key, so the guarantee
 //! holds across replicas. Without the header nothing changes.
-
-use sha2::{Digest, Sha256};
 
 /// The request header carrying the key.
 pub const HEADER: &str = "idempotency-key";
@@ -46,19 +47,12 @@ pub fn validate_key(key: &str) -> Result<(), String> {
 /// caught.
 #[must_use]
 pub fn fingerprint(method: &str, path: &str, query: &str, body: &[u8]) -> String {
-    let mut hasher = Sha256::new();
+    let mut bytes = Vec::new();
     for part in [method.as_bytes(), path.as_bytes(), query.as_bytes(), body] {
-        hasher.update(crate::rules::bounds::len_u64(part.len()).to_be_bytes());
-        hasher.update(part);
+        bytes.extend_from_slice(&crate::rules::bounds::len_u64(part.len()).to_be_bytes());
+        bytes.extend_from_slice(part);
     }
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut acc, b| {
-            use std::fmt::Write as _;
-            let _ = write!(acc, "{b:02x}");
-            acc
-        })
+    crate::rules::digest::hex(&crate::rules::digest::sha256(&[&bytes]))
 }
 
 /// Whether a response is worth replaying: only successes are remembered, so a

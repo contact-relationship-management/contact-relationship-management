@@ -296,8 +296,12 @@ impl Matcher {
     /// swapped, and keeping whichever agrees better.
     ///
     /// Swapped, each name is matched against the *other* side's opposite
-    /// part, and the two cross comparisons are averaged and reported for
-    /// both fields. Averaging keeps `compare(a, b)` equal to `compare(b, a)`.
+    /// part. The two cross similarities are ordered `(max, min)` rather than
+    /// averaged: averaging an initial (`0.85`) with an exact match (`1.0`)
+    /// would lift both above `agree_at` (`0.92`) and let a swapped pair
+    /// outscore the same names unswapped. Ordering keeps `compare(a, b)`
+    /// equal to `compare(b, a)` and places the weaker score on the
+    /// higher-weighted family name.
     fn name_similarities(&self, a: &Name, b: &Name) -> (Option<f64>, Option<f64>, bool) {
         let straight = (
             self.name_similarity(&a.given, &b.given),
@@ -309,10 +313,9 @@ impl Matcher {
         if all_present {
             let p = self.name_similarity(&a.given, &b.family).unwrap_or(0.0);
             let q = self.name_similarity(&a.family, &b.given).unwrap_or(0.0);
-            let swapped = f64::midpoint(p, q);
             let total = straight.0.unwrap_or(0.0) + straight.1.unwrap_or(0.0);
-            if 2.0 * swapped > total + 1e-9 {
-                return (Some(swapped), Some(swapped), true);
+            if p + q > total + 1e-9 {
+                return (Some(p.max(q)), Some(p.min(q)), true);
             }
         }
         (straight.0, straight.1, false)
@@ -378,13 +381,19 @@ fn text_similarity(a: &str, b: &str) -> f64 {
 }
 
 /// Titles are compared as the better of character similarity and word
-/// overlap, so `Senior Engineer` and `Engineer, Senior` agree.
+/// overlap, so `Senior Engineer` and `Engineer, Senior` agree. Word sets are
+/// deduplicated so repeated words never produce overlap > 1.0 or break symmetry.
 fn title_similarity(a: &str, b: &str) -> f64 {
-    let (wa, wb): (Vec<&str>, Vec<&str>) = (a.split(' ').collect(), b.split(' ').collect());
-    let shared = wa.iter().filter(|w| wb.contains(w)).count();
+    let wa: std::collections::BTreeSet<&str> = a.split_whitespace().collect();
+    let wb: std::collections::BTreeSet<&str> = b.split_whitespace().collect();
+    let shared = wa.intersection(&wb).count();
     let union = wa.len() + wb.len() - shared;
     #[allow(clippy::cast_precision_loss)]
-    let overlap = shared as f64 / union as f64;
+    let overlap = if union == 0 {
+        0.0
+    } else {
+        shared as f64 / union as f64
+    };
     text_similarity(a, b).max(overlap)
 }
 
@@ -484,6 +493,25 @@ mod tests {
         assert!(matcher.compare(&a, &b).names_swapped);
     }
 
+    #[test]
+    fn swapped_initial_does_not_inflate_above_straight_match() {
+        let matcher = Matcher::default();
+        let straight_a = Contact::new().given_name("A").family_name("Lovelace");
+        let straight_b = Contact::new().given_name("Ada").family_name("Lovelace");
+        let swapped_b = Contact::new().given_name("Lovelace").family_name("Ada");
+        let straight = matcher.compare(&straight_a, &straight_b);
+        let swapped = matcher.compare(&straight_a, &swapped_b);
+        let swapped_rev = matcher.compare(&swapped_b, &straight_a);
+        assert!(swapped.names_swapped);
+        assert!((swapped.probability - swapped_rev.probability).abs() < 1e-12);
+        assert!(
+            swapped.probability <= straight.probability,
+            "swapped {} should not outscore straight {}",
+            swapped.probability,
+            straight.probability
+        );
+    }
+
     // The word overlap is the shared words over all the different words.
     #[test]
     fn a_title_scores_the_better_of_its_characters_and_its_words() {
@@ -492,5 +520,11 @@ mod tests {
         assert!(jaro_winkler(a, b) < 0.5);
         assert!((title_similarity(a, b) - 2.0 / 3.0).abs() < 1e-12);
         assert!((title_similarity("senior engineer", "engineer senior") - 1.0).abs() < 1e-12);
+        // Repeated words must stay in [0.0, 1.0] and keep symmetry.
+        let ab = title_similarity("head head", "head");
+        let ba = title_similarity("head", "head head");
+        assert!((0.0..=1.0).contains(&ab), "ab={ab}");
+        assert!((ab - ba).abs() < 1e-12, "ab={ab} ba={ba}");
+        assert!((title_similarity("", "") - 1.0).abs() < 1e-12);
     }
 }

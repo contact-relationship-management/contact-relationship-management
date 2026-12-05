@@ -202,13 +202,13 @@ fn add_idempotency(doc: &mut Value) {
         };
         let mut parameters = operation["parameters"].as_array().cloned().or_empty();
         parameters.push(json!({ "name": "Idempotency-Key", "in": "header", "required": false,
-            "description": "Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After.",
+            "description": "Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed.",
             "schema": { "type": "string", "minLength": 1_i32, "maxLength": 255_i32 } }));
         crate::json::put(operation, &["parameters"], Value::Array(parameters));
         crate::json::put(
             operation,
             &["responses", "409"],
-            json!({ "description": "Idempotency-Key: the original request is still running; retry shortly" }),
+            json!({ "description": "Idempotency-Key: the original request is still running (Retry-After), or it made a change and its response was lost (no Retry-After)" }),
         );
     }
 }

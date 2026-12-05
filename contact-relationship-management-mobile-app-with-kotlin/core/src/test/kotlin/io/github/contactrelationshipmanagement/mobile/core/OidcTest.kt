@@ -88,6 +88,13 @@ class OidcTest {
 
     @Test fun discoveryEndpointsMustBeSecure() {
         assertEquals(Oidc.DiscoveryProblem.InsecureEndpoint, Oidc.checkDiscovery(settings, endpoints.copy(tokenEndpoint = "http://id.example.org/token")))
+        assertEquals(Oidc.DiscoveryProblem.InsecureEndpoint, Oidc.checkDiscovery(settings, endpoints.copy(tokenEndpoint = "https://user:pass@id.example.org/token")))
+        assertEquals(Oidc.DiscoveryProblem.InsecureEndpoint, Oidc.checkDiscovery(settings, endpoints.copy(authorizationEndpoint = "https://id.example.org/auth#frag")))
         assertEquals(Oidc.DiscoveryProblem.InsecureEndpoint, Oidc.checkDiscovery(settings, endpoints.copy(authorizationEndpoint = "javascript:alert(1)")))
+    }
+
+    @Test fun malformedPercentEncodingInCallbackDoesNotThrow() {
+        // `URI` itself refuses the escape, so the callback is never read as the redirect.
+        assertEquals(Oidc.Callback.Error(Oidc.Callback.Reason.NotTheRedirect), Oidc.parseCallback("$redirect?state=%ZZ&code=abc", "s1"))
     }
 }

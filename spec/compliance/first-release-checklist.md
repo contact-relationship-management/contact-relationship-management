@@ -2,7 +2,8 @@
 
 > **Historical (CRM-T333, 2026-11-25).** The release workflow ran on the annotated tag `v0.3.0` and succeeded
 > (CRM-T312); the checks below were written before that and are kept for the next release. What was exercised
-> is in CRM-T312 in [tasks.md](../tasks.md); a signature check of the published images is not recorded there.
+> is in CRM-T312 in [tasks.md](../tasks.md). **2026-12-05:** `gh attestation verify` passed for both `v0.4.0`
+> images, naming `release.yml` at that tag and commit `0ca7848`; `cosign verify` was not run (not installed here).
 
 The release workflow (`.github/workflows/release.yml`) and the verification
 commands in [operations-runbook.md](operations-runbook.md) had not run on a

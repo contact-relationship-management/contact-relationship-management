@@ -130,6 +130,8 @@ export default {
   "import.source": "Woher die Liste stammt",
   "import.obtained": "Datum, an dem die Liste beschafft wurde",
   "import.skipDup": "Zeilen auslassen, die jemandem Bekannten ähneln",
+  "import.duplicatesPartial":
+    "Die Dublettenprüfung war begrenzt. Eine nicht markierte Zeile kann trotzdem zu einem vorhandenen Datensatz passen.",
   "import.commit": "Gültige Zeilen importieren",
   "import.done.one":
     "{count} Lead importiert. Für ihn ist keine Einwilligung erfasst.",
@@ -538,6 +540,8 @@ export default {
   "wf.title": "Workflow-Regeln",
   "wf.hint":
     "Eine Regel besteht aus Auslöser, Bedingungen und einer kurzen Liste von Aktionen. Hier läuft kein Code und es wird keine Webadresse aufgerufen.",
+  "wf.adminOnly":
+    "Nur ein Administrator kann Workflow-Regeln sehen oder ändern.",
   "wf.new": "Neuer Workflow",
   "wf.name": "Name",
   "wf.enabled": "Ein",

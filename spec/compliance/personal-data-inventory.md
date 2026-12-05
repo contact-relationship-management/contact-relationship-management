@@ -22,7 +22,7 @@ address a web form or import gave it).
 |---|---|---|
 | `swept` | A row is kept while it is live. Once soft-deleted it is **hard-deleted** by `POST /api/retention/sweep` (an operator runs it; `GET /api/retention` shows what it would delete). | `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS` after the soft-delete: **365 by default, never below 30** (a starting point, no jurisdiction's period) |
 | `evidence` | Append-only compliance evidence, kept on purpose and never altered. | Until the deployer's own archive rule |
-| `ttl` | Deleted automatically when it is old enough. | 24 hours for `idempotency_keys`; a week after it expires or is spent for `link_tokens` |
+| `ttl` | Deleted automatically when it is old enough. | 24 hours for `idempotency_keys`; a week after it expires or is spent for `link_tokens`; once its file is gone for `attachment_removals` |
 | `manual` | Kept until a person removes it through the API, or until its contact is erased (the last column). Most of these are configuration or hold no personal data. | No automatic period |
 | `aged` | A delivery or event log. Rows that are **finished with** are hard-deleted by the same sweep once they are older than their own horizon; a row something may still act on is never touched (see below). | `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the event outbox, webhook deliveries, the worker service's event ids and the last hire or leave per person (**30 by default, never below 7**); `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (**730 by default, never below 400**: attribution looks back 365 days) |
 | `gap` | Holds personal data or identifiers and **has no deletion path today**. | None: a deployer must archive or delete these by its own means until a task closes the gap |
@@ -65,6 +65,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `articles` | None (authored help text) | — | `swept` | Not applicable |
 | `article_versions` | None (the help text a published edit replaced, and who edited; CRM-T313); append-only | Reps | `manual` | Not applicable; the rows go with their article, which the sweep hard-deletes |
 | `attachments` | File name, content type, size, hash, uploader reference; the file itself on disk | Contacts, accounts, deals, tickets | `manual` | Files of the contact deleted with the rows |
+| `attachment_removals` | None: the random id of a stored file still to be removed, and when it was queued (CRM-T325) | — | `ttl` | Written by the erasure; goes once the file is removed |
 | `audit_logs` | Actor, record pid, snapshots of field values at the time | Reps; whoever a changed record was about | `evidence` | Never altered: rows are hash-chained |
 | `break_glass_grants` | Subject (a rep) and the reason, reviewer | Reps | `evidence` | Never altered |
 | `business_calendars` | None (working hours, holidays) | — | `manual` | Not applicable |

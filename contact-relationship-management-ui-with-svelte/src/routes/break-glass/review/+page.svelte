@@ -17,13 +17,18 @@
   // One key per grant across retries of its review (CRM-T52).
   const intentFor = createIntents();
 
+  let loadSeq = 0;
+
   async function load() {
+    const seq = ++loadSeq;
+    error = null;
     try {
       const data = await listBreakGlass();
+      if (seq !== loadSeq) return;
       grants = data.grants;
       unreviewed = data.unreviewed;
     } catch (cause) {
-      error = errorMessage(cause);
+      if (seq === loadSeq) error = errorMessage(cause);
     }
   }
 

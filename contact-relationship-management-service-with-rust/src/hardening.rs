@@ -95,8 +95,48 @@ pub fn check_field_encryption() -> Result<(), &'static str> {
     )
 }
 
+/// Why a start was refused when an ABAC policy was supplied but could not be loaded.
+pub const UNUSABLE_ABAC_POLICY: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY or CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE is set \
+    but could not be read or parsed; refusing to start rather than fail open to the built-in default policy";
+
+/// Whether a configured ABAC policy loaded cleanly. A supplied policy that fails to read or parse
+/// always stops startup: silently falling back to `Policy::default_policy()` would strip masking
+/// obligations and custom deny rules.
+///
+/// # Errors
+///
+/// [`UNUSABLE_ABAC_POLICY`] when a policy was configured but failed to load.
+pub fn abac_policy_check(loaded: bool) -> Result<(), &'static str> {
+    if loaded {
+        Ok(())
+    } else {
+        Err(UNUSABLE_ABAC_POLICY)
+    }
+}
+
+/// [`abac_policy_check`] over the process environment.
+///
+/// # Errors
+///
+/// [`UNUSABLE_ABAC_POLICY`] when an inline policy or policy file is configured but unreadable or
+/// invalid.
+pub fn check_abac_policy() -> Result<(), &'static str> {
+    match crate::auth::try_policy_from_env() {
+        Ok(_) => abac_policy_check(true),
+        Err(error) => {
+            tracing::error!(%error, "ABAC policy could not be loaded at start-up");
+            abac_policy_check(false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unusable_abac_policy_stops_startup() {
+        assert!(abac_policy_check(true).is_ok());
+        assert_eq!(abac_policy_check(false), Err(UNUSABLE_ABAC_POLICY));
+    }
     #[test]
     fn field_encryption_is_required_only_when_asked() {
         use super::field_encryption_check as check;
@@ -145,5 +185,12 @@ mod tests {
             production_start_check(true, false, true),
             Ok(Some(_))
         ));
+    }
+
+    #[test]
+    fn process_checks_succeed_under_default_non_production_env() {
+        assert!(check_process(false).is_ok());
+        assert!(check_field_encryption().is_ok());
+        assert!(check_abac_policy().is_ok());
     }
 }
