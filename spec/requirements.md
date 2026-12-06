@@ -1975,7 +1975,7 @@ From the [post-quantum guidance](post-quantum-cryptography/index.md); the uses, 
 - The binary's HTTP, SMTP and Redis clients use `rustls` with `aws-lc-rs` and its default groups, whose first is
   `X25519MLKEM768`.
 - The classical groups stay, so an older peer still connects. No group is pinned and no peer is refused.
-- Not covered: the PostgreSQL connection, which stays on `ring` until `axa` can select another provider (CRM-T357).
+- Not covered: the PostgreSQL connection, which stays on `ring` until `axa` stops asking `sqlx` for it (CRM-T357).
 - Tested in `src/tls.rs`: the hybrid is agreed between two ends that have it, `X25519` with one that does not, and
   `main` installs the provider before the application runs.
 

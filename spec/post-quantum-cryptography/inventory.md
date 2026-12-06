@@ -18,15 +18,16 @@ repository, or the **deployer**.
 | iOS and Android apps to the service | `URLSession`, `HttpURLConnection`; nothing is pinned | whatever the operating system does; not established | depends on the device | platform, deployer |
 | Administration: SSH, VPN, backups in transit | the deployer's | not set by this repository | possibly | deployer |
 
-**The database hop.** `axa` and its adapters turn on `sqlx`'s `tls-rustls-ring-webpki`. Cargo features add up, and
-`sqlx` 0.9.1 takes `ring` whenever that feature is on, so this repository cannot change it by adding a feature. Until
-`axa` can select `aws-lc-rs` (CRM-T357), a deployer whose database traffic crosses a network someone could record has
+**The database hop.** This repository asks `sqlx` for `tls-rustls-aws-lc-rs`, but `axa` and its adapters ask for
+`tls-rustls-ring-webpki`. Cargo features add up, and `sqlx` 0.9.1 takes `ring` whenever that feature is on, so this
+repository cannot change it alone. Until `axa` stops asking for it (CRM-T357), a deployer whose database traffic crosses a network someone could record has
 to tunnel it through something that offers the hybrid. The server side also needs
 `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 with OpenSSL 3.5 or later; its default does not
 offer the hybrid. The compose files here run the database without TLS and are for synthetic data.
 
-`ring` stays in the dependency tree (through `axa`, `authentication-verifier` and `axum-keycloak-auth`), so it is not
-banned in `deny.toml`. The binary installs `aws-lc-rs` before any of them can install `ring`. Tests keep `ring`.
+`ring` stays in the dependency tree (through `axa`, `authentication-verifier`, `axum-keycloak-auth`, `rusty_paseto`
+and `jsonwebtoken` 9), so it is not banned in `deny.toml`. This repository selects it nowhere itself (2026-12-05). The
+binary installs `aws-lc-rs` before any of them can install `ring`. A test booted by `axa-test` runs on `ring`.
 
 ## Data at rest, signatures and tokens
 

@@ -5,9 +5,9 @@
 //! it, so an older peer still connects. Nothing here pins or reorders it.
 //!
 //! **What this does not cover.** The HTTP clients, the SMTP sender and the Redis connections take
-//! the process default, so they offer the hybrid. **The PostgreSQL connection does not:** `axa`
-//! and its adapters turn on `sqlx`'s `ring` backend, which `sqlx` prefers over any other and
-//! which has no post-quantum group. See `spec/post-quantum-cryptography/inventory.md`.
+//! the process default, so they offer the hybrid. **The PostgreSQL connection does not:** this
+//! crate asks `sqlx` for `aws-lc-rs`, but `axa` and its adapters ask for `ring`, which `sqlx`
+//! prefers while both are on and which has no post-quantum group. See `spec/post-quantum-cryptography/inventory.md`.
 
 use rustls::crypto::CryptoProvider;
 
@@ -36,6 +36,14 @@ mod tests {
     use rustls::{ClientConnection, ServerConnection};
 
     use super::provider;
+
+    /// A peer with no post-quantum group: this provider, offering `X25519` only.
+    fn classical() -> CryptoProvider {
+        CryptoProvider {
+            kx_groups: vec![rustls::crypto::aws_lc_rs::kx_group::X25519],
+            ..provider()
+        }
+    }
 
     /// The group a client with this service's provider agrees with a server that has `server`'s.
     fn negotiated(server: CryptoProvider) -> NamedGroup {
@@ -90,13 +98,10 @@ mod tests {
         assert_eq!(negotiated(provider()), NamedGroup::X25519MLKEM768);
     }
 
-    /// An older peer is not refused: `ring` has no post-quantum group.
+    /// An older peer is not refused.
     #[test]
     fn a_classical_peer_still_connects() {
-        assert_eq!(
-            negotiated(rustls::crypto::ring::default_provider()),
-            NamedGroup::X25519
-        );
+        assert_eq!(negotiated(classical()), NamedGroup::X25519);
     }
 
     /// The installation only holds if it comes before anything else can install `ring`.

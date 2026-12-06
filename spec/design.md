@@ -609,9 +609,13 @@ installs `aws-lc-rs` as the process default first in `main`, before `axa` or the
 
 - **Why the process default.** `reqwest`, `lettre` and `redis` all take it, so one call covers them without a setting
   in each client.
-- **Why `ring` stays in the tree.** `axa` and `authentication-verifier` depend on it directly. Banning it would fail
-  the build for a thing this repository cannot remove.
+- **Why `ring` stays in the tree.** This repository selects `aws-lc-rs` everywhere it has the choice (the process
+  provider, `lettre`, `sqlx` and the tests; 2026-12-05). `axa`, `authentication-verifier` and `axum-keycloak-auth`
+  select `ring`, and `rusty_paseto` and `jsonwebtoken` 9 require it. Banning it would fail the build for a thing
+  this repository cannot remove.
 - **Why not patch the database path.** Overriding `axa`'s crates here would break "works on its own" with published
   dependencies and would need re-doing at each upgrade. The change belongs in `axa` (CRM-T357).
-- **Why the tests keep `ring`.** `axa-test` installs it before each test. The provider is tested directly instead.
-- **What would change it.** `axa` selecting the provider: then `sqlx` moves too, and `ring` can be banned.
+- **Why some tests still run on `ring`.** `axa-test` installs it before a test it boots. A test that installs a
+  provider itself installs ours, and the provider is also tested directly.
+- **What would change it.** `axa` selecting the provider: then the database connection moves too. `ring` leaves the
+  tree only when the other crates named above drop it as well; until then it cannot be banned.

@@ -3634,6 +3634,11 @@ and from the audit files then in `docs/audits/`, which were assessed, turned int
       select `aws-lc-rs` in its place (and `axa::tls::install_provider` to install it). Done when a captured handshake
       with a PostgreSQL 18 server that sets `ssl_groups` shows `X25519MLKEM768`, and `ring` is reviewed for a
       `deny.toml` ban. Owner: maintainer, in `axa` first. (M)
+      - **Done here, 2026-12-05:** this repository's own choices (`sqlx`, `lettre`, the tests) name `aws-lc-rs`, so
+      the database connection moves once nothing else asks `sqlx` for `ring`.
+      - **Still needed before `ring` can go:** `axa` and its adapters; `authentication-verifier` (`rustls` with
+      `ring`, and `jsonwebtoken` 9); `axum-keycloak-auth` (`reqwest` 0.12 and `jsonwebtoken` 9); and
+      `rusty_paseto` 0.10.1, which requires `ring`.
 - [x] CRM-T358 **Values that name their algorithm, behind one interface (guidance rules 6 and 7).** Unsubscribe tokens
       and audit-chain hashes name neither algorithm nor key; HMAC and SHA-256 are called from several modules. Old
       unsubscribe links must keep working. Rotating the unsubscribe secret today breaks every link already sent. (M)

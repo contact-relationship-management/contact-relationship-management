@@ -45,7 +45,8 @@ axum = { version = "0.8" }
 tracing = { version = "0.1" }
 contact-relationship-management-matcher = "0.2.2"
 # Plain SQL, checked at build time against `.sqlx/` (CRM-D24). TLS to the database is rustls with
-# the webpki roots, the backend axa's own sqlx uses; it was enabled through SeaORM until CRM-T232.
+# the webpki roots. This crate asks for `aws-lc-rs`, but axa and its adapters ask for `ring`, and
+# sqlx takes `ring` while either does, so the database connection still uses it (CRM-T357).
 sqlx = { version = "0.9", default-features = false, features = [
   "json",
   "macros",
@@ -53,7 +54,7 @@ sqlx = { version = "0.9", default-features = false, features = [
   "postgres",
   "runtime-tokio",
   "sqlx-toml",
-  "tls-rustls-ring-webpki",
+  "tls-rustls-aws-lc-rs",
   "uuid",
 ] }
 # The domain rules and their dates and times (CRM-T260), in this workspace; `postgres` reads and
@@ -83,8 +84,8 @@ reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "form",
 ] }
-# reqwest takes no bundled TLS provider. The binary installs `aws-lc-rs` first (CRM-R112, `src/tls.rs`); the tests keep
-# the `ring` that `axa::tls::install_provider` installs.
+# reqwest takes no bundled TLS provider. The binary installs `aws-lc-rs` first (CRM-R112, `src/tls.rs`), and so do the
+# tests that install one themselves; a test booted by `axa-test` has the `ring` that it installs.
 # CRM-D29: the provider of the process, with the hybrid `X25519MLKEM768` first.
 rustls = { version = "0.23.46", default-features = false, features = [
   "aws_lc_rs",
@@ -94,14 +95,14 @@ rustls = { version = "0.23.46", default-features = false, features = [
   "tls12",
 ] }
 
-# Outbound SMTP for the real send path (CRM-T39). rustls with ring and bundled web PKI
+# Outbound SMTP for the real send path (CRM-T39). rustls with aws-lc-rs and bundled web PKI
 # roots; no OpenSSL.
 lettre = { version = "0.11.24", default-features = false, features = [
   "builder",
   "smtp-transport",
   "tokio1",
   "tokio1-rustls",
-  "ring",
+  "aws-lc-rs",
   "webpki-roots",
 ] }
 

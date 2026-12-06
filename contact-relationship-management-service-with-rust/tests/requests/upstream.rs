@@ -26,7 +26,7 @@ impl Drop for Restore {
 }
 
 fn over_http() -> Restore {
-    axa::tls::install_provider();
+    contact_relationship_management::tls::install_provider();
     settings::update(|s| s.upstream_mode = Mode::Http);
     Restore
 }
@@ -217,7 +217,7 @@ async fn with_no_upstream_an_organization_keeps_one_reference_per_name_and_a_mai
 #[serial]
 async fn a_delivery_idea_is_opened_in_the_portfolio_service_and_each_failure_is_named() {
     let _restore = Restore;
-    axa::tls::install_provider();
+    contact_relationship_management::tls::install_provider();
     let idea = || open_delivery_idea("Win-back", "Bring lapsed buyers back", &["crm"]);
     assert!(
         idea()
@@ -258,7 +258,7 @@ async fn a_delivery_idea_is_opened_in_the_portfolio_service_and_each_failure_is_
 #[serial]
 async fn the_active_workers_are_read_page_by_page_and_each_failure_is_named() {
     let _restore = Restore;
-    axa::tls::install_provider();
+    contact_relationship_management::tls::install_provider();
     assert!(
         active_workers()
             .await
@@ -316,7 +316,7 @@ async fn the_active_workers_are_read_page_by_page_and_each_failure_is_named() {
 #[serial]
 async fn the_overlap_check_sends_only_references_and_names_each_failure() {
     let _restore = Restore;
-    axa::tls::install_provider();
+    contact_relationship_management::tls::install_provider();
     let refs = vec![format!("person:{}", uuid::Uuid::new_v4())];
     let org = format!("organization:{}", uuid::Uuid::new_v4());
     assert!(
