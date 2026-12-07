@@ -30,7 +30,7 @@ const ceo = (locale: string) => peerIn(locale, BRIEFS.find((b) => b.slug === "ch
 /** Load a page under a colour scheme and wait until ThemePicker has applied the matching Lily theme. */
 async function open(page: Page, route: string, scheme: "light" | "dark") {
   await page.emulateMedia({ colorScheme: scheme });
-  await page.goto(route, { waitUntil: "networkidle" });
+  await page.goto(route, { waitUntil: "load" });
   await page.waitForFunction(
     (t) =>
       document.documentElement.dataset.theme === t &&
@@ -485,7 +485,7 @@ test("the time-zone picker lists zones and records the choice on <html>", async 
 for (const theme of THEMES)
   test(`the ${theme} theme passes axe`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("lily-theme", t), theme);
-    await page.goto("/install/", { waitUntil: "networkidle" });
+    await page.goto("/install/", { waitUntil: "load" });
     await page.waitForFunction(
       (t) =>
         document.documentElement.dataset.theme === t &&

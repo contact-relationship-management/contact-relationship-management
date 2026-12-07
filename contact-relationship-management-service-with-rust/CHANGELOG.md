@@ -30,10 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `axa` 0.25.0. Every TLS connection of the service, **the database included**, now uses `aws-lc-rs` and offers the post-quantum hybrid first (CRM-T357). The database server must offer it too. `ring` is still built, through the token libraries.
-- A campaign send lost with its worker now waits as `needs_review` in the job queue table instead of being marked failed; run the campaign again to continue. Nothing in the service shows or clears the waiting job (CRM-T384). The queue table gains a column at start-up.
+- A campaign send lost with its worker now waits as `needs_review` in the job queue table instead of being marked failed; run the campaign again to continue. Nothing in the service shows or clears the waiting job (CRM-T384). At start-up the queue adds `safe_to_repeat` on `axa_queue` and creates the append-only `axa_job_acts` table and triggers.
 - `/api/workflows` is for admin and service callers only, reads and dry runs included (CRM-R40): a rule can reassign owners and change records without a per-record check. Before, write access could save one and anyone could read the list. **A client that managed workflows with write access now gets `403`.**
 - With sign-in required, `POST /mcp` answers a caller with no valid token HTTP `401` before discovery or any tool, and writes no audit row for it (CRM-R30).
-- The service's HTTP, SMTP and Redis connections use `rustls` with `aws-lc-rs`, and offer the post-quantum hybrid key exchange `X25519MLKEM768` first (CRM-R112); classical groups stay. The PostgreSQL connection does not yet. The build now compiles `aws-lc-sys`.
+- The service's HTTP, SMTP and Redis connections use `rustls` with `aws-lc-rs`, and offer the post-quantum hybrid key exchange `X25519MLKEM768` first (CRM-R112); classical groups stay. The build now compiles `aws-lc-sys`.
 - A stored value marked as sealed in a format the service does not know (`enc:v2:…`) is refused, not returned as plain text (CRM-R113).
 
 ## [0.4.0] — 2026-11-30

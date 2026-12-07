@@ -2993,6 +2993,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     process per test); its time on Linux CI is not measured. Not done either: moving `test-db` to nextest; one build
     fewer in `test-db` (it builds for `cargo run`, `sqlx prepare --check` and `cargo test`); a template database per
     test so the database tests can run side by side; running the patched-matcher `--lib` pass as its own job.
+  - **Measured in CI (`39e1523`, 5 runs on 2026-12-05–07):** median workflow duration 601 s; `site` finished last in
+    all five runs (median 599 s, 149 s after the penultimate job), ahead of `coverage` (421 s), `test-db` (360 s), `e2e`
+    (252 s), and `test` (241 s).
+  - **Done 2026-12-07 (`site` stage):** `site.spec.ts` `open()` and theme checks wait for `load` (keeping the theme
+    attribute, stylesheet, heading, axe, and CSP checks; cut a 12-case local sample from 7.98 s to 4.71 s), and
+    `scripts/ci-check.sh site` passes `PW_PREBUILT=1` so Playwright serves the freshly built site instead of rebuilding
+    a second time. Database template cloning and single-build coverage remain open.
 
 ## Code scanning for the mobile apps (CRM-T307)
 
@@ -3833,6 +3840,53 @@ Assessment, 2026-12-04:
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
       `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an
       admin view, and decide with CRM-T380 whether such a job is ever released rather than run afresh. (S)
+
+### Defect audit of 2026-12-07
+
+From the targeted review of `39e1523` (`docs/audits/codex/2026-12-07.md`, folded into CRM-T385 to CRM-T393 and removed).
+PostgreSQL probes exercised table definitions rather than HTTP handlers; the Swift, Android and browser checks were
+reading and focused unit checks. Left untracked separately: `doc/audits/antigravity.md` (awaiting owner triage).
+
+- [ ] CRM-T385 **Follow merged contacts on public unsubscribe, confirm, preferences and email webhooks (audit 1, high; CRM-R6, CRM-R24).**
+      Signed links and delivery events name the original `contact_pid`. When that contact was merged into a survivor,
+      `rows::contact` returns `None`, so `POST /unsubscribe/{token}` commits nothing and still serves HTTP 200 *"You are
+      unsubscribed"*, while `/confirm/{token}`, `/preferences/{token}`, and email webhook events miss the live
+      survivor. Resolve `merged_into_pid` chains inside the transaction to the live survivor (idempotent on erased
+      tombstones) and match `form_submissions` across merged predecessors on confirmation. (M)
+- [ ] CRM-T386 **Use the campaign-or-step consent lookup on email open and click webhooks (audit 2, high; CRM-R6, CRM-R58).**
+      For nurture deliveries, `email_deliveries.campaign_pid` holds the `nurture_steps.pid`. `engagement_allowed` in
+      `controllers/marketing/public.rs` queries `campaigns` alone and falls back to `"marketing"`, ignoring a newsletter
+      sequence's purpose. Use `consents::purpose_of_message` and test all four `(marketing, newsletter)` consent pairs. (S)
+- [ ] CRM-T387 **Bind Android API server, token and session generation immutably (audit 3, high; CRM-R111, MOB-9).**
+      `CrmViewModel.client()` builds `ApiClient` with a fixed `ServerUrl` and a live `{ session.accessToken }` lambda, so
+      a configuration and session change between `pipelines()` and `deals()` (or before a queued activity write) can send
+      the new bearer token to the earlier server. Bind `(server, token, epoch)` per operation, check generation before
+      each HTTP request/page, and cancel obsolete coroutine jobs on sign-out or reconfiguration. (M)
+- [ ] CRM-T388 **Preserve duplicate deliveries across contact merge and unmerge (audit 4, high; CRM-R8, CRM-R24).**
+      Merging two contacts that both have an `email_deliveries` row for the same campaign or nurture step fails with
+      `email_deliveries_campaign_pid_contact_pid_key` in both preview and apply. Replace the whole-table unique constraint
+      with a partial unique index on active rows (`superseded_by_merge_pid IS NULL`), preserve both rows' message IDs
+      and rank (`sent` > `sending` > other) during merge so re-running never mails twice, and restore cleanly on unmerge. (M)
+- [ ] CRM-T389 **Prevent held nurture enrolments from starving later recipients (audit 5, medium; CRM-R9, CRM-R92).**
+      `advance_nurture` selects the first 500 due active rows `ORDER BY id`, so 500 held rows (employee pause or missing
+      address) block ID 501 indefinitely. Persist a wrapping scan cursor (`nurture_sweep`) and wrap within the 500-row
+      budget so later IDs advance while held rows stay active and resume once eligible. (M)
+- [ ] CRM-T390 **Guard Android OIDC discovery against sign-out, settings change and superseded attempts (audit 6, medium; CRM-R111, MOB-4).**
+      `CrmViewModel.signIn()` captures `oidc` before `discover()` and launches `session.begin` without checking session
+      epoch, current settings or a per-attempt ID. Bind `(attemptId, epoch, settings)` across discovery, browser launch,
+      callback, and token exchange. (S)
+- [ ] CRM-T391 **Show live SLA breach flags on mobile ticket queues (audit 7, medium; CRM-R11, CRM-R111).**
+      `GET /api/tickets` computes `live_first_response_breached` and `live_resolution_breached` at read time, while iOS
+      and Android read only the stored `*_breached` flags. Decode the `live_*` flags and fall back to the stored flags
+      for bundled contact-detail tickets. (S)
+- [ ] CRM-T392 **Serve, mask and render exact `amount_minor_text` on bundled deals (audit 8, medium; CRM-R4, CRM-D4, CRM-D10).**
+      `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}` omit `amount_minor_text` on bundled deals, and their Svelte
+      pages format `amount_minor` through JS `number` (losing precision above `2^53 - 1`). Expose `ExactDeal` with nullable
+      `amount_minor_text` in OpenAPI, mask both fields, and format `amount_minor_text ?? amount_minor` on both pages. (S)
+- [ ] CRM-T393 **Show per-section contact timeline truncation notices in web, iOS and Android (audit 9, medium; CRM-R1, CRM-R111).**
+      `GET /api/contacts/{pid}` returns `truncated: { activities, deals, tickets }` when capping at 200 rows, which all
+      three clients ignore. Carry `truncated` in models/demo and show a notice only on affected sections without claiming
+      undisplayed counts. (M)
 
 On RUSTSEC-2026-0620, CRM-T353 (written on `origin/main`) and CRM-T361 (written here) record the same advisory; there
 is one exception in `deny.toml` and `.cargo/audit.toml`, with CRM-T361's review date.

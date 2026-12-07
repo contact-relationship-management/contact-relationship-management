@@ -215,7 +215,7 @@ case "${stage}" in
     pnpm run check
     pnpm run build
     pnpm exec playwright install --with-deps chromium
-    CI=true pnpm exec playwright test
+    CI=true PW_PREBUILT=1 pnpm exec playwright test
     ;;
   scripts)
     # Warnings and errors only; the style and info notes are not gated.
