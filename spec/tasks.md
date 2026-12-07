@@ -3629,16 +3629,16 @@ and from the audit files then in `docs/audits/`, which were assessed, turned int
       bans and sources passed; advisories fail (CRM-T361). In the container build the release compile finished, but
       writing the image failed for lack of disk space, so no image was made or run. `secrets` (no `gitleaks` here),
       `test-db` as a stage (CRM-T374), `coverage`, `e2e`, `supply-chain` as a stage and hosted CI were not run.
-- [ ] CRM-T357 **The database connection offers the hybrid.** `axa`, `axa-postgres-sqlx` and `axa-postgres-job-queue`
-      turn on `sqlx`'s `tls-rustls-ring-webpki`, and `sqlx` 0.9.1 takes `ring` whenever it is on. `axa` needs a way to
-      select `aws-lc-rs` in its place (and `axa::tls::install_provider` to install it). Done when a captured handshake
-      with a PostgreSQL 18 server that sets `ssl_groups` shows `X25519MLKEM768`, and `ring` is reviewed for a
-      `deny.toml` ban. Owner: maintainer, in `axa` first. (M)
-      - **Done here, 2026-12-05:** this repository's own choices (`sqlx`, `lettre`, the tests) name `aws-lc-rs`, so
-      the database connection moves once nothing else asks `sqlx` for `ring`.
-      - **Still needed before `ring` can go:** `axa` and its adapters; `authentication-verifier` (`rustls` with
-      `ring`, and `jsonwebtoken` 9); `axum-keycloak-auth` (`reqwest` 0.12 and `jsonwebtoken` 9); and
-      `rusty_paseto` 0.10.1, which requires `ring`.
+- [x] CRM-T357 **The database connection offers the hybrid.** `axa`, `axa-postgres-sqlx` and `axa-postgres-job-queue`
+      turned on `sqlx`'s `tls-rustls-ring-webpki`, and `sqlx` 0.9.1 takes `ring` whenever it is on. Done when a
+      handshake with a PostgreSQL 18 server that sets `ssl_groups` shows `X25519MLKEM768`, and `ring` is reviewed for a
+      `deny.toml` ban. (M)
+      - **Done 2026-12-06:** `axa` 0.25.0 and `axa-test` 0.16.0, taken inside the cooldown on the owner's instruction.
+      Against a PostgreSQL 18 server offering only `X25519MLKEM768`, the new binary migrated and served, and the binary
+      built before the upgrade was refused with a handshake failure. The `clippy` stage fails if `sqlx` returns to
+      `ring`.
+      - **Not done:** `ring` is not banned. `authentication-verifier`, `axum-keycloak-auth`, `rusty_paseto` and
+      `jsonwebtoken` 9 still bring it in. No deployed database was checked.
 - [x] CRM-T358 **Values that name their algorithm, behind one interface (guidance rules 6 and 7).** Unsubscribe tokens
       and audit-chain hashes name neither algorithm nor key; HMAC and SHA-256 are called from several modules. Old
       unsubscribe links must keep working. Rotating the unsubscribe secret today breaks every link already sent. (M)
@@ -3830,6 +3830,9 @@ Assessment, 2026-12-04:
       decides each today; then say, for each, whether it needs a zone of its own, and build with tests that use at least
       two zones on different calendar days and a change of summer time. (L)
       - **Done 2026-12-05:** the requirement and the scope statement only. No code.
+- [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
+      `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an
+      admin view, and decide with CRM-T380 whether such a job is ever released rather than run afresh. (S)
 
 On RUSTSEC-2026-0620, CRM-T353 (written on `origin/main`) and CRM-T361 (written here) record the same advisory; there
 is one exception in `deny.toml` and `.cargo/audit.toml`, with CRM-T361's review date.

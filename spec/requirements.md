@@ -154,6 +154,9 @@ themselves.*
   enrolment moves to its next step with no touch recorded. An attempt that has
   lost its claim sends nothing. A campaign differs: it sends an abandoned
   delivery again (CRM-T380).
+- A queued campaign send lost with its worker is not run again by itself: the job waits as
+  `needs_review` in the queue table. `POST /api/campaigns/{pid}/run` queues a new one. Nothing in the
+  service or the web UI shows or clears the waiting job (CRM-T384).
 
 ## CRM-R10 — Tickets
 
@@ -774,6 +777,7 @@ for records I am allowed to see.*
   ticket whose assignee has a first-response or resolution breach flagged (by `POST /api/sla/sweep`).
   **Each fires once**: a database uniqueness rule on recipient, kind, cause and, for a reminder, the
   `remind_at` it was made for, so a second sweep, a second replica, or a retry makes nothing more.
+  A queued sweep lost with its worker is marked safe to repeat, so it is not held for review.
 - **Access is checked twice.**
   1. *When the notification would be written*, the access policy is asked whether the recipient may
      read the record, as a subject known only by the id in its `person:` reference and with no token attributes (the
@@ -1972,10 +1976,11 @@ From the [post-quantum guidance](post-quantum-cryptography/index.md); the uses, 
 
 ## CRM-R112 — The service's own TLS clients offer the post-quantum hybrid first
 
-- The binary's HTTP, SMTP and Redis clients use `rustls` with `aws-lc-rs` and its default groups, whose first is
+- The binary's HTTP, SMTP, Redis and PostgreSQL clients use `rustls` with `aws-lc-rs` and its default groups, whose first is
   `X25519MLKEM768`.
 - The classical groups stay, so an older peer still connects. No group is pinned and no peer is refused.
-- Not covered: the PostgreSQL connection, which stays on `ring` until `axa` stops asking `sqlx` for it (CRM-T357).
+- The PostgreSQL server must offer the group too, and TLS must be on in `DB_URL`; neither is set by this repository.
+- The `clippy` stage fails if any dependency puts `sqlx` back on `ring`.
 - Tested in `src/tls.rs`: the hybrid is agreed between two ends that have it, `X25519` with one that does not, and
   `main` installs the provider before the application runs.
 

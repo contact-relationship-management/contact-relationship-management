@@ -48,6 +48,12 @@ case "${stage}" in
     (cd "${MATCHER}" && cargo clippy --all-targets -- -D warnings)
     # RCA-ENF-5: no saturating, wrapping or clamp, and no unwrapped checked_* result, in production code.
     python3 scripts/check-checked-arithmetic.py
+    # CRM-R112: sqlx uses ring while any crate asks it to, and the database then loses the hybrid.
+    features="$(cd "${SVC}" && cargo tree --target all --all-features -e features -i sqlx-core)"
+    if ! grep -q '_tls-rustls-aws-lc-rs' <<<"${features}" || grep -q '_tls-rustls-ring' <<<"${features}"; then
+      echo "sqlx is not on aws-lc-rs: see cargo tree -e features -i sqlx-core" >&2
+      exit 1
+    fi
     ;;
   test)
     # CRM-T306: cargo-nextest runs the tests (each in its own process); it does not run doctests, so

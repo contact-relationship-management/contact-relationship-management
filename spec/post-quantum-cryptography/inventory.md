@@ -14,20 +14,18 @@ repository, or the **deployer**.
 | Service to HTTP peers: person, organization and worker services, bridges, webhooks, mail provider APIs, token key set, Keycloak | `reqwest` on `rustls` and `aws-lc-rs` (CRM-R112) | offered first | only if the peer lacks it | maintainer, peer |
 | Service to SMTP | `lettre` on the same provider | offered first | only if the peer lacks it or has no TLS 1.3 | maintainer, peer |
 | Service to Redis (`rediss://`) | `redis` on the same provider | offered first | only if the peer lacks it | maintainer, deployer |
-| **Service to PostgreSQL** | `sqlx` on `rustls` and **`ring`** | **no** | **yes: all data in transit** | upstream (`axa`), then maintainer; deployer meanwhile |
+| Service to PostgreSQL | `sqlx` on `rustls` and `aws-lc-rs` (CRM-R112) | offered first | if TLS is off, or the server does not offer it (its default does not) | maintainer, deployer |
 | iOS and Android apps to the service | `URLSession`, `HttpURLConnection`; nothing is pinned | whatever the operating system does; not established | depends on the device | platform, deployer |
 | Administration: SSH, VPN, backups in transit | the deployer's | not set by this repository | possibly | deployer |
 
-**The database hop.** This repository asks `sqlx` for `tls-rustls-aws-lc-rs`, but `axa` and its adapters ask for
-`tls-rustls-ring-webpki`. Cargo features add up, and `sqlx` 0.9.1 takes `ring` whenever that feature is on, so this
-repository cannot change it alone. Until `axa` stops asking for it (CRM-T357), a deployer whose database traffic crosses a network someone could record has
-to tunnel it through something that offers the hybrid. The server side also needs
-`ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 with OpenSSL 3.5 or later; its default does not
-offer the hybrid. The compose files here run the database without TLS and are for synthetic data.
+**The database hop.** Since `axa` 0.25 (2026-12-06) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
+`DB_URL`, and the server needs `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 with OpenSSL 3.5
+or later; its default does not offer the hybrid. The compose files here run the database without TLS and are for
+synthetic data.
 
-`ring` stays in the dependency tree (through `axa`, `authentication-verifier`, `axum-keycloak-auth`, `rusty_paseto`
-and `jsonwebtoken` 9), so it is not banned in `deny.toml`. This repository selects it nowhere itself (2026-12-05). The
-binary installs `aws-lc-rs` before any of them can install `ring`. A test booted by `axa-test` runs on `ring`.
+`ring` stays in the dependency tree (through `authentication-verifier`, `axum-keycloak-auth`, `rusty_paseto` and
+`jsonwebtoken` 9), so it is not banned in `deny.toml`. The binary installs `aws-lc-rs` before any of them can install
+`ring`.
 
 ## Data at rest, signatures and tokens
 
@@ -88,8 +86,8 @@ manifests, development dependencies or transitive dependencies.
 | `reqwest` | outbound HTTPS |
 | `lettre` | SMTP over TLS |
 | `redis` | Redis over TLS |
-| `sqlx` | PostgreSQL over TLS (`ring`) |
-| `axa` | turns on `ring` for `rustls` and `sqlx`; installs a provider if none is |
+| `sqlx` | PostgreSQL over TLS (`aws-lc-rs`) |
+| `axa` | turns on `aws-lc-rs` for `rustls` and `sqlx`; installs a provider if none is |
 | `authentication-verifier` | verifies sign-in tokens |
 | `aes-gcm` | field encryption |
 | `hmac` | signed links and webhooks |
@@ -101,7 +99,7 @@ manifests, development dependencies or transitive dependencies.
 | Rule | State |
 | --- | --- |
 | 1 No cryptography of our own | maintained libraries only |
-| 3, 4 Hybrid preferred, platform's list | done for the service's own clients (CRM-R112), not for the database; no group or curve is pinned |
+| 3, 4 Hybrid preferred, platform's list | done for the service's own clients, the database included (CRM-R112); no group or curve is pinned |
 | 5 Native, reviewed code | `aws-lc-rs` |
 | 6 Values name their algorithm and key | sealed fields do, and an unknown format is refused (CRM-R113); PASETO and webhook signatures do; unsubscribe tokens name their format and key, and audit hashes their algorithm (CRM-R116); link-token, fingerprint and attachment hashes name neither |
 | 7 One small interface | HMAC and SHA-256 in one module (CRM-R115); changing the algorithm is a code change, not configuration; AES-GCM is in `src/crypto.rs` |

@@ -1047,3 +1047,17 @@ pub(super) async fn campaign_funnel(
         unconverted: if masked { Vec::new() } else { unconverted },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use axa::worker::BackgroundWorker as _;
+
+    use super::CampaignSendWorker;
+
+    /// A campaign send lost with its worker waits for a person: running it again can mail
+    /// someone twice (CRM-T380).
+    #[test]
+    fn a_lost_campaign_send_is_not_repeated_by_itself() {
+        assert!(!CampaignSendWorker::safe_to_repeat());
+    }
+}

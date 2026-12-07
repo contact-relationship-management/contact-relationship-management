@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Where this project chooses the TLS provider itself (`sqlx`, `lettre`, the tests), it now chooses `aws-lc-rs`, not `ring` (CRM-T357). `ring` is still built, through other libraries, and **the database connection still uses it**.
+- `axa` 0.25.0. Every TLS connection of the service, **the database included**, now uses `aws-lc-rs` and offers the post-quantum hybrid first (CRM-T357). The database server must offer it too. `ring` is still built, through the token libraries.
+- A campaign send lost with its worker now waits as `needs_review` in the job queue table instead of being marked failed; run the campaign again to continue. Nothing in the service shows or clears the waiting job (CRM-T384). The queue table gains a column at start-up.
 - `/api/workflows` is for admin and service callers only, reads and dry runs included (CRM-R40): a rule can reassign owners and change records without a per-record check. Before, write access could save one and anyone could read the list. **A client that managed workflows with write access now gets `403`.**
 - With sign-in required, `POST /mcp` answers a caller with no valid token HTTP `401` before discovery or any tool, and writes no audit row for it (CRM-R30).
 - The service's HTTP, SMTP and Redis connections use `rustls` with `aws-lc-rs`, and offer the post-quantum hybrid key exchange `X25519MLKEM768` first (CRM-R112); classical groups stay. The PostgreSQL connection does not yet. The build now compiles `aws-lc-sys`.

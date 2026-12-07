@@ -268,6 +268,12 @@ impl BackgroundWorker<()> for NotificationSweepWorker {
         Self { ctx: ctx.clone() }
     }
 
+    /// Replicas already run this side by side, so a run lost with its worker may be queued again
+    /// or dropped, not held for a person: the next minute's job does the same work.
+    fn safe_to_repeat() -> bool {
+        true
+    }
+
     async fn perform(&self, (): ()) -> Result<()> {
         let outcome = run_sweep(db::pool(&self.ctx), None).await?;
         if outcome.created > 0 || outcome.suppressed > 0 {
@@ -292,4 +298,17 @@ pub fn routes() -> Routes {
         .add("/notifications/read-all", post(read_all))
         .add("/notifications/sweep", post(sweep))
         .add("/notifications/{pid}/read", put(mark_read))
+}
+
+#[cfg(test)]
+mod tests {
+    use axa::worker::BackgroundWorker as _;
+
+    use super::NotificationSweepWorker;
+
+    /// A lost sweep must not pile up waiting for a person (CRM-R32).
+    #[test]
+    fn a_lost_sweep_may_be_repeated() {
+        assert!(NotificationSweepWorker::safe_to_repeat());
+    }
 }

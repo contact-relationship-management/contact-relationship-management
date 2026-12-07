@@ -600,22 +600,18 @@ the way the Keycloak path already accepts one. They have no server of their own.
   that is built later, and never through the clipboard.
 - **What would change it.** A deployer who needs offline use: a task with its own threat model.
 
-## CRM-D29 — The process installs `aws-lc-rs`; the database waits for `axa`
+## CRM-D29 — The process installs `aws-lc-rs`
 
-*Decided 2026-12-04, for CRM-R112.*
+*Decided 2026-12-04, for CRM-R112; revised 2026-12-06 for `axa` 0.25.*
 
-`ring` has no post-quantum key exchange, and it was the provider of every connection the service made. The binary now
-installs `aws-lc-rs` as the process default first in `main`, before `axa` or the token verifier can install `ring`.
+`ring` has no post-quantum key exchange, and it was the provider of every connection the service made. The binary
+installs `aws-lc-rs` as the process default first in `main`.
 
 - **Why the process default.** `reqwest`, `lettre` and `redis` all take it, so one call covers them without a setting
   in each client.
-- **Why `ring` stays in the tree.** This repository selects `aws-lc-rs` everywhere it has the choice (the process
-  provider, `lettre`, `sqlx` and the tests; 2026-12-05). `axa`, `authentication-verifier` and `axum-keycloak-auth`
-  select `ring`, and `rusty_paseto` and `jsonwebtoken` 9 require it. Banning it would fail the build for a thing
-  this repository cannot remove.
-- **Why not patch the database path.** Overriding `axa`'s crates here would break "works on its own" with published
-  dependencies and would need re-doing at each upgrade. The change belongs in `axa` (CRM-T357).
-- **Why some tests still run on `ring`.** `axa-test` installs it before a test it boots. A test that installs a
-  provider itself installs ours, and the provider is also tested directly.
-- **What would change it.** `axa` selecting the provider: then the database connection moves too. `ring` leaves the
-  tree only when the other crates named above drop it as well; until then it cannot be banned.
+- **The database.** `sqlx` names its own provider. Until `axa` 0.25, `axa` asked it for `ring`; it now asks for
+  `aws-lc-rs`, as this repository does.
+- **Why `ring` stays in the tree.** `authentication-verifier` and `axum-keycloak-auth` select it, and `rusty_paseto`
+  and `jsonwebtoken` 9 require it. Banning it would fail the build for a thing this repository cannot remove.
+- **The guard.** The `clippy` stage fails if any dependency puts `sqlx` back on `ring`.
+- **What would change it.** Those four dropping `ring`: then it can be banned in `deny.toml`.

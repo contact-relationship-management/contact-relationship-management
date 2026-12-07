@@ -4,10 +4,10 @@
 //! The group list is `rustls`'s own default: the hybrid first and the classical groups kept after
 //! it, so an older peer still connects. Nothing here pins or reorders it.
 //!
-//! **What this does not cover.** The HTTP clients, the SMTP sender and the Redis connections take
-//! the process default, so they offer the hybrid. **The PostgreSQL connection does not:** this
-//! crate asks `sqlx` for `aws-lc-rs`, but `axa` and its adapters ask for `ring`, which `sqlx`
-//! prefers while both are on and which has no post-quantum group. See `spec/post-quantum-cryptography/inventory.md`.
+//! **What it covers.** The HTTP clients, the SMTP sender and the Redis connections take the
+//! process default. `sqlx` names its own provider, which is `aws-lc-rs` while no dependency asks
+//! it for `ring`. A peer has to offer the hybrid too. See
+//! `spec/post-quantum-cryptography/inventory.md`.
 
 use rustls::crypto::CryptoProvider;
 
@@ -19,8 +19,8 @@ pub fn provider() -> CryptoProvider {
 
 /// Make [`provider`] the process default.
 ///
-/// Call it first in `main`: `axa` and the token verifier each install `ring` if nothing is
-/// installed yet, and the first installation is the one that stays. Calling it again is harmless.
+/// Call it first in `main`: some libraries can install `ring`, which has no post-quantum group,
+/// if nothing is installed yet, and the first installation is the one that stays. Calling it again is harmless.
 pub fn install_provider() {
     // An error means a default is installed already.
     let _ = provider().install_default();
