@@ -109,6 +109,53 @@ async fn restore_moved(
         };
         put(key, moved.len(), back);
     }
+    let moved = ledger_ids(&ledger.moved, "email_deliveries");
+    let _locked = sqlx::query_scalar!(
+        "SELECT id FROM email_deliveries \
+         WHERE pid = ANY($1) OR (contact_pid = $2 AND superseded_by_merge_pid = $3) \
+         ORDER BY id FOR UPDATE",
+        &moved,
+        survivor,
+        ledger.pid,
+    )
+    .fetch_all(&mut *txn)
+    .await?;
+    let back = if moved.is_empty() {
+        0
+    } else {
+        sqlx::query_scalar!(
+            "UPDATE email_deliveries \
+             SET contact_pid = $1, \
+                 superseded_by_merge_pid = CASE \
+                     WHEN superseded_by_merge_pid = $4 THEN NULL \
+                     ELSE superseded_by_merge_pid \
+                 END \
+             WHERE pid = ANY($3) AND contact_pid = $2 \
+             RETURNING pid",
+            merged,
+            survivor,
+            &moved,
+            ledger.pid,
+        )
+        .fetch_all(&mut *txn)
+        .await?
+        .len()
+    };
+    sqlx::query!(
+        "UPDATE email_deliveries s \
+         SET superseded_by_merge_pid = NULL \
+         WHERE s.contact_pid = $1 AND s.superseded_by_merge_pid = $2 \
+           AND NOT EXISTS ( \
+               SELECT 1 FROM email_deliveries other \
+               WHERE other.contact_pid = $1 AND other.campaign_pid = s.campaign_pid \
+                 AND other.superseded_by_merge_pid IS NULL \
+           )",
+        survivor,
+        ledger.pid,
+    )
+    .execute(&mut *txn)
+    .await?;
+    put("email_deliveries", moved.len(), back);
     let moved = ledger_ids(&ledger.moved, "nurture_enrollments");
     let back = sqlx::query_scalar!(
         "UPDATE nurture_enrollments SET contact_pid = $1 WHERE pid = ANY($3) \

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT scan_after_id FROM nurture_sweep WHERE id = 1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scan_after_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nurture_sweep",
+            "name": "scan_after_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3f33ece83a7e4c29d100ee8e655adad21f6b91bb2a5296029aeb18a0749f1edd"
+}

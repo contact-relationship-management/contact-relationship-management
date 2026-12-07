@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO nurture_sweep (id, scan_after_id) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d57c7ad2ba65373b75bf8bbcf9ea67693d68a2c09180017d67d4ad2cdd07b626"
+}

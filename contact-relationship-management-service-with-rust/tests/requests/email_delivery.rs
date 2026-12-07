@@ -1799,3 +1799,440 @@ async fn a_superseded_nurture_attempt_sends_nothing() {
     })
     .await;
 }
+
+/// CRM-T385: unsubscribe, double-opt-in confirm (including form submissions), and preference links
+/// follow merged contacts to the live survivor while staying idempotent on erased contacts.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn unsubscribe_confirm_and_preferences_follow_merged_contacts() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (_recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let a = seed_contact!(&request, "A").await;
+        let b = seed_contact!(&request, "B").await;
+        let c = seed_contact!(&request, "C").await;
+        for pid in [&a, &b, &c] {
+            request
+                .post(&format!("/api/contacts/{pid}/consent"))
+                .json(&json!({ "action": "granted", "source": "preference page", "purpose": "newsletter" }))
+                .await
+                .assert_status_ok();
+        }
+        let seg: Value = request
+            .post("/api/segments")
+            .json(&json!({ "name": "All", "filter": {} }))
+            .await
+            .json();
+        let camp: Value = request
+            .post("/api/campaigns")
+            .json(&json!({
+                "name": "News", "currency": "GBP", "purpose": "newsletter",
+                "segment_pid": seg["pid"], "subject": "News", "body": "Body"
+            }))
+            .await
+            .json();
+        let camp_pid = camp["pid"].as_str().unwrap().parse::<Uuid>().unwrap();
+        let token = Unsubscriber::new(SECRET, "https://crm.example.org", true)
+            .unwrap()
+            .token(a.parse().unwrap(), camp_pid);
+
+        request
+            .post(&format!("/api/contacts/{a}/merge"))
+            .json(&json!({ "into_pid": b, "reason": "dup", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{b}/merge"))
+            .json(&json!({ "into_pid": c, "reason": "dup", "dry_run": false }))
+            .await
+            .assert_status_ok();
+
+        let unsub = request.post(&format!("/unsubscribe/{token}")).await;
+        unsub.assert_status_ok();
+        assert!(unsub.text().contains("unsubscribed"));
+        // Repeat submission stays idempotent.
+        request
+            .post(&format!("/unsubscribe/{token}"))
+            .await
+            .assert_status_ok();
+
+        let consents: Value = request
+            .get(&format!("/api/contacts/{c}/consents"))
+            .await
+            .json();
+        let purposes = consents["purposes"].as_array().unwrap();
+        assert_eq!(
+            purposes.iter().find(|p| p["purpose"] == "newsletter").unwrap()["state"],
+            "withdrawn"
+        );
+        assert_eq!(
+            purposes.iter().find(|p| p["purpose"] == "marketing").unwrap()["state"],
+            "granted"
+        );
+        let events: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM consent_events \
+             WHERE contact_pid = $1::uuid AND purpose = 'newsletter' AND action = 'withdrawn'",
+        )
+        .bind(&c)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(events, 1, "one withdrawal event across repeat posts");
+
+        // Erased contact stays idempotent 200.
+        let d = seed_contact!(&request, "Erased").await;
+        let d_token = Unsubscriber::new(SECRET, "https://crm.example.org", true)
+            .unwrap()
+            .token(d.parse().unwrap(), camp_pid);
+        request
+            .post(&format!("/api/contacts/{d}/erase"))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/unsubscribe/{d_token}"))
+            .await
+            .assert_status_ok();
+
+        // Confirm link and form submission on merged contact enrol survivor.
+        let e = seed_contact!(&request, "E").await;
+        let f = seed_contact!(&request, "F").await;
+        for pid in [&e, &f] {
+            sqlx::query(
+                "INSERT INTO contact_consents (contact_pid, purpose, channel, state) \
+                 VALUES ($1::uuid, 'events', 'email', 'pending') \
+                 ON CONFLICT (contact_pid, purpose, channel) DO UPDATE SET state = 'pending'",
+            )
+            .bind(pid)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let seq: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({
+                "name": "EvSeq", "purpose": "events",
+                "steps": [{ "delay_hours": 0, "template_ref": "ev-1", "body": "Hi" }]
+            }))
+            .await
+            .json();
+        let seq_pid = seq["pid"].as_str().unwrap().parse::<Uuid>().unwrap();
+        sqlx::query(
+            "INSERT INTO form_submissions (pid, form, contact_pid, lead_pid, purpose, sequence_pid) \
+             VALUES (gen_random_uuid(), 'signup', $1::uuid, gen_random_uuid(), 'events', $2)",
+        )
+        .bind(&e)
+        .bind(seq_pid)
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let confirm_tok = contact_relationship_management::link_tokens::issue(
+            &mut *conn,
+            contact_relationship_management::link_tokens::CONFIRM,
+            e.parse().unwrap(),
+            2, // events
+            contact_relationship_management::clock::now() + jiff::SignedDuration::from_hours(24),
+        )
+        .await
+        .unwrap();
+        let prefs_tok = contact_relationship_management::link_tokens::issue(
+            &mut *conn,
+            contact_relationship_management::link_tokens::PREFERENCES,
+            e.parse().unwrap(),
+            0,
+            contact_relationship_management::clock::now() + jiff::SignedDuration::from_hours(24),
+        )
+        .await
+        .unwrap();
+        drop(conn);
+
+        request
+            .post(&format!("/api/contacts/{e}/merge"))
+            .json(&json!({ "into_pid": f, "reason": "dup", "dry_run": false }))
+            .await
+            .assert_status_ok();
+
+        request
+            .get(&format!("/confirm/{confirm_tok}"))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/confirm/{confirm_tok}"))
+            .await
+            .assert_status_ok();
+        let confirmed_at: Option<contact_relationship_management::models::DateTimeWithTimeZone> =
+            sqlx::query_scalar(
+                "SELECT confirmed_at FROM form_submissions WHERE contact_pid = $1::uuid",
+            )
+            .bind(&e)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert!(confirmed_at.is_some(), "merged submission marked confirmed");
+        let enrolled: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM nurture_enrollments \
+             WHERE contact_pid = $1::uuid AND sequence_pid = $2 AND deleted_at IS NULL",
+        )
+        .bind(&f)
+        .bind(seq_pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(enrolled, 1, "survivor enrolled on form confirmation");
+
+        request
+            .get(&format!("/preferences/{prefs_tok}"))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/preferences/{prefs_tok}"))
+            .form(&[("purpose", "events"), ("action", "withdrawn")])
+            .await
+            .assert_status_ok();
+        let f_consents: Value = request
+            .get(&format!("/api/contacts/{f}/consents"))
+            .await
+            .json();
+        assert_eq!(
+            f_consents["purposes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["purpose"] == "events")
+                .unwrap()["state"],
+            "withdrawn"
+        );
+    })
+    .await;
+}
+
+/// CRM-T386: open/click webhooks on a nurture delivery use the sequence's consent purpose, not
+/// `marketing`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn nurture_open_and_click_webhooks_check_the_sequences_consent_purpose() {
+    settings::update(|s| s.webhook_secret = Some(WEBHOOK_SECRET.to_string()));
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let pid = seed_contact!(&request, "Ada").await;
+        give_address!(&request, pid, "ada-nurture@example.test");
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "granted", "source": "preference page", "purpose": "newsletter" }))
+            .await
+            .assert_status_ok();
+        let seq: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({
+                "name": "Newsletter Drip", "purpose": "newsletter",
+                "steps": [{ "delay_hours": 0, "template_ref": "news-1", "body": "Hello" }]
+            }))
+            .await
+            .json();
+        let seq_pid = seq["pid"].as_str().unwrap();
+        request
+            .post(&format!("/api/nurture-sequences/{seq_pid}/enrollments"))
+            .json(&json!({ "contact_pid": pid }))
+            .await
+            .assert_status_ok();
+        request
+            .post("/api/nurture/advance")
+            .await
+            .assert_status_ok();
+        let msg_id = recorder.sent().pop().expect("sent").message_id;
+
+        // 1. marketing=withdrawn, newsletter=granted -> recorded.
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "preference page", "purpose": "marketing" }))
+            .await
+            .assert_status_ok();
+        let r1: Value = provider_event!(&request, &msg_id, "opened").json();
+        assert_eq!(r1["result"], "recorded", "{r1}");
+
+        // 2. marketing=granted, newsletter=withdrawn -> ignored.
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "granted", "source": "preference page", "purpose": "marketing" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "preference page", "purpose": "newsletter" }))
+            .await
+            .assert_status_ok();
+        let r2: Value = provider_event!(&request, &msg_id, "clicked").json();
+        assert_eq!(r2["result"], "ignored", "{r2}");
+
+        // 3. marketing=withdrawn, newsletter=withdrawn -> ignored.
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "preference page", "purpose": "marketing" }))
+            .await
+            .assert_status_ok();
+        let r3: Value = provider_event!(&request, &msg_id, "clicked").json();
+        assert_eq!(r3["result"], "ignored", "{r3}");
+
+        // 4. marketing=granted, newsletter=granted -> recorded.
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "granted", "source": "preference page", "purpose": "marketing" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "granted", "source": "preference page", "purpose": "newsletter" }))
+            .await
+            .assert_status_ok();
+        let r4: Value = provider_event!(&request, &msg_id, "clicked").json();
+        assert_eq!(r4["result"], "recorded", "{r4}");
+
+        let mut events: Vec<String> = sqlx::query_scalar(
+            "SELECT event FROM email_events WHERE message_id = $1 ORDER BY event",
+        )
+        .bind(&msg_id)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        events.sort();
+        assert_eq!(events, vec!["clicked", "opened"]);
+    })
+    .await;
+    settings::update(|s| s.webhook_secret = None);
+}
+
+/// CRM-T389: 500 held nurture enrolments (employee pause or missing address) cannot starve ID 501,
+/// and a held row resumes once its hold clears.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn held_nurture_enrolments_do_not_starve_later_recipients() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let seq: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({
+                "name": "Fairness", "steps": [{ "delay_hours": 0, "template_ref": "fair-1", "body": "Hi" }]
+            }))
+            .await
+            .json();
+        let seq_pid = seq["pid"].as_str().unwrap().parse::<Uuid>().unwrap();
+
+        // Seed 501 contacts directly in SQL for speed, first 500 paused by employment.
+        let mut contacts = Vec::with_capacity(501);
+        for idx in 0..501 {
+            let pid = Uuid::new_v4();
+            let pref = format!("person:{}", Uuid::new_v4());
+            contacts.push((idx, pid, pref));
+        }
+        for (idx, pid, pref) in &contacts {
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+                 VALUES ($1, $2, $3, 'active', 'email', 'granted')",
+            )
+            .bind(pid)
+            .bind(pref)
+            .bind(format!("Contact {idx}"))
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO nurture_enrollments (pid, sequence_pid, contact_pid, status, current_step, next_due_at) \
+                 VALUES (gen_random_uuid(), $1, $2, 'active', 0, now() - interval '1 minute')",
+            )
+            .bind(seq_pid)
+            .bind(pid)
+            .execute(pool)
+            .await
+            .unwrap();
+            if *idx < 500 {
+                sqlx::query(
+                    "INSERT INTO contact_employments (contact_pid, person_ref, organization_ref, since, source_event_id) \
+                     VALUES ($1, $2, 'organization:00000000-0000-0000-0000-000000000001', '2026-01-01', $3)",
+                )
+                .bind(pid)
+                .bind(pref)
+                .bind(format!("ev-{idx}"))
+                .execute(pool)
+                .await
+                .unwrap();
+            }
+        }
+        contact_relationship_management::clients::prime_email(&contacts[500].2, "c500@example.test");
+        let s1: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(s1["sent"], 0, "{s1}");
+        assert_eq!(s1["held"], 500, "{s1}");
+        let s2: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(s2["sent"], 1, "501st contact advances on second sweep: {s2}");
+        assert_eq!(recorder.sent().last().unwrap().to, "c500@example.test");
+
+        // End employment on contact 0 and give them an address; next sweeps wrap and send it.
+        sqlx::query("DELETE FROM contact_employments WHERE contact_pid = $1")
+            .bind(contacts[0].1)
+            .execute(pool)
+            .await
+            .unwrap();
+        contact_relationship_management::clients::prime_email(&contacts[0].2, "c0@example.test");
+        let s3: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(s3["sent"], 1, "contact 0 resumes when hold clears: {s3}");
+        assert_eq!(recorder.sent().last().unwrap().to, "c0@example.test");
+
+        // Now test retryable no_address hold (remaining 499 active contacts have no primed address,
+        // add one eligible 502nd contact and verify it isn't starved either).
+        sqlx::query("DELETE FROM contact_employments")
+            .execute(pool)
+            .await
+            .unwrap();
+        let pid_502 = Uuid::new_v4();
+        let pref_502 = format!("person:{}", Uuid::new_v4());
+        sqlx::query(
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+             VALUES ($1, $2, 'Contact 502', 'active', 'email', 'granted')",
+        )
+        .bind(pid_502)
+        .bind(&pref_502)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO nurture_enrollments (pid, sequence_pid, contact_pid, status, current_step, next_due_at) \
+             VALUES (gen_random_uuid(), $1, $2, 'active', 0, now() - interval '1 minute')",
+        )
+        .bind(seq_pid)
+        .bind(pid_502)
+        .execute(pool)
+        .await
+        .unwrap();
+        contact_relationship_management::clients::prime_email(&pref_502, "c502@example.test");
+        // Clear cursor to simulate starting at the top of 499 no-address rows + c502.
+        sqlx::query("UPDATE nurture_sweep SET scan_after_id = 0 WHERE id = 1")
+            .execute(pool)
+            .await
+            .unwrap();
+        let _ = request.post("/api/nurture/advance").await;
+        // Even if cursor landed on row 500/502, at most two sweeps reach 502 and then supply address
+        // for contact 1 -> advances on wrap.
+        let mut saw_502 = recorder.sent().iter().any(|m| m.to == "c502@example.test");
+        if !saw_502 {
+            let _ = request.post("/api/nurture/advance").await;
+            saw_502 = recorder.sent().iter().any(|m| m.to == "c502@example.test");
+        }
+        assert!(saw_502, "502nd contact must advance past no-address rows");
+        contact_relationship_management::clients::prime_email(&contacts[1].2, "c1@example.test");
+        for _ in 0..2 {
+            let _ = request.post("/api/nurture/advance").await;
+            if recorder.sent().iter().any(|m| m.to == "c1@example.test") {
+                break;
+            }
+        }
+        assert!(
+            recorder.sent().iter().any(|m| m.to == "c1@example.test"),
+            "contact 1 must resume once address is supplied"
+        );
+    })
+    .await;
+}

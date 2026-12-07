@@ -3847,30 +3847,51 @@ From the targeted review of `39e1523` (`docs/audits/codex/2026-12-07.md`, folded
 PostgreSQL probes exercised table definitions rather than HTTP handlers; the Swift, Android and browser checks were
 reading and focused unit checks. Left untracked separately: `doc/audits/antigravity.md` (awaiting owner triage).
 
-- [ ] CRM-T385 **Follow merged contacts on public unsubscribe, confirm, preferences and email webhooks (audit 1, high; CRM-R6, CRM-R24).**
+- [x] CRM-T385 **Follow merged contacts on public unsubscribe, confirm, preferences and email webhooks (audit 1, high; CRM-R6, CRM-R24).**
       Signed links and delivery events name the original `contact_pid`. When that contact was merged into a survivor,
       `rows::contact` returns `None`, so `POST /unsubscribe/{token}` commits nothing and still serves HTTP 200 *"You are
       unsubscribed"*, while `/confirm/{token}`, `/preferences/{token}`, and email webhook events miss the live
       survivor. Resolve `merged_into_pid` chains inside the transaction to the live survivor (idempotent on erased
       tombstones) and match `form_submissions` across merged predecessors on confirmation. (M)
-- [ ] CRM-T386 **Use the campaign-or-step consent lookup on email open and click webhooks (audit 2, high; CRM-R6, CRM-R58).**
+      - **Done 2026-12-07:** added `rows::live_or_merged_contact` and `rows::live_or_merged_contact_for_update` in
+      `src/models/rows.rs`, wired into `/unsubscribe/{token}`, `/confirm/{token}`, `/preferences/{token}`, and
+      email webhook suppression/complaint/engagement checks (`src/controllers/marketing/public.rs`), and matched
+      `form_submissions` across merged predecessors in `forms::on_confirmed` (`src/controllers/forms.rs`). Verified
+      against PostgreSQL 18 (`unsubscribe_confirm_and_preferences_follow_merged_contacts`).
+      - **Not done / not verified:** concurrent merge + public-link race not fault-injected; full `test-db` rerun
+      scheduled at end of round.
+- [x] CRM-T386 **Use the campaign-or-step consent lookup on email open and click webhooks (audit 2, high; CRM-R6, CRM-R58).**
       For nurture deliveries, `email_deliveries.campaign_pid` holds the `nurture_steps.pid`. `engagement_allowed` in
       `controllers/marketing/public.rs` queries `campaigns` alone and falls back to `"marketing"`, ignoring a newsletter
       sequence's purpose. Use `consents::purpose_of_message` and test all four `(marketing, newsletter)` consent pairs. (S)
+      - **Done 2026-12-07:** `engagement_allowed` now calls `crate::consents::purpose_of_message`, `.sqlx/`
+      regenerated (`cargo sqlx prepare --check` clean), and verified against PostgreSQL 18 across all four
+      `(marketing, newsletter)` pairs (`nurture_open_and_click_webhooks_check_the_sequences_consent_purpose`).
+      - **Not done / not verified:** live vendor webhook delivery not exercised.
 - [ ] CRM-T387 **Bind Android API server, token and session generation immutably (audit 3, high; CRM-R111, MOB-9).**
       `CrmViewModel.client()` builds `ApiClient` with a fixed `ServerUrl` and a live `{ session.accessToken }` lambda, so
       a configuration and session change between `pipelines()` and `deals()` (or before a queued activity write) can send
       the new bearer token to the earlier server. Bind `(server, token, epoch)` per operation, check generation before
       each HTTP request/page, and cancel obsolete coroutine jobs on sign-out or reconfiguration. (M)
-- [ ] CRM-T388 **Preserve duplicate deliveries across contact merge and unmerge (audit 4, high; CRM-R8, CRM-R24).**
+- [x] CRM-T388 **Preserve duplicate deliveries across contact merge and unmerge (audit 4, high; CRM-R8, CRM-R24).**
       Merging two contacts that both have an `email_deliveries` row for the same campaign or nurture step fails with
       `email_deliveries_campaign_pid_contact_pid_key` in both preview and apply. Replace the whole-table unique constraint
       with a partial unique index on active rows (`superseded_by_merge_pid IS NULL`), preserve both rows' message IDs
       and rank (`sent` > `sending` > other) during merge so re-running never mails twice, and restore cleanly on unmerge. (M)
-- [ ] CRM-T389 **Prevent held nurture enrolments from starving later recipients (audit 5, medium; CRM-R9, CRM-R92).**
+      - **Done 2026-12-07:** migration `20261207000001_merged_email_deliveries.sql`, `deliveries.rs`, `merge.rs`, and
+      `unmerge.rs`; verified against PostgreSQL 18 (`merging_and_unmerging_contacts_with_a_common_campaign_keeps_both_deliveries_and_never_resends`,
+      including `dry_run`, rank preservation, subject-access export, no-resend on rerun, and unmerge).
+      - **Not done / not verified:** nurture step collision across merge/unmerge relies on the same SQL path and was
+      not tested separately from campaigns.
+- [x] CRM-T389 **Prevent held nurture enrolments from starving later recipients (audit 5, medium; CRM-R9, CRM-R92).**
       `advance_nurture` selects the first 500 due active rows `ORDER BY id`, so 500 held rows (employee pause or missing
       address) block ID 501 indefinitely. Persist a wrapping scan cursor (`nurture_sweep`) and wrap within the 500-row
       budget so later IDs advance while held rows stay active and resume once eligible. (M)
+      - **Done 2026-12-07:** migration `20261207000002_nurture_sweep_cursor.sql`, `nurture_sweep` added to `App::truncate`
+      and `spec/compliance/personal-data-inventory.md`, and `next_due_batch` in `nurture.rs`; verified against
+      PostgreSQL 18 (`held_nurture_enrolments_do_not_starve_later_recipients`, covering 500 employee-held and
+      no-address rows, ID 501 advancing, and held contacts resuming when cleared).
+      - **Not done / not verified:** concurrent overlapping `/api/nurture/advance` runs not stress-tested.
 - [ ] CRM-T390 **Guard Android OIDC discovery against sign-out, settings change and superseded attempts (audit 6, medium; CRM-R111, MOB-4).**
       `CrmViewModel.signIn()` captures `oidc` before `discover()` and launches `session.begin` without checking session
       epoch, current settings or a per-attempt ID. Bind `(attemptId, epoch, settings)` across discovery, browser launch,

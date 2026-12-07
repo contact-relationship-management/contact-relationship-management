@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, updated_at = now() WHERE id IN ( SELECT id FROM email_deliveries WHERE campaign_pid = $1 AND ( state IN ('pending', 'no_address', 'suppressed') OR (state = 'failed' AND attempts < $3 AND (error IS NULL OR error NOT LIKE 'permanent:%')) OR (state = 'sending' AND updated_at < now() - make_interval(mins => $4))) ORDER BY (state = 'pending') DESC, id LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING id, contact_pid",
+  "query": "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, updated_at = now() WHERE id IN ( SELECT id FROM email_deliveries WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( state IN ('pending', 'no_address', 'suppressed') OR (state = 'failed' AND attempts < $3 AND (error IS NULL OR error NOT LIKE 'permanent:%')) OR (state = 'sending' AND updated_at < now() - make_interval(mins => $4))) ORDER BY (state = 'pending') DESC, id LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING id, contact_pid",
   "describe": {
     "columns": [
       {
@@ -39,5 +39,5 @@
       false
     ]
   },
-  "hash": "879a68a4538fbfb045f62f39f4387dd4d37083adce2034cf270c016b265805e1"
+  "hash": "20d54717cc5f902c5e3a685dcd0ae1250478051cd1589406e765d582747a7e1f"
 }

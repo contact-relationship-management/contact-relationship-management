@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE chain(pid, merged_into_pid, deleted_at, depth) AS ( SELECT pid, merged_into_pid, deleted_at, 0 FROM contacts WHERE pid = $1 /* deleted_at set or not: follow merged contact */ UNION SELECT c.pid, c.merged_into_pid, c.deleted_at, chain.depth + 1 FROM contacts c JOIN chain ON c.pid = chain.merged_into_pid WHERE chain.merged_into_pid IS NOT NULL AND chain.depth < 32 /* deleted_at set or not */ ) SELECT pid AS \"pid!\" FROM chain WHERE merged_into_pid IS NULL AND deleted_at IS NULL ORDER BY depth DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f11c307f826caa9ced95a5005ada3f5ae8fe53869d343b7f3baaf1e6950feca3"
+}

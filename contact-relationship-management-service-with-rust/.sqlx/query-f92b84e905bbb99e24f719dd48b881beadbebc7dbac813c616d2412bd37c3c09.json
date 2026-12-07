@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid) VALUES ($1, $2, $3) ON CONFLICT (campaign_pid, contact_pid) WHERE superseded_by_merge_pid IS NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f92b84e905bbb99e24f719dd48b881beadbebc7dbac813c616d2412bd37c3c09"
+}

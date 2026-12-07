@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries s SET superseded_by_merge_pid = NULL WHERE s.contact_pid = $1 AND s.superseded_by_merge_pid = $2 AND NOT EXISTS ( SELECT 1 FROM email_deliveries other WHERE other.contact_pid = $1 AND other.campaign_pid = s.campaign_pid AND other.superseded_by_merge_pid IS NULL )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e242b1671aa69f285c2a4d90e9575094abccf32d0670c227e3e629393c258d2"
+}

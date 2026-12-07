@@ -53,7 +53,9 @@ pub async fn ensure_rows(
     for contact_pid in contacts {
         sqlx::query!(
             "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid) \
-             VALUES ($1, $2, $3) ON CONFLICT (campaign_pid, contact_pid) DO NOTHING",
+             VALUES ($1, $2, $3) \
+             ON CONFLICT (campaign_pid, contact_pid) WHERE superseded_by_merge_pid IS NULL \
+             DO NOTHING",
             Uuid::new_v4(),
             campaign_pid,
             contact_pid,
@@ -80,7 +82,8 @@ pub async fn claim<'e>(
         "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, \
            updated_at = now() \
          WHERE id IN ( \
-           SELECT id FROM email_deliveries WHERE campaign_pid = $1 AND ( \
+           SELECT id FROM email_deliveries \
+           WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
              state IN ('pending', 'no_address', 'suppressed') \
              OR (state = 'failed' AND attempts < $3 \
                  AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
@@ -157,7 +160,8 @@ pub async fn summary<'e>(
 ) -> Result<BTreeMap<String, i64>> {
     Ok(sqlx::query!(
         "SELECT state, COUNT(*) AS \"n!\" FROM email_deliveries \
-         WHERE campaign_pid = $1 GROUP BY state",
+         WHERE campaign_pid = $1 AND (superseded_by_merge_pid IS NULL OR state = 'sent') \
+         GROUP BY state",
         campaign_pid,
     )
     .fetch_all(db)
@@ -175,7 +179,8 @@ pub async fn summary<'e>(
 /// When the query fails.
 pub async fn retriable<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<i64> {
     Ok(sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"n!\" FROM email_deliveries WHERE campaign_pid = $1 AND ( \
+        "SELECT COUNT(*) AS \"n!\" FROM email_deliveries \
+         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
            state IN ('pending', 'sending') \
            OR (state = 'failed' AND attempts < $2 \
                AND (error IS NULL OR error NOT LIKE 'permanent:%')))",
@@ -409,7 +414,7 @@ pub async fn row_for(
     ensure_rows(conn, owner_pid, &[contact_pid]).await?;
     let row = sqlx::query!(
         "SELECT id, state, message_id FROM email_deliveries \
-         WHERE campaign_pid = $1 AND contact_pid = $2",
+         WHERE campaign_pid = $1 AND contact_pid = $2 AND superseded_by_merge_pid IS NULL",
         owner_pid,
         contact_pid,
     )

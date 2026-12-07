@@ -227,10 +227,12 @@ pub(super) async fn unsubscribe_post(
     };
     let outcome: Result<()> = async {
         let mut txn = db::pool(&ctx).begin().await?;
-        // The link withdraws the purpose of the message it came from, and no other. A
-        // contact already erased or already withdrawn needs nothing more; either way the
-        // person gets the same confirmation.
-        if let Some(contact) = rows::contact(&mut *txn, contact_pid).await? {
+        // The link withdraws the purpose of the message it came from, and no other. A merged
+        // recipient resolves through to the surviving contact; an erased or already-withdrawn
+        // contact needs nothing more, and either way the person gets the same confirmation.
+        if let Some(contact) =
+            rows::live_or_merged_contact_for_update(&mut txn, contact_pid).await?
+        {
             let purpose = crate::consents::purpose_of_message(&mut *txn, message_pid).await?;
             let state = crate::consents::state_of(&mut *txn, &contact, &purpose).await?;
             if state != "withdrawn" {
@@ -327,24 +329,15 @@ async fn engagement_allowed(txn: &mut PgConnection, message_id: &str) -> Result<
     else {
         return Ok(true);
     };
-    let Some(contact) = rows::contact(&mut *txn, contact_pid).await? else {
+    let Some(contact) = rows::live_or_merged_contact(&mut *txn, contact_pid).await? else {
         return Ok(false);
     };
-    // The purpose the mail was sent for, whether or not the campaign has since been deleted: its
-    // mail went out all the same. A campaign that is gone gives the default purpose, as before.
-    let purpose = sqlx::query!(
-        "SELECT purpose, deleted_at FROM campaigns WHERE pid = $1",
-        campaign_pid,
-    )
-    .fetch_optional(&mut *txn)
-    .await?
-    .map_or_else(
-        || crate::rules::tokens::DEFAULT_PURPOSE.to_string(),
-        |row| row.purpose,
-    );
+    // The purpose the mail was sent for (campaign or nurture sequence), whether or not the owner
+    // has since been deleted: its mail went out all the same (CRM-T386).
+    let purpose = crate::consents::purpose_of_message(&mut *txn, campaign_pid).await?;
     Ok(
         crate::consents::state_of(&mut *txn, &contact, &purpose).await? == "granted"
-            && deliveries::suppression(&mut *txn, contact_pid)
+            && deliveries::suppression(&mut *txn, contact.pid)
                 .await?
                 .is_none(),
     )
@@ -377,37 +370,41 @@ pub(super) async fn apply_event(
                     deliveries::count_engagement(&mut *txn, campaign_pid, event_name).await?;
                 }
                 "bounce_hard" | "complaint" => {
-                    deliveries::suppress(&mut *txn, contact_pid, event_name).await?;
+                    let survivor =
+                        rows::live_or_merged_contact_for_update(&mut *txn, contact_pid).await?;
+                    let target_pid = survivor.as_ref().map_or(contact_pid, |c| c.pid);
+                    deliveries::suppress(&mut *txn, target_pid, event_name).await?;
                     Audit::record_on(
                         txn,
                         "contact",
-                        contact_pid,
+                        target_pid,
                         "email_suppressed",
                         None,
                         Some(serde_json::json!({ "reason": event_name })),
                     )
                     .await?;
-                }
-                _ => {}
-            }
-            if event_name == "complaint" {
-                // A spam complaint is a no to everything.
-                if let Some(contact) = rows::contact(&mut *txn, contact_pid).await? {
-                    for purpose in tokens::PURPOSES {
-                        let state = crate::consents::state_of(&mut *txn, &contact, purpose).await?;
-                        if state != "withdrawn" {
-                            apply_consent_in(
-                                &mut *txn,
-                                contact.clone(),
-                                purpose,
-                                "withdrawn",
-                                "complaint",
-                                None,
-                            )
-                            .await?;
+                    if event_name == "complaint"
+                        && let Some(contact) = survivor
+                    {
+                        // A spam complaint is a no to everything.
+                        for purpose in tokens::PURPOSES {
+                            let state =
+                                crate::consents::state_of(&mut *txn, &contact, purpose).await?;
+                            if state != "withdrawn" {
+                                apply_consent_in(
+                                    &mut *txn,
+                                    contact.clone(),
+                                    purpose,
+                                    "withdrawn",
+                                    "complaint",
+                                    None,
+                                )
+                                .await?;
+                            }
                         }
                     }
                 }
+                _ => {}
             }
             "recorded"
         }
@@ -519,8 +516,11 @@ async fn confirm_target(pool: &PgPool, token: &str) -> Option<(Uuid, &'static st
     let target = crate::link_tokens::peek(&mut *conn, crate::link_tokens::CONFIRM, token)
         .await
         .ok()??;
+    let contact = rows::live_or_merged_contact(&mut *conn, target.contact)
+        .await
+        .ok()??;
     Some((
-        target.contact,
+        contact.pid,
         tokens::PURPOSES.get(usize::from(target.detail))?,
     ))
 }
@@ -593,10 +593,12 @@ pub(super) async fn confirm_post(
             return Ok(None);
         };
         purpose = named;
-        let contact_pid = spent.contact;
-        let Some(contact) = rows::contact(&mut *txn, contact_pid).await? else {
+        let Some(contact) =
+            rows::live_or_merged_contact_for_update(&mut txn, spent.contact).await?
+        else {
             return Ok(None);
         };
+        let contact_pid = contact.pid;
         let state = crate::consents::state_of(&mut *txn, &contact, purpose).await?;
         let result = match state.as_str() {
             "granted" => Some(true),
@@ -660,7 +662,7 @@ async fn preferences_html(
     };
     let escaped = escape_attr(&path);
     let mut conn = pool.acquire().await?;
-    let contact = rows::contact(&mut *conn, contact_pid)
+    let contact = rows::live_or_merged_contact(&mut *conn, contact_pid)
         .await?
         .ok_or(axa::Error::NotFound)?;
     let mut rows = String::new();
@@ -766,9 +768,10 @@ pub(super) async fn preferences_post(
         else {
             return Ok(invalid_link(text, path.as_deref()));
         };
-        let contact = rows::contact(&mut *txn, spent.contact)
+        let contact = rows::live_or_merged_contact_for_update(&mut txn, spent.contact)
             .await?
             .ok_or(axa::Error::NotFound)?;
+        let survivor_pid = contact.pid;
         if crate::consents::state_of(&mut *txn, &contact, purpose).await? != choice.action {
             apply_consent_in(
                 &mut txn,
@@ -783,13 +786,13 @@ pub(super) async fn preferences_post(
         let next = crate::link_tokens::issue(
             &mut *txn,
             crate::link_tokens::PREFERENCES,
-            spent.contact,
+            survivor_pid,
             0,
             spent.expires_at,
         )
         .await?;
         txn.commit().await?;
-        preferences_html(pool, text, spent.contact, &next).await
+        preferences_html(pool, text, survivor_pid, &next).await
     }
     .await;
     outcome.unwrap_or_else(|error| {

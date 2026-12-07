@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT merged_into_pid FROM contacts WHERE pid = $1 /* deleted_at set or not */",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "merged_into_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "merged_into_pid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e3cf0ed48ebe62302afba8ee8b52282a787c8fc84ea6072a22cf42ed9c461409"
+}

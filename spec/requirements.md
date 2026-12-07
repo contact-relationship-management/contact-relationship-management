@@ -108,6 +108,11 @@ decision 12; was "every marketing touch was consented to".)
 - Segments cannot express the consent gate away. Campaign audience preview
   and delivery use the same profile decision; a looser configured regime may
   admit a contact only when its required evidence is present and current.
+- Signed recipient links (`/unsubscribe/{token}`, `/confirm/{token}`,
+  `/preferences/{token}`) and inbound email outcomes resolve a merged
+  contact through to the live surviving contact, matching any pending
+  web-form submissions across its merged predecessors and leaving erased
+  tombstones idempotent (CRM-T385).
 
 ## CRM-R7 — Segments
 
@@ -143,6 +148,10 @@ themselves.*
   advances due steps idempotently (rerun ⇒ no double-send), logs
   touches, completes after the last step; exit on unsubscribe,
   conversion, or manual exit.
+- The advance sweep reads due active enrolments in batches of 500 behind a
+  persisted ring-wrapping cursor (`nurture_sweep`), wrapping within the batch
+  so held enrolments (employment pauses or retryable missing-address holds)
+  stay active and never starve later due recipients (CRM-T389).
 - A real send, from a nurture step or a campaign, asks for the address first and
   then decides again whether the message may go (consent, suppression,
   employment, and that the contact and enrolment are still there), immediately
@@ -426,7 +435,13 @@ than either record was, and that the merge is recorded.*
 - The merged contact's activities, leads, deals (as primary contact), tickets,
   nurture enrolments, working-group memberships and email deliveries move to
   the survivor. Where the survivor already has the same enrolment or
-  membership, the survivor's is kept and the other is dropped.
+  membership, the survivor's is kept and the other is dropped. Where both
+  contacts have an `email_deliveries` row for the same campaign or nurture
+  step, both rows and message IDs move to the survivor while one active send
+  slot is kept (preferring `sent` over `sending` over other states) so
+  re-running never mails twice; unmerging restores each contact's original row
+  (CRM-T388). Signed recipient links issued for a merged contact follow
+  through to the live survivor (CRM-T385).
 - A mailbox suppression (a hard bounce or a complaint) on the merged contact is
   copied to the survivor, which keeps its own if it has one (CRM-T363). An
   unmerge leaves both suppressed: like consent, it is never loosened by undoing a
@@ -1229,7 +1244,7 @@ recipient would get before anything is sent, and be certain every message carrie
 *As a marketer, I can count the campaigns whose e-mail a buyer opened or clicked as touches on the sale, so that attribution rewards engagement and not only a send.*
 
 - **Where the data comes from.** The service **never turns tracking on**: it does not ask a provider to add an open pixel or rewrite links (the SendGrid request switches both off so the signed unsubscribe link stays as written). If an operator turns tracking on at the provider, the provider's open and click events arrive on the webhooks already used for delivery outcomes (`POST /webhooks/email`, `/webhooks/email/{provider}`) and are recorded **once per message and kind**. `POST /webhooks/email` accepts the events `opened` and `clicked` beside `delivered`, `bounce_hard`, `bounce_soft` and `complaint`. The vendor names are read as: Brevo `opened` and `click`; Mailjet `open` and `click`; Mailgun `opened` and `clicked`; SendGrid `open` and `click`; SES `Open` and `Click`. Azure's engagement events are not read.
-- **Only while the person consents.** An open or click is recorded only if the contact's consent for the campaign's purpose is still `granted`, they exist, and their mailbox is not suppressed. Otherwise the event is acknowledged as `ignored` and nothing is kept. A person who has withdrawn is not profiled by what they open or click.
+- **Only while the person consents.** An open or click is recorded only if the contact's consent for the campaign's or nurture sequence's purpose is still `granted`, they exist (following any merge to the live survivor), and their mailbox is not suppressed. Otherwise the event is acknowledged as `ignored` and nothing is kept. A person who has withdrawn is not profiled by what they open or click (CRM-T386).
 - **What it adds up.** A first open or click also counts on the campaign's `opened` and `clicked` (a nurture step has no such counter). A repeat of the same event for the same message is `duplicate` and changes nothing. The moment of a touch is when the service **learned** of it (the provider's own timestamp is not read), so a late report is a late touch.
 - **Attribution.** `GET /api/attribution` takes `touches`, a comma-separated list of `sent`, `opened` and `clicked` (default `sent`, so an answer is as it was). Anything else is `422` naming `/touches`. `sent` counts the e-mails sent in the window as before; `opened` and `clicked` count the events recorded in the window. Each is a touch, like any other, so a campaign whose e-mail was sent, opened and clicked has three touches under `linear` and earns three shares; first, last, time-decay and position-based treat them in time order as usual. Campaign leads and the recorded source campaign always count. The answer names the `touches` used.
 - The Attribution page offers the three kinds as checkboxes (sent by default; with none chosen it cannot run) and says that opens and clicks are what the provider reports and overcount.

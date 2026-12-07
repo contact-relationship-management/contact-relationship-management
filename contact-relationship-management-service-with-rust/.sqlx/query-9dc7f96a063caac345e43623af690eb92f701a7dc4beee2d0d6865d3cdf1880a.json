@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries m SET contact_pid = $1, superseded_by_merge_pid = CASE WHEN m.superseded_by_merge_pid IS NOT NULL THEN m.superseded_by_merge_pid WHEN EXISTS ( SELECT 1 FROM email_deliveries s WHERE s.contact_pid = $1 AND s.campaign_pid = m.campaign_pid AND s.superseded_by_merge_pid IS NULL ) THEN $3 ELSE NULL END WHERE m.contact_pid = $2 RETURNING m.pid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "email_deliveries",
+            "name": "pid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9dc7f96a063caac345e43623af690eb92f701a7dc4beee2d0d6865d3cdf1880a"
+}

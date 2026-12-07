@@ -108,6 +108,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `nurture_enrollments` | Sequence and contact pid, step and next due time | Contacts | `swept` | Kept |
 | `nurture_sequences` | None (sequence name and purpose) | — | `swept` | Not applicable |
 | `nurture_steps` | None (message text) | — | `swept` | Not applicable |
+| `nurture_sweep` | None (singleton scan cursor `scan_after_id` for due nurture enrolments; CRM-T389) | — | `manual` | Not applicable |
 | `partnerships` | Account pid, kind, stage, free-text summary | Organizations | `swept` | Not applicable |
 | `pipeline_stages` | None | — | `swept` | Not applicable |
 | `pipelines` | None | — | `swept` | Not applicable |

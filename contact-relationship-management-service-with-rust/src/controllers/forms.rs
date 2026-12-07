@@ -535,8 +535,14 @@ pub(crate) async fn on_confirmed(
     purpose: &str,
 ) -> Result<()> {
     let sequences = sqlx::query_scalar!(
-        "SELECT DISTINCT sequence_pid AS \"sequence_pid!\" FROM form_submissions \
-         WHERE contact_pid = $1 AND purpose = $2 AND confirmed_at IS NULL \
+        "WITH RECURSIVE chain(pid) AS ( \
+           SELECT $1::uuid \
+           UNION \
+           SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not: a merged duplicate's submission still confirms */ \
+         ) \
+         SELECT DISTINCT sequence_pid AS \"sequence_pid!\" FROM form_submissions \
+         WHERE contact_pid IN (SELECT pid FROM chain) AND purpose = $2 AND confirmed_at IS NULL \
          AND sequence_pid IS NOT NULL",
         contact,
         purpose,
@@ -564,8 +570,14 @@ pub(crate) async fn on_confirmed(
         }
     }
     sqlx::query!(
-        "UPDATE form_submissions SET confirmed_at = now() WHERE contact_pid = $1 \
-         AND purpose = $2 AND confirmed_at IS NULL",
+        "WITH RECURSIVE chain(pid) AS ( \
+           SELECT $1::uuid \
+           UNION \
+           SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
+           /* deleted_at set or not */ \
+         ) \
+         UPDATE form_submissions SET confirmed_at = now() \
+         WHERE contact_pid IN (SELECT pid FROM chain) AND purpose = $2 AND confirmed_at IS NULL",
         contact,
         purpose,
     )

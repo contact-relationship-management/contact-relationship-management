@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE chain(pid) AS ( SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid /* deleted_at set or not */ ) UPDATE form_submissions SET confirmed_at = now() WHERE contact_pid IN (SELECT pid FROM chain) AND purpose = $2 AND confirmed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a5c00c6e51df8ef5000b0b1af11f54e1a2bc21cbe49b9f608623e8a07e63c4d"
+}

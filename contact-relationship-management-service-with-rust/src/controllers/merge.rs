@@ -49,7 +49,7 @@ pub(crate) struct MergePayload {
 
 /// Tables whose rows move to the survivor by repointing one column:
 /// `(response key, table, contact column, extra condition, id column)`.
-pub(super) const MOVES: [(&str, &str, &str, &str, &str); 7] = [
+pub(super) const MOVES: [(&str, &str, &str, &str, &str); 6] = [
     (
         "activities",
         "activities",
@@ -60,13 +60,6 @@ pub(super) const MOVES: [(&str, &str, &str, &str, &str); 7] = [
     ("leads", "leads", "contact_pid", "TRUE", "pid"),
     ("deals", "deals", "primary_contact_pid", "TRUE", "pid"),
     ("tickets", "tickets", "contact_pid", "TRUE", "pid"),
-    (
-        "email_deliveries",
-        "email_deliveries",
-        "contact_pid",
-        "TRUE",
-        "pid",
-    ),
     (
         "external_links",
         "external_links",
@@ -140,7 +133,67 @@ impl Changes {
 
 /// Move every row keyed to `merged` over to `survivor`, dropping the ones the
 /// survivor already has (the same nurture sequence, the same working group).
-async fn move_rows(txn: &mut PgConnection, survivor: Uuid, merged: Uuid) -> Result<Changes> {
+async fn move_email_deliveries(
+    txn: &mut PgConnection,
+    survivor: Uuid,
+    merged: Uuid,
+    ledger_pid: Uuid,
+) -> Result<Vec<Uuid>> {
+    // Preserve every delivery row and message id, while keeping one active slot per
+    // (campaign_pid, contact_pid) and preferring `sent` > `sending` > other so merging never
+    // schedules a second send (CRM-T388).
+    let _locked = sqlx::query_scalar!(
+        "SELECT id FROM email_deliveries WHERE contact_pid IN ($1, $2) ORDER BY id FOR UPDATE",
+        survivor,
+        merged,
+    )
+    .fetch_all(&mut *txn)
+    .await?;
+    sqlx::query!(
+        "UPDATE email_deliveries s \
+         SET superseded_by_merge_pid = $3 \
+         FROM email_deliveries m \
+         WHERE s.contact_pid = $1 AND s.superseded_by_merge_pid IS NULL \
+           AND m.contact_pid = $2 AND m.superseded_by_merge_pid IS NULL \
+           AND s.campaign_pid = m.campaign_pid \
+           AND (CASE m.state WHEN 'sent' THEN 2 WHEN 'sending' THEN 1 ELSE 0 END) \
+             > (CASE s.state WHEN 'sent' THEN 2 WHEN 'sending' THEN 1 ELSE 0 END)",
+        survivor,
+        merged,
+        ledger_pid,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Ok(sqlx::query_scalar!(
+        "UPDATE email_deliveries m \
+         SET contact_pid = $1, \
+             superseded_by_merge_pid = CASE \
+                 WHEN m.superseded_by_merge_pid IS NOT NULL THEN m.superseded_by_merge_pid \
+                 WHEN EXISTS ( \
+                     SELECT 1 FROM email_deliveries s \
+                     WHERE s.contact_pid = $1 AND s.campaign_pid = m.campaign_pid \
+                       AND s.superseded_by_merge_pid IS NULL \
+                 ) THEN $3 \
+                 ELSE NULL \
+             END \
+         WHERE m.contact_pid = $2 \
+         RETURNING m.pid",
+        survivor,
+        merged,
+        ledger_pid,
+    )
+    .fetch_all(&mut *txn)
+    .await?)
+}
+
+/// Move every row keyed to `merged` over to `survivor`, dropping the ones the
+/// survivor already has (the same nurture sequence, the same working group).
+async fn move_rows(
+    txn: &mut PgConnection,
+    survivor: Uuid,
+    merged: Uuid,
+    ledger_pid: Uuid,
+) -> Result<Changes> {
     let mut out = Changes::default();
     for (key, table, column, condition, id) in MOVES {
         let sql = format!(
@@ -151,6 +204,8 @@ async fn move_rows(txn: &mut PgConnection, survivor: Uuid, merged: Uuid) -> Resu
             json!(ids(txn, sql, survivor, merged).await?),
         );
     }
+    let moved = move_email_deliveries(txn, survivor, merged, ledger_pid).await?;
+    out.moved.insert("email_deliveries".into(), json!(moved));
     // An enrolment in a sequence the survivor is already in is dropped. Keep
     // the rows first: an unmerge restores them as they were.
     let kept = sqlx::query_scalar!(
@@ -401,6 +456,7 @@ pub(super) fn authorize_destructive(
 
 /// What a merge did, for the ledger, the audit entry and the event.
 struct MergeDone<'a> {
+    pid: Uuid,
     survivor_pid: Uuid,
     merged: &'a contacts::Model,
     reason: &'a str,
@@ -422,7 +478,7 @@ async fn record_merge(
     sqlx::query!(
         "INSERT INTO contact_merges (pid, survivor_pid, merged_pid, merged_person_ref, actor, \
          moved, before) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        Uuid::new_v4(),
+        done.pid,
         done.survivor_pid,
         done.merged.pid,
         done.merged.person_ref,
@@ -522,7 +578,8 @@ async fn merge(
         survivor.marketing_consent.clone(),
         merged.marketing_consent.clone(),
     );
-    let moved = move_rows(&mut txn, survivor_pid, merged_pid).await?;
+    let ledger_pid = Uuid::new_v4();
+    let moved = move_rows(&mut txn, survivor_pid, merged_pid, ledger_pid).await?;
     let (filled, consent, purposes) = combine(&mut txn, survivor, &merged).await?;
 
     let now: crate::models::DateTimeWithTimeZone = crate::clock::now();
@@ -558,6 +615,7 @@ async fn merge(
     }
 
     let done = MergeDone {
+        pid: ledger_pid,
         survivor_pid,
         merged: &merged,
         reason: &payload.reason,

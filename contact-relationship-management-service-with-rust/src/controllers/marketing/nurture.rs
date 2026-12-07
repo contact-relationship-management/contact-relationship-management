@@ -656,13 +656,7 @@ pub(super) async fn advance_nurture(
 ) -> Result<Response> {
     let now: DateTimeWithTimeZone = crate::clock::now();
     let pool = db::pool(&ctx);
-    let due = sqlx::query_scalar!(
-        "SELECT pid FROM nurture_enrollments WHERE status = 'active' AND deleted_at IS NULL \
-         AND next_due_at <= $1 ORDER BY id LIMIT 500",
-        now,
-    )
-    .fetch_all(pool)
-    .await?;
+    let due = next_due_batch(pool, now).await?;
     let sender = mail::current();
     let mut sent = 0_u64;
     let mut completed = 0_u64;
@@ -683,6 +677,65 @@ pub(super) async fn advance_nurture(
         completed,
         held,
     })
+}
+
+/// Select up to 500 due active nurture enrolments in id order after the persisted ring-wrapping
+/// cursor, wrapping to the beginning of the table when fewer than 500 rows lie past the cursor so
+/// held enrolments cannot starve later recipients (CRM-T389).
+async fn next_due_batch(pool: &sqlx::PgPool, now: DateTimeWithTimeZone) -> Result<Vec<Uuid>> {
+    const BATCH: i64 = 500;
+    let mut txn = pool.begin().await?;
+    sqlx::query!(
+        "INSERT INTO nurture_sweep (id, scan_after_id) VALUES (1, 0) ON CONFLICT (id) DO NOTHING"
+    )
+    .execute(&mut *txn)
+    .await?;
+    let after =
+        sqlx::query_scalar!("SELECT scan_after_id FROM nurture_sweep WHERE id = 1 FOR UPDATE",)
+            .fetch_one(&mut *txn)
+            .await?;
+    let mut rows = sqlx::query!(
+        "SELECT id, pid FROM nurture_enrollments \
+         WHERE status = 'active' AND deleted_at IS NULL AND next_due_at <= $1 AND id > $2 \
+         ORDER BY id LIMIT $3",
+        now,
+        after,
+        BATCH,
+    )
+    .fetch_all(&mut *txn)
+    .await?
+    .into_iter()
+    .map(|row| (row.id, row.pid))
+    .collect::<Vec<_>>();
+    let remaining = usize::try_from(BATCH)
+        .ok()
+        .and_then(|limit| limit.checked_sub(rows.len()))
+        .and_then(|rest| i64::try_from(rest).ok())
+        .or_overflow("nurture_batch")?;
+    if remaining > 0_i64 && after > 0_i32 {
+        let wrapped = sqlx::query!(
+            "SELECT id, pid FROM nurture_enrollments \
+             WHERE status = 'active' AND deleted_at IS NULL AND next_due_at <= $1 AND id <= $2 \
+             ORDER BY id LIMIT $3",
+            now,
+            after,
+            remaining,
+        )
+        .fetch_all(&mut *txn)
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row.pid));
+        rows.extend(wrapped);
+    }
+    let next_after = rows.last().map_or(0_i32, |&(id, _)| id);
+    sqlx::query!(
+        "UPDATE nurture_sweep SET scan_after_id = $1 WHERE id = 1",
+        next_after,
+    )
+    .execute(&mut *txn)
+    .await?;
+    txn.commit().await?;
+    Ok(rows.into_iter().map(|(_, pid)| pid).collect())
 }
 
 /// What the sweep did with one due enrolment.

@@ -372,3 +372,162 @@ async fn the_repair_task_restores_suppressions_lost_by_earlier_merges() {
     })
     .await;
 }
+
+/// CRM-T388: two contacts who both received the same campaign merge cleanly (dry run and apply),
+/// keep both message ids, never resend on rerun, and restore cleanly on unmerge.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn merging_and_unmerging_contacts_with_a_common_campaign_keeps_both_deliveries_and_never_resends()
+ {
+    use contact_relationship_management::mail::{self, Recorder, Sender};
+    use contact_relationship_management::unsubscribe::{self, Unsubscriber};
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            mail::set(Sender::Simulated);
+            unsubscribe::install(None);
+        }
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        let recorder = Recorder::default();
+        mail::set(Sender::Recording(recorder.clone()));
+        unsubscribe::install(Some(
+            Unsubscriber::new(
+                "0123456789abcdef0123456789abcdef",
+                "https://crm.example.org",
+                true,
+            )
+            .unwrap(),
+        ));
+        let _restore = Restore;
+        let pool = contact_relationship_management::db::pool(&ctx);
+
+        let survivor = seed_contact!(&request, "Surv").await;
+        let merged = seed_contact!(&request, "Merg").await;
+        for (pid, addr) in [
+            (&survivor, "surv@example.test"),
+            (&merged, "merg@example.test"),
+        ] {
+            let detail: Value = request.get(&format!("/api/contacts/{pid}")).await.json();
+            let pref = detail["contact"]["person_ref"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            contact_relationship_management::clients::prime_email(&pref, addr);
+        }
+
+        let seg: Value = request
+            .post("/api/segments")
+            .json(&json!({ "name": "All", "filter": {} }))
+            .await
+            .json();
+        let camp: Value = request
+            .post("/api/campaigns")
+            .json(&json!({
+                "name": "Common", "currency": "GBP",
+                "segment_pid": seg["pid"], "subject": "Hello", "body": "Body"
+            }))
+            .await
+            .json();
+        let cpid = camp["pid"].as_str().unwrap().to_string();
+        request
+            .post(&format!("/api/campaigns/{cpid}/status"))
+            .json(&json!({ "to": "scheduled" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/campaigns/{cpid}/run"))
+            .await
+            .assert_status_ok();
+        assert_eq!(recorder.sent().len(), 2);
+
+        let (dry_status, dry_body) = merge(&request, &merged, &survivor, true).await;
+        assert_eq!(dry_status, 200, "{dry_body}");
+        assert_eq!(dry_body["moved"]["email_deliveries"], 1);
+
+        let (apply_status, apply_body) = merge(&request, &merged, &survivor, false).await;
+        assert_eq!(apply_status, 200, "{apply_body}");
+        assert_eq!(apply_body["moved"]["email_deliveries"], 1);
+
+        let export: Value = request
+            .get(&format!("/api/contacts/{survivor}/subject-access"))
+            .await
+            .json();
+        let deliveries = export["email_deliveries"].as_array().unwrap();
+        assert_eq!(deliveries.len(), 2, "{export}");
+
+        // Re-running the campaign must not mail the survivor again.
+        sqlx::query("UPDATE campaigns SET status = 'scheduled' WHERE pid = $1::uuid")
+            .bind(&cpid)
+            .execute(pool)
+            .await
+            .unwrap();
+        request
+            .post(&format!("/api/campaigns/{cpid}/run"))
+            .await
+            .assert_status_ok();
+        assert_eq!(recorder.sent().len(), 2, "must not resend after merge");
+
+        // Unmerge restores each contact's original delivery row.
+        let undone: Value = request
+            .post(&format!("/api/contacts/{merged}/unmerge"))
+            .json(&json!({ "reason": "wrong merge" }))
+            .await
+            .json();
+        assert_eq!(undone["restored"]["email_deliveries"], 1, "{undone}");
+        let surv_after: Value = request
+            .get(&format!("/api/contacts/{survivor}/subject-access"))
+            .await
+            .json();
+        let merg_after: Value = request
+            .get(&format!("/api/contacts/{merged}/subject-access"))
+            .await
+            .json();
+        assert_eq!(surv_after["email_deliveries"].as_array().unwrap().len(), 1);
+        assert_eq!(merg_after["email_deliveries"].as_array().unwrap().len(), 1);
+
+        // Rank preservation: when `merged` is `sent` and `survivor` has a `pending` slot, merging
+        // keeps `sent` active so a rerun sends zero messages.
+        let camp2: Value = request
+            .post("/api/campaigns")
+            .json(&json!({
+                "name": "Rank", "currency": "GBP",
+                "segment_pid": seg["pid"], "subject": "Rank", "body": "Body"
+            }))
+            .await
+            .json();
+        let cpid2 = camp2["pid"].as_str().unwrap().to_string();
+        let c2_uuid = cpid2.parse::<uuid::Uuid>().unwrap();
+        let surv_uuid = survivor.parse::<uuid::Uuid>().unwrap();
+        let merg_uuid = merged.parse::<uuid::Uuid>().unwrap();
+        sqlx::query(
+            "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid, state, message_id) \
+             VALUES (gen_random_uuid(), $1, $2, 'sent', '<merg-rank@example.test>'), \
+                    (gen_random_uuid(), $1, $3, 'pending', NULL)",
+        )
+        .bind(c2_uuid)
+        .bind(merg_uuid)
+        .bind(surv_uuid)
+        .execute(pool)
+        .await
+        .unwrap();
+        let (rank_status, rank_body) = merge(&request, &merged, &survivor, false).await;
+        assert_eq!(rank_status, 200, "{rank_body}");
+        request
+            .post(&format!("/api/campaigns/{cpid2}/status"))
+            .json(&json!({ "to": "scheduled" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/campaigns/{cpid2}/run"))
+            .await
+            .assert_status_ok();
+        assert_eq!(
+            recorder.sent().len(),
+            2,
+            "sent slot from merged contact must block resend on survivor"
+        );
+    })
+    .await;
+}

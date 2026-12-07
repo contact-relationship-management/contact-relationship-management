@@ -6,7 +6,8 @@ No marketing send — campaign or nurture — without
 `marketing_consent = granted` **at send time**. Consent changes are
 append-only `ConsentEvent` rows; `unsubscribed` withdraws consent
 immediately, exits all active nurture enrolments, and sticks until
-an explicit re-grant. Segments implicitly AND `consent = granted`;
+an explicit re-grant. Signed recipient links follow merged contacts
+through to the surviving live record. Segments implicitly AND `consent = granted`;
 a segment cannot be defined that bypasses it.
 
 ## Campaigns

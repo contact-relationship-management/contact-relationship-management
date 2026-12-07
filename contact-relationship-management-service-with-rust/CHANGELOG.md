@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Public unsubscribe, confirmation, preference, and email-webhook handlers now resolve a merged contact through to the surviving live record instead of reporting success without changing consent or failing lookup (CRM-T385).
+- Nurture email open and click webhooks now check the nurture sequence's consent purpose via `consents::purpose_of_message` instead of falling back to `marketing` (CRM-T386).
+- Merging contacts that both hold deliveries for the same campaign or nurture step no longer fails: both historical rows and message IDs move to the survivor with one active send slot (`sent` > `sending` > other) so reruns never mail twice, and unmerging restores each contact's original row. Run the migrations (`merged_email_deliveries`) (CRM-T388).
+- Held nurture enrolments (employment pauses or retryable missing-address holds) no longer starve later due recipients: `POST /api/nurture/advance` now scans behind a persisted wrapping cursor (`nurture_sweep`). Run the migrations (`nurture_sweep_cursor`) (CRM-T389).
 - A `POST` retried with the same `Idempotency-Key` after the service stopped between a change and its answer made the change again. It now gets `409` without `Retry-After`: check what was changed, then use a new key. Run the migrations (CRM-T343).
 - `GET /api/audits?owner=&since=` no longer answers an empty or short list when other owners have newer entries: it took the newest 2,000 rows of everyone and then filtered (CRM-T371). **An incident review that relied on an empty answer should be run again.**
 - A subject-access export of a contact now includes the custom values, files and tags left on contacts merged into it through another merge (A into B into C); they were missing (CRM-T376). **An export sent before this for such a contact was incomplete.**

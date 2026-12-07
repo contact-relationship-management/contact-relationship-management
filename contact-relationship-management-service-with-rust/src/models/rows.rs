@@ -661,6 +661,109 @@ pub async fn contact<'e>(
     .await
 }
 
+/// Resolve `pid` through any `merged_into_pid` chain to the surviving live contact.
+///
+/// Returns `None` when the contact does not exist, was deleted without being merged, was erased,
+/// or the chain exceeds 32 hops.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn live_or_merged_contact<'e>(
+    db: impl PgExecutor<'e>,
+    pid: Uuid,
+) -> Result<Option<contacts::Model>, sqlx::Error> {
+    sqlx::query_as!(
+        contacts::Model,
+        "WITH RECURSIVE chain(pid, merged_into_pid, deleted_at, depth) AS ( \
+           SELECT pid, merged_into_pid, deleted_at, 0 \
+           FROM contacts WHERE pid = $1 /* deleted_at set or not: follow merged contact */ \
+           UNION \
+           SELECT c.pid, c.merged_into_pid, c.deleted_at, chain.depth + 1 \
+           FROM contacts c JOIN chain ON c.pid = chain.merged_into_pid \
+           WHERE chain.merged_into_pid IS NOT NULL AND chain.depth < 32 \
+           /* deleted_at set or not */ \
+         ), \
+         terminal AS ( \
+           SELECT pid FROM chain \
+           WHERE merged_into_pid IS NULL AND deleted_at IS NULL \
+           ORDER BY depth DESC LIMIT 1 \
+         ) \
+         SELECT c.created_at, c.updated_at, c.id, c.pid, c.person_ref, c.account_pid, c.owner_ref, \
+         c.display_name, c.status, c.job_title, c.preferred_channel, c.marketing_consent, \
+         c.consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", \
+         c.deleted_at AS \"deleted_at: DateTimeWithTimeZone\", c.stakeholder_role, c.influence, \
+         c.interest, c.merged_into_pid, c.family_name, c.given_name, c.consent_jurisdiction \
+         FROM contacts c JOIN terminal t ON t.pid = c.pid WHERE c.deleted_at IS NULL",
+        pid,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Resolve `pid` through any `merged_into_pid` chain and lock the surviving live contact row
+/// `FOR UPDATE`. Locks at most one row at a time and retries if a concurrent merge moved the
+/// target between resolution and locking.
+///
+/// # Errors
+///
+/// When a query fails.
+pub async fn live_or_merged_contact_for_update(
+    txn: &mut sqlx::PgConnection,
+    mut pid: Uuid,
+) -> Result<Option<contacts::Model>, sqlx::Error> {
+    for _ in 0_usize..32_usize {
+        let candidate = sqlx::query_scalar!(
+            "WITH RECURSIVE chain(pid, merged_into_pid, deleted_at, depth) AS ( \
+               SELECT pid, merged_into_pid, deleted_at, 0 \
+               FROM contacts WHERE pid = $1 /* deleted_at set or not: follow merged contact */ \
+               UNION \
+               SELECT c.pid, c.merged_into_pid, c.deleted_at, chain.depth + 1 \
+               FROM contacts c JOIN chain ON c.pid = chain.merged_into_pid \
+               WHERE chain.merged_into_pid IS NOT NULL AND chain.depth < 32 \
+               /* deleted_at set or not */ \
+             ) \
+             SELECT pid AS \"pid!\" FROM chain \
+             WHERE merged_into_pid IS NULL AND deleted_at IS NULL \
+             ORDER BY depth DESC LIMIT 1",
+            pid,
+        )
+        .fetch_optional(&mut *txn)
+        .await?;
+        let Some(target_pid) = candidate else {
+            return Ok(None);
+        };
+        let locked = sqlx::query_as!(
+            contacts::Model,
+            "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, \
+             display_name, status, job_title, preferred_channel, marketing_consent, \
+             consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", \
+             deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, \
+             interest, merged_into_pid, family_name, given_name, consent_jurisdiction \
+             FROM contacts WHERE pid = $1 AND deleted_at IS NULL AND merged_into_pid IS NULL \
+             FOR UPDATE",
+            target_pid,
+        )
+        .fetch_optional(&mut *txn)
+        .await?;
+        if locked.is_some() {
+            return Ok(locked);
+        }
+        let next = sqlx::query_scalar!(
+            "SELECT merged_into_pid FROM contacts WHERE pid = $1 /* deleted_at set or not */",
+            target_pid,
+        )
+        .fetch_optional(&mut *txn)
+        .await?
+        .flatten();
+        let Some(next_pid) = next else {
+            return Ok(None);
+        };
+        pid = next_pid;
+    }
+    Ok(None)
+}
+
 /// The live deal `pid`.
 ///
 /// # Errors
