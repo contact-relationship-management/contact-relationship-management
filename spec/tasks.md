@@ -3846,7 +3846,7 @@ Assessment, 2026-12-04:
 From the targeted review of `39e1523` (`docs/audits/codex/2026-12-07.md`, folded into CRM-T385 to CRM-T393 and removed in
 `46b10a7`, alongside `CRM-T306`'s `site` stage speedup and `CHANGELOG.md` reconciliation). PostgreSQL probes exercised
 table definitions rather than HTTP handlers; the Swift, Android and browser checks were reading and focused unit checks.
-Left untracked separately: `doc/audits/antigravity.md` (awaiting owner triage). CRM-T385, CRM-T386, CRM-T388, and
+`doc/audits/antigravity.md` was triaged on 2026-12-10 (see its own section below). CRM-T385, CRM-T386, CRM-T388, and
 CRM-T389 were committed in `04eb124`; CRM-T391, CRM-T392, and CRM-T393 on 2026-12-10; CRM-T387, CRM-T390, CRM-T343
 (process kill-and-restart test), CRM-T384, and CRM-T383 remain untouched.
 
@@ -4009,6 +4009,49 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       batches of 200 is 500,000 insert attempts for 10,000 rows (counted from the loops, not measured). Replace it with
       one set-based insert first; decide separately when a running campaign admits newly eligible contacts, keeping
       the send-time consent check. Test by counting statements across a multi-batch run. (M)
+
+### Antigravity audit of 2026-11-30
+
+From `doc/audits/antigravity.md` (an audit of `c6d4f7d` that also applied fixes in seven passes), assessed on
+2026-12-10, turned into the tasks below and deleted with its `doc/` directory, so `docs/audits/` is the one audit
+location (its AG-37).
+
+Assessment, 2026-12-10: the fixes it lists as landed are on `main`. Each named function or change was found in the
+source: `is_safe_token` and `escape_attr` (AG-01), `/api/workflows` admin-only (AG-02), `/mcp` behind sign-in
+(AG-03), `try_policy_from_env` and `check_abac_policy` (AG-04), webhook secrets in `rotate_field_keys` (AG-06),
+`safeUpstreamUrl` (AG-08), `untrack` in `ClvPanel` (AG-09), the ISO 4217 table in Swift `Money.swift` (AG-11), the
+Android `Oidc.kt` and keyboard fixes (AG-12), `decide_with_env` (AG-16), `lead_resource_attrs` (AG-18),
+`mailgun_verify_once` (AG-19), `ChainVerifier` (AG-20), `ticket_for_update` (AG-21) and the service `HEALTHCHECK`
+(AG-32). Their behaviour was not re-tested finding by finding; the request suite, which covers most of them, passed on
+PostgreSQL 19 on 2026-12-10. What it left open, or what is still true, is below. Advice: CRM-T401 first (it runs
+unpinned code in CI), then CRM-T406 (a query no census reads), CRM-T402 and CRM-T403; the rest when convenient.
+Not taken: its advice to add `[patch.crates-io]` for the matcher, because the service is meant to build against the
+published crate.
+
+- [ ] CRM-T401 **Woodpecker runs no unpinned installer (AG-14, high; supply chain).** `.woodpecker.yml` still pipes
+      `curl -fsSL https://deb.nodesource.com/setup_26.x | bash -` into a Rust image for the steps that need Node, and
+      `scripts/check-ci-entry-point.py` allows it. Its Rust image is `rust:1.99-bookworm` while `rust-toolchain.toml`
+      pins 1.100.1. Use the digest-pinned `node:26-bookworm` image already in the file (or split the step), take the
+      allowance out of the check, and move the Rust image to 1.100 by digest. (S)
+- [ ] CRM-T402 **The UI image runs the Node it is built with (AG-26, medium).** The `Containerfile` builds on
+      `node:26-bookworm-slim` (`engines.node = "=26"`) and runs on `gcr.io/distroless/nodejs24-debian12`.
+      `distroless/nodejs26-debian13` now exists: move the runtime to it by digest and run `scripts/image-smoke.sh`. (S)
+- [ ] CRM-T403 **Record-level access on accounts (AG-18, medium; CRM-R8).** Leads, contacts, deals, tickets, activities
+      and insights check each record; accounts do not, and no account resource attributes exist. The audit pointed at
+      CRM-T321, which is about tickets. Decide the attributes (owner, tier?) in the spec, then enforce on read, write and
+      the lists that embed accounts, with a request test under a policy that denies one account. The owner's decision
+      on the attributes comes first. (M)
+- [ ] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
+      the service and the UI only; the matcher, the site and the two mobile apps have none. (S)
+- [ ] CRM-T405 **Broken relative links are checked again (AG-27, low).** `.rumdl.toml` disables `MD057` for every
+      file because some links leave the repository with `../../`. Re-enable it and except only those files, or
+      rewrite those links. (S)
+- [ ] CRM-T406 **The erasure query is a checked one (AG-07, medium).** `src/controllers/privacy.rs` still runs one
+      statement through runtime `sqlx::query(...)`, so neither `cargo sqlx prepare --check` nor the `.sqlx/` census
+      (`deleted_at`, sealed columns) reads it. Move it to `query!`, regenerate `.sqlx/`, run `--lib` and the
+      privacy request tests. (S)
+- [ ] CRM-T407 **`AI_STATEMENT.md` is current (AG-27, low).** It says version 1.0.0, last updated 2026-10-10, before
+      releases 0.2.0 to 0.4.0. It is the maintainer's own declaration, so the owner reviews and dates it. (S)
 
 ### Upkeep of 2026-12-10
 
