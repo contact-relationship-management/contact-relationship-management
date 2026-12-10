@@ -233,6 +233,9 @@ pub(crate) struct QuotaView {
     period_to: Date,
     currency: String,
     amount_minor: i64,
+    /// `amount_minor` as exact decimal text, for a client whose numbers lose integers past 2^53
+    /// (CRM-T398).
+    amount_minor_text: String,
     plan_pid: Option<Uuid>,
     set_by: String,
 }
@@ -260,7 +263,8 @@ async fn list_quotas(
 ) -> Result<Response> {
     let rows = sqlx::query_as!(
         QuotaView,
-        "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, set_by \
+        "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, \
+                amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by \
          FROM quotas WHERE ($1::text IS NULL OR owner_ref = $1) \
          ORDER BY period_from DESC, owner_ref, currency LIMIT $2",
         user_ref::normalise_opt(query.owner_ref),
@@ -344,8 +348,8 @@ async fn set_quota(
          ON CONFLICT (owner_ref, period_from, period_to, currency) DO UPDATE SET \
            amount_minor = EXCLUDED.amount_minor, plan_pid = EXCLUDED.plan_pid, \
            set_by = EXCLUDED.set_by, updated_at = now() \
-         RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, \
-                   set_by",
+         RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, \
+                   amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by",
         Uuid::new_v4(),
         payload.owner_ref,
         payload.period_from,
@@ -386,8 +390,8 @@ async fn remove_quota(
     let gone = sqlx::query_as!(
         QuotaView,
         "DELETE FROM quotas WHERE pid = $1 \
-         RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, \
-                   set_by",
+         RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, \
+                   amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by",
         pid
     )
     .fetch_optional(&mut *txn)
@@ -887,6 +891,14 @@ pub(crate) struct Attainment {
     pub(super) quota_minor: i64,
     /// Won revenue of the worker's deals closed in the period, in the quota's currency.
     pub(super) revenue_minor: i64,
+    /// `quota_minor`, `revenue_minor`, `remaining_minor` and `commission_minor` as exact decimal
+    /// text, for a client whose numbers lose integers past 2^53 (CRM-T398).
+    quota_minor_text: String,
+    revenue_minor_text: String,
+    remaining_minor_text: String,
+    commission_minor_text: Option<String>,
+    /// `other_currencies` with each amount as exact decimal text.
+    other_currencies_text: BTreeMap<String, String>,
     /// How many deals made it.
     pub(super) won_deals: i64,
     /// `revenue ÷ quota`, with both numbers.
@@ -975,6 +987,14 @@ async fn credited_deals(
     Ok(credited)
 }
 
+/// Amounts by currency as exact decimal text (CRM-T398).
+pub(super) fn exact_text(amounts: &BTreeMap<String, i64>) -> BTreeMap<String, String> {
+    amounts
+        .iter()
+        .map(|(currency, minor)| (currency.clone(), minor.to_string()))
+        .collect()
+}
+
 /// Every quota whose period contains `at` (of `owner_filter` alone, when given) with the revenue its
 /// worker's credited deals reached and the commission its plan pays.
 pub(super) async fn standings(
@@ -1024,6 +1044,8 @@ pub(super) async fn standings(
             Some(_) => Some(quota::commission(&bands).ok_or_else(super::too_large)?),
             None => None,
         };
+        let remaining_minor =
+            quota::remaining(quota_minor, revenue).or_overflow("quota_remaining")?;
         rows.push(Attainment {
             quota_pid: q.pid.to_string(),
             owner_ref: owner,
@@ -1033,9 +1055,13 @@ pub(super) async fn standings(
             quota_minor,
             revenue_minor: revenue,
             won_deals: deals,
+            quota_minor_text: quota_minor.to_string(),
+            revenue_minor_text: revenue.to_string(),
+            remaining_minor_text: remaining_minor.to_string(),
+            commission_minor_text: commission_minor.map(|minor| minor.to_string()),
+            other_currencies_text: exact_text(&other),
             attainment: quota::attainment(quota_minor, revenue),
-            remaining_minor: quota::remaining(quota_minor, revenue)
-                .or_overflow("quota_remaining")?,
+            remaining_minor,
             other_currencies: other,
             plan: q.plan_name,
             commission_minor,

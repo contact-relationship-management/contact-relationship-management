@@ -226,6 +226,10 @@ pub(crate) struct TeamCurrency {
     attainment: Ratio,
     /// What is still to win; zero once met.
     remaining_minor: i64,
+    /// The three amounts as exact decimal text (CRM-T398).
+    quota_minor_text: String,
+    revenue_minor_text: String,
+    remaining_minor_text: String,
     /// How many workers have a quota in this currency.
     workers: usize,
 }
@@ -244,6 +248,8 @@ pub(crate) struct TeamStanding {
     currencies: Vec<TeamCurrency>,
     /// Members' won revenue in currencies they have no quota in, listed and never converted.
     other_currencies: BTreeMap<String, i64>,
+    /// `other_currencies` with each amount as exact decimal text (CRM-T398).
+    other_currencies_text: BTreeMap<String, String>,
 }
 
 /// The answer.
@@ -315,19 +321,24 @@ async fn team_attainment(
                 .into_iter()
                 .map(
                     |(currency, (quota_minor, revenue_minor, won_deals, workers))| {
+                        let remaining_minor = quota::remaining(quota_minor, revenue_minor)
+                            .or_overflow("quota_remaining")?;
                         Ok(TeamCurrency {
                             currency,
                             quota_minor,
                             revenue_minor,
                             won_deals,
                             attainment: analytics::ratio(revenue_minor, quota_minor),
-                            remaining_minor: quota::remaining(quota_minor, revenue_minor)
-                                .or_overflow("quota_remaining")?,
+                            remaining_minor,
+                            quota_minor_text: quota_minor.to_string(),
+                            revenue_minor_text: revenue_minor.to_string(),
+                            remaining_minor_text: remaining_minor.to_string(),
                             workers,
                         })
                     },
                 )
                 .collect::<Result<Vec<_>>>()?,
+            other_currencies_text: super::quotas::exact_text(&other),
             other_currencies: other,
         });
     }

@@ -4018,11 +4018,22 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       those bits, and a test covers a divisor above `i128::MAX`. Locally, `mutants-diff 04eb124`: 40 caught, 2 timed out
       at a load average near 200 (the same mutant fails 8 tests in seconds when applied by hand).
       - **Not done:** no request test of the report endpoint with such a deal.
-- [ ] CRM-T398 **Exact quota amounts on the web (audit 5, medium; CRM-R4, CRM-D10).** `GET /api/quotas` and the
+- [x] CRM-T398 **Exact quota amounts on the web (audit 5, medium; CRM-R4, CRM-D10).** `GET /api/quotas` and the
       standing return `i64` numbers that the browser parses as `number`, so a quota of 9,007,199,254,740,993 minor
       units shows as ...992. CRM-T368 fixed the write path only. Return `*_minor_text` beside each numeric field (as
       CRM-T392 does for bundled deals), display from it, attainment totals included, and keep masked values absent in
       both. Test the JSON and the rendered value one minor unit past 2^53. (S)
+      - **Done 2026-12-10:** the service gives `amount_minor_text` on a quota, `quota_minor_text`,
+      `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text` and `other_currencies_text` on a standing,
+      the same on a team's roll-up and `revenue_minor_text` on a territory's revenue (CRM-R59 in `requirements.md`),
+      and the quotas page formats the text. Request test
+      `quota_amounts_are_also_exact_text_past_two_to_the_fifty_third` sets 9,007,199,254,740,993 minor units and reads
+      it back exactly from the quota, the standing and the team roll-up. Unit tests: `money` renders that text ending
+      `.93`, and every amount the page shows is taken from the text field.
+      - **Not done:** the page was not rendered in a browser with such a quota; the unit test reads the page's source.
+      A commission band's `revenue_minor` and `commission_minor` have no text form and the page does not show them.
+      The demo server sends no text fields, so the tour shows the numbers. These answers are admin only and carry no
+      mask, so "masked values absent in both" had nothing to apply to.
 - [ ] CRM-T399 **A campaign run inserts its audience once (audit 6, medium; performance).** Every `run_batch` evaluates
       the segment and `ensure_rows` issues one `INSERT ... ON CONFLICT DO NOTHING` per contact: 10,000 contacts in
       batches of 200 is 500,000 insert attempts for 10,000 rows (counted from the loops, not measured). Replace it with

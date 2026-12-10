@@ -21777,6 +21777,11 @@ export interface components {
         Quota: {
             /** Format: int64 */
             amount_minor: number;
+            /**
+             * @description `amount_minor` as exact decimal text, for a client whose numbers lose integers past 2^53
+             *     (CRM-T398).
+             */
+            amount_minor_text: string;
             currency: string;
             owner_ref: string;
             /** Format: date */
@@ -21800,10 +21805,15 @@ export interface components {
              * @description What the plan pays on `revenue_minor`; `null` without a plan.
              */
             commission_minor: number | null;
+            commission_minor_text: string | null;
             currency: string;
             /** @description Won revenue in other currencies, never added in or converted. */
             other_currencies: {
                 [key: string]: number;
+            };
+            /** @description `other_currencies` with each amount as exact decimal text. */
+            other_currencies_text: {
+                [key: string]: string;
             };
             owner_ref: string;
             /** Format: date */
@@ -21814,6 +21824,11 @@ export interface components {
             plan: string | null;
             /** Format: int64 */
             quota_minor: number;
+            /**
+             * @description `quota_minor`, `revenue_minor`, `remaining_minor` and `commission_minor` as exact decimal
+             *     text, for a client whose numbers lose integers past 2^53 (CRM-T398).
+             */
+            quota_minor_text: string;
             /** Format: uuid */
             quota_pid: string;
             /**
@@ -21821,11 +21836,13 @@ export interface components {
              * @description What is still to win; zero once the quota is met.
              */
             remaining_minor: number;
+            remaining_minor_text: string;
             /**
              * Format: int64
              * @description Won revenue of the worker's deals closed in the period, in the quota's currency.
              */
             revenue_minor: number;
+            revenue_minor_text: string;
             /**
              * Format: int64
              * @description How many deals made it.
@@ -22710,16 +22727,20 @@ export interface components {
              * @description The workers' quotas in this currency, added.
              */
             quota_minor: number;
+            /** @description The three amounts as exact decimal text (CRM-T398). */
+            quota_minor_text: string;
             /**
              * Format: int64
              * @description What is still to win; zero once met.
              */
             remaining_minor: number;
+            remaining_minor_text: string;
             /**
              * Format: int64
              * @description Their credited won revenue in this currency, added.
              */
             revenue_minor: number;
+            revenue_minor_text: string;
             /** Format: int64 */
             won_deals: number;
             /**
@@ -22772,6 +22793,10 @@ export interface components {
             other_currencies: {
                 [key: string]: number;
             };
+            /** @description `other_currencies` with each amount as exact decimal text (CRM-T398). */
+            other_currencies_text: {
+                [key: string]: string;
+            };
             /** Format: uuid */
             team_pid: string;
             /** @description Members with no quota whose period contains the day: they add nothing to the roll-up. */
@@ -22819,6 +22844,8 @@ export interface components {
             currency: string;
             /** Format: int64 */
             revenue_minor: number;
+            /** @description `revenue_minor` as exact decimal text (CRM-T398). */
+            revenue_minor_text: string;
             /** Format: int64 */
             won_deals: number;
         };

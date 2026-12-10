@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM quotas WHERE pid = $1 RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, set_by",
+  "query": "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by FROM quotas WHERE ($1::text IS NULL OR owner_ref = $1) ORDER BY period_from DESC, owner_ref, currency LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,12 @@
       },
       {
         "ordinal": 6,
+        "name": "amount_minor_text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "plan_pid",
         "type_info": "Uuid",
         "origin": {
@@ -81,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "set_by",
         "type_info": "Varchar",
         "origin": {
@@ -94,7 +100,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
@@ -104,9 +111,10 @@
       false,
       false,
       false,
+      null,
       true,
       false
     ]
   },
-  "hash": "3bc2caa8576dfa324f184cf4848d76569687acc832da3e31c5b609347cced4c4"
+  "hash": "c3bb352dc383ba8c6733d8612770df26ba91c992ae9471316863a3d364910423"
 }

@@ -247,6 +247,29 @@ describe("formMinorText", () => {
   });
 });
 
+describe("exact amounts on the quotas page (CRM-T398)", () => {
+  it("formats exact text one minor unit past 2^53, where a number is already wrong", () => {
+    expect(money("9007199254740993", "USD", "en-001")).toMatch(
+      /90,071,992,547,409\.93$/,
+    );
+    // The same amount as a JavaScript number has lost its last unit before it is formatted.
+    expect(String(Number("9007199254740993"))).toBe("9007199254740992");
+  });
+
+  it("every amount the page shows comes from the exact text when the service sends it", () => {
+    const page = readFileSync(
+      join(__dirname, "../../src/routes/quotas/+page.svelte"),
+      "utf8",
+    );
+    const shown = page.match(/money\((?:row|c)\.[^,]+,/g) ?? [];
+    expect(shown.length).toBeGreaterThan(8);
+    for (const call of shown) expect(call).toMatch(/_minor_text \?\? /);
+    expect(page).toMatch(
+      /row\.other_currencies_text \?\? row\.other_currencies/,
+    );
+  });
+});
+
 describe("currencyCode", () => {
   it("is three letters, upper-cased, and nothing is assumed", () => {
     expect(currencyCode("jpy")).toBe("JPY");

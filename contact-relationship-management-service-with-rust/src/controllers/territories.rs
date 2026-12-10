@@ -233,6 +233,8 @@ struct TerritoryQuery {
 pub(crate) struct TerritoryRevenue {
     currency: String,
     revenue_minor: i64,
+    /// `revenue_minor` as exact decimal text (CRM-T398).
+    revenue_minor_text: String,
     won_deals: i64,
 }
 
@@ -326,6 +328,7 @@ async fn territory_attainment(
             .map(|((_, currency), (minor, won))| TerritoryRevenue {
                 currency: currency.clone(),
                 revenue_minor: *minor,
+                revenue_minor_text: minor.to_string(),
                 won_deals: *won,
             })
             .collect()

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO quotas (pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, set_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (owner_ref, period_from, period_to, currency) DO UPDATE SET amount_minor = EXCLUDED.amount_minor, plan_pid = EXCLUDED.plan_pid, set_by = EXCLUDED.set_by, updated_at = now() RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, set_by",
+  "query": "INSERT INTO quotas (pid, owner_ref, period_from, period_to, currency, amount_minor, plan_pid, set_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (owner_ref, period_from, period_to, currency) DO UPDATE SET amount_minor = EXCLUDED.amount_minor, plan_pid = EXCLUDED.plan_pid, set_by = EXCLUDED.set_by, updated_at = now() RETURNING pid, owner_ref, period_from, period_to, currency, amount_minor, amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,12 @@
       },
       {
         "ordinal": 6,
+        "name": "amount_minor_text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "plan_pid",
         "type_info": "Uuid",
         "origin": {
@@ -81,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "set_by",
         "type_info": "Varchar",
         "origin": {
@@ -111,9 +117,10 @@
       false,
       false,
       false,
+      null,
       true,
       false
     ]
   },
-  "hash": "e368e7369ce64336f0b05edef1afd361560571cca95d178cc59a5925a99e0cdb"
+  "hash": "29c1906417f9248f93c6fba17ee12abc420fb4e75325d329c2b497b3404d8b55"
 }

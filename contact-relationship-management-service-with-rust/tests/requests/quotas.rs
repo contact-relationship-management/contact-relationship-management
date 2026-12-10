@@ -585,8 +585,10 @@ async fn a_territory_holds_named_accounts_once_and_adds_the_revenue_won_on_them_
         assert_eq!(
             north_row["currencies"],
             json!([
-                { "currency": "GBP", "revenue_minor": 30_000, "won_deals": 1 },
-                { "currency": "USD", "revenue_minor": 5_000, "won_deals": 1 }
+                { "currency": "GBP", "revenue_minor": 30_000, "revenue_minor_text": "30000",
+                  "won_deals": 1 },
+                { "currency": "USD", "revenue_minor": 5_000, "revenue_minor_text": "5000",
+                  "won_deals": 1 }
             ]),
             "{report}"
         );
@@ -773,6 +775,67 @@ async fn a_clawback_takes_credit_back_from_one_worker_and_is_refused_beyond_what
             .await
             .assert_status(axum::http::StatusCode::NOT_FOUND);
         assert_eq!(standing().await, ((50_001, 1), (50_000, 1)));
+    })
+    .await;
+}
+
+/// CRM-T398: every amount of a quota and of its standing is also exact decimal text, so a client
+/// whose numbers are doubles can show one minor unit past 2^53.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn quota_amounts_are_also_exact_text_past_two_to_the_fifty_third() {
+    const PAST: i64 = 9_007_199_254_740_993;
+    request::<App, _, _>(|request, _ctx| async move {
+        let ada = a_user();
+        let today = contact_relationship_management::clock::now().date_utc();
+        let (from, to) = (
+            today - contact_relationship_management::time::test_operators::test_days(10),
+            today + contact_relationship_management::time::test_operators::test_days(80),
+        );
+        let set = request
+            .put("/api/quotas")
+            .json(
+                &json!({ "owner_ref": ada, "period_from": from, "period_to": to,
+                           "currency": "USD", "amount_minor": PAST }),
+            )
+            .await;
+        set.assert_status_ok();
+        let made: Value = set.json();
+        assert_eq!(made["amount_minor_text"], "9007199254740993", "{made}");
+        assert_eq!(made["amount_minor"], PAST);
+
+        let listed: Value = request.get("/api/quotas").await.json();
+        assert_eq!(
+            listed[0]["amount_minor_text"], "9007199254740993",
+            "{listed}"
+        );
+
+        let standing: Value = request.get("/api/quotas/attainment").await.json();
+        let row = &standing["rows"][0];
+        assert_eq!(row["quota_minor_text"], "9007199254740993", "{row}");
+        assert_eq!(row["remaining_minor_text"], "9007199254740993", "{row}");
+        assert_eq!(row["revenue_minor_text"], "0", "{row}");
+        assert_eq!(
+            row["commission_minor_text"],
+            Value::Null,
+            "no plan, no commission"
+        );
+        assert_eq!(row["other_currencies_text"], json!({}));
+
+        let team = request
+            .put("/api/quotas/teams")
+            .json(&json!({ "name": "North", "members": [ada] }))
+            .await;
+        team.assert_status_ok();
+        let teams: Value = request.get("/api/quotas/team-attainment").await.json();
+        let currency = &teams["rows"][0]["currencies"][0];
+        assert_eq!(currency["quota_minor_text"], "9007199254740993", "{teams}");
+        assert_eq!(
+            currency["remaining_minor_text"], "9007199254740993",
+            "{teams}"
+        );
+        assert_eq!(currency["revenue_minor_text"], "0", "{teams}");
     })
     .await;
 }

@@ -2155,6 +2155,8 @@ export interface Quota {
   period_to: string;
   currency: string;
   amount_minor: number;
+  /** `amount_minor` as exact decimal text (CRM-T398); absent from a service before it. */
+  amount_minor_text?: string;
   plan_pid: string | null;
   set_by: string;
 }
@@ -2184,6 +2186,12 @@ export interface QuotaAttainment {
   other_currencies: Record<string, number>;
   plan: string | null;
   commission_minor: number | null;
+  /** The amounts as exact decimal text (CRM-T398); absent from a service before it. */
+  quota_minor_text?: string;
+  revenue_minor_text?: string;
+  remaining_minor_text?: string;
+  commission_minor_text?: string | null;
+  other_currencies_text?: Record<string, string>;
   bands: CommissionBand[];
 }
 
@@ -2352,6 +2360,10 @@ export interface TeamCurrency {
   won_deals: number;
   attainment: Ratio;
   remaining_minor: number;
+  /** The amounts as exact decimal text (CRM-T398); absent from a service before it. */
+  quota_minor_text?: string;
+  revenue_minor_text?: string;
+  remaining_minor_text?: string;
   workers: number;
 }
 
@@ -2364,6 +2376,7 @@ export interface TeamStanding {
   currencies: TeamCurrency[];
   /** Won revenue in currencies the team has no quota in, never converted. */
   other_currencies: Record<string, number>;
+  other_currencies_text?: Record<string, string>;
 }
 
 /** Each team's workers' standings added up per currency. */
@@ -2407,6 +2420,8 @@ export function deleteTerritory(pid: string): Promise<{ pid: string }> {
 export interface TerritoryRevenue {
   currency: string;
   revenue_minor: number;
+  /** `revenue_minor` as exact decimal text (CRM-T398); absent from a service before it. */
+  revenue_minor_text?: string;
   won_deals: number;
 }
 

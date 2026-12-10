@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Quotas, standings, team roll-ups and territory revenue give every amount as exact decimal text beside the number: `amount_minor_text`, `quota_minor_text`, `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text`, `other_currencies_text` (CRM-T398). The numeric fields are unchanged. A commission band's amounts have no text form yet.
+
 ### Fixed
 
 - A campaign cancelled while its send job was working could go on sending the batch it had claimed, and could then be marked `running` or `completed` over the cancellation. The job now starts a campaign only from `scheduled`, completes it only from `running`, and reads the live status before each message; claims it did not send go back to `pending` (CRM-T394). A message already being handed to the provider when the cancellation commits can still go. **A campaign cancelled during a real send before this release may have mailed more people than its status suggests: compare its `email_deliveries` with the time of the cancellation in the audit trail.**

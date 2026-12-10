@@ -250,16 +250,16 @@
       {#each rows as row (row.quota_pid)}
         <tr data-testid="quota-standing-row">
           <td>{row.owner_ref}</td>
-          <td>{money(row.quota_minor, row.currency, i18n.locale)}</td>
+          <td>{money(row.quota_minor_text ?? row.quota_minor, row.currency, i18n.locale)}</td>
           <td>
-            {money(row.revenue_minor, row.currency, i18n.locale)}
-            {#each Object.entries(row.other_currencies) as [code, minor] (code)}
+            {money(row.revenue_minor_text ?? row.revenue_minor, row.currency, i18n.locale)}
+            {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
               <span class="chip">{money(minor, code, i18n.locale)}</span>
             {/each}
           </td>
           <td>{ratioPercent(row.attainment)}</td>
-          <td>{money(row.remaining_minor, row.currency, i18n.locale)}</td>
-          <td>{money(row.commission_minor, row.currency, i18n.locale)}</td>
+          <td>{money(row.remaining_minor_text ?? row.remaining_minor, row.currency, i18n.locale)}</td>
+          <td>{money(row.commission_minor_text ?? row.commission_minor, row.currency, i18n.locale)}</td>
         </tr>
       {/each}
     </tbody>
@@ -327,7 +327,7 @@
           <td>{row.owner_ref}</td>
           <td>{formatDate(row.period_from)}</td>
           <td>{formatDate(row.period_to)}</td>
-          <td>{money(row.amount_minor, row.currency, i18n.locale)}</td>
+          <td>{money(row.amount_minor_text ?? row.amount_minor, row.currency, i18n.locale)}</td>
           <td>{planName_(row.plan_pid)}</td>
           <td>
             <button type="button" onclick={() => void run(() => deleteQuota(row.pid))}>
@@ -494,14 +494,14 @@
           <td>{row.members.join(", ")}</td>
           <td>
             {#each row.currencies as c (c.currency)}
-              <div>{money(c.quota_minor, c.currency, i18n.locale)}</div>
+              <div>{money(c.quota_minor_text ?? c.quota_minor, c.currency, i18n.locale)}</div>
             {/each}
           </td>
           <td>
             {#each row.currencies as c (c.currency)}
-              <div>{money(c.revenue_minor, c.currency, i18n.locale)}</div>
+              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)}</div>
             {/each}
-            {#each Object.entries(row.other_currencies) as [code, minor] (code)}
+            {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
               <span class="chip">{money(minor, code, i18n.locale)}</span>
             {/each}
           </td>
@@ -512,7 +512,7 @@
           </td>
           <td>
             {#each row.currencies as c (c.currency)}
-              <div>{money(c.remaining_minor, c.currency, i18n.locale)}</div>
+              <div>{money(c.remaining_minor_text ?? c.remaining_minor, c.currency, i18n.locale)}</div>
             {/each}
           </td>
           <td>
@@ -575,7 +575,7 @@
           <td>{row.accounts}</td>
           <td>
             {#each row.currencies as c (c.currency)}
-              <div>{money(c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
+              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
             {/each}
           </td>
           <td>
@@ -593,7 +593,7 @@
           <td colspan="3">{t("quota.territoryUnassigned")}</td>
           <td colspan="2">
             {#each unassigned as c (c.currency)}
-              <div>{money(c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
+              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
             {/each}
           </td>
         </tr>
