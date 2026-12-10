@@ -176,26 +176,17 @@ fn apportion(amount: i64, weights: &[i128]) -> Option<Vec<i64>> {
     shares.into_iter().map(|s| i64::try_from(s).ok()).collect()
 }
 
-/// `amount * weight` divided by `total` (above zero), as the quotient and remainder that `i128`'s
-/// `/` and `%` would give if the product fitted: the product is held in 256 bits.
+/// `amount * weight` divided by `total`, as quotient and remainder, with the product held in 256
+/// bits. Every value is zero or above: a negative amount earns nothing before it gets here.
 ///
-/// `None` when `total` is not above zero or the quotient does not fit an `i128`.
+/// `None` when a value is negative, `total` is zero, or the quotient does not fit an `i128`.
 fn mul_div_rem(amount: i64, weight: i128, total: i128) -> Option<(i128, i128)> {
-    if total <= 0 {
-        return None;
-    }
-    let negative = (amount < 0) != (weight < 0);
-    let (high, low) = wide_mul(amount.unsigned_abs(), weight.unsigned_abs())?;
-    let (quotient, remainder) = wide_div_rem(high, low, total.unsigned_abs())?;
-    let (quotient, remainder) = (
+    let (high, low) = wide_mul(u64::try_from(amount).ok()?, u128::try_from(weight).ok()?)?;
+    let (quotient, remainder) = wide_div_rem(high, low, u128::try_from(total).ok()?)?;
+    Some((
         i128::try_from(quotient).ok()?,
         i128::try_from(remainder).ok()?,
-    );
-    if negative {
-        Some((quotient.checked_neg()?, remainder.checked_neg()?))
-    } else {
-        Some((quotient, remainder))
-    }
+    ))
 }
 
 /// `a * b` exactly, as the high and low 128 bits of a 256-bit number.
@@ -207,7 +198,7 @@ fn wide_mul(a: u64, b: u128) -> Option<(u128, u128)> {
     let above = a.checked_mul(b.checked_shr(64)?)?;
     // The middle 64-bit column with its carry, below 2^65.
     let middle = below.checked_shr(64)?.checked_add(above & mask)?;
-    let low = (below & mask) | (middle & mask).checked_shl(64)?;
+    let low = (middle & mask).checked_shl(64)?.checked_add(below & mask)?;
     let high = above
         .checked_shr(64)?
         .checked_add(middle.checked_shr(64)?)?;
@@ -219,7 +210,10 @@ fn wide_mul(a: u64, b: u128) -> Option<(u128, u128)> {
 /// `None` when `divisor` is zero or above `i128::MAX` (so the running remainder, doubled, still
 /// fits), or the quotient does not fit 128 bits.
 fn wide_div_rem(high: u128, low: u128, divisor: u128) -> Option<(u128, u128)> {
-    if divisor == 0 || divisor > i128::MAX.unsigned_abs() {
+    if divisor == 0 {
+        return None;
+    }
+    if divisor > i128::MAX.unsigned_abs() {
         return None;
     }
     let (mut quotient, mut remainder) = (0_u128, 0_u128);
@@ -228,11 +222,11 @@ fn wide_div_rem(high: u128, low: u128, divisor: u128) -> Option<(u128, u128)> {
             Some(shift) => high.checked_shr(shift)? & 1,
             None => low.checked_shr(bit)? & 1,
         };
-        remainder = remainder.checked_mul(2)? | next;
+        remainder = remainder.checked_mul(2)?.checked_add(next)?;
         quotient = quotient.checked_mul(2)?;
         if remainder >= divisor {
             remainder = remainder.checked_sub(divisor)?;
-            quotient |= 1;
+            quotient = quotient.checked_add(1)?;
         }
     }
     Some((quotient, remainder))
@@ -728,11 +722,10 @@ mod tests {
     fn wide_division_matches_i128_where_the_product_fits() {
         for (amount, weight, total) in [
             (7, 5, 3),
-            (-7, 5, 3),
-            (7, -5, 3),
             (0, 9, 4),
+            (5, 0, 3),
             (i64::MAX, 1, 1),
-            (i64::MIN, 1, 7),
+            (i64::MAX, 3, 7),
             (123_456_789, 1 << 60, (1 << 61) + 5),
         ] {
             let product = i128::from(amount) * weight;
@@ -747,8 +740,29 @@ mod tests {
             super::mul_div_rem(i64::MAX, 1 << 100, 1 << 100),
             Some((i128::from(i64::MAX), 0))
         );
+        // Nothing negative reaches it, and nothing is divided by zero.
+        assert_eq!(super::mul_div_rem(-7, 5, 3), None);
+        assert_eq!(super::mul_div_rem(7, -5, 3), None);
+        assert_eq!(super::mul_div_rem(7, 5, -3), None);
         assert_eq!(super::mul_div_rem(1, 1, 0), None);
         assert_eq!(super::wide_div_rem(1, 0, 1), None, "a quotient of 2^128");
+        assert_eq!(
+            super::wide_div_rem(0, 1, i128::MAX.unsigned_abs() + 1),
+            None,
+            "a divisor whose remainder could not be doubled"
+        );
+        assert_eq!(
+            super::wide_div_rem(0, 7, i128::MAX.unsigned_abs()),
+            Some((0, 7))
+        );
+        // Every bit of both halves is carried: (2^128 + 5) / 3.
+        assert_eq!(super::wide_div_rem(1, 5, 3), Some(((u128::MAX / 3) + 2, 0)));
+        // (2^64 - 1)(2^128 - 1) = 2^192 - 2^128 - 2^64 + 1: both halves and the carry.
+        assert_eq!(
+            super::wide_mul(u64::MAX, u128::MAX),
+            Some((u128::from(u64::MAX) - 1, (u128::from(u64::MAX) << 64) | 1))
+        );
+        assert_eq!(super::wide_mul(3, 5), Some((0, 15)));
     }
 
     #[test]

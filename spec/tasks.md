@@ -3994,7 +3994,11 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       unchanged. Unit tests: 134,217,727, 134,217,728 and `i64::MAX` minor units on one touch at age zero; a large
       deal on three unequal weights adding up to the amount; agreement with `i128` `/` and `%` wherever the product
       fits, signs included. The test that expected `None` for `i64::MAX` times `i128::MAX` now expects the amount.
-      - **Not done:** no request test of the report endpoint with such a deal; no mutation run on the new functions.
+      - **Mutation testing:** hosted `mutants-diff` on `bf04fb1` missed five mutants, all but one equivalent (an `|` on
+      disjoint bits, a sign test on zero); the functions now take only values of zero or more, use `checked_add` for
+      those bits, and a test covers a divisor above `i128::MAX`. Locally, `mutants-diff 04eb124`: 40 caught, 2 timed out
+      at a load average near 200 (the same mutant fails 8 tests in seconds when applied by hand).
+      - **Not done:** no request test of the report endpoint with such a deal.
 - [ ] CRM-T398 **Exact quota amounts on the web (audit 5, medium; CRM-R4, CRM-D10).** `GET /api/quotas` and the
       standing return `i64` numbers that the browser parses as `number`, so a quota of 9,007,199,254,740,993 minor
       units shows as ...992. CRM-T368 fixed the write path only. Return `*_minor_text` beside each numeric field (as
