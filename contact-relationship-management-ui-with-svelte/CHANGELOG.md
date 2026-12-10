@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When the service refuses a repeat of a request because the first one is still running, or made its change and lost its answer, the page says the change may already have been made and to check before trying again. It showed the general conflict message, or the page's own "could not save" (CRM-T343). The 20 translations are machine-written and not reviewed; not checked in a browser.
+
 - The quotas page shows quota, revenue, remaining, commission, team and territory amounts from the service's exact text when it sends it, so an amount above 2^53 − 1 minor units is no longer one unit out (CRM-T398). Not checked in a browser with such an amount.
 
 - Contact and account detail pages now format bundled deals using `amount_minor_text` when present instead of coercing large integer amounts through JS numbers (CRM-T392), and `/contacts/[pid]` warns on individual sections (`activities`, `deals`, `tickets`) when capped at 200 rows (`truncated`) (CRM-T393).

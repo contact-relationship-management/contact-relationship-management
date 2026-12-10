@@ -24,27 +24,27 @@ the labels for partial and unavailable field comparisons and phone number, and t
 
 | Locale | Language | Status | Method | Reviewer | Reviewed on | Strings | Identical to English |
 |---|---|---|---|---|---|---|---|
-| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 942 | 1 |
-| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 874 | 5 |
-| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 942 | 10 |
-| `da-001` | Danish | `draft` | Written by Claude | — | — | 874 | 23 |
-| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 874 | 34 |
-| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 874 | 0 |
-| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 891 | 13 |
-| `fr-001` | French | `draft` | Written by Claude | — | — | 891 | 36 |
-| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 874 | 2 |
-| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 857 | 18 |
-| `it-001` | Italian | `draft` | Written by Claude | — | — | 891 | 15 |
-| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 857 | 5 |
-| `ko-001` | Korean | `draft` | Written by Claude | — | — | 857 | 5 |
-| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 874 | 40 |
-| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 891 | 20 |
-| `ru-001` | Russian | `draft` | Written by Claude | — | — | 908 | 4 |
-| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 874 | 17 |
-| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 874 | 6 |
-| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 874 | 4 |
-| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 857 | 7 |
-| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 857 | 1 |
+| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 943 | 1 |
+| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 875 | 5 |
+| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 943 | 10 |
+| `da-001` | Danish | `draft` | Written by Claude | — | — | 875 | 23 |
+| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 875 | 34 |
+| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 875 | 0 |
+| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 892 | 13 |
+| `fr-001` | French | `draft` | Written by Claude | — | — | 892 | 36 |
+| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 875 | 2 |
+| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 858 | 18 |
+| `it-001` | Italian | `draft` | Written by Claude | — | — | 892 | 15 |
+| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 858 | 5 |
+| `ko-001` | Korean | `draft` | Written by Claude | — | — | 858 | 5 |
+| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 875 | 40 |
+| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 892 | 20 |
+| `ru-001` | Russian | `draft` | Written by Claude | — | — | 909 | 4 |
+| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 875 | 17 |
+| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 875 | 6 |
+| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 875 | 4 |
+| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 858 | 7 |
+| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 858 | 1 |
 
 ## How a locale becomes `reviewed`
 

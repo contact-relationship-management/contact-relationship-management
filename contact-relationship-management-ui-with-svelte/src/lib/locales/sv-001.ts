@@ -857,6 +857,8 @@ export default {
   "error.forbidden": "Du har inte behörighet att göra det.",
   "error.notFound": "Det gick inte att hitta.",
   "error.conflict": "Det står i konflikt med något som redan finns.",
+  "error.maybeDone":
+    "Detta kan redan ha utförts. Kontrollera om ändringen har gjorts innan du försöker igen.",
   "error.tooMany":
     "För många förfrågningar. Vänta ett ögonblick och försök igen.",
   "error.unavailable":

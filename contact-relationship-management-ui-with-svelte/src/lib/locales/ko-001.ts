@@ -846,6 +846,8 @@ export default {
   "error.forbidden": "이 작업을 수행할 권한이 없습니다.",
   "error.notFound": "찾을 수 없습니다.",
   "error.conflict": "이미 있는 항목과 충돌합니다.",
+  "error.maybeDone":
+    "이미 처리되었을 수 있습니다. 다시 시도하기 전에 변경이 적용되었는지 확인하세요.",
   "error.tooMany": "요청이 너무 많습니다. 잠시 기다린 뒤 다시 시도하세요.",
   "error.unavailable":
     "서비스에 연결할 수 없거나 사용할 수 없습니다. 잠시 후 다시 시도하세요.",

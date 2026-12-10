@@ -805,6 +805,7 @@ export default {
   "error.forbidden": "您没有执行此操作的权限。",
   "error.notFound": "找不到。",
   "error.conflict": "这与已有的内容冲突。",
+  "error.maybeDone": "此操作可能已经完成。请先确认更改是否已生效，然后再重试。",
   "error.tooMany": "请求过多。请稍等片刻后重试。",
   "error.unavailable": "无法连接到服务，或服务不可用。请稍后重试。",
   "error.fieldInvalid": "未被接受。",

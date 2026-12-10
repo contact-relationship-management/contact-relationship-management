@@ -871,6 +871,8 @@ export default {
   "error.notFound": "Das wurde nicht gefunden.",
   "error.conflict":
     "Das steht im Widerspruch zu etwas, das schon vorhanden ist.",
+  "error.maybeDone":
+    "Das wurde möglicherweise schon ausgeführt. Prüfen Sie, ob die Änderung vorgenommen wurde, bevor Sie es erneut versuchen.",
   "error.tooMany":
     "Zu viele Anfragen. Warten Sie einen Moment und versuchen Sie es erneut.",
   "error.unavailable":

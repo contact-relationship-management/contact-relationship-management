@@ -858,6 +858,8 @@ export default {
   "error.forbidden": "De har ikke tilladelse til at gøre det.",
   "error.notFound": "Det kunne ikke findes.",
   "error.conflict": "Det er i konflikt med noget, der allerede findes.",
+  "error.maybeDone":
+    "Dette er måske allerede udført. Kontrollér, om ændringen er foretaget, før du prøver igen.",
   "error.tooMany": "For mange forespørgsler. Vent et øjeblik og prøv igen.",
   "error.unavailable":
     "Tjenesten kunne ikke nås eller er ikke tilgængelig. Prøv igen om lidt.",

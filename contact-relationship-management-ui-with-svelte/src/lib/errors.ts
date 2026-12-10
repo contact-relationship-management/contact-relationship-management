@@ -6,6 +6,18 @@ import { t } from "./i18n.svelte";
  */
 export class PageError extends Error {}
 
+/**
+ * Whether the service refused a repeat of a request it already holds (CRM-T343): the first one is
+ * still running, or it made its change and the answer was lost. Either way the change may be made,
+ * so the reader is told to look before sending it again. Read from the `error` member, which is a
+ * fixed code, never from the description.
+ */
+function maybeDone(cause: unknown): boolean {
+  if (statusOf(cause) !== 409) return false;
+  const body = (cause as { body?: unknown } | null)?.body;
+  return (body as { error?: unknown } | null)?.error === "idempotency";
+}
+
 /** The status a failed call carried, when it carried one. */
 function statusOf(cause: unknown): number | null {
   const status = (cause as { status?: unknown } | null)?.status;
@@ -17,10 +29,13 @@ function statusOf(cause: unknown): number | null {
  * says in `description` or in a problem's `detail` is written for a developer, in English, and can
  * name a record, a rule or a person; it is kept out of the page. The reader gets a fixed,
  * translated message chosen by what kind of failure it was (the status), or `fallback` when the
- * page has a more specific message of its own. A [`PageError`] is shown as written.
+ * page has a more specific message of its own. A [`PageError`] is shown as written. A repeat the
+ * service refused because the first request may have made its change is said before any
+ * `fallback`: "could not save" would be wrong there.
  */
 export function errorMessage(cause: unknown, fallback?: string): string {
   if (cause instanceof PageError) return cause.message;
+  if (maybeDone(cause)) return t("error.maybeDone");
   if (fallback !== undefined) return fallback;
   const status = statusOf(cause);
   if (status === null) {

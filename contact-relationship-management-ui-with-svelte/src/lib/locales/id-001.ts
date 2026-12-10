@@ -857,6 +857,8 @@ export default {
   "error.forbidden": "Anda tidak memiliki izin untuk melakukannya.",
   "error.notFound": "Itu tidak dapat ditemukan.",
   "error.conflict": "Itu bertentangan dengan sesuatu yang sudah ada.",
+  "error.maybeDone":
+    "Ini mungkin sudah dilakukan. Periksa apakah perubahan sudah terjadi sebelum Anda mencoba lagi.",
   "error.tooMany": "Terlalu banyak permintaan. Tunggu sebentar dan coba lagi.",
   "error.unavailable":
     "Layanan tidak dapat dijangkau atau tidak tersedia. Coba lagi sebentar lagi.",

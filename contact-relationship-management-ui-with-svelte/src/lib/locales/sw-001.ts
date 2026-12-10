@@ -858,6 +858,8 @@ export default {
   "error.forbidden": "Huna ruhusa ya kufanya hilo.",
   "error.notFound": "Hilo halikupatikana.",
   "error.conflict": "Hilo linakinzana na kitu ambacho tayari kipo.",
+  "error.maybeDone":
+    "Huenda hili tayari limefanyika. Hakikisha kama badiliko limefanyika kabla ya kujaribu tena.",
   "error.tooMany": "Maombi mengi mno. Subiri kidogo kisha ujaribu tena.",
   "error.unavailable":
     "Huduma haikuweza kufikiwa au haipatikani. Jaribu tena baada ya muda mfupi.",

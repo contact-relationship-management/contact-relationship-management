@@ -867,6 +867,8 @@ export default {
   "error.forbidden": "U hebt hiervoor geen toestemming.",
   "error.notFound": "Dat is niet gevonden.",
   "error.conflict": "Dat botst met iets wat er al is.",
+  "error.maybeDone":
+    "Dit is mogelijk al uitgevoerd. Controleer of de wijziging is doorgevoerd voordat u het opnieuw probeert.",
   "error.tooMany": "Te veel verzoeken. Wacht even en probeer het opnieuw.",
   "error.unavailable":
     "De service was niet bereikbaar of is niet beschikbaar. Probeer het straks opnieuw.",

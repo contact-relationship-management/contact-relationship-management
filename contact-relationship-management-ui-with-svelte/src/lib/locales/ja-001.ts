@@ -846,6 +846,8 @@ export default {
   "error.forbidden": "この操作を行う権限がありません。",
   "error.notFound": "見つかりませんでした。",
   "error.conflict": "既に存在するものと競合しています。",
+  "error.maybeDone":
+    "この操作は既に実行されている可能性があります。もう一度試す前に、変更が反映されているか確認してください。",
   "error.tooMany":
     "リクエストが多すぎます。しばらく待ってからもう一度お試しください。",
   "error.unavailable":

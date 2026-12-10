@@ -881,6 +881,8 @@ export default {
   "error.forbidden": "Vous n'avez pas la permission de faire cela.",
   "error.notFound": "Introuvable.",
   "error.conflict": "Cela entre en conflit avec quelque chose qui existe déjà.",
+  "error.maybeDone":
+    "Cela a peut-être déjà été fait. Vérifiez si la modification a été effectuée avant de réessayer.",
   "error.tooMany": "Trop de requêtes. Patientez un instant et réessayez.",
   "error.unavailable":
     "Le service est injoignable ou indisponible. Réessayez dans un instant.",

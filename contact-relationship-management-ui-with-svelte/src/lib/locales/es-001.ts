@@ -871,6 +871,8 @@ export default {
   "error.forbidden": "No tiene permiso para hacer eso.",
   "error.notFound": "No se encontró.",
   "error.conflict": "Entra en conflicto con algo que ya existe.",
+  "error.maybeDone":
+    "Es posible que esto ya se haya hecho. Compruebe si el cambio se realizó antes de volver a intentarlo.",
   "error.tooMany":
     "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
   "error.unavailable":

@@ -847,6 +847,8 @@ export default {
   "error.forbidden": "Bạn không có quyền thực hiện việc đó.",
   "error.notFound": "Không tìm thấy mục đó.",
   "error.conflict": "Điều đó xung đột với một thứ đã có sẵn.",
+  "error.maybeDone":
+    "Việc này có thể đã được thực hiện. Hãy kiểm tra xem thay đổi đã được thực hiện chưa trước khi thử lại.",
   "error.tooMany": "Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
   "error.unavailable":
     "Không thể kết nối đến dịch vụ hoặc dịch vụ không khả dụng. Hãy thử lại sau ít phút.",

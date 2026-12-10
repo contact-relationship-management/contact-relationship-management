@@ -26,6 +26,27 @@ const kinds: [number, string][] = [
 ];
 
 describe("errorMessage", () => {
+  it("says a repeat the service refused may already be done, even over a page's own message (CRM-T343)", () => {
+    const cause = new ApiError(409, {
+      error: "idempotency",
+      description: SECRET,
+    });
+    const said = translate("error.maybeDone", "en-001");
+    expect(errorMessage(cause)).toBe(said);
+    expect(errorMessage(cause, "Could not save.")).toBe(said);
+    expect(said).not.toContain("nurture");
+    // Any other conflict, and the same code on another status, keep their own messages.
+    expect(errorMessage(new ApiError(409, { error: "conflict" }))).toBe(
+      translate("error.conflict", "en-001"),
+    );
+    expect(
+      errorMessage(new ApiError(409, { error: "conflict" }), "Could not save."),
+    ).toBe("Could not save.");
+    expect(errorMessage(new ApiError(503, { error: "idempotency" }))).toBe(
+      translate("error.unavailable", "en-001"),
+    );
+  });
+
   it.each(kinds)(
     "says a fixed message for a %i, never the service's words",
     (status, key) => {

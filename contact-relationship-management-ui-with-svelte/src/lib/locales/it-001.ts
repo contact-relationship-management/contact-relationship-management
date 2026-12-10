@@ -876,6 +876,8 @@ export default {
   "error.forbidden": "Non hai l'autorizzazione per farlo.",
   "error.notFound": "Non è stato trovato.",
   "error.conflict": "È in conflitto con qualcosa che esiste già.",
+  "error.maybeDone":
+    "Potrebbe essere già stato fatto. Verifichi se la modifica è stata apportata prima di riprovare.",
   "error.tooMany": "Troppe richieste. Attendi un momento e riprova.",
   "error.unavailable":
     "Il servizio non è raggiungibile o non è disponibile. Riprova tra poco.",

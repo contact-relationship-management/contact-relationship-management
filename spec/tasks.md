@@ -3520,6 +3520,10 @@ complete the ordinary production privacy, access and operational checks.
       inbound webhooks) can still repeat; a part-applied import is refused, not resumed; the web UI shows only its general conflict message for the new
       `409`. No check makes a new write
       audit itself, so one that does not is silently unprotected. Box left open until a restart test exists.
+      - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
+      been done. Check whether the change was made before you try again.", ahead of any message of the page's own
+      (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it
+      was not seen in a browser. The mobile apps were not changed.
 - [x] CRM-T344 **The CI step that tests the service against the local matcher must prove it used it (audit, 2026-11-29).**
       `scripts/ci-check.sh test` patched the local matcher in, but with the lock pinning the published 0.2.1 cargo only
       warned "patch ... was not used in the crate graph" and the published crate was tested. Reproduced with

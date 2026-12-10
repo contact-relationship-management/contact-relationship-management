@@ -850,6 +850,8 @@ export default {
   "error.forbidden": "You do not have permission to do that.",
   "error.notFound": "That could not be found.",
   "error.conflict": "That conflicts with something that is already there.",
+  "error.maybeDone":
+    "This may already have been done. Check whether the change was made before you try again.",
   "error.tooMany": "Too many requests. Wait a moment and try again.",
   "error.unavailable":
     "The service could not be reached or is not available. Try again shortly.",

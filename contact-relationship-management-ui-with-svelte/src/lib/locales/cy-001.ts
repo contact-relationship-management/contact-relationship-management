@@ -897,6 +897,8 @@ export default {
   "error.forbidden": "Nid oes caniatâd gennych i wneud hynny.",
   "error.notFound": "Methwyd dod o hyd i hynny.",
   "error.conflict": "Mae hynny'n gwrthdaro â rhywbeth sydd yno'n barod.",
+  "error.maybeDone":
+    "Efallai fod hyn wedi'i wneud eisoes. Gwiriwch a gafodd y newid ei wneud cyn rhoi cynnig arall arni.",
   "error.tooMany":
     "Gormod o geisiadau. Arhoswch funud a rhowch gynnig arall arni.",
   "error.unavailable":
