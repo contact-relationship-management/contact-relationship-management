@@ -327,9 +327,9 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 
 - **Web UI.** Sends the reader's zone with every request, shows instants in it, and shows a date with no time as that
   date wherever the reader is (`reader-calendar.ts`, `locale-format.ts`). "Today" in a form is the reader's day.
-- **Mobile apps.** Neither sends `CRM-Time-Zone`. Each shows an activity's `occurred_at` as the text the service sent,
-  an instant in UTC, not in the reader's zone: **a gap**. A deal's expected closing day is shown as sent, which is
-  right for a date with no time.
+- **Mobile apps.** Neither sends `CRM-Time-Zone`; neither asks for anything that depends on "today". Each shows an
+  activity's `occurred_at` in the device's zone since 2026-12-10 (it was the text the service sent, in UTC). A deal's
+  expected closing day is shown as sent, which is right for a date with no time.
 
 ### What this list is not
 

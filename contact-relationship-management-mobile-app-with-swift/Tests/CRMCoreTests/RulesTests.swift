@@ -225,3 +225,30 @@ struct DealBoardTests {
         #expect(unplaced.map(\.name) == ["Stray"])
     }
 }
+
+@Suite("CRM-R117 an instant is shown in the reader's zone")
+struct MomentTests {
+    private let uk = Locale(identifier: "en_GB")
+    private func zone(_ name: String) -> TimeZone { TimeZone(identifier: name)! }
+
+    @Test func theSameInstantIsADifferentDayInTwoZones() {
+        let tokyo = Moment.local("2026-11-01T20:00:00Z", zone: zone("Asia/Tokyo"), locale: uk)
+        let lima = Moment.local("2026-11-01T20:00:00Z", zone: zone("America/Lima"), locale: uk)
+        #expect(tokyo.contains("2 Nov 2026") && tokyo.hasSuffix(" 5:00"), "\(tokyo)")
+        #expect(lima.contains("1 Nov 2026") && lima.hasSuffix("15:00"), "\(lima)")
+    }
+
+    @Test func anOffsetAndAFractionAreRead() {
+        #expect(Moment.instant("2026-11-01T14:30:00Z") == Moment.instant("2026-11-01T23:30:00.250+09:00")?.addingTimeInterval(-0.25))
+    }
+
+    @Test func aChangeOfSummerTimeIsFollowed() {
+        #expect(Moment.local("2026-10-25T00:30:00Z", zone: zone("Europe/London"), locale: uk).hasSuffix(" 1:30"))
+        #expect(Moment.local("2026-10-25T01:30:00Z", zone: zone("Europe/London"), locale: uk).hasSuffix(" 1:30"))
+    }
+
+    @Test func whatIsNotAnInstantIsShownAsSent() {
+        #expect(Moment.local("yesterday", zone: zone("UTC"), locale: uk) == "yesterday")
+        #expect(Moment.local("2026-11-01", zone: zone("UTC"), locale: uk) == "2026-11-01")
+    }
+}

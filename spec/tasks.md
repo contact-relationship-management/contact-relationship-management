@@ -3851,6 +3851,9 @@ Assessment, 2026-12-04:
       so. It counts them in the organization's zone and names it (`time_zone`); a request test puts a touch an hour
       before a UTC month starts and reads it in that month for UTC and in the next for Kiritimati. One zone and one
       boundary; no change of summer time was tried.
+      - **Done 2026-12-10 (mobile apps):** both apps showed an activity's time as the service's UTC text. Each shows it
+      in the device's zone and language (`Moment` in each core library); tests in two zones on different calendar
+      days and across the end of summer time in London. Not seen on an emulator, the Simulator or a device.
       - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
       follows one zone's hours; the quota, attribution, dashboard and deflection answers do not name the zone they were

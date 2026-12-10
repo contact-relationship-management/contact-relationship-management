@@ -20,11 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.contactrelationshipmanagement.mobile.core.ACTIVITY_KINDS
 import io.github.contactrelationshipmanagement.mobile.core.ContactDetail
+import io.github.contactrelationshipmanagement.mobile.core.Moment
 import io.github.lilydesignsystem.compose.AlertKind
 import io.github.lilydesignsystem.compose.ErrorSummary
 import io.github.lilydesignsystem.compose.Field
@@ -36,6 +38,7 @@ import io.github.lilydesignsystem.compose.Problem as LilyProblem
 import io.github.lilydesignsystem.compose.SummaryList
 import io.github.lilydesignsystem.compose.SummaryListItem
 import io.github.lilydesignsystem.compose.Tag
+import java.time.ZoneId
 
 @Composable
 fun ContactScreen(model: CrmViewModel, pid: String) {
@@ -77,7 +80,10 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
                         )
                     }
                     Text(activity.summary)
-                    Text(activity.occurredAt, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        Moment.local(activity.occurredAt, ZoneId.systemDefault(), LocalContext.current.resources.configuration.locales[0]),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }

@@ -91,7 +91,7 @@ struct ContactDetailView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Tag(S.kind(activity.kind), label: S.logKind)
                             Text(verbatim: activity.summary)
-                            Text(verbatim: activity.occurredAt).font(.caption)
+                            Text(verbatim: Moment.local(activity.occurredAt, zone: .current, locale: .current)).font(.caption)
                         }
                     }
                 }

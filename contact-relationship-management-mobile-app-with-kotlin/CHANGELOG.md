@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An activity's time is shown in the device's time zone and language. It was shown as the text the service sends, which is UTC, so a call late in the evening far from UTC read as another day (CRM-R117, CRM-T383). Tested in the core library with two zones and a change of summer time; not seen on an emulator or a device.
 - When the service refuses a repeat of an activity it already holds (`409`, code `idempotency`), the app says it may already be saved and to check the contact's activities before sending again; it showed `HTTP 409` (CRM-T343, MOB-7). Tested in the core library; not seen on an emulator or a device.
 - A request made under one session is no longer sent with a later session's token: each operation takes the server and the token together and stops once its session has ended, between the pages of a list too, and ending a session cancels its work (CRM-T387). A sign-in press that was overtaken by another press, a sign-out or new settings no longer opens the browser or shows its error (CRM-T390). Tested in the core library; not run on an emulator or a device.
 - Ticket badges now prefer `live_first_response_breached` and `live_resolution_breached` when present and fall back to stored flags on bundled contact-detail tickets (CRM-T391); contact detail sections show a truncation notice when `truncated` is set for activities, deals, or tickets (CRM-T393).

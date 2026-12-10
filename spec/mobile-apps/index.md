@@ -62,6 +62,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   through a binary float, and shown with the platform's currency formatter in the reader's locale. `null` is shown as
   "Hidden". A currency code the platform does not know is shown with two minor digits and its code. Text that is not
   an optional `-` followed by one or more digits is an error, not zero.
+  A time the service sends (when an activity happened) is shown in the device's time zone and language, not as the
+  UTC text it arrived as; a date with no time (a deal's expected close) is shown as sent (CRM-R117).
 - **MOB-7 A write is sent once.** `POST /api/activities` carries an `Idempotency-Key`; a retry of the same form reuses
   the key, so a dropped connection followed by a retry records one activity.
   When the service refuses the repeat with `409` and the code `idempotency` (the first request is still running, or it
