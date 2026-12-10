@@ -5,6 +5,36 @@ Companion to [tasks.md](tasks.md) (the CRM-T30–T44 rows) and
 [regulatory.md](regulatory.md). This is an engineering assessment, not a
 legal or accreditation opinion.
 
+## Review, 2026-12-10
+
+Still **not ready**. This review reads the open rows of [tasks.md](tasks.md) and the audit of 2026-12-03 in
+`docs/audits/`; it re-assessed only the rows it closed. The other rows are listed as the task queue states them.
+
+Closed on 2026-12-10, each with its limits in its task: a cancelled campaign stays cancelled and stops at the next
+message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T396); quota amounts travel as exact text
+(CRM-T398); the erasure statement that no check read is a checked query (CRM-T406); Woodpecker runs no unpinned installer
+(CRM-T401); relative links are checked again (CRM-T405). Part done: one insert per campaign batch (CRM-T399).
+
+| Before | Open work | What it waits on |
+|---|---|---|
+| Any real mail | One live claim per delivery (CRM-T395): two workers can still mail one person twice with no crash | The owner's decision in CRM-T380 on a delivery whose outcome is unknown |
+| Any real mail | `lettre` 0.11.26 for five advisories, among them SMTP command and header injection (CRM-T400) | The two-day publish-age window, which ends 2026-12-11, or the owner's override |
+| Any real mail | Jobs left `needs_review` are shown nowhere (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | CRM-T380 for the first; the owner's decision for the second; a deployer's legal review for the third |
+| Any real mail | A real provider, a processor agreement and the lawful-basis review (CRM-T39, CRM-G2) | A vendor and legal work, not code |
+| Any real personal data | Record-level access on tickets (CRM-T321, CRM-T326) and on accounts (CRM-T403) | Tickets: engineering. Accounts: the owner's decision on the attributes |
+| Any real personal data | Federated sign-in with MFA (CRM-T277), the persona matrix over every route (CRM-T278), the remaining sealed columns and KMS keys (CRM-T279), read audit everywhere and to a SIEM (CRM-T281) | Engineering, then a deployment's own evidence (CRM-G1) |
+| Any real personal data on a phone | Android binds server, token and session together (CRM-T387) and guards sign-in discovery (CRM-T390) | Engineering |
+| A regulated buyer | Independent penetration test and risk analysis (CRM-T42); manual accessibility audit with assistive technology (CRM-T48); intended-use statement and clinical safety pack (CRM-T338) | People outside the project |
+
+**Decisions needed from the owner:** CRM-T380 (resend, or never resend, a delivery whose outcome is unknown; nurture
+already never resends, CRM-T366); the account attributes for CRM-T403; when a running campaign admits newly eligible
+contacts (CRM-T399); whether to take `lettre` before the window ends (CRM-T400); the review and date of
+`AI_STATEMENT.md` (CRM-T407).
+
+**Not verified in this review:** nothing was run against a real mail provider, a real identity provider or a device;
+two concurrent send workers were not run; coverage, the browser suites, the mutation tests and the supply-chain stage
+were not run on these changes; the Woodpecker pipeline was not run on Codeberg.
+
 ## Worldwide readiness review, 2026-11-19
 
 This checkout has automated coverage for the locale catalogues, currency exponents and request

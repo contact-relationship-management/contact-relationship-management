@@ -38,7 +38,12 @@ support, and analytics.
 See [INSTALL.md](INSTALL.md). In short: `cd
 contact-relationship-management-ui-with-svelte && pnpm install && pnpm dev`,
 then sign in as `example@example.com` for a guided tour on fictitious data, with
-no service needed.
+no service needed. [The first-tour tutorial](docs/tutorial-first-tour.md) walks
+through it.
+
+To run the API with PostgreSQL and Redis as well, `podman compose up --build`
+from the repository root starts a demo with sign-in off and email simulated
+([compose.yaml](compose.yaml)). It is for synthetic data only.
 
 ## GitHub Pages site
 
