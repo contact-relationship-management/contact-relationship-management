@@ -161,6 +161,8 @@ export default {
   "nav.dpo": "Dataskyddsombud",
   "common.board": "Tavla",
   "contact.jobTitle": "Befattning",
+  "contact.sectionTruncated":
+    "Visar de senaste posterna; äldre poster visas inte.",
   "account.tier": "Nivå",
   "account.industry": "Bransch",
   "brand.name": "Main X · CRM",

@@ -18976,7 +18976,7 @@ export interface components {
         AccountDetail: {
             account: components["schemas"]["Account"];
             contacts: components["schemas"]["Contact"][];
-            deals: components["schemas"]["Deal"][];
+            deals: components["schemas"]["ExactDeal"][];
         };
         /** @description `POST /api/account-imports` body. */
         AccountImportCommitPayload: {
@@ -19859,7 +19859,7 @@ export interface components {
         ContactDetail: {
             activities: components["schemas"]["Activity"][];
             contact: components["schemas"]["Contact"];
-            deals: components["schemas"]["Deal"][];
+            deals: components["schemas"]["ExactDeal"][];
             /**
              * @description The organizations the worker service says the contact works for (CRM-R92). While there is
              *     one, the contact gets no marketing; their consent is unchanged.
@@ -20670,38 +20670,38 @@ export interface components {
         /** @description A deal returned to a client that may not represent a JSON `int64` exactly. */
         ExactDeal: {
             /** Format: uuid */
-            account_pid?: string | null;
+            account_pid: string | null;
             /**
              * Format: int64
              * @description Absent (`null`) when masked: a masked amount is never a fake zero.
              */
-            amount_minor?: number | null;
-            /** @description The exact value of `amount_minor`, in base-ten ASCII. */
-            amount_minor_text: string;
+            amount_minor: number | null;
+            /** @description The exact value of `amount_minor`, in base-ten ASCII, or `null` when masked. */
+            amount_minor_text: string | null;
             /** Format: date-time */
-            closed_at?: string | null;
+            closed_at: string | null;
             /** Format: date-time */
             created_at: string;
             currency: string;
             /** Format: date-time */
-            deleted_at?: string | null;
+            deleted_at: string | null;
             /** Format: date */
-            expected_close_on?: string | null;
+            expected_close_on: string | null;
             /** Format: int32 */
             id: number;
             /** Format: int32 */
             kanban_position: number;
-            lost_reason?: string | null;
+            lost_reason: string | null;
             name: string;
-            owner_ref?: string | null;
+            owner_ref: string | null;
             /** Format: uuid */
             pid: string;
             /** Format: uuid */
             pipeline_pid: string;
             /** Format: uuid */
-            primary_contact_pid?: string | null;
+            primary_contact_pid: string | null;
             /** Format: uuid */
-            source_campaign_pid?: string | null;
+            source_campaign_pid: string | null;
             /**
              * Format: date-time
              * @description The last stage move or reopen; the deal's creation until the first (CRM-D20).

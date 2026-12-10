@@ -72,7 +72,6 @@ fn generated() -> serde_json::Map<String, Value> {
         sales::DealStagePayload,
         sales::ReopenPayload,
         board::DealEditPayload,
-        board::ExactDeal,
         board::LeadEditPayload,
         board::TicketEditPayload,
         board::PositionPayload,
@@ -113,6 +112,7 @@ fn generated() -> serde_json::Map<String, Value> {
         generator:
         relationships::ContactDetail,
         relationships::AccountDetail,
+        board::ExactDeal,
         relationships::ContactDuplicates,
         merge::ContactMerge,
         sales::LeadDetail,

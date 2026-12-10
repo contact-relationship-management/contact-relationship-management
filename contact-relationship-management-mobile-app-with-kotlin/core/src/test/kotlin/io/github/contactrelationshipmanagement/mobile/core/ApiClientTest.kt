@@ -127,6 +127,40 @@ class ApiClientTest {
         assertEquals("Ada", detail.contact.displayName)
         assertEquals("Rang", detail.activities.single().summary)
         assertNull(detail.deals.single().exactMinorText)
+        assertEquals(ContactDetailTruncated(activities = false, deals = false, tickets = false), detail.truncated)
+    }
+
+    @Test fun liveSlaFlagsOverrideStoredFlagsWhenPresentAndContactDetailPreservesTruncation() {
+        route("GET /api/tickets") {
+            """[
+                {"pid":"$pidA","title":"Overdue queue","status":"open","priority":"high","channel":"email",
+                 "opened_at":"2026-11-23T08:00:00Z","first_response_breached":false,"resolution_breached":false,
+                 "live_first_response_breached":true,"live_resolution_breached":false},
+                {"pid":"$pidB","title":"Paused queue","status":"waiting_on_customer","priority":"normal","channel":"email",
+                 "opened_at":"2026-11-23T08:00:00Z","first_response_breached":true,"resolution_breached":true,
+                 "live_first_response_breached":false,"live_resolution_breached":false}
+            ]"""
+        }
+        route("GET /api/contacts/$pidA") {
+            """{"contact":${contact(pidA, "Ada")},"activities":[],"deals":[],"employments":[],
+               "truncated":{"activities":true,"deals":false,"tickets":true},
+               "tickets":[
+                 {"pid":"$pidB","title":"Bundled ticket","status":"open","priority":"normal","channel":"web",
+                  "opened_at":"2026-11-23T09:00:00Z","first_response_breached":true,"resolution_breached":false}
+               ]}"""
+        }
+        val tickets = ApiClient(base) { "t" }.tickets()
+        assertEquals(2, tickets.size)
+        assertTrue(tickets[0].showsFirstResponseBreached)
+        assertFalse(tickets[0].showsResolutionBreached)
+        assertFalse(tickets[1].showsFirstResponseBreached)
+        assertFalse(tickets[1].showsResolutionBreached)
+
+        val detail = ApiClient(base) { "t" }.contact(pidA)
+        assertEquals(ContactDetailTruncated(activities = true, deals = false, tickets = true), detail.truncated)
+        assertNull(detail.tickets.single().liveFirstResponseBreached)
+        assertTrue(detail.tickets.single().showsFirstResponseBreached)
+        assertFalse(detail.tickets.single().showsResolutionBreached)
     }
 
     @Test fun anUnreadableBodyIsAnError() {

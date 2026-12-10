@@ -162,6 +162,12 @@ export function listContacts(
     : apiAll("/contacts", init);
 }
 
+export interface ContactDetailTruncated {
+  activities: boolean;
+  deals: boolean;
+  tickets: boolean;
+}
+
 /** One contact + timeline. */
 export function getContact(
   pid: string,
@@ -171,6 +177,7 @@ export function getContact(
   activities: Activity[];
   deals: Deal[];
   tickets: Ticket[];
+  truncated?: ContactDetailTruncated;
   /** The organizations the worker service says the contact works for (CRM-R92): marketing paused. */
   employments?: { organization_ref: string; since: string }[];
 }> {

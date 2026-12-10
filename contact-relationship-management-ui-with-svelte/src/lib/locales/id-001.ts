@@ -155,6 +155,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Papan",
   "contact.jobTitle": "Jabatan",
+  "contact.sectionTruncated":
+    "Menampilkan entri terbaru; entri yang lebih lama tidak ditampilkan.",
   "account.tier": "Tingkat",
   "account.industry": "Industri",
   "brand.name": "Main X · CRM",

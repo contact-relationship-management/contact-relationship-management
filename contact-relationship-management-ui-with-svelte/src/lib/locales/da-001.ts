@@ -162,6 +162,8 @@ export default {
   "nav.dpo": "Databeskyttelsesrådgiver",
   "common.board": "Tavle",
   "contact.jobTitle": "Stillingsbetegnelse",
+  "contact.sectionTruncated":
+    "Viser de nyeste poster; ældre poster vises ikke.",
   "account.tier": "Niveau",
   "account.industry": "Branche",
   "brand.name": "Main X · CRM",

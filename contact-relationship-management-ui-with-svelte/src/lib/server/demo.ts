@@ -337,6 +337,7 @@ function build(): State {
       pipeline_pid: PIPELINE.pid,
       stage_pid: stage,
       amount_minor: amountMinor,
+      amount_minor_text: String(amountMinor),
       currency,
       won: s.is_won,
       closed_at: closedDays === null ? null : iso(closedDays),
@@ -1741,13 +1742,22 @@ function contactDetail(pid: string): DemoReply {
   const contact = state.contacts.find((c) => c.pid === pid);
   if (!contact) return problem(404, "contact not found");
   const link = state.links[pid] ?? { deals: [], tickets: [] };
+  const allActivities = state.activities
+    .filter((a) => a.subject_pid === pid)
+    .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+  const allDeals = state.deals.filter((d) => link.deals.includes(d.pid));
+  const allTickets = state.tickets.filter((t) => link.tickets.includes(t.pid));
+  const DETAIL_LIMIT = 200;
   return ok({
     contact,
-    activities: state.activities
-      .filter((a) => a.subject_pid === pid)
-      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
-    deals: state.deals.filter((d) => link.deals.includes(d.pid)),
-    tickets: state.tickets.filter((t) => link.tickets.includes(t.pid)),
+    activities: allActivities.slice(0, DETAIL_LIMIT),
+    deals: allDeals.slice(0, DETAIL_LIMIT),
+    tickets: allTickets.slice(0, DETAIL_LIMIT),
+    truncated: {
+      activities: allActivities.length > DETAIL_LIMIT,
+      deals: allDeals.length > DETAIL_LIMIT,
+      tickets: allTickets.length > DETAIL_LIMIT,
+    },
     // The worker service tells the service of hires (CRM-R92); the tour has none.
     employments: [],
   });
@@ -2244,6 +2254,7 @@ function editDeal(pid: string, body: unknown): DemoReply {
       return problem(422, "amount_minor must not be negative");
     }
     deal.amount_minor = Math.round(amount_minor);
+    deal.amount_minor_text = String(deal.amount_minor);
   }
   if (amount_minor_text !== undefined) {
     if (
@@ -2257,6 +2268,7 @@ function editDeal(pid: string, body: unknown): DemoReply {
       );
     }
     deal.amount_minor = Number(amount_minor_text);
+    deal.amount_minor_text = amount_minor_text;
   }
   if (typeof expected_close_on === "string")
     deal.expected_close_on = expected_close_on;

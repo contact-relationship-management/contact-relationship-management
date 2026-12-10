@@ -160,6 +160,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "বোর্ড",
   "contact.jobTitle": "পদবি",
+  "contact.sectionTruncated":
+    "সাম্প্রতিকতম এন্ট্রিগুলি দেখানো হচ্ছে; পুরোনো এন্ট্রিগুলি দেখানো হয়নি।",
   "account.tier": "স্তর",
   "account.industry": "শিল্পক্ষেত্র",
   "brand.name": "Main X · CRM",

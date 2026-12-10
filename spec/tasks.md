@@ -3843,9 +3843,12 @@ Assessment, 2026-12-04:
 
 ### Defect audit of 2026-12-07
 
-From the targeted review of `39e1523` (`docs/audits/codex/2026-12-07.md`, folded into CRM-T385 to CRM-T393 and removed).
-PostgreSQL probes exercised table definitions rather than HTTP handlers; the Swift, Android and browser checks were
-reading and focused unit checks. Left untracked separately: `doc/audits/antigravity.md` (awaiting owner triage).
+From the targeted review of `39e1523` (`docs/audits/codex/2026-12-07.md`, folded into CRM-T385 to CRM-T393 and removed in
+`46b10a7`, alongside `CRM-T306`'s `site` stage speedup and `CHANGELOG.md` reconciliation). PostgreSQL probes exercised
+table definitions rather than HTTP handlers; the Swift, Android and browser checks were reading and focused unit checks.
+Left untracked separately: `doc/audits/antigravity.md` (awaiting owner triage). CRM-T385, CRM-T386, CRM-T388, and
+CRM-T389 were committed in `04eb124`; CRM-T391, CRM-T392, and CRM-T393 on 2026-12-10; CRM-T387, CRM-T390, CRM-T343
+(process kill-and-restart test), CRM-T384, and CRM-T383 remain untouched.
 
 - [x] CRM-T385 **Follow merged contacts on public unsubscribe, confirm, preferences and email webhooks (audit 1, high; CRM-R6, CRM-R24).**
       Signed links and delivery events name the original `contact_pid`. When that contact was merged into a survivor,
@@ -3853,7 +3856,7 @@ reading and focused unit checks. Left untracked separately: `doc/audits/antigrav
       unsubscribed"*, while `/confirm/{token}`, `/preferences/{token}`, and email webhook events miss the live
       survivor. Resolve `merged_into_pid` chains inside the transaction to the live survivor (idempotent on erased
       tombstones) and match `form_submissions` across merged predecessors on confirmation. (M)
-      - **Done 2026-12-07:** added `rows::live_or_merged_contact` and `rows::live_or_merged_contact_for_update` in
+      - **Done 2026-12-07 (`04eb124`):** added `rows::live_or_merged_contact` and `rows::live_or_merged_contact_for_update` in
       `src/models/rows.rs`, wired into `/unsubscribe/{token}`, `/confirm/{token}`, `/preferences/{token}`, and
       email webhook suppression/complaint/engagement checks (`src/controllers/marketing/public.rs`), and matched
       `form_submissions` across merged predecessors in `forms::on_confirmed` (`src/controllers/forms.rs`). Verified
@@ -3864,7 +3867,7 @@ reading and focused unit checks. Left untracked separately: `doc/audits/antigrav
       For nurture deliveries, `email_deliveries.campaign_pid` holds the `nurture_steps.pid`. `engagement_allowed` in
       `controllers/marketing/public.rs` queries `campaigns` alone and falls back to `"marketing"`, ignoring a newsletter
       sequence's purpose. Use `consents::purpose_of_message` and test all four `(marketing, newsletter)` consent pairs. (S)
-      - **Done 2026-12-07:** `engagement_allowed` now calls `crate::consents::purpose_of_message`, `.sqlx/`
+      - **Done 2026-12-07 (`04eb124`):** `engagement_allowed` now calls `crate::consents::purpose_of_message`, `.sqlx/`
       regenerated (`cargo sqlx prepare --check` clean), and verified against PostgreSQL 18 across all four
       `(marketing, newsletter)` pairs (`nurture_open_and_click_webhooks_check_the_sequences_consent_purpose`).
       - **Not done / not verified:** live vendor webhook delivery not exercised.
@@ -3878,7 +3881,7 @@ reading and focused unit checks. Left untracked separately: `doc/audits/antigrav
       `email_deliveries_campaign_pid_contact_pid_key` in both preview and apply. Replace the whole-table unique constraint
       with a partial unique index on active rows (`superseded_by_merge_pid IS NULL`), preserve both rows' message IDs
       and rank (`sent` > `sending` > other) during merge so re-running never mails twice, and restore cleanly on unmerge. (M)
-      - **Done 2026-12-07:** migration `20261207000001_merged_email_deliveries.sql`, `deliveries.rs`, `merge.rs`, and
+      - **Done 2026-12-07 (`04eb124`):** migration `20261207000001_merged_email_deliveries.sql`, `deliveries.rs`, `merge.rs`, and
       `unmerge.rs`; verified against PostgreSQL 18 (`merging_and_unmerging_contacts_with_a_common_campaign_keeps_both_deliveries_and_never_resends`,
       including `dry_run`, rank preservation, subject-access export, no-resend on rerun, and unmerge).
       - **Not done / not verified:** nurture step collision across merge/unmerge relies on the same SQL path and was
@@ -3887,7 +3890,7 @@ reading and focused unit checks. Left untracked separately: `doc/audits/antigrav
       `advance_nurture` selects the first 500 due active rows `ORDER BY id`, so 500 held rows (employee pause or missing
       address) block ID 501 indefinitely. Persist a wrapping scan cursor (`nurture_sweep`) and wrap within the 500-row
       budget so later IDs advance while held rows stay active and resume once eligible. (M)
-      - **Done 2026-12-07:** migration `20261207000002_nurture_sweep_cursor.sql`, `nurture_sweep` added to `App::truncate`
+      - **Done 2026-12-07 (`04eb124`):** migration `20261207000002_nurture_sweep_cursor.sql`, `nurture_sweep` added to `App::truncate`
       and `spec/compliance/personal-data-inventory.md`, and `next_due_batch` in `nurture.rs`; verified against
       PostgreSQL 18 (`held_nurture_enrolments_do_not_starve_later_recipients`, covering 500 employee-held and
       no-address rows, ID 501 advancing, and held contacts resuming when cleared).
@@ -3896,18 +3899,123 @@ reading and focused unit checks. Left untracked separately: `doc/audits/antigrav
       `CrmViewModel.signIn()` captures `oidc` before `discover()` and launches `session.begin` without checking session
       epoch, current settings or a per-attempt ID. Bind `(attemptId, epoch, settings)` across discovery, browser launch,
       callback, and token exchange. (S)
-- [ ] CRM-T391 **Show live SLA breach flags on mobile ticket queues (audit 7, medium; CRM-R11, CRM-R111).**
+- [x] CRM-T391 **Show live SLA breach flags on mobile ticket queues (audit 7, medium; CRM-R11, CRM-R111).**
       `GET /api/tickets` computes `live_first_response_breached` and `live_resolution_breached` at read time, while iOS
       and Android read only the stored `*_breached` flags. Decode the `live_*` flags and fall back to the stored flags
       for bundled contact-detail tickets. (S)
-- [ ] CRM-T392 **Serve, mask and render exact `amount_minor_text` on bundled deals (audit 8, medium; CRM-R4, CRM-D4, CRM-D10).**
+      - **Done 2026-12-10 (begun 2026-12-08):** added optional `liveFirstResponseBreached` /
+      `liveResolutionBreached` fields and `showsFirstResponseBreached` / `showsResolutionBreached` helpers on Swift
+      (`Sources/CRMCore/Models.swift`, `Sources/CRMMobileUI/DealsAndTickets.swift`, `CHANGELOG.md`) and Kotlin
+      (`core/src/.../Models.kt`, `app/src/.../TicketsScreen.kt`, `CHANGELOG.md`) `Ticket` models, with unit tests in
+      `APIClientTests.swift` and `ApiClientTest.kt`.
+      - **Verified:** `scripts/ci-check.sh mobile-swift` passed after all Swift edits; `scripts/ci-check.sh mobile-kotlin`
+      compiled and passed `:core:test` (`ApiClientTest`) and `:app:testDebugUnitTest` (note: a subsequent edit touched
+      `ContactScreen.kt` for CRM-T393 in parallel).
+      - **Verified 2026-12-10:** `mobile-kotlin` and `mobile-swift` passed again after the last `ContactScreen.kt` edit.
+      - **Not done / not verified:** mobile UI views are compiled and unit-tested only, not run in an iOS simulator,
+      Android emulator, or on physical devices.
+- [x] CRM-T392 **Serve, mask and render exact `amount_minor_text` on bundled deals (audit 8, medium; CRM-R4, CRM-D4, CRM-D10).**
       `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}` omit `amount_minor_text` on bundled deals, and their Svelte
       pages format `amount_minor` through JS `number` (losing precision above `2^53 - 1`). Expose `ExactDeal` with nullable
       `amount_minor_text` in OpenAPI, mask both fields, and format `amount_minor_text ?? amount_minor` on both pages. (S)
-- [ ] CRM-T393 **Show per-section contact timeline truncation notices in web, iOS and Android (audit 9, medium; CRM-R1, CRM-R111).**
+      - **Done 2026-12-10 (begun 2026-12-08):** updated Rust (`src/controllers/board.rs`,
+      `src/controllers/relationships.rs`, `src/openapi_schemas.rs`, `tests/requests/relationships.rs`,
+      `tests/requests/enforcement.rs`, `CHANGELOG.md`) and Svelte UI (`src/lib/api/crm.ts`, `src/lib/api/schema-check.ts`,
+      `src/lib/api/schema.d.ts`, `src/routes/contacts/[pid]/+page.svelte`, `src/routes/accounts/[pid]/+page.svelte`,
+      `src/lib/server/demo.ts`, `tests/unit/demo-workflows.test.ts`, `tests/e2e/money.spec.ts`, `CHANGELOG.md`).
+      - **Verified:** `scripts/ci-check.sh fmt`, `scripts/ci-check.sh clippy`, `scripts/ci-check.sh lint`, `svelte-check`
+      (0 errors, 0 warnings), Vitest with coverage (40/40 files, 419/419 tests, 99.8% line coverage, ESLint and
+      Prettier), and 232 existing Playwright `e2e` tests passed.
+      - **Finished 2026-12-10:** `schema.d.ts` regenerated (the `api-types` stage passes). The Playwright test's 500 was
+      not the non-UUID path: its catch-all answered the links panel's `external-links` with `[]` instead of an object,
+      which crashed the page; the contact and account half now answers anything unstubbed with 404, as the smoke suite
+      does. The masking request test signed its writer with a claim the test policy does not grant and made a
+      one-stage pipeline (refused); both fixed. On PostgreSQL 19.0: the whole request suite, 329 of 330 at first, then
+      the two exact-deal tests after the fix.
+      - **Not done:** the full request suite was not run again after that fix.
+- [x] CRM-T393 **Show per-section contact timeline truncation notices in web, iOS and Android (audit 9, medium; CRM-R1, CRM-R111).**
       `GET /api/contacts/{pid}` returns `truncated: { activities, deals, tickets }` when capping at 200 rows, which all
       three clients ignore. Carry `truncated` in models/demo and show a notice only on affected sections without claiming
       undisplayed counts. (M)
+      - **Done 2026-12-10 (begun 2026-12-08):** updated Svelte (`src/lib/api/crm.ts`,
+      `src/lib/api/schema-check.ts`, `src/lib/server/demo.ts`, `src/routes/contacts/[pid]/+page.svelte`,
+      `src/lib/locales/*.ts` with 21 machine-drafted `contact.sectionTruncated` strings, `spec/translation-register.md`,
+      `spec/locale-review.md`, `tests/unit/demo-workflows.test.ts`, `tests/e2e/smoke.spec.ts`, `CHANGELOG.md`), Swift
+      (`Models.swift`, `ContactsView.swift`, `Strings.swift`, `en.lproj/Localizable.strings`, `APIClientTests.swift`,
+      `CHANGELOG.md`), and Kotlin (`Models.kt`, `ContactScreen.kt`, `values/strings.xml`, `ApiClientTest.kt`,
+      `CHANGELOG.md`).
+      - **Verified:** `svelte-check` (0 errors, 0 warnings), Vitest with coverage (40/40 files, 419/419 tests, including
+      `demo-workflows.test.ts`, `translation-register.test.ts`, `review-records.test.ts`, ESLint and Prettier), and
+      `scripts/ci-check.sh mobile-swift` passed.
+      - **Finished 2026-12-10:** the Playwright test failed for the same reason as CRM-T392's (an `[]` catch-all crashed
+      the page), not the path; it now relies on the suite's 404 catch-all. `mobile-kotlin` re-run and passed.
+      - **Not done / not verified:** Svelte non-English translations are machine-written; mobile UI views are compiled
+      and unit-tested only, not run in an iOS simulator or Android emulator.
+
+### Code audit of 2026-12-03, rechecked 2026-12-09
+
+From `docs/audits/codex-2026-12-03.md` (a review of the working tree on `c6d4f7d`, rechecked by its author against
+`04eb124`), assessed on 2026-12-10, turned into the tasks below and deleted. Its three earlier findings (Android
+sign-out, the nurture sweep, quota input rounding) are already done as CRM-T342/T364, CRM-T389 and CRM-T368.
+
+Assessment, 2026-12-10: the source at `04eb124` was read again for each finding and all five still apply as
+described: both `UPDATE campaigns SET status` statements in `src/controllers/marketing/campaign.rs` match on `id`
+alone; `deliveries::ensure_rows` inserts one contact at a time; `apportion` in `rules/attribution.rs` multiplied in
+`i128`; `GET /api/quotas` returns only numbers. The attribution overflow was reproduced by a unit test and fixed
+(CRM-T397); the campaign findings were not reproduced by running two workers. Advice, in order: CRM-T394 and CRM-T395
+before any real mail is sent, because each can send mail a person should not get; CRM-T395 needs the owner's decision
+in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
+
+- [ ] CRM-T394 **A cancelled campaign stays cancelled (audit 1, high; CRM-R24, CRM-R6).** The worker sets a scheduled
+      campaign to `running`, and a finished batch to `completed`, by `id` alone, so a cancellation committed between
+      its read and its write is lost, and a claimed batch keeps sending after the operator sees "cancelled". Make both
+      updates conditional on the expected status, emit the completion event only from the transaction that completes,
+      and re-read the status before each hand-off to the sender. Test with the recording sender: pause before the
+      first hand-off, cancel, release; zero further sends, final status `cancelled`, no completion event. (M)
+- [ ] CRM-T395 **One live claim per delivery (audit 2, high; CRM-R6).** `deliveries::claim` marks a whole batch
+      `sending` and starts every row's ten-minute timeout at once; a row late in a slow batch can be claimed again by a
+      second worker while the first still holds it, and settlement matches by row id alone, so one person gets two
+      emails and two touches with no crash at all. Claim each delivery when it is about to be sent, give each attempt an
+      owner token required by hand-off and settlement, and treat an unknown outcome as CRM-T380 decides. Test two live
+      workers and an expired claim with the recording sender: one provider call, one touch, the stale settlement
+      refused. Depends on CRM-T380. (M)
+- [ ] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
+      successful sends as progress, so with a batch of one, a first contact with no address (settled `no_address`)
+      ends the run while a deliverable second contact is still `pending` and the campaign stays `running`. Tell fresh
+      pending rows from retries deferred to a later run, continue while fresh rows remain, and bound transient-failure
+      attempts. Test: batch size one, first recipient without an address, second with one; one run reaches the second
+      and completes the campaign. (S)
+- [x] CRM-T397 **Time-decay attribution takes any deal amount (audit 4, medium; CRM-R49, CRM-R89).** A touch at the
+      close weighs 2^100, and `apportion` multiplied the amount by the weight in `i128`, so 134,217,728 minor units
+      (USD 1,342,177.28) overflowed even for one touch and `GET /api/attribution` failed with 422 for the whole
+      report. (S)
+      - **Done 2026-12-10:** `apportion` takes each share's quotient and remainder from `mul_div_rem`, which holds the
+      product in 256 bits (`wide_mul`, `wide_div_rem`, checked operations only), so largest-remainder order is
+      unchanged. Unit tests: 134,217,727, 134,217,728 and `i64::MAX` minor units on one touch at age zero; a large
+      deal on three unequal weights adding up to the amount; agreement with `i128` `/` and `%` wherever the product
+      fits, signs included. The test that expected `None` for `i64::MAX` times `i128::MAX` now expects the amount.
+      - **Not done:** no request test of the report endpoint with such a deal; no mutation run on the new functions.
+- [ ] CRM-T398 **Exact quota amounts on the web (audit 5, medium; CRM-R4, CRM-D10).** `GET /api/quotas` and the
+      standing return `i64` numbers that the browser parses as `number`, so a quota of 9,007,199,254,740,993 minor
+      units shows as ...992. CRM-T368 fixed the write path only. Return `*_minor_text` beside each numeric field (as
+      CRM-T392 does for bundled deals), display from it, attainment totals included, and keep masked values absent in
+      both. Test the JSON and the rendered value one minor unit past 2^53. (S)
+- [ ] CRM-T399 **A campaign run inserts its audience once (audit 6, medium; performance).** Every `run_batch` evaluates
+      the segment and `ensure_rows` issues one `INSERT ... ON CONFLICT DO NOTHING` per contact: 10,000 contacts in
+      batches of 200 is 500,000 insert attempts for 10,000 rows (counted from the loops, not measured). Replace it with
+      one set-based insert first; decide separately when a running campaign admits newly eligible contacts, keeping
+      the send-time consent check. Test by counting statements across a multi-batch run. (M)
+
+### Upkeep of 2026-12-10
+
+- [ ] CRM-T400 **`lettre` 0.11.26 for RUSTSEC-2026-0665 to RUSTSEC-2026-0669.** 0.11.25 allows SMTP command injection
+      through line breaks in command arguments, header injection through custom header names, a quadratic line-ending
+      conversion, a `FileTransport` path traversal and predictable MIME boundaries on wasm. The service uses the SMTP
+      transport and builds messages with lettre, so the first three may apply; this was not checked against the code.
+      0.11.26 was published 2026-12-09 14:09 UTC, inside the two-day `global-min-publish-age`, so it is taken on
+      2026-12-11 or earlier with the owner's override. Done when `supply-chain` passes. (S)
+      - **Done 2026-12-10 instead:** `serde_json` 1.0.154 to 1.0.157 (RUSTSEC-2026-0649, 0650, 0659); PostgreSQL 19 and
+      the Dependabot updates of 2026-12-06 (see `CHANGELOG.md`).
 
 On RUSTSEC-2026-0620, CRM-T353 (written on `origin/main`) and CRM-T361 (written here) record the same advisory; there
 is one exception in `deny.toml` and `.cargo/audit.toml`, with CRM-T361's review date.

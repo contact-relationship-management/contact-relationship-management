@@ -162,6 +162,8 @@ export default {
   "nav.dpo": "Afisa wa ulinzi wa data",
   "common.board": "Ubao",
   "contact.jobTitle": "Cheo cha kazi",
+  "contact.sectionTruncated":
+    "Inaonyesha maingizo ya hivi karibuni zaidi; maingizo ya zamani hayaonyeshwi.",
   "account.tier": "Daraja",
   "account.industry": "Sekta",
   "brand.name": "Main X · CRM",

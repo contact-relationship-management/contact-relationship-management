@@ -165,6 +165,8 @@ export default {
   "nav.dpo": "FG",
   "common.board": "Bord",
   "contact.jobTitle": "Functie",
+  "contact.sectionTruncated":
+    "De meest recente vermeldingen worden getoond; oudere vermeldingen worden niet getoond.",
   "account.tier": "Niveau",
   "account.industry": "Branche",
   "brand.name": "Main X · CRM",

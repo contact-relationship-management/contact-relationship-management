@@ -62,8 +62,46 @@ public struct Ticket: Codable, Sendable, Identifiable, Hashable {
     public var contactPid: UUID?
     public var firstResponseBreached: Bool
     public var resolutionBreached: Bool
+    /// Live SLA flags reported by the queue endpoint (`nil` when bundled inside a contact detail).
+    public var liveFirstResponseBreached: Bool? = nil
+    public var liveResolutionBreached: Bool? = nil
 
     public var id: UUID { pid }
+
+    /// Effective first-response breach flag for badges, preferring the live queue state when present.
+    public var showsFirstResponseBreached: Bool {
+        liveFirstResponseBreached ?? firstResponseBreached
+    }
+
+    /// Effective resolution breach flag for badges, preferring the live queue state when present.
+    public var showsResolutionBreached: Bool {
+        liveResolutionBreached ?? resolutionBreached
+    }
+}
+
+public struct ContactDetailTruncated: Codable, Sendable, Equatable {
+    public var activities: Bool
+    public var deals: Bool
+    public var tickets: Bool
+
+    public init(activities: Bool = false, deals: Bool = false, tickets: Bool = false) {
+        self.activities = activities
+        self.deals = deals
+        self.tickets = tickets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case activities
+        case deals
+        case tickets
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.activities = try container.decodeIfPresent(Bool.self, forKey: .activities) ?? false
+        self.deals = try container.decodeIfPresent(Bool.self, forKey: .deals) ?? false
+        self.tickets = try container.decodeIfPresent(Bool.self, forKey: .tickets) ?? false
+    }
 }
 
 public struct ContactDetail: Codable, Sendable {
@@ -71,6 +109,32 @@ public struct ContactDetail: Codable, Sendable {
     public var activities: [Activity]
     public var deals: [Deal]
     public var tickets: [Ticket]
+    public var truncated: ContactDetailTruncated
+
+    private enum CodingKeys: String, CodingKey {
+        case contact
+        case activities
+        case deals
+        case tickets
+        case truncated
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.contact = try container.decode(Contact.self, forKey: .contact)
+        self.activities = try container.decode([Activity].self, forKey: .activities)
+        self.deals = try container.decode([Deal].self, forKey: .deals)
+        self.tickets = try container.decode([Ticket].self, forKey: .tickets)
+        self.truncated = try container.decodeIfPresent(ContactDetailTruncated.self, forKey: .truncated) ?? ContactDetailTruncated()
+    }
+
+    public init(contact: Contact, activities: [Activity], deals: [Deal], tickets: [Ticket], truncated: ContactDetailTruncated = ContactDetailTruncated()) {
+        self.contact = contact
+        self.activities = activities
+        self.deals = deals
+        self.tickets = tickets
+        self.truncated = truncated
+    }
 }
 
 public struct PipelineRecord: Codable, Sendable, Hashable {

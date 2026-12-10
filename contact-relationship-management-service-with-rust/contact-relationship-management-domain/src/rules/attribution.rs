@@ -147,20 +147,22 @@ fn apportion(amount: i64, weights: &[i128]) -> Option<Vec<i64>> {
     if total <= 0 {
         return apportion(amount, &vec![1; weights.len()]);
     }
-    let amount = i128::from(amount);
-    let mut shares: Vec<i128> = weights
+    // The product of an amount and a weight can pass `i128` (a touch at the close weighs 2^100, so
+    // 2^27 minor units are enough), so each is taken in 256 bits (CRM-T397).
+    let parts: Vec<(i128, i128)> = weights
         .iter()
-        .map(|w| amount.checked_mul(*w)?.checked_div(total))
+        .map(|w| mul_div_rem(amount, *w, total))
         .collect::<Option<_>>()?;
+    let mut shares: Vec<i128> = parts.iter().map(|&(share, _)| share).collect();
     let mut left = shares
         .iter()
         .try_fold(0_i128, |sum, share| sum.checked_add(*share))
-        .and_then(|sum| amount.checked_sub(sum))?;
-    let mut order: Vec<(usize, i128)> = weights
+        .and_then(|sum| i128::from(amount).checked_sub(sum))?;
+    let mut order: Vec<(usize, i128)> = parts
         .iter()
         .enumerate()
-        .map(|(i, w)| Some((i, amount.checked_mul(*w)?.checked_rem(total)?)))
-        .collect::<Option<_>>()?;
+        .map(|(i, &(_, remainder))| (i, remainder))
+        .collect();
     order.sort_by_key(|&(i, remainder)| (std::cmp::Reverse(remainder), i));
     for (i, _) in order {
         if left == 0 {
@@ -172,6 +174,68 @@ fn apportion(amount: i64, weights: &[i128]) -> Option<Vec<i64>> {
         }
     }
     shares.into_iter().map(|s| i64::try_from(s).ok()).collect()
+}
+
+/// `amount * weight` divided by `total` (above zero), as the quotient and remainder that `i128`'s
+/// `/` and `%` would give if the product fitted: the product is held in 256 bits.
+///
+/// `None` when `total` is not above zero or the quotient does not fit an `i128`.
+fn mul_div_rem(amount: i64, weight: i128, total: i128) -> Option<(i128, i128)> {
+    if total <= 0 {
+        return None;
+    }
+    let negative = (amount < 0) != (weight < 0);
+    let (high, low) = wide_mul(amount.unsigned_abs(), weight.unsigned_abs())?;
+    let (quotient, remainder) = wide_div_rem(high, low, total.unsigned_abs())?;
+    let (quotient, remainder) = (
+        i128::try_from(quotient).ok()?,
+        i128::try_from(remainder).ok()?,
+    );
+    if negative {
+        Some((quotient.checked_neg()?, remainder.checked_neg()?))
+    } else {
+        Some((quotient, remainder))
+    }
+}
+
+/// `a * b` exactly, as the high and low 128 bits of a 256-bit number.
+fn wide_mul(a: u64, b: u128) -> Option<(u128, u128)> {
+    let mask = u128::from(u64::MAX);
+    let a = u128::from(a);
+    // Each partial product is below 2^128: `a` and each half of `b` are below 2^64.
+    let below = a.checked_mul(b & mask)?;
+    let above = a.checked_mul(b.checked_shr(64)?)?;
+    // The middle 64-bit column with its carry, below 2^65.
+    let middle = below.checked_shr(64)?.checked_add(above & mask)?;
+    let low = (below & mask) | (middle & mask).checked_shl(64)?;
+    let high = above
+        .checked_shr(64)?
+        .checked_add(middle.checked_shr(64)?)?;
+    Some((high, low))
+}
+
+/// The 256-bit number `high`, `low` divided by `divisor`, by long division one bit at a time.
+///
+/// `None` when `divisor` is zero or above `i128::MAX` (so the running remainder, doubled, still
+/// fits), or the quotient does not fit 128 bits.
+fn wide_div_rem(high: u128, low: u128, divisor: u128) -> Option<(u128, u128)> {
+    if divisor == 0 || divisor > i128::MAX.unsigned_abs() {
+        return None;
+    }
+    let (mut quotient, mut remainder) = (0_u128, 0_u128);
+    for bit in (0..256_u32).rev() {
+        let next = match bit.checked_sub(128) {
+            Some(shift) => high.checked_shr(shift)? & 1,
+            None => low.checked_shr(bit)? & 1,
+        };
+        remainder = remainder.checked_mul(2)? | next;
+        quotient = quotient.checked_mul(2)?;
+        if remainder >= divisor {
+            remainder = remainder.checked_sub(divisor)?;
+            quotient |= 1;
+        }
+    }
+    Some((quotient, remainder))
 }
 
 /// A touch's weight under time decay: `2^-(age / half-life)`, held as an integer. Between whole
@@ -343,7 +407,11 @@ mod tests {
     fn arithmetic_that_does_not_fit_is_none_not_a_panic_or_a_wrap() {
         // A weight sum past i128, a half-life that overflows, a share past i64.
         assert_eq!(super::apportion(1, &[i128::MAX, 1]), None);
-        assert_eq!(super::apportion(i64::MAX, &[i128::MAX]), None);
+        // A product past i128 is not an overflow: it is held in 256 bits (CRM-T397).
+        assert_eq!(
+            super::apportion(i64::MAX, &[i128::MAX]),
+            Some(vec![i64::MAX])
+        );
         assert_eq!(super::decay_weight(1, i64::MAX), None);
         assert_eq!(
             super::decay_weight(1, 0),
@@ -624,6 +692,63 @@ mod tests {
             credit(Model::TimeDecay, 10, &[after], closed),
             [(id(4), 10)]
         );
+    }
+
+    #[test]
+    fn time_decay_takes_amounts_whose_product_with_a_weight_passes_i128() {
+        // A touch at the close weighs 2^100, so 2^27 minor units (USD 1,342,177.28) made a
+        // product of 2^127 and the whole report failed (CRM-T397, audit of 2026-12-03).
+        let closed = closed();
+        let at = |days: i64, campaign: u128| Touch {
+            campaign: id(campaign),
+            at: closed - crate::time::test_operators::test_days(days),
+        };
+        for amount in [134_217_727, 134_217_728, i64::MAX] {
+            assert_eq!(
+                credit(Model::TimeDecay, amount, &[at(0, 1)], closed),
+                [(id(1), amount)]
+            );
+        }
+        // Unequal weights on a large deal: the shares still add up to the amount, in the
+        // 4 : 2 : 1 of three touches a half-life apart, the remainders to the largest.
+        let amount = 9_000_000_000_000_000_001;
+        let shares = credit(
+            Model::TimeDecay,
+            amount,
+            &[at(14, 1), at(7, 2), at(0, 3)],
+            closed,
+        );
+        assert_eq!(total(&shares), amount);
+        assert_eq!(credited(&shares, 3), 5_142_857_142_857_142_858);
+        assert_eq!(credited(&shares, 2), 2_571_428_571_428_571_429);
+        assert_eq!(credited(&shares, 1), 1_285_714_285_714_285_714);
+    }
+
+    #[test]
+    fn wide_division_matches_i128_where_the_product_fits() {
+        for (amount, weight, total) in [
+            (7, 5, 3),
+            (-7, 5, 3),
+            (7, -5, 3),
+            (0, 9, 4),
+            (i64::MAX, 1, 1),
+            (i64::MIN, 1, 7),
+            (123_456_789, 1 << 60, (1 << 61) + 5),
+        ] {
+            let product = i128::from(amount) * weight;
+            assert_eq!(
+                super::mul_div_rem(amount, weight, total),
+                Some((product / total, product % total)),
+                "{amount} * {weight} / {total}"
+            );
+        }
+        // Past i128: (2^63 - 1) * 2^100 / 2^100 is the amount, with nothing left over.
+        assert_eq!(
+            super::mul_div_rem(i64::MAX, 1 << 100, 1 << 100),
+            Some((i128::from(i64::MAX), 0))
+        );
+        assert_eq!(super::mul_div_rem(1, 1, 0), None);
+        assert_eq!(super::wide_div_rem(1, 0, 1), None, "a quotient of 2^128");
     }
 
     #[test]

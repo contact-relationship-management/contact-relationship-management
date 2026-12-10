@@ -196,6 +196,8 @@ export default {
   "nav.dpo": "حماية البيانات",
   "common.board": "اللوحة",
   "contact.jobTitle": "المسمى الوظيفي",
+  "contact.sectionTruncated":
+    "تظهر أحدث الإدخالات؛ الإدخالات الأقدم غير معروضة.",
   "account.tier": "الفئة",
   "account.industry": "القطاع",
   "brand.name": "Main X · CRM",

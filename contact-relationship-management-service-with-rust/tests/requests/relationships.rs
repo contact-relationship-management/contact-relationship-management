@@ -402,3 +402,55 @@ async fn a_contact_is_repointed_after_a_registry_merge_with_the_reason_audited()
     })
     .await;
 }
+
+/// CRM-T392: bundled deals on contact and account details carry exact `amount_minor_text` above
+/// `2^53 - 1`, matching `GET /api/deals`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn contact_and_account_details_keep_exact_deal_amount_text() {
+    const LARGE_MINOR: i64 = 9_007_199_254_740_993;
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline, _stages) = super::seed_pipeline!(&request).await;
+        let contact = seed_contact!(&request, "Exact Buyer").await;
+        let account: Value = request
+            .post("/api/accounts")
+            .json(&json!({
+                "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                "display_name": "Exact Org"
+            }))
+            .await
+            .json();
+        let account_pid = account["pid"].as_str().unwrap().to_string();
+        request
+            .post("/api/deals")
+            .json(&json!({
+                "name": "Large Deal",
+                "pipeline_pid": pipeline,
+                "amount_minor": LARGE_MINOR,
+                "currency": "USD",
+                "account_pid": account_pid,
+                "primary_contact_pid": contact
+            }))
+            .await
+            .assert_status_ok();
+
+        let list: Value = request.get("/api/deals").await.json();
+        let c_detail: Value = request
+            .get(&format!("/api/contacts/{contact}"))
+            .await
+            .json();
+        let a_detail: Value = request
+            .get(&format!("/api/accounts/{account_pid}"))
+            .await
+            .json();
+        for deal in [
+            &list.as_array().unwrap()[0],
+            &c_detail["deals"].as_array().unwrap()[0],
+            &a_detail["deals"].as_array().unwrap()[0],
+        ] {
+            assert_eq!(deal["amount_minor_text"], "9007199254740993", "{deal}");
+        }
+    })
+    .await;
+}

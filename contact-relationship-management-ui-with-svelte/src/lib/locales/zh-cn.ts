@@ -147,6 +147,7 @@ export default {
   "nav.dpo": "数据保护",
   "common.board": "看板",
   "contact.jobTitle": "职位",
+  "contact.sectionTruncated": "正在显示最新记录；更早的记录未显示。",
   "account.tier": "层级",
   "account.industry": "行业",
   "brand.name": "Main X · CRM",

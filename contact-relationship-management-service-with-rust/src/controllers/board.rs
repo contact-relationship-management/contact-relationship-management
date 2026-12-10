@@ -51,7 +51,8 @@ pub(crate) struct DealEditPayload {
 pub(crate) struct ExactDeal {
     #[serde(flatten)]
     deal: deals::Model,
-    /// The exact value of `amount_minor`, in base-ten ASCII.
+    /// The exact value of `amount_minor`, in base-ten ASCII, or `null` when masked.
+    #[schemars(with = "Option<String>")]
     amount_minor_text: String,
 }
 

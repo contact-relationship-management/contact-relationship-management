@@ -103,7 +103,7 @@
       {#each detail.deals as deal (deal.pid)}
         <li>
           <a href={`/deals/${deal.pid}`}>{deal.name}</a>
-          {money(deal.amount_minor, deal.currency, i18n.locale)}
+          {money(deal.amount_minor_text ?? deal.amount_minor, deal.currency, i18n.locale)}
         </li>
       {/each}
     </ul>

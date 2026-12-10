@@ -151,6 +151,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Bảng",
   "contact.jobTitle": "Chức danh",
+  "contact.sectionTruncated":
+    "Đang hiển thị các mục gần đây nhất; các mục cũ hơn không được hiển thị.",
   "account.tier": "Hạng",
   "account.industry": "Ngành",
   "brand.name": "Main X · CRM",

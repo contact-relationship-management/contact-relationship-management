@@ -85,6 +85,7 @@ struct ContactDetailView: View {
                     InsetText { Text(verbatim: S.contactConsentNote) }
                 }
                 Section(S.contactActivities) {
+                    if detail.truncated.activities { InsetText { Text(verbatim: S.contactSectionTruncated) } }
                     if detail.activities.isEmpty { Text(verbatim: S.empty) }
                     ForEach(detail.activities) { activity in
                         VStack(alignment: .leading, spacing: 4) {
@@ -95,10 +96,12 @@ struct ContactDetailView: View {
                     }
                 }
                 Section(S.contactDeals) {
+                    if detail.truncated.deals { InsetText { Text(verbatim: S.contactSectionTruncated) } }
                     if detail.deals.isEmpty { Text(verbatim: S.empty) }
                     ForEach(detail.deals) { DealRow(deal: $0) }
                 }
                 Section(S.contactTickets) {
+                    if detail.truncated.tickets { InsetText { Text(verbatim: S.contactSectionTruncated) } }
                     if detail.tickets.isEmpty { Text(verbatim: S.empty) }
                     ForEach(detail.tickets) { TicketRow(ticket: $0) }
                 }

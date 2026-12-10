@@ -53,6 +53,7 @@ enum S {
     static var contactActivities: String { t("contact.activities") }
     static var contactDeals: String { t("contact.deals") }
     static var contactTickets: String { t("contact.tickets") }
+    static var contactSectionTruncated: String { t("contact.truncated") }
     static var contactConsentNote: String { t("contact.consentNote") }
 
     static var logTitle: String { t("log.title") }

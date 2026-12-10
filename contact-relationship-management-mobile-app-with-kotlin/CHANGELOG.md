@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ticket badges now prefer `live_first_response_breached` and `live_resolution_breached` when present and fall back to stored flags on bundled contact-detail tickets (CRM-T391); contact detail sections show a truncation notice when `truncated` is set for activities, deals, or tickets (CRM-T393).
 - Signing out clears the contacts, deals, tickets, search text and log draft held in memory, and an answer to a request made before a sign-in or sign-out is discarded (CRM-T342).
 - The app compiles again: an edit to the log form takes a new `Idempotency-Key`, a retry keeps it (CRM-T364).
 - First version (CRM-T303, spec/mobile-apps): contacts with a name filter, a contact's details, activities, deals and

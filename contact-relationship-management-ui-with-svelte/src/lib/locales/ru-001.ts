@@ -182,6 +182,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Доска",
   "contact.jobTitle": "Должность",
+  "contact.sectionTruncated":
+    "Показаны самые последние записи; более старые записи не показаны.",
   "account.tier": "Уровень",
   "account.industry": "Отрасль",
   "brand.name": "Main X · CRM",

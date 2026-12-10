@@ -165,6 +165,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Board",
   "contact.jobTitle": "Stellenbezeichnung",
+  "contact.sectionTruncated":
+    "Die neuesten Einträge werden angezeigt; ältere Einträge werden nicht angezeigt.",
   "account.tier": "Stufe",
   "account.industry": "Branche",
   "brand.name": "Main X · CRM",

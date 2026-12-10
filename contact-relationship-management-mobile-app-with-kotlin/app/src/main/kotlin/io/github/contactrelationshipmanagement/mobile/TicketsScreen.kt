@@ -47,10 +47,10 @@ fun TicketRow(ticket: Ticket) {
         }
         val sla = stringResource(R.string.ticket_sla)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ticket.firstResponseBreached) {
+            if (ticket.showsFirstResponseBreached) {
                 LilyBadge(stringResource(R.string.ticket_first_response_breached), kind = BadgeKind.Error, label = "$sla: ${stringResource(R.string.ticket_first_response_breached)}")
             }
-            if (ticket.resolutionBreached) {
+            if (ticket.showsResolutionBreached) {
                 LilyBadge(stringResource(R.string.ticket_resolution_breached), kind = BadgeKind.Error, label = "$sla: ${stringResource(R.string.ticket_resolution_breached)}")
             }
         }

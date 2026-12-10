@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::paging::Page;
 use super::{PidRef, record_rejection, unprocessable};
 use crate::auth::{self, MaybeAuthUser};
-use crate::models::_entities::{accounts, activities, contacts, deals, tickets};
+use crate::models::_entities::{accounts, activities, contacts, tickets};
 use crate::models::audit_logs::Model as Audit;
 use crate::rules::tokens;
 use crate::streaming;
@@ -538,7 +538,7 @@ pub(crate) struct ContactDetail {
     contact: serde_json::Value,
     #[schemars(with = "Vec<activities::Model>")]
     activities: Vec<serde_json::Value>,
-    #[schemars(with = "Vec<deals::Model>")]
+    #[schemars(with = "Vec<super::board::ExactDeal>")]
     deals: Vec<serde_json::Value>,
     #[schemars(with = "Vec<tickets::Model>")]
     tickets: Vec<serde_json::Value>,
@@ -555,7 +555,7 @@ pub(crate) struct AccountDetail {
     account: accounts::Model,
     #[schemars(with = "Vec<contacts::Model>")]
     contacts: Vec<serde_json::Value>,
-    #[schemars(with = "Vec<deals::Model>")]
+    #[schemars(with = "Vec<super::board::ExactDeal>")]
     deals: Vec<serde_json::Value>,
 }
 
@@ -680,9 +680,9 @@ async fn get_contact(
         .iter()
         .filter_map(|deal| {
             let mask = own(&auth::deal_resource_attrs(deal))?;
-            let value = serde_json::json!(deal);
+            let value = serde_json::json!(super::board::ExactDeal::from(deal.clone()));
             Some(if mask {
-                auth::mask_json(value, &["amount_minor"])
+                auth::mask_json(value, &["amount_minor", "amount_minor_text"])
             } else {
                 value
             })
@@ -1197,9 +1197,9 @@ async fn get_account(
                 &auth::deal_resource_attrs(deal),
             )
             .ok()?;
-            let value = serde_json::json!(deal);
+            let value = serde_json::json!(super::board::ExactDeal::from(deal.clone()));
             Some(if obligations.iter().any(|o| o == "mask") {
-                auth::mask_json(value, &["amount_minor"])
+                auth::mask_json(value, &["amount_minor", "amount_minor_text"])
             } else {
                 value
             })

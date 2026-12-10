@@ -199,6 +199,23 @@ describe("the demo supports complete editing workflows", () => {
     succeeds("GET", "contacts/con-1/custom-fields");
     succeeds("DELETE", `custom-fields/${String(field.pid)}`);
 
+    // CRM-T392 & CRM-T393: demo contactDetail includes truncated flags and amount_minor_text.
+    const detail = succeeds("GET", "contacts/con-1") as {
+      activities: unknown[];
+      deals: { pid: string; amount_minor_text?: string }[];
+      truncated: { activities: boolean; deals: boolean; tickets: boolean };
+    };
+    expect(detail.truncated).toEqual({
+      activities: false,
+      deals: false,
+      tickets: false,
+    });
+    expect(detail.deals[0]?.amount_minor_text).toBeDefined();
+    const updatedDeal = succeeds("PUT", "deals/deal-1", {
+      amount_minor_text: "12345",
+    }) as { amount_minor_text?: string };
+    expect(updatedDeal.amount_minor_text).toBe("12345");
+
     succeeds("PUT", "contacts/con-1/tags", { tags: ["priority", "renewal"] });
     succeeds("GET", "contacts/con-1/tags");
     succeeds("GET", "contacts?tag=priority");

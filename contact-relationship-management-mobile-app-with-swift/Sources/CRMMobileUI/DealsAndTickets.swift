@@ -112,8 +112,8 @@ struct TicketRow: View {
                 Tag(ticket.priority, label: S.ticketPriority)
             }
             // A breach is words in a badge, never colour alone (MOB-10).
-            if ticket.firstResponseBreached { Badge(S.ticketFirstResponseBreached, kind: .error) }
-            if ticket.resolutionBreached { Badge(S.ticketResolutionBreached, kind: .error) }
+            if ticket.showsFirstResponseBreached { Badge(S.ticketFirstResponseBreached, kind: .error) }
+            if ticket.showsResolutionBreached { Badge(S.ticketResolutionBreached, kind: .error) }
         }
     }
 }

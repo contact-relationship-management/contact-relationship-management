@@ -156,4 +156,102 @@ test.describe("money in its own minor unit and the reader's format", () => {
     );
     await axeClean(page);
   });
+
+  test("bundled deals on contact and account pages keep exact amounts and mask as em dash (CRM-T392)", async ({
+    page,
+  }) => {
+    const exact = {
+      pid: "d-exact",
+      name: "Exact Bundled Deal",
+      pipeline_pid: "p1",
+      stage_pid: "s1",
+      amount_minor: 9007199254740992,
+      amount_minor_text: "9007199254740993",
+      currency: "USD",
+      won: false,
+      closed_at: null,
+      owner_ref: null,
+      expected_close_on: null,
+    };
+    const masked = {
+      ...exact,
+      pid: "d-masked",
+      name: "Masked Bundled Deal",
+      amount_minor: null,
+      amount_minor_text: null,
+    };
+    await page.route("**/api/proxy/**", (route: Route) =>
+      route.fulfill({ json: [] }),
+    );
+    await page.route("**/api/proxy/*/*/external-links", (route: Route) =>
+      route.fulfill({ json: { links: [] } }),
+    );
+    await page.route("**/api/proxy/deals", (route: Route) =>
+      route.fulfill({ json: [exact, masked] }),
+    );
+    await page.goto("/deals/d-exact");
+    await expect(page.getByRole("main")).toContainText(
+      "$90,071,992,547,409.93",
+    );
+    await expect(page.getByRole("main")).not.toContainText(
+      "$90,071,992,547,409.92",
+    );
+
+    // The contact and account pages: anything not stubbed is a 404, which they tolerate (an
+    // empty list in place of an object would not be).
+    await page.unrouteAll();
+    await page.route("**/api/proxy/**", (route: Route) =>
+      route.fulfill({ status: 404, body: "unstubbed" }),
+    );
+    await page.route("**/api/proxy/contacts/c1", (route: Route) =>
+      route.fulfill({
+        json: {
+          contact: {
+            pid: "c1",
+            display_name: "Ada Buyer",
+            job_title: null,
+            status: "active",
+            marketing_consent: "granted",
+          },
+          activities: [],
+          deals: [exact, masked],
+          tickets: [],
+          truncated: { activities: false, deals: false, tickets: false },
+        },
+      }),
+    );
+    await page.route("**/api/proxy/accounts/a1", (route: Route) =>
+      route.fulfill({
+        json: {
+          account: {
+            pid: "a1",
+            organization_ref: "organization:1",
+            display_name: "Ada Org",
+            tier: null,
+            industry: null,
+          },
+          contacts: [],
+          deals: [exact, masked],
+        },
+      }),
+    );
+
+    await page.goto("/contacts/c1");
+    await expect(page.getByTestId("contact-deals")).toContainText(
+      "$90,071,992,547,409.93",
+    );
+    await expect(page.getByTestId("contact-deals")).not.toContainText(
+      "$90,071,992,547,409.92",
+    );
+    await expect(page.getByTestId("contact-deals")).toContainText("—");
+
+    await page.goto("/accounts/a1");
+    await expect(page.getByRole("main")).toContainText(
+      "$90,071,992,547,409.93",
+    );
+    await expect(page.getByRole("main")).not.toContainText(
+      "$90,071,992,547,409.92",
+    );
+    await expect(page.getByRole("main")).toContainText("—");
+  });
 });

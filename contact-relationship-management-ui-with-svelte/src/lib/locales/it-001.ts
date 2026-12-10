@@ -174,6 +174,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Bacheca",
   "contact.jobTitle": "Qualifica",
+  "contact.sectionTruncated":
+    "Visualizzazione delle voci più recenti; le voci più vecchie non sono mostrate.",
   "account.tier": "Livello",
   "account.industry": "Settore",
   "brand.name": "Main X · CRM",

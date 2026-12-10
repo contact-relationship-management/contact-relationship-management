@@ -1022,6 +1022,51 @@ test.describe("contact detail", () => {
     });
   }
 
+  test("truncated contact sections show a notice only where the service capped the list (CRM-T393)", async ({
+    page,
+  }) => {
+    const activities = Array.from({ length: 200 }, (_, i) => ({
+      pid: `act-${i}`,
+      subject_kind: "contact",
+      subject_pid: "c1",
+      kind: "note",
+      summary: `Entry ${i}`,
+      occurred_at: "2026-12-01T10:00:00Z",
+      done: false,
+    }));
+    // The suite's beforeEach answers anything else with a 404, which the page tolerates.
+    await page.route("**/api/proxy/contacts", (route) =>
+      route.fulfill({ json: [] }),
+    );
+    await page.route("**/api/proxy/contacts/c1", (route) =>
+      route.fulfill({
+        json: {
+          contact: CONTACT,
+          activities,
+          deals: [
+            {
+              pid: "d1",
+              name: "Short Deal",
+              pipeline_pid: "p1",
+              stage_pid: "s1",
+              amount_minor: 100,
+              amount_minor_text: "100",
+              currency: "USD",
+              won: false,
+              closed_at: null,
+            },
+          ],
+          tickets: [],
+          truncated: { activities: true, deals: false, tickets: false },
+        },
+      }),
+    );
+    await page.goto("/contacts/c1");
+    await expect(page.getByTestId("activities-truncated")).toBeVisible();
+    await expect(page.getByTestId("deals-truncated")).toHaveCount(0);
+    await expect(page.getByTestId("tickets-truncated")).toHaveCount(0);
+  });
+
   test("a failed duplicate search can be retried without losing a contact edit", async ({
     page,
   }) => {

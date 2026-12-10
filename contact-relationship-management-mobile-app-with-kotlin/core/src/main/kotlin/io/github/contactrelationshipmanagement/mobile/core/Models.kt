@@ -66,7 +66,24 @@ public data class Ticket(
     @SerialName("opened_at") val openedAt: String,
     @SerialName("first_response_breached") val firstResponseBreached: Boolean,
     @SerialName("resolution_breached") val resolutionBreached: Boolean,
+    @SerialName("live_first_response_breached") val liveFirstResponseBreached: Boolean? = null,
+    @SerialName("live_resolution_breached") val liveResolutionBreached: Boolean? = null,
     @SerialName("contact_pid") val contactPid: String? = null,
+) {
+    /** Effective first-response breach flag for badges, preferring the live queue state when present. */
+    public val showsFirstResponseBreached: Boolean
+        get() = liveFirstResponseBreached ?: firstResponseBreached
+
+    /** Effective resolution breach flag for badges, preferring the live queue state when present. */
+    public val showsResolutionBreached: Boolean
+        get() = liveResolutionBreached ?: resolutionBreached
+}
+
+@Serializable
+public data class ContactDetailTruncated(
+    val activities: Boolean = false,
+    val deals: Boolean = false,
+    val tickets: Boolean = false,
 )
 
 @Serializable
@@ -75,6 +92,7 @@ public data class ContactDetail(
     val activities: List<Activity>,
     val deals: List<Deal>,
     val tickets: List<Ticket>,
+    val truncated: ContactDetailTruncated = ContactDetailTruncated(),
 )
 
 @Serializable

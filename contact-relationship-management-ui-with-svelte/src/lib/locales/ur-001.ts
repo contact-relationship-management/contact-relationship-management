@@ -162,6 +162,8 @@ export default {
   "nav.dpo": "ڈیٹا تحفظ افسر",
   "common.board": "بورڈ",
   "contact.jobTitle": "عہدہ",
+  "contact.sectionTruncated":
+    "تازہ ترین اندراجات دکھائے جا رہے ہیں؛ پرانے اندراجات نہیں دکھائے گئے۔",
   "account.tier": "درجہ",
   "account.industry": "صنعت",
   "brand.name": "Main X · CRM",

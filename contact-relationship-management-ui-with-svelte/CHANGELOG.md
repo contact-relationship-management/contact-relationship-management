@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Contact and account detail pages now format bundled deals using `amount_minor_text` when present instead of coercing large integer amounts through JS numbers (CRM-T392), and `/contacts/[pid]` warns on individual sections (`activities`, `deals`, `tickets`) when capped at 200 rows (`truncated`) (CRM-T393).
+
 - The lead, contact and account import pages warn when the duplicate check was limited (CRM-T331). The 21 messages are machine-written and unreviewed.
 
 - **The container refused any attachment over 512 KiB** with a 413, though the service accepts 10 MiB. The image now sets `BODY_SIZE_LIMIT=10M`. If you run `node build` yourself, or raised the service's attachment limit, set `BODY_SIZE_LIMIT` to match (CRM-T345).

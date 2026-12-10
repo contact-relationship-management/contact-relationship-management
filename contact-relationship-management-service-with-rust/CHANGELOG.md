@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GET /api/attribution?model=time_decay` no longer fails with `422` for the whole report when one won deal holds 134,217,728 minor units or more (USD 1,342,177.28): the amount times a touch's weight passed `i128`. Shares are now exact for every amount (CRM-T397).
+- `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}` now serialize and mask `amount_minor_text` alongside `amount_minor` via `ExactDeal` so masked deals and amounts above `2^53 - 1` minor units remain exact on contact and account detail views (CRM-T392).
 - Public unsubscribe, confirmation, preference, and email-webhook handlers now resolve a merged contact through to the surviving live record instead of reporting success without changing consent or failing lookup (CRM-T385).
 - Nurture email open and click webhooks now check the nurture sequence's consent purpose via `consents::purpose_of_message` instead of falling back to `marketing` (CRM-T386).
 - Merging contacts that both hold deliveries for the same campaign or nurture step no longer fails: both historical rows and message IDs move to the survivor with one active send slot (`sent` > `sending` > other) so reruns never mail twice, and unmerging restores each contact's original row. Run the migrations (`merged_email_deliveries`) (CRM-T388).

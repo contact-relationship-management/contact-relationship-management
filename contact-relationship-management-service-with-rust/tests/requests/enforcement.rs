@@ -2738,3 +2738,84 @@ async fn table_state(pool: &sqlx::PgPool) -> std::collections::BTreeMap<String, 
     }
     state
 }
+
+/// CRM-T392: a masked reader sees `null` for both `amount_minor` and `amount_minor_text` on
+/// bundled deals inside `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn contact_and_account_details_mask_exact_deal_amounts() {
+    const LARGE_MINOR: i64 = 9_007_199_254_740_993;
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let writer = sign_as(&kid, "crm-writer", &[("access", &["write"])]);
+    let reader = sign_as(&kid, "crm-reader", &[]);
+
+    request::<App, _, _>(|request, _ctx| async move {
+        let pipe: Value = request
+            .post("/api/pipelines")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({
+                "name": "Masked Pipeline",
+                "stages": [
+                    { "name": "Qualification", "probability_percent": 10 },
+                    { "name": "Won", "probability_percent": 100, "is_won": true },
+                ]
+            }))
+            .await
+            .json();
+        let pipeline = pipe["pid"].as_str().unwrap().to_string();
+        let contact: Value = request
+            .post("/api/contacts")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({
+                "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                "display_name": "Masked Buyer"
+            }))
+            .await
+            .json();
+        let contact_pid = contact["pid"].as_str().unwrap().to_string();
+        let account: Value = request
+            .post("/api/accounts")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({
+                "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                "display_name": "Masked Org"
+            }))
+            .await
+            .json();
+        let account_pid = account["pid"].as_str().unwrap().to_string();
+        request
+            .post("/api/deals")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({
+                "name": "Large Masked Deal",
+                "pipeline_pid": pipeline,
+                "amount_minor": LARGE_MINOR,
+                "currency": "USD",
+                "account_pid": account_pid,
+                "primary_contact_pid": contact_pid
+            }))
+            .await
+            .assert_status_ok();
+
+        for path in [
+            format!("/api/contacts/{contact_pid}"),
+            format!("/api/accounts/{account_pid}"),
+        ] {
+            let body: Value = request
+                .get(&path)
+                .add_header("authorization", format!("Bearer {reader}"))
+                .await
+                .json();
+            let deal = &body["deals"].as_array().unwrap()[0];
+            assert!(deal["amount_minor"].is_null(), "{path}: {deal}");
+            assert!(deal["amount_minor_text"].is_null(), "{path}: {deal}");
+        }
+    })
+    .await;
+}

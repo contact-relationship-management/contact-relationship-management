@@ -64,6 +64,7 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
         Button(onClick = { model.openLog(contact.pid) }) { Text(stringResource(R.string.log_activity)) }
 
         LilyCard(modifier = Modifier.fillMaxWidth(), heading = stringResource(R.string.contact_activities)) {
+            if (detail.truncated.activities) InsetText { Text(stringResource(R.string.contact_section_truncated)) }
             if (detail.activities.isEmpty()) Text(none)
             for (activity in detail.activities) {
                 Column(Modifier.padding(vertical = 4.dp)) {
@@ -81,6 +82,7 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
             }
         }
         LilyCard(modifier = Modifier.fillMaxWidth(), heading = stringResource(R.string.contact_deals)) {
+            if (detail.truncated.deals) InsetText { Text(stringResource(R.string.contact_section_truncated)) }
             if (detail.deals.isEmpty()) Text(none)
             for (deal in detail.deals) {
                 Text(deal.name, style = MaterialTheme.typography.labelLarge)
@@ -88,6 +90,7 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
             }
         }
         LilyCard(modifier = Modifier.fillMaxWidth(), heading = stringResource(R.string.contact_tickets)) {
+            if (detail.truncated.tickets) InsetText { Text(stringResource(R.string.contact_section_truncated)) }
             if (detail.tickets.isEmpty()) Text(none)
             for (ticket in detail.tickets) TicketRow(ticket)
         }

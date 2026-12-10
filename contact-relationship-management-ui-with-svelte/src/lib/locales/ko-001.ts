@@ -154,6 +154,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "보드",
   "contact.jobTitle": "직함",
+  "contact.sectionTruncated":
+    "가장 최근 항목을 표시하고 있으며, 이전 항목은 표시되지 않습니다.",
   "account.tier": "등급",
   "account.industry": "업종",
   "brand.name": "Main X · CRM",

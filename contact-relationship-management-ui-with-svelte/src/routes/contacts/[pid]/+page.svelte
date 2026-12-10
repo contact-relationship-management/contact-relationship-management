@@ -282,13 +282,16 @@
     { id: "outcome", kind: "chip", header: t("col.outcome") },
   ]);
   const dealRows = $derived(
-    (detail?.deals ?? []).map((d) => ({
-      id: d.pid,
-      deal: d.name,
-      minor: d.amount_minor,
-      amount: money(d.amount_minor, d.currency, i18n.locale),
-      outcome: d.closed_at ? (d.won ? t("deal.won") : t("deal.lost")) : "",
-    })),
+    (detail?.deals ?? []).map((d) => {
+      const minor = d.amount_minor_text ?? d.amount_minor;
+      return {
+        id: d.pid,
+        deal: d.name,
+        minor: minor ?? "",
+        amount: money(minor, d.currency, i18n.locale),
+        outcome: d.closed_at ? (d.won ? t("deal.won") : t("deal.lost")) : "",
+      };
+    }),
   );
   const ticketColumns = $derived([
     { id: "ticket", header: t("col.ticket") },
@@ -534,6 +537,11 @@
   <LinksPanel kind="contacts" {pid} version={linksVersion} />
 
   <h2>{t("contact.timeline")}</h2>
+  {#if detail.truncated?.activities}
+    <p class="muted" role="status" data-testid="activities-truncated">
+      {t("contact.sectionTruncated")}
+    </p>
+  {/if}
   <DataTable
     label={t("contact.timeline")}
     columns={timelineColumns}
@@ -542,6 +550,11 @@
   />
 
   <h2>{t("nav.deals")}</h2>
+  {#if detail.truncated?.deals}
+    <p class="muted" role="status" data-testid="deals-truncated">
+      {t("contact.sectionTruncated")}
+    </p>
+  {/if}
   <DataTable
     label={t("nav.deals")}
     columns={dealColumns}
@@ -550,6 +563,11 @@
   />
 
   <h2>{t("nav.tickets")}</h2>
+  {#if detail.truncated?.tickets}
+    <p class="muted" role="status" data-testid="tickets-truncated">
+      {t("contact.sectionTruncated")}
+    </p>
+  {/if}
   <DataTable
     label={t("nav.tickets")}
     columns={ticketColumns}

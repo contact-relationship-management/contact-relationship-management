@@ -157,6 +157,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "बोर्ड",
   "contact.jobTitle": "पद",
+  "contact.sectionTruncated":
+    "सबसे हाल की प्रविष्टियाँ दिखाई जा रही हैं; पुरानी प्रविष्टियाँ नहीं दिखाई गई हैं।",
   "account.tier": "स्तर",
   "account.industry": "उद्योग",
   "brand.name": "Main X · CRM",

@@ -201,6 +201,8 @@ export default {
   "nav.dpo": "DPO",
   "common.board": "Bwrdd",
   "contact.jobTitle": "Teitl swydd",
+  "contact.sectionTruncated":
+    "Yn dangos y cofnodion diweddaraf; nid yw cofnodion hŷn yn cael eu dangos.",
   "account.tier": "Haen",
   "account.industry": "Diwydiant",
   "brand.name": "Main X · CRM",

@@ -199,5 +199,44 @@ struct APIClientTests {
         #expect(loaded.first?.stages.first?.name == "Lead")
         let shown = try await client().contact(UUID(uuidString: contact)!)
         #expect(shown.deals.first?.amountText == nil)
+        #expect(shown.truncated == ContactDetailTruncated(activities: false, deals: false, tickets: false))
+    }
+
+    @Test func prefersLiveSlaFlagsWhenPresentAndFallsBackForBundledTickets() async throws {
+        let queueJSON = """
+            [
+              {"pid":"\(UUID().uuidString)","title":"Overdue queue","status":"open","priority":"high","channel":"email",
+               "opened_at":"2026-11-23T08:00:00Z","first_response_breached":false,"resolution_breached":false,
+               "live_first_response_breached":true,"live_resolution_breached":false},
+              {"pid":"\(UUID().uuidString)","title":"Paused queue","status":"waiting_on_customer","priority":"normal","channel":"email",
+               "opened_at":"2026-11-23T08:00:00Z","first_response_breached":true,"resolution_breached":true,
+               "live_first_response_breached":false,"live_resolution_breached":false}
+            ]
+            """
+        let contact = UUID().uuidString.lowercased()
+        let detailJSON = """
+            {"contact":\(contactJSON("Ada")),"activities":[],"deals":[],"employments":[],
+             "truncated":{"activities":true,"deals":false,"tickets":true},
+             "tickets":[
+               {"pid":"\(UUID().uuidString)","title":"Bundled ticket","status":"open","priority":"normal","channel":"web",
+                "opened_at":"2026-11-23T09:00:00Z","first_response_breached":true,"resolution_breached":false}
+             ]}
+            """
+        StubProtocol.reset([
+            "\(base)/api/tickets": .init(status: 200, body: queueJSON),
+            "\(base)/api/contacts/\(contact)": .init(status: 200, body: detailJSON),
+        ])
+        let queue = try await client().tickets()
+        #expect(queue.count == 2)
+        #expect(queue[0].showsFirstResponseBreached == true)
+        #expect(queue[0].showsResolutionBreached == false)
+        #expect(queue[1].showsFirstResponseBreached == false)
+        #expect(queue[1].showsResolutionBreached == false)
+
+        let detail = try await client().contact(UUID(uuidString: contact)!)
+        #expect(detail.truncated == ContactDetailTruncated(activities: true, deals: false, tickets: true))
+        #expect(detail.tickets.first?.liveFirstResponseBreached == nil)
+        #expect(detail.tickets.first?.showsFirstResponseBreached == true)
+        #expect(detail.tickets.first?.showsResolutionBreached == false)
     }
 }
