@@ -243,6 +243,8 @@ case "${stage}" in
     # CRM-R114: every runtime dependency is in the cryptography inventory or classed as none.
     python3 scripts/check-crypto-inventory.py
     python3 scripts/test_check_crypto_inventory.py
+    # CRM-T404: the reader of Gradle's dependency tree behind the mobile bills of materials.
+    python3 scripts/test_mobile_sbom.py
     ;;
   secrets)
     # Reviewed findings, with reasons, are in `.gitleaksignore`. Needs the whole history.
@@ -334,6 +336,11 @@ case "${stage}" in
     # CRM-T304: the iOS app's rules and API client (swift test), then a build for the iOS Simulator. Lily for Swift is
     # fetched at the commit in lily-design-system.lock (CRM-D28).
     scripts/fetch-lily.sh
+    # CRM-T404: the app's bill of materials. Lily at its pinned commit is the whole list, and the script
+    # refuses a manifest or project that names any other package.
+    mkdir -p sbom
+    python3 scripts/mobile-sbom.py ios "${IOS}/Package.swift" "${IOS}/App/CRMMobile.xcodeproj/project.pbxproj" \
+      vendor/lily-design-system/lily-design-system-swift/Package.swift > sbom/ios.cdx.json
     (cd "${IOS}" && swift test)
     (cd "${IOS}/App" && xcodebuild -project CRMMobile.xcodeproj -scheme CRMMobile \
       -destination 'generic/platform=iOS Simulator' -derivedDataPath ../.build/xcode CODE_SIGNING_ALLOWED=NO build)
@@ -343,6 +350,12 @@ case "${stage}" in
     # Android SDK (ANDROID_HOME). Lily for Kotlin is fetched at the commit in lily-design-system.lock (CRM-D28).
     scripts/fetch-lily.sh
     (cd "${ANDROID}" && ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug)
+    # CRM-T404: the app's bill of materials, from the versions Gradle resolved for the release build.
+    mkdir -p sbom
+    (cd "${ANDROID}" && ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath) \
+      > sbom/android-dependencies.txt
+    python3 scripts/mobile-sbom.py android < sbom/android-dependencies.txt > sbom/android.cdx.json
+    rm sbom/android-dependencies.txt
     ;;
   pre-push)
     # What scripts/pre-push-gate.sh runs on the commit being pushed. These stages, and Prettier and

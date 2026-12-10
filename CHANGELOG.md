@@ -17,6 +17,11 @@ subproject keeps a detailed changelog:
   while contacts it has not tried remain (CRM-T396). See the service changelog for what to check after a cancellation
   made during a real send on an earlier release.
 
+### Added
+
+- The `mobile-kotlin` and `mobile-swift` stages write a CycloneDX bill of materials for each app to `sbom/`
+  (CRM-T404). They are not attached to a release, and nothing audits them for known vulnerabilities.
+
 ### Security
 
 - Woodpecker no longer pipes an installer script from the network into a shell: Node comes as an exact version checked

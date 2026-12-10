@@ -4113,12 +4113,20 @@ published crate.
       CRM-T321, which is about tickets. Decide the attributes (owner, tier?) in the spec, then enforce on read, write and
       the lists that embed accounts, with a request test under a policy that denies one account. The owner's decision
       on the attributes comes first. (M)
-- [ ] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
+- [x] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
       the service and the UI only; the matcher, the site and the two mobile apps have none. (S)
       - **Partly done 2026-12-10:** the stage also writes `sbom/matcher.cdx.json` (`cargo cyclonedx`) and
       `sbom/site.cdx.json` (`pnpm sbom --prod`, after `pnpm audit --prod` of the site, which found nothing). The two
       commands were run by hand and gave 10 and 31 components; the release workflow signs every `sbom/*.json`.
-      - **Open:** the two mobile apps. **Not run:** the stage as a whole, which fails on `lettre` until CRM-T400.
+      - **Done 2026-12-10 (the mobile apps):** `scripts/mobile-sbom.py` writes `sbom/android.cdx.json` in the
+      `mobile-kotlin` stage, from the versions Gradle resolved for the release runtime classpath (102 components when
+      run by hand, Lily at its pinned commit among them), and `sbom/ios.cdx.json` in `mobile-swift` (Lily at its
+      pinned commit; it refuses a manifest or Xcode project that names any other package). A line it cannot read is an
+      error. `scripts/test_mobile_sbom.py` runs in `pins`.
+      - **Not done:** the mobile files list no Gradle plugins, build tools or platform SDKs, and nothing audits them
+      for known vulnerabilities. A release signs what is in `sbom/` when its job runs, and that job does not run the
+      mobile stages, so the two mobile files are not attached to a release. **Not run:** the `supply-chain` stage as
+      a whole, which fails on `lettre` until CRM-T400.
 - [x] CRM-T405 **Broken relative links are checked again (AG-27, low).** `.rumdl.toml` disables `MD057` for every
       file because some links leave the repository with `../../`. Re-enable it and except only those files, or
       rewrite those links. (S)
