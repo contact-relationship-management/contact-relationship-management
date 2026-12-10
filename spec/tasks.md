@@ -3844,6 +3844,14 @@ Assessment, 2026-12-04:
       decides each today; then say, for each, whether it needs a zone of its own, and build with tests that use at least
       two zones on different calendar days and a change of summer time. (L)
       - **Done 2026-12-05:** the requirement and the scope statement only. No code.
+      - **Done 2026-12-10 (the list):** every date with no time, schedule and figure by day or month in the service,
+      with the zone that decides it and what CRM-R117 still asks, is in `spec/worldwide.md`. Read from the migrations
+      and the source; nothing was run in two zones, and the web UI's pages were not read one by one.
+      - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
+      assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
+      follows one zone's hours; the quota, attribution, dashboard and deflection answers do not name the zone they were
+      counted in; an insight window given as dates is read as UTC days. Which record needs a zone of its own is the
+      owner's decision.
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
       `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an
       admin view, and decide with CRM-T380 whether such a job is ever released rather than run afresh. (S)

@@ -1987,8 +1987,10 @@ already agreed.*
 **What exists** (CRM-T171, CRM-T179, CRM-R45): an organization zone; the reader's zone, sent by the web UI, for "today"
 and for showing times; business calendars with a zone each, chosen per SLA policy. **Not built or not checked:** no other
 record keeps a zone of its own; nothing says whose day governs each date-only field; one SLA policy cannot follow several
-zones' hours; month and forecast figures use the organization's zone only. How far the rest already meets this has not
-been audited, and nothing tests it as a whole (CRM-T383).
+zones' hours; month and forecast figures use the organization's zone only. The list of every date with no time,
+schedule and figure by day, with the zone that decides each and the gaps, is in
+[worldwide](worldwide.md#dates-schedules-and-figures-by-day-which-zone-decides-crm-t383-2026-12-10); it was read from
+the source, and nothing tests it as a whole (CRM-T383).
 
 ## Cryptography (CRM-R112 to CRM-R114)
 

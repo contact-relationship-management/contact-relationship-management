@@ -275,6 +275,69 @@ or a translation depends on, so it is left to its task.
   periods of any span, integer minor units that never sum across currencies, one display name with optional parts, no phone or address
   shape in the CRM, no default calling code, `dir="rtl"` for Arabic, locale parity kept by a test, and no tax rule.
 
+## Dates, schedules and figures by day: which zone decides (CRM-T383, 2026-12-10)
+
+The first step of CRM-T383: every date with no time, every schedule and every figure counted by day or month, with the
+zone that decides it today and whether CRM-R117 asks for more. Read from the migrations and the service's source on
+2026-12-10; the file named is where the rule is. "Caller" is the zone the request names in `CRM-Time-Zone`, else the
+organization's (`controllers/organization.rs`, `caller_today`); "organization" is the one in the organization settings
+(`organization_today`). Every stored moment is a `timestamp with time zone`, an instant.
+
+### Dates with no time
+
+| Field | What is compared with it | Zone that decides today | For CRM-R117 |
+| --- | --- | --- | --- |
+| `activities.due_on` | Overdue and upcoming follow-ups (`insights/sales.rs`) | Caller | **Gap:** the same task is overdue for one reader and not for another; the assignee's day is not used |
+| `activities.due_on`, set by a workflow | "Due in N days" (`workflows.rs`) | Organization | Says so in the code; not on the task |
+| `deals.expected_close_on` | Open deals past their expected close, in the hygiene findings (`insights/sales.rs`) | Caller | **Gap:** as for follow-ups; the owner's day is not used |
+| `deals.expected_close_on` | Forecast periods (`rules/reports.rs`, `sales.rs`) | Organization | Named in the answer (`time_zone`) |
+| `memberships.joined_on`, `renewal_on` | Renewals due (`insights/relationships.rs`) | Caller | **Gap:** as for follow-ups |
+| `partnerships.started_on` | Nothing; shown only | None | Nothing to decide |
+| `quotas.period_from`, `period_to` | Which period "today" is in, when the request gives no day | Caller | A period has no zone of its own |
+| `quotas` attainment, territory and team revenue | The closing day of a won deal (`quotas.rs`, `territories.rs`) | Organization | **Gap:** the answer does not name the zone |
+| `fx_rates.effective_on`, and `rate_date` in a request | Not in the future (`fx_rates.rs`) | Organization | Says so in the code only |
+| `forecast_snapshots.taken_on` | The day a snapshot is for (`sales.rs`) | Organization | A stored figure; the zone is not stored with it |
+| `kb_daily.day` | The day a view, search or vote is counted in (`kb.rs`) | Organization | As above |
+| `lead_imports.obtained_on`, `record_imports.obtained_on` | Not in the future (`lead_imports.rs`, `record_imports.rs`) | Caller | The importer's day; reasonable, not written down |
+| `consent_profile_rows.effective_from`, `effective_to`, `checked_on` | Which rule applies when a message is sent (`marketing/campaign.rs`, `nurture.rs`) | Organization | **Gap:** a rule of a jurisdiction starts on that jurisdiction's day, not the organization's |
+| `contact_employments.since`, `employment_last_events.effective_on` | The day an employment is recorded from (`bridges.rs`) | Organization, or the sending system's date as given | Says so in the code |
+
+### Schedules and durations
+
+| What | How it is kept | Zone | For CRM-R117 |
+| --- | --- | --- | --- |
+| SLA working hours and holidays | A business calendar with an IANA zone, chosen per SLA policy | The calendar's | **Gap:** one policy follows one calendar, so one zone's hours |
+| SLA deadlines, pauses and breaches | Instants worked out from the calendar | None needed | Met |
+| A nurture step's delay | Hours after the step before (`delay_hours`) | None needed | Met; a step cannot say "at 09:00 where the contact is" |
+| An activity reminder (`remind_at`) | An instant | None needed | Met |
+| Background sweeps and the hourly retry | Intervals | None needed | Met |
+
+### Figures by day or month
+
+| Figure | Zone it is counted in | Named in the answer | For CRM-R117 |
+| --- | --- | --- | --- |
+| Reports grouped by period (`rules/reports.rs`) | Organization, with its fiscal year | Yes (`time_zone`) | Met |
+| Dashboard and campaign conversions by closing day (`dashboards.rs`, `campaign.rs`) | Organization | No | **Gap:** name the zone |
+| Attribution by closing day (`attribution.rs`) | Organization | No | **Gap:** name the zone |
+| Knowledge-base deflection (`kb.rs`) | Organization | No | **Gap:** name the zone |
+| Engagement by recorder and month (`insights/rollup.rs`) | **UTC** | No | **Gap:** not the organization's month, and the answer does not say UTC |
+| An insight window given as dates (`insights/mod.rs`, `parse_instant`) | **UTC** days | No | **Gap:** a date bound is read as a UTC day, not the caller's or the organization's |
+
+### The clients
+
+- **Web UI.** Sends the reader's zone with every request, shows instants in it, and shows a date with no time as that
+  date wherever the reader is (`reader-calendar.ts`, `locale-format.ts`). "Today" in a form is the reader's day.
+- **Mobile apps.** Neither sends `CRM-Time-Zone`. Each shows an activity's `occurred_at` as the text the service sent,
+  an instant in UTC, not in the reader's zone: **a gap**. A deal's expected closing day is shown as sent, which is
+  right for a date with no time.
+
+### What this list is not
+
+It was read from the source, not tested: nothing here was run in two zones. The web UI's pages were not read one by
+one, and the demo server's stand-in for the service (`src/lib/server/demo.ts`) uses the UTC day in several places and
+was not compared. The gaps marked above are the second step of CRM-T383, and which of them needs a zone of its own on
+the record (the assignee's, the owner's, the jurisdiction's) is a decision for the owner.
+
 ## Not audited
 
 - **The identity registries** (person, organization, worker services), which own names, phone numbers and addresses: the CRM holds none of
