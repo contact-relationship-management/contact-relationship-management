@@ -1714,6 +1714,58 @@ async fn a_campaign_cancelled_before_the_hand_off_sends_nothing_and_stays_cancel
     .await;
 }
 
+/// CRM-T384: a job waiting for a person shows on the metrics of a process that has a queue, and
+/// a process with none says its job gauges are not a reading.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_job_waiting_for_review_shows_on_the_metrics() {
+    use contact_relationship_management::controllers::metrics::refresh_job_counts;
+    use contact_relationship_management::metrics::Metrics;
+    request::<App, _, _>(|request, ctx| async move {
+        let has = |body: &str, line: &str| body.lines().any(|l| l == line);
+        let queue = axa::queue::Queue::connect(
+            &ctx.config.database.uri,
+            axa::queue::QueueOptions::default(),
+        )
+        .await
+        .unwrap();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+        // As the queue leaves a campaign send whose worker was lost.
+        sqlx::query(
+            "INSERT INTO axa_queue (id, name, args, status, error) \
+             VALUES (gen_random_uuid(), 'CampaignSendWorker', '{}', 'needs_review', \
+                     'abandoned by its worker')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+
+        refresh_job_counts(Some(&queue)).await;
+        let body = Metrics::global().render();
+        assert!(has(&body, "job_queue_counts_read 1"), "{body}");
+        assert!(has(&body, "jobs_needs_review 1"), "{body}");
+        assert!(has(&body, "jobs_failed 0"), "{body}");
+
+        // The test server has no queue: its scrape says the job gauges were not read.
+        let scraped = request.get("/metrics.prom").await;
+        scraped.assert_status_ok();
+        let body = scraped.text();
+        assert!(has(&body, "job_queue_counts_read 0"), "{body}");
+        assert!(has(&body, "jobs_needs_review 0"), "{body}");
+
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
 /// CRM-T396: a run goes on while deliveries not yet tried remain. With batches of one, contacts
 /// with no address do not end the run before the contact who has one is reached, in whatever
 /// order the three are claimed.

@@ -6,7 +6,7 @@
 
 use std::sync::OnceLock;
 
-use prometheus::{Counter, Encoder, IntGauge, Opts, Registry, TextEncoder};
+use prometheus::{Counter, Encoder, Gauge, IntGauge, Opts, Registry, TextEncoder};
 
 /// Content type for the Prometheus text-exposition format.
 pub const CONTENT_TYPE: &str = "text/plain; version=0.0.4";
@@ -31,6 +31,30 @@ pub struct Metrics {
     pub deals_open: IntGauge,
     /// Live gauge: open + pending tickets.
     pub tickets_open: IntGauge,
+    /// 1 when the job gauges below were read from the queue for this scrape; 0 when this process
+    /// has no queue or the read failed, and then they say nothing (CRM-T384).
+    pub job_queue_counts_read: IntGauge,
+    /// Jobs stopped after losing their worker, waiting for a person.
+    pub jobs_needs_review: IntGauge,
+    /// Jobs that failed and are not yet deleted by retention.
+    pub jobs_failed: IntGauge,
+    /// Jobs ready to run now.
+    pub jobs_ready: IntGauge,
+    /// Seconds the oldest ready job has waited; rising means jobs are not being run.
+    pub jobs_oldest_ready_seconds: Gauge,
+}
+
+/// The job counts a scrape shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JobCounts {
+    /// Waiting for a person.
+    pub needs_review: i64,
+    /// Failed.
+    pub failed: i64,
+    /// Ready to run.
+    pub ready: i64,
+    /// Seconds the oldest ready job has waited.
+    pub oldest_ready_seconds: f64,
 }
 
 impl Metrics {
@@ -57,7 +81,26 @@ impl Metrics {
         let sla_breached_total = counter("sla_breached_total", "Total SLA breaches recorded.");
         let deals_open = gauge("deals_open", "Deals currently open.");
         let tickets_open = gauge("tickets_open", "Tickets currently open or pending.");
-        let collectors: [Box<dyn prometheus::core::Collector>; 8] = [
+        let job_queue_counts_read = gauge(
+            "job_queue_counts_read",
+            "1 when the jobs_* gauges were read from the queue for this scrape; 0 when this process \
+             has no queue or the read failed.",
+        );
+        let jobs_needs_review = gauge(
+            "jobs_needs_review",
+            "Jobs stopped after losing their worker, waiting for a person.",
+        );
+        let jobs_failed = gauge(
+            "jobs_failed",
+            "Jobs that failed, until retention deletes them.",
+        );
+        let jobs_ready = gauge("jobs_ready", "Jobs ready to run now.");
+        let jobs_oldest_ready_seconds = Gauge::with_opts(Opts::new(
+            "jobs_oldest_ready_seconds",
+            "Seconds the oldest ready job has waited.",
+        ))
+        .expect("static gauge opts are always valid");
+        let collectors: [Box<dyn prometheus::core::Collector>; 13] = [
             Box::new(lead_captured_total.clone()),
             Box::new(lead_converted_total.clone()),
             Box::new(deal_won_total.clone()),
@@ -66,6 +109,11 @@ impl Metrics {
             Box::new(sla_breached_total.clone()),
             Box::new(deals_open.clone()),
             Box::new(tickets_open.clone()),
+            Box::new(job_queue_counts_read.clone()),
+            Box::new(jobs_needs_review.clone()),
+            Box::new(jobs_failed.clone()),
+            Box::new(jobs_ready.clone()),
+            Box::new(jobs_oldest_ready_seconds.clone()),
         ];
         for collector in collectors {
             registry
@@ -82,7 +130,29 @@ impl Metrics {
             sla_breached_total,
             deals_open,
             tickets_open,
+            job_queue_counts_read,
+            jobs_needs_review,
+            jobs_failed,
+            jobs_ready,
+            jobs_oldest_ready_seconds,
         }
+    }
+
+    /// Show the job counts read for this scrape, or that none were read. With none, the job
+    /// gauges go to zero and `job_queue_counts_read` says they are not a reading (CRM-T384).
+    pub fn set_job_counts(&self, counts: Option<JobCounts>) {
+        self.job_queue_counts_read.set(i64::from(counts.is_some()));
+        let shown = counts.unwrap_or(JobCounts {
+            needs_review: 0,
+            failed: 0,
+            ready: 0,
+            oldest_ready_seconds: 0.0,
+        });
+        self.jobs_needs_review.set(shown.needs_review);
+        self.jobs_failed.set(shown.failed);
+        self.jobs_ready.set(shown.ready);
+        self.jobs_oldest_ready_seconds
+            .set(shown.oldest_ready_seconds);
     }
 
     /// The process-wide metrics, initialised on first access.
@@ -128,5 +198,37 @@ mod tests {
         assert!(body.contains("# TYPE lead_captured_total counter"));
         assert!(body.contains("# TYPE deals_open gauge"));
         assert!(body.contains("deals_open 7"));
+    }
+
+    /// CRM-T384: job counts that were read are shown and marked as a reading; with none read,
+    /// the gauges are zero and marked as not one, so a zero is never taken for "nothing waits".
+    #[test]
+    fn job_counts_are_shown_only_as_a_reading() {
+        let m = Metrics::global();
+        m.set_job_counts(Some(JobCounts {
+            needs_review: 2,
+            failed: 3,
+            ready: 5,
+            oldest_ready_seconds: 61.5,
+        }));
+        let body = m.render();
+        for line in [
+            "job_queue_counts_read 1",
+            "jobs_needs_review 2",
+            "jobs_failed 3",
+            "jobs_ready 5",
+            "jobs_oldest_ready_seconds 61.5",
+        ] {
+            assert!(body.lines().any(|l| l == line), "{line} not in:\n{body}");
+        }
+        m.set_job_counts(None);
+        let body = m.render();
+        for line in [
+            "job_queue_counts_read 0",
+            "jobs_needs_review 0",
+            "jobs_failed 0",
+        ] {
+            assert!(body.lines().any(|l| l == line), "{line} not in:\n{body}");
+        }
     }
 }

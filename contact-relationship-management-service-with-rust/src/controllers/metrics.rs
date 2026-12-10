@@ -6,19 +6,23 @@
 //! blanket auth enforcement (see [`crate::auth::is_public_path`]) so that a
 //! scraper can poll it without a bearer token. Configure your scraper with
 //! `metrics_path: /metrics.prom`.
+//!
+//! Each scrape reads the job queue's counts when this process has a queue (`WORKER_MODE` is
+//! `BackgroundQueue`), so a job waiting for a person in `needs_review` is seen (CRM-T384).
 
 use axa::prelude::*;
 use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 
-use crate::metrics::{self, Metrics};
+use crate::metrics::{self, JobCounts, Metrics};
 
 /// Render the process-wide registry in Prometheus text-exposition format.
 ///
 /// Responds `200` with `Content-Type: text/plain; version=0.0.4` (see
 /// [`metrics::CONTENT_TYPE`]) and the gathered metric families as the body.
 #[debug_handler]
-async fn metrics_prom() -> Response {
+async fn metrics_prom(State(ctx): State<AppContext>) -> Response {
+    refresh_job_counts(ctx.queue_provider.as_deref()).await;
     let body = Metrics::global().render();
     (
         StatusCode::OK,
@@ -29,6 +33,27 @@ async fn metrics_prom() -> Response {
         body,
     )
         .into_response()
+}
+
+/// Read the queue's counts into the job gauges; with no queue, or when the read fails, say that
+/// they were not read. A failed read is logged and never fails the scrape.
+pub async fn refresh_job_counts(queue: Option<&axa::queue::Queue>) {
+    let counts = match queue {
+        None => None,
+        Some(queue) => match queue.counts().await {
+            Ok(counts) => Some(JobCounts {
+                needs_review: counts.needs_review,
+                failed: counts.failed,
+                ready: counts.ready,
+                oldest_ready_seconds: counts.oldest_ready_seconds,
+            }),
+            Err(error) => {
+                tracing::warn!(%error, "the job queue's counts could not be read for the metrics");
+                None
+            }
+        },
+    };
+    Metrics::global().set_job_counts(counts);
 }
 
 /// The `GET /metrics.prom` route, mounted at the root (no `/api` prefix) to

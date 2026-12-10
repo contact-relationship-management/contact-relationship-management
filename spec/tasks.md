@@ -3840,6 +3840,14 @@ Assessment, 2026-12-04:
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
       `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an
       admin view, and decide with CRM-T380 whether such a job is ever released rather than run afresh. (S)
+      - **Partly done 2026-12-10 (the metric):** `/metrics.prom` reads the queue's counts at each scrape:
+      `jobs_needs_review`, `jobs_failed`, `jobs_ready`, `jobs_oldest_ready_seconds`, and `job_queue_counts_read`
+      (0 when the process has no queue or the read failed, so a zero is not taken for "nothing waits"). A unit test
+      of the gauges, and a request test that leaves a `needs_review` row and reads 1 through a queue, and "not read"
+      from the test server, which has none.
+      - **Open:** no admin view lists the waiting jobs and nothing releases one (the decision is with CRM-T380); no
+      alert rule is shipped; the scrape was not tried on a running `BackgroundQueue` process, only through the
+      function it calls.
 
 ### Defect audit of 2026-12-07
 
