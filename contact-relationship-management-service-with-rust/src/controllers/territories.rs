@@ -258,6 +258,8 @@ pub(crate) struct TerritoryReport {
     as_of: crate::time::Timestamp,
     from: Date,
     to: Date,
+    /// The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117).
+    time_zone: String,
     rows: Vec<TerritoryStanding>,
     /// Won revenue on accounts in no territory, and on deals with no account.
     unassigned: Vec<TerritoryRevenue>,
@@ -356,6 +358,7 @@ async fn territory_attainment(
         as_of: crate::clock::now(),
         from,
         to,
+        time_zone: crate::rules::periods::zone_name(&calendar.zone).to_string(),
         rows,
         unassigned: revenue(None),
         note: "a deal counts whole in the territory holding its account, whoever it is credited \

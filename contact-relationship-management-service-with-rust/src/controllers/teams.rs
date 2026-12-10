@@ -258,6 +258,8 @@ pub(crate) struct TeamStanding {
 pub(crate) struct TeamReport {
     as_of: crate::time::Timestamp,
     at: Date,
+    /// The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117).
+    time_zone: String,
     rows: Vec<TeamStanding>,
     note: &'static str,
 }
@@ -354,6 +356,12 @@ async fn team_attainment(
     format::json(TeamReport {
         as_of: crate::clock::now(),
         at,
+        time_zone: crate::rules::periods::zone_name(
+            &super::organization::periods(crate::db::pool(&ctx))
+                .await?
+                .zone,
+        )
+        .to_string(),
         rows,
         note: "a team's revenue is its workers' credited won revenue (a split deal counts each \
                worker's share) against their quotas in the same currency; currencies are listed, \

@@ -19263,6 +19263,11 @@ export interface components {
             rate_date: string | null;
             /** @description With `convert_to`: the rate used for each currency that was converted. */
             rates: components["schemas"]["ReportRateUsed"][];
+            /**
+             * @description The IANA zone whose days decide the day a deal closed on, for `from`, `to` and the window:
+             *     the organization's (CRM-R117).
+             */
+            time_zone: string;
             /** @description The e-mail touches counted: `sent`, `opened`, `clicked`. */
             touches: string[];
             /** @description More deals matched than are read. */
@@ -21088,6 +21093,8 @@ export interface components {
              * @description Tickets opened in the period, by anyone.
              */
             tickets_opened: number;
+            /** @description The IANA zone whose days are counted: the organization's (CRM-R117). */
+            time_zone: string;
             /**
              * Format: date
              * @description Last day counted (today).
@@ -21862,6 +21869,8 @@ export interface components {
             at: string;
             note: string;
             rows: components["schemas"]["QuotaAttainment"][];
+            /** @description The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117). */
+            time_zone: string;
         };
         /**
          * @description `PUT /api/quotas` body: sets the quota of a worker for a period in a currency, replacing any
@@ -22718,6 +22727,8 @@ export interface components {
             at: string;
             note: string;
             rows: components["schemas"]["TeamStanding"][];
+            /** @description The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117). */
+            time_zone: string;
         };
         /** @description A team's quotas and revenue in one currency. */
         TeamCurrency: {
@@ -22821,6 +22832,8 @@ export interface components {
             from: string;
             note: string;
             rows: components["schemas"]["TerritoryStanding"][];
+            /** @description The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117). */
+            time_zone: string;
             /** Format: date */
             to: string;
             /** @description Won revenue on accounts in no territory, and on deals with no account. */

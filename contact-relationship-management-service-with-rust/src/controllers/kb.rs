@@ -329,6 +329,8 @@ pub(crate) struct Deflection {
     from: Date,
     /// Last day counted (today).
     to: Date,
+    /// The IANA zone whose days are counted: the organization's (CRM-R117).
+    time_zone: String,
     days: i64,
     views: i64,
     /// Searches with words in them.
@@ -450,6 +452,7 @@ async fn deflection(
     format::json(Deflection {
         from,
         to,
+        time_zone: crate::rules::periods::zone_name(&calendar.zone).to_string(),
         days,
         views: totals.views,
         searches: totals.searches,

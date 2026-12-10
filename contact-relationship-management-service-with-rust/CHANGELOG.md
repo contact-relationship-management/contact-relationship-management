@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The quota, team and territory attainment answers, the attribution answer and the knowledge-base deflection answer have `time_zone`: the organization's zone, whose days decide which period a deal closed in or a day's counts belong to (CRM-R117, CRM-T383). No figure changes.
 - A `from` or `to` given as a date to `GET /api/insights/executive` and `GET /api/insights/sla-attainment` is that day for the caller: in the zone named in `CRM-Time-Zone`, else the organization's. It was the UTC day (CRM-R117, CRM-T383). An RFC 3339 instant is unchanged, and so is a date while both zones are UTC.
 - `GET /api/insights/engagement` counts a touch in the organization's month, not UTC's, and its answer has `time_zone`, the zone the months are counted in (CRM-R117, CRM-T383). With the organization's zone left at UTC nothing changes; otherwise a touch near the start or end of a month can move to the neighbouring month.
 - `axa` 0.25.0. Every TLS connection of the service, **the database included**, now uses `aws-lc-rs` and offers the post-quantum hybrid first (CRM-T357). The database server must offer it too. `ring` is still built, through the token libraries.

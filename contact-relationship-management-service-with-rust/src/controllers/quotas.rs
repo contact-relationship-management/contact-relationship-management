@@ -922,6 +922,8 @@ pub(crate) struct AttainmentReport {
     as_of: crate::time::Timestamp,
     /// The day the periods contain.
     at: Date,
+    /// The IANA zone whose days decide which period a deal closed in: the organization's (CRM-R117).
+    time_zone: String,
     rows: Vec<Attainment>,
     note: &'static str,
 }
@@ -1103,6 +1105,12 @@ async fn attainment(
     format::json(AttainmentReport {
         as_of: crate::clock::now(),
         at,
+        time_zone: crate::rules::periods::zone_name(
+            &super::organization::periods(crate::db::pool(&ctx))
+                .await?
+                .zone,
+        )
+        .to_string(),
         rows,
         note: "revenue is the amount of the worker's won, live deals closed in the period, in the \
                quota's currency only (other currencies are listed, never added or converted); \

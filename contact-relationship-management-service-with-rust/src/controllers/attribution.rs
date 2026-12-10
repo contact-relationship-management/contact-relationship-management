@@ -109,6 +109,9 @@ pub(crate) struct Attribution {
     /// The e-mail touches counted: `sent`, `opened`, `clicked`.
     touches: Vec<String>,
     as_of: Timestamp,
+    /// The IANA zone whose days decide the day a deal closed on, for `from`, `to` and the window:
+    /// the organization's (CRM-R117).
+    time_zone: String,
     /// Won deals considered.
     deals: usize,
     /// Deals with no touch at all, and what they were worth: kept apart, never dropped.
@@ -665,6 +668,12 @@ async fn run(
         min_click_seconds: (min_click_seconds > 0).then_some(min_click_seconds),
         touches: kinds.names(),
         as_of: crate::clock::now(),
+        time_zone: crate::rules::periods::zone_name(
+            &super::organization::periods(crate::db::pool(&ctx))
+                .await?
+                .zone,
+        )
+        .to_string(),
         deals: deals.len(),
         unattributed_deals,
         unattributed: if conversion.is_some() {

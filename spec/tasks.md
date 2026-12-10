@@ -3858,10 +3858,13 @@ Assessment, 2026-12-04:
       views was a UTC day; it is the caller's day (`CRM-Time-Zone`, else the organization's). A unit test of a day's
       bounds either side of the date line and on a 23-hour day, and a request test with a deadline that is January in
       Lima and February in UTC and Kiritimati. The executive view was not tested with a zone.
+      - **Done 2026-12-10 (answers name their zone):** the quota, team and territory attainment answers, attribution
+      and knowledge-base deflection carry `time_zone`; one request test reads all of them, and engagement, under UTC
+      and under Kiritimati. The web UI does not show it.
       - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
-      follows one zone's hours; the quota, attribution, dashboard and deflection answers do not name the zone they were
-      counted in. Which record needs a zone of its own is the
+      follows one zone's hours; a converted dashboard or campaign figure does not name the zone of its rate day. Which
+      record needs a zone of its own is the
       owner's decision.
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
       `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an

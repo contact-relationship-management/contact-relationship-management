@@ -294,7 +294,7 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 | `memberships.joined_on`, `renewal_on` | Renewals due (`insights/relationships.rs`) | Caller | **Gap:** as for follow-ups |
 | `partnerships.started_on` | Nothing; shown only | None | Nothing to decide |
 | `quotas.period_from`, `period_to` | Which period "today" is in, when the request gives no day | Caller | A period has no zone of its own |
-| `quotas` attainment, territory and team revenue | The closing day of a won deal (`quotas.rs`, `territories.rs`) | Organization | **Gap:** the answer does not name the zone |
+| `quotas` attainment, territory and team revenue | The closing day of a won deal (`quotas.rs`, `territories.rs`) | Organization | Named in the answer (`time_zone`) since 2026-12-10 |
 | `fx_rates.effective_on`, and `rate_date` in a request | Not in the future (`fx_rates.rs`) | Organization | Says so in the code only |
 | `forecast_snapshots.taken_on` | The day a snapshot is for (`sales.rs`) | Organization | A stored figure; the zone is not stored with it |
 | `kb_daily.day` | The day a view, search or vote is counted in (`kb.rs`) | Organization | As above |
@@ -317,9 +317,9 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 | Figure | Zone it is counted in | Named in the answer | For CRM-R117 |
 | --- | --- | --- | --- |
 | Reports grouped by period (`rules/reports.rs`) | Organization, with its fiscal year | Yes (`time_zone`) | Met |
-| Dashboard and campaign conversions by closing day (`dashboards.rs`, `campaign.rs`) | Organization | No | **Gap:** name the zone |
-| Attribution by closing day (`attribution.rs`) | Organization | No | **Gap:** name the zone |
-| Knowledge-base deflection (`kb.rs`) | Organization | No | **Gap:** name the zone |
+| The rate day of a converted figure on a dashboard or a campaign (`dashboards.rs`, `campaign.rs`) | Organization | No | **Gap:** name the zone |
+| Attribution by closing day (`attribution.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10 |
+| Knowledge-base deflection (`kb.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10 |
 | Engagement by recorder and month (`insights/rollup.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10; it was UTC and unnamed |
 | An insight window given as dates (`insights/mod.rs`, `parse_instant`) | Caller | No; the answer's own bounds are instants | Met since 2026-12-10; a date was a UTC day |
 

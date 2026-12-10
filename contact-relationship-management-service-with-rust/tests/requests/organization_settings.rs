@@ -430,3 +430,35 @@ async fn a_deal_closes_on_the_organization_s_day() {
     })
     .await;
 }
+
+/// CRM-R117: an answer counted by the organization's days names the zone they are counted in.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn answers_counted_by_the_organization_s_days_name_its_zone() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let paths = [
+            "/api/attribution",
+            "/api/insights/kb-deflection",
+            "/api/insights/engagement",
+            "/api/quotas/attainment",
+            "/api/quotas/team-attainment",
+            "/api/quotas/territory-attainment?from=2026-01-01&to=2026-01-31",
+        ];
+        for (zone, set) in [("UTC", false), ("Pacific/Kiritimati", true)] {
+            if set {
+                request
+                    .put("/api/settings/organization")
+                    .json(&json!({ "time_zone": zone, "fiscal_year_start_month": 1 }))
+                    .await
+                    .assert_status_ok();
+            }
+            for path in paths {
+                let answer = request.get(path).await;
+                answer.assert_status_ok();
+                assert_eq!(answer.json::<Value>()["time_zone"], zone, "{path}");
+            }
+        }
+    })
+    .await;
+}
