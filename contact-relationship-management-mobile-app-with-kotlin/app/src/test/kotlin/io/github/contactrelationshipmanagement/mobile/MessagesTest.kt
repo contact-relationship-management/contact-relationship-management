@@ -49,6 +49,7 @@ class MessagesTest {
         assertEquals(Message(R.string.error_http, listOf("not your contact")), Messages.error(ApiException.Http(403, "not your contact")))
         assertEquals(R.string.error_unauthorized, Messages.error(ApiException.Unauthorized("expired")).id)
         assertEquals(R.string.error_network, Messages.error(ApiException.Network(IOException("refused"))).id)
+        assertEquals(Message(R.string.error_maybe_done), Messages.error(ApiException.MaybeDone()))
         assertEquals(R.string.error_too_many_pages, Messages.error(ApiException.TooManyPages()).id)
         assertEquals(R.string.error_foreign_link, Messages.error(ApiException.ForeignNextLink("x")).id)
         assertEquals(R.string.error_unreadable, Messages.error(ApiException.Unreadable(null)).id)

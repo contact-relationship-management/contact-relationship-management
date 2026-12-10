@@ -54,6 +54,7 @@ object Messages {
             if (signInConfigured) Message(R.string.error_unauthorized, listOf(error.message.orEmpty()))
             else Message(R.string.error_sign_in_not_set)
         is ApiException.Http -> Message(R.string.error_http, listOf(error.message.orEmpty()))
+        is ApiException.MaybeDone -> Message(R.string.error_maybe_done)
         is ApiException.TooManyPages -> Message(R.string.error_too_many_pages)
         is ApiException.ForeignNextLink -> Message(R.string.error_foreign_link)
         is ApiException.Refused -> Message(R.string.error_refused, listOf(error.message.orEmpty()))

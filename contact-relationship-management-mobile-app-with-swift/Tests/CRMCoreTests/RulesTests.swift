@@ -105,6 +105,14 @@ struct ProblemTests {
         #expect(Problem.message(status: 502, body: Data("bad gateway".utf8)) == "HTTP 502")
         #expect(Problem.error(status: 401, body: Data()) == .unauthorized)
     }
+
+    /// MOB-7: only a `409` with the fixed code is a write that may already be made.
+    @Test func aRefusedRepeatIsKnownByItsCode() {
+        #expect(Problem.error(status: 409, body: Data(#"{"error":"idempotency","description":"still running"}"#.utf8)) == .maybeDone)
+        #expect(Problem.error(status: 409, body: Data(#"{"error":"conflict"}"#.utf8)) == .problem(status: 409, message: "HTTP 409"))
+        #expect(Problem.error(status: 409, body: Data(#"{"description":"idempotency"}"#.utf8)) == .problem(status: 409, message: "HTTP 409"))
+        #expect(Problem.error(status: 422, body: Data(#"{"error":"idempotency"}"#.utf8)) == .problem(status: 422, message: "HTTP 422"))
+    }
 }
 
 @Suite("MOB-4 PKCE and the callback")

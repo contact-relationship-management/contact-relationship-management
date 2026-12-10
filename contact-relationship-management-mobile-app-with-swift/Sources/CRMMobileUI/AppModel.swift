@@ -160,6 +160,7 @@ extension APIError {
     var message: String {
         switch self {
         case .unauthorized: S.signInNoIssuer
+        case .maybeDone: S.t("error.maybeDone")
         case .problem(_, let message): message
         case .tooManyPages: S.t("error.tooManyPages")
         case .unsafeNextLink: S.t("error.unsafeNextLink")

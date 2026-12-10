@@ -116,4 +116,5 @@
     <string name="error_unreadable">The server sent an answer this app cannot read.</string>
     <string name="error_refused">The identity provider was refused: %1$s</string>
     <string name="error_http">%1$s</string>
+    <string name="error_maybe_done">This may already have been saved. Check the activities of the contact before you send it again.</string>
 </resources>

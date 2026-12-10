@@ -64,6 +64,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   an optional `-` followed by one or more digits is an error, not zero.
 - **MOB-7 A write is sent once.** `POST /api/activities` carries an `Idempotency-Key`; a retry of the same form reuses
   the key, so a dropped connection followed by a retry records one activity.
+  When the service refuses the repeat with `409` and the code `idempotency` (the first request is still running, or it
+  made its change and its answer was lost), the app says the activity may already be saved and to check the
+  contact's activities before sending again; it does not show `HTTP 409` or the service's words.
 - **MOB-8 A list is whole or an error.** A list follows `Link: rel="next"` up to 50 pages and fails past that, as the
   Svelte client does (`MAX_PAGES`); a partial list is never shown as complete. A next link is resolved against the
   server URL and must keep its scheme, host and port; one that points elsewhere is an error, so the bearer token is

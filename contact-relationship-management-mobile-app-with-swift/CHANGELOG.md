@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the service refuses a repeat of an activity it already holds (`409`, code `idempotency`), the app says it may already be saved and to check the contact's activities before sending again; it showed `HTTP 409` (CRM-T343, MOB-7). Tested in the core library; not seen in the Simulator or on a device.
 - Ticket badges now read `live_first_response_breached` and `live_resolution_breached` when present on queue responses and fall back to stored flags on bundled contact-detail tickets (CRM-T391); contact detail sections show a truncation notice when `truncated` indicates more than 200 items (CRM-T393).
 - A sign-in, refusal or answer that arrives from an earlier session is ignored, and the contacts, deals and tickets screens are rebuilt empty on sign-out and on a change of server, issuer or client ID (CRM-T381). A sign-in still in progress when the configuration changed could set the token for the new one.
 - A managed change of the client ID signs the user out, as a change of server or issuer does (CRM-T369).

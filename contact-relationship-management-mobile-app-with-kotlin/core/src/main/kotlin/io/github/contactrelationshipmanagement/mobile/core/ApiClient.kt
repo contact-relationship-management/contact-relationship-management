@@ -17,6 +17,13 @@ public sealed class ApiException(message: String, cause: Throwable? = null) : Ex
     /** Any other non-2xx answer, with the service's words (MOB-9). */
     public class Http(public val status: Int, message: String) : ApiException(message)
 
+    /**
+     * `409` for a write the service already holds under the same `Idempotency-Key` (MOB-7): the first request is still
+     * running, or it made its change and its answer was lost. The write may have been made; the user checks before
+     * sending it again.
+     */
+    public class MaybeDone : ApiException("the write may already have been made")
+
     /** A list longer than [Paging.MAX_PAGES] pages (MOB-8). */
     public class TooManyPages : ApiException("the list has more than ${Paging.MAX_PAGES} pages")
 
@@ -153,6 +160,7 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
 internal fun checked(answer: Answer): Answer = when {
     answer.status in 200..299 -> answer
     answer.status == 401 -> throw ApiException.Unauthorized(Problem.message(answer.status, answer.body))
+    Problem.maybeDone(answer.status, answer.body) -> throw ApiException.MaybeDone()
     else -> throw ApiException.Http(answer.status, Problem.message(answer.status, answer.body))
 }
 

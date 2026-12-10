@@ -3523,7 +3523,10 @@ complete the ordinary production privacy, access and operational checks.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it
-      was not seen in a browser. The mobile apps were not changed.
+      was not seen in a browser.
+      - **Done 2026-12-10 (the mobile apps' message):** both apps showed `HTTP 409` for it. Each now has its own error
+      for a `409` with the code `idempotency` and says the activity may already be saved (MOB-7); core tests in both,
+      and both mobile stages pass. Not seen on an emulator, the Simulator or a device.
 - [x] CRM-T344 **The CI step that tests the service against the local matcher must prove it used it (audit, 2026-11-29).**
       `scripts/ci-check.sh test` patched the local matcher in, but with the lock pinning the published 0.2.1 cargo only
       warned "patch ... was not used in the crate graph" and the published crate was tested. Reproduced with

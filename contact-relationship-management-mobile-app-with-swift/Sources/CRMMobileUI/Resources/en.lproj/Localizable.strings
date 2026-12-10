@@ -71,6 +71,7 @@
 "url.hasCredentials" = "Remove the user name and password from the address";
 "url.hasQueryOrFragment" = "Remove the part after ? or # from the address";
 
+"error.maybeDone" = "This may already have been saved. Check the activities of the contact before you send it again.";
 "error.tooManyPages" = "The list is longer than this app can show.";
 "error.unsafeNextLink" = "The server sent a link to another address, so it was not followed.";
 "error.unreadable" = "The server's answer could not be read.";

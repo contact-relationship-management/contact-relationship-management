@@ -206,6 +206,14 @@ class ApiClientTest {
         }
     }
 
+    /** MOB-7: the service still holds the first request, or lost its answer: not an ordinary refusal. */
+    @Test fun aRepeatTheServiceRefusesMayAlreadyBeMade() {
+        route("POST /api/activities", status = 409) { """{"error":"idempotency","description":"the original request made a change"}""" }
+        assertFailsWith<ApiException.MaybeDone> {
+            ApiClient(base) { "t" }.logActivity(ActivityPayload("call", "Rang", "contact", pidA), IdempotencyKey())
+        }
+    }
+
     @Test fun aRetriedWriteReusesItsKey() {
         route("POST /api/activities", status = 201) {
             """{"pid":"$pidB","kind":"call","summary":"Rang","done":false,"occurred_at":"2026-11-01T10:00:00Z","subject_kind":"contact","subject_pid":"$pidA"}"""
