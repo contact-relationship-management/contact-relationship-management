@@ -5,7 +5,7 @@
 
 ## Arquitectura
 
-- **Servicio:** Rust sobre Axum y axa (sqlx 0.9), PostgreSQL 18, Redis para caché,
+- **Servicio:** Rust sobre Axum y axa (sqlx 0.9), PostgreSQL 19, Redis para caché,
   contadores compartidos y propagación del acceso de emergencia. `forbid(unsafe_code)`, clippy
   pedantic. La fuente de verdad del comportamiento es la especificación
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).

@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- Rust 1.100.0 (pinned in `rust-toolchain.toml`); the crates declare a minimum of 1.98 (`rust-version`, two releases back)
-- PostgreSQL 18 (or `podman compose`)
+- Rust 1.100.1 (pinned in `rust-toolchain.toml`); the crates declare a minimum of 1.98 (`rust-version`, two releases back)
+- PostgreSQL 19 (or `podman compose`)
 - Node.js and pnpm, for the front end
 
 ## Try it in one command (demo)

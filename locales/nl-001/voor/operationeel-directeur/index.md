@@ -5,7 +5,7 @@
 
 ## Wat het draaien hiervan vraagt
 
-De dienst is één Rust-proces per replica plus PostgreSQL 18 en Redis; de
+De dienst is één Rust-proces per replica plus PostgreSQL 19 en Redis; de
 front-end is een Node-proces. Beide worden geleverd als geharde containerimages zonder root, met
 basisimages die met een digest zijn vastgezet. Het operationele handboek is
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

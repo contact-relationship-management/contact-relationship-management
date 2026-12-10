@@ -5,7 +5,7 @@
 
 ## Архитектура
 
-- **Сервис:** Rust на Axum и axa (sqlx 0.9), PostgreSQL 18, Redis для кэша, общих счётчиков и распространения
+- **Сервис:** Rust на Axum и axa (sqlx 0.9), PostgreSQL 19, Redis для кэша, общих счётчиков и распространения
   экстренного доступа. `forbid(unsafe_code)`, clippy pedantic. Источник истины о поведении — спецификация
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).
 - **Интерфейс:** SvelteKit 3 / Svelte 5, прокси «бэкенд для фронтенда», чтобы ни один токен не попадал в JavaScript

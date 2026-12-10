@@ -5,7 +5,7 @@
 
 ## Usanifu
 
-- **Huduma:** Rust kwenye Axum na axa (sqlx 0.9), PostgreSQL 18, Redis kwa akiba,
+- **Huduma:** Rust kwenye Axum na axa (sqlx 0.9), PostgreSQL 19, Redis kwa akiba,
   vihesabu vinavyoshirikiwa na usambazaji wa break-glass. `forbid(unsafe_code)`, clippy
   pedantic. Chanzo cha ukweli wa tabia ni maelezo ya kiufundi
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).

@@ -5,7 +5,7 @@
 
 ## Arkitektur
 
-- **Tjänst:** Rust på Axum och axa (sqlx 0.9), PostgreSQL 18, Redis för cache,
+- **Tjänst:** Rust på Axum och axa (sqlx 0.9), PostgreSQL 19, Redis för cache,
   delade räknare och spridning av break-glass. `forbid(unsafe_code)`, clippy
   pedantic. Sanningskälla för beteendet är specifikationen
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).

@@ -5,7 +5,7 @@
 
 ## Apa yang diperlukan untuk menjalankannya
 
-Layanan ini adalah satu proses Rust per replika ditambah PostgreSQL 18 dan Redis; front
+Layanan ini adalah satu proses Rust per replika ditambah PostgreSQL 19 dan Redis; front
 end adalah proses Node. Keduanya dikirim sebagai image kontainer yang diperkeras dan tanpa root,
 dengan image dasar yang dikunci dengan digest. Runbook operasi adalah
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

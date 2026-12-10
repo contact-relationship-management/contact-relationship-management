@@ -91,7 +91,7 @@ Commands assume the container images from the repository's `Containerfile`s.
 
 ## 2. Database
 
-- PostgreSQL 18, TLS required between service and database, a dedicated role
+- PostgreSQL 19, TLS required between service and database, a dedicated role
   with DML only, a separate migration role.
 - **Post-quantum key exchange (CRM-R112):** the service's own connection to the database does **not** offer the hybrid
   yet (CRM-T357, [inventory](../post-quantum-cryptography/inventory.md)). Where that traffic could be recorded, tunnel

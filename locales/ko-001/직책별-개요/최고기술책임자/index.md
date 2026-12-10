@@ -5,7 +5,7 @@
 
 ## 아키텍처
 
-- **서비스:** Axum과 axa(sqlx 0.9) 기반의 Rust, PostgreSQL 18, 캐시, 공유 카운터, 비상 접근 전파를 위한 Redis.
+- **서비스:** Axum과 axa(sqlx 0.9) 기반의 Rust, PostgreSQL 19, 캐시, 공유 카운터, 비상 접근 전파를 위한 Redis.
   `forbid(unsafe_code)`, clippy pedantic. 동작의 기준 원천은 명세입니다
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).
 - **UI:** SvelteKit 3 / Svelte 5, 토큰이 브라우저 JavaScript에 절대 닿지 않도록 하는 backend-for-frontend 프록시, 해시를 쓰는

@@ -5,7 +5,7 @@
 
 ## Arkitektur
 
-- **Tjeneste:** Rust på Axum og axa (sqlx 0.9), PostgreSQL 18, Redis til cache, delte tællere og udbredelse af
+- **Tjeneste:** Rust på Axum og axa (sqlx 0.9), PostgreSQL 19, Redis til cache, delte tællere og udbredelse af
   break-glass. `forbid(unsafe_code)`, clippy pedantic. Kilden til sandhed for adfærd er specifikationen
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).
 - **Brugerflade:** SvelteKit 3 / Svelte 5, en backend-for-frontend-proxy, så intet token nogensinde når browserens

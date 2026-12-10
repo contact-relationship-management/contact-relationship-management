@@ -4,7 +4,7 @@
 
 ## 架構
 
-- **服務：** 基於 axa（Axum、sqlx 0.9）的 Rust，PostgreSQL 18，Redis 用於快取、共享計數器和破玻璃授權的傳播。`forbid(unsafe_code)`，clippy pedantic。行為的權威來源是規範（[index](../../../../spec/index.md)、[architecture](../../../../spec/architecture.md)）。
+- **服務：** 基於 axa（Axum、sqlx 0.9）的 Rust，PostgreSQL 19，Redis 用於快取、共享計數器和破玻璃授權的傳播。`forbid(unsafe_code)`，clippy pedantic。行為的權威來源是規範（[index](../../../../spec/index.md)、[architecture](../../../../spec/architecture.md)）。
 - **UI：** SvelteKit 3 / Svelte 5，採用後端即前端（BFF）代理，因此權杖絕不會進入瀏覽器 JavaScript；使用帶雜湊的嚴格 CSP。
 - **認證：** 離線驗證的 PASETO v4.public，可選 Keycloak；基於屬性的存取控制（讀/寫/刪除/破壞性操作、`mask` 義務、記錄級檢查），來自共享引擎。
 - **稽核：** SHA-256 雜湊鏈，與變更在同一事務中寫入，帶僅追加觸發器，可透過 `GET /api/audits/verify` 驗證。

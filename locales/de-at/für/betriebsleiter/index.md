@@ -5,7 +5,7 @@
 
 ## Was der Betrieb erfordert
 
-Der Dienst ist ein Rust-Prozess je Replikat plus PostgreSQL 18 und Redis; das Front-End ist ein Node-Prozess. Beide
+Der Dienst ist ein Rust-Prozess je Replikat plus PostgreSQL 19 und Redis; das Front-End ist ein Node-Prozess. Beide
 werden als gehärtete Container-Images ohne Root-Rechte ausgeliefert, mit per Digest festgelegten Basis-Images. Das
 Betriebshandbuch ist [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
 

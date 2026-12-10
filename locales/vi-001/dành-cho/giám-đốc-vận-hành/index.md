@@ -5,7 +5,7 @@
 
 ## Vận hành cái này cần gì
 
-Dịch vụ là một tiến trình Rust cho mỗi bản sao, cùng PostgreSQL 18 và Redis; phần giao diện là một tiến trình Node. Cả
+Dịch vụ là một tiến trình Rust cho mỗi bản sao, cùng PostgreSQL 19 và Redis; phần giao diện là một tiến trình Node. Cả
 hai được phát hành dưới dạng image container đã được gia cố, không chạy bằng root, với các image cơ sở được ghim theo
 digest. Sổ tay vận hành là
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

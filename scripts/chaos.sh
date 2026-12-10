@@ -109,7 +109,7 @@ podman rm -f "${PG}" "${RD}" "${REPLICA}" >/dev/null 2>&1
 podman network rm "${NET}" >/dev/null 2>&1
 podman network create "${NET}" >/dev/null
 podman run -d --name "${PG}" --network "${NET}" -p "${PG_PORT}:5432" -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=chaos docker.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5 >/dev/null
+  -e POSTGRES_DB=chaos docker.io/library/postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa >/dev/null
 podman run -d --name "${RD}" -p "${RD_PORT}:6379" docker.io/library/redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537 >/dev/null
 wait_for 40 podman exec "${PG}" pg_isready -U postgres -d chaos || { echo "postgres did not start"; exit 2; }
 sleep 2
@@ -290,7 +290,7 @@ say "failover: the primary dies and a streaming replica is promoted"
 podman exec "${PG}" sh -c 'echo "host replication all all scram-sha-256" >>"$PGDATA/pg_hba.conf"' >/dev/null
 sql "SELECT pg_reload_conf()" >/dev/null
 podman run -d --name "${REPLICA}" --network "${NET}" -p "${REPLICA_PORT}:5432" -e PGPASSWORD=postgres --user postgres \
-  --entrypoint sh docker.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5 \
+  --entrypoint sh docker.io/library/postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa \
   -c 'pg_basebackup -h crm-chaos-pg -U postgres -D "$PGDATA" -R -X stream && exec postgres' >/dev/null
 rsql() { podman exec "${REPLICA}" psql -U postgres -d chaos -Atc "$1"; }
 check "a streaming replica starts and is in recovery" wait_for 60 bash -c "[[ \"\$(podman exec ${REPLICA} psql -U postgres -d chaos -Atc 'select pg_is_in_recovery()' 2>/dev/null)\" == t ]]"

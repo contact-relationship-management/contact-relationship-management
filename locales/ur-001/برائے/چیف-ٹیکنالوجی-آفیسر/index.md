@@ -5,7 +5,7 @@
 
 ## فن تعمیر
 
-- **سروس:** Axum اور axa (sqlx 0.9) پر Rust، PostgreSQL 18، کیش، مشترک کاؤنٹرز اور بریک گلاس کی ترسیل کے لیے Redis۔
+- **سروس:** Axum اور axa (sqlx 0.9) پر Rust، PostgreSQL 19، کیش، مشترک کاؤنٹرز اور بریک گلاس کی ترسیل کے لیے Redis۔
   `forbid(unsafe_code)`، clippy pedantic۔ رویے کا بنیادی ماخذ تصریح ہے
   ([index](../../../../spec/index.md)، [architecture](../../../../spec/architecture.md))۔
 - **UI:** SvelteKit 3 / Svelte 5، بیک اینڈ فار فرنٹ اینڈ پراکسی تاکہ کوئی ٹوکن براؤزر JavaScript تک نہ پہنچے، ہیشز کے ساتھ سخت CSP۔

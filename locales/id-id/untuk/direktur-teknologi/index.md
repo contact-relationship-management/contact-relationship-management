@@ -5,7 +5,7 @@
 
 ## Arsitektur
 
-- **Layanan:** Rust di atas Axum dan axa (sqlx 0.9), PostgreSQL 18, Redis untuk cache,
+- **Layanan:** Rust di atas Axum dan axa (sqlx 0.9), PostgreSQL 19, Redis untuk cache,
   penghitung bersama, dan propagasi break-glass. `forbid(unsafe_code)`, clippy
   pedantic. Sumber kebenaran perilaku adalah spesifikasi
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).

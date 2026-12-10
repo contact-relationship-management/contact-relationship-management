@@ -5,7 +5,7 @@
 
 ## 運用に必要なもの
 
-サービスは、レプリカごとに 1 つの Rust プロセスと、PostgreSQL 18 および Redis で構成されます。フロントエンドは
+サービスは、レプリカごとに 1 つの Rust プロセスと、PostgreSQL 19 および Redis で構成されます。フロントエンドは
 Node プロセスです。どちらも、ダイジェストで固定されたベースイメージを用いた、堅牢化された非 root の
 コンテナイメージとして提供されます。運用ランブックは
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md) です。

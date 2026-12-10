@@ -5,7 +5,7 @@
 
 ## Architektur
 
-- **Dienst:** Rust auf Axum und axa (sqlx 0.9), PostgreSQL 18, Redis für Cache, gemeinsame Zähler und die Verbreitung
+- **Dienst:** Rust auf Axum und axa (sqlx 0.9), PostgreSQL 19, Redis für Cache, gemeinsame Zähler und die Verbreitung
   von Break-glass. `forbid(unsafe_code)`, clippy pedantic. Maßgeblich für das Verhalten ist die Spezifikation
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).
 - **Oberfläche:** SvelteKit 3 / Svelte 5, ein Backend-for-Frontend-Proxy, sodass kein Token je JavaScript des Browsers

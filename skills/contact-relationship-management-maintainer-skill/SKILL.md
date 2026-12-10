@@ -43,7 +43,7 @@ coverage mobile-swift mobile-kotlin`. `all` skips `mutants`, `bench` and the mob
 
 ```bash
 scripts/ci-check.sh fmt && scripts/ci-check.sh clippy && scripts/ci-check.sh test
-scripts/ci-services.sh run test-db      # PostgreSQL 18 + Redis 8 on free ports, stopped afterwards
+scripts/ci-services.sh run test-db      # PostgreSQL 19 + Redis 8 on free ports, stopped afterwards
 scripts/ci-services.sh run coverage     # needs the same services
 ```
 

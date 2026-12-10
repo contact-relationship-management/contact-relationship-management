@@ -5,7 +5,7 @@
 
 ## ما يتطلبه التشغيل
 
-الخدمة عملية Rust واحدة لكل نسخة (replica) إضافةً إلى PostgreSQL 18 وRedis؛ أما الواجهة
+الخدمة عملية Rust واحدة لكل نسخة (replica) إضافةً إلى PostgreSQL 19 وRedis؛ أما الواجهة
 الأمامية فعملية Node. وتُسلَّم كلتاهما في صور حاويات مُحصَّنة تعمل بمستخدم غير جذر، وصورها
 الأساسية مثبَّتة بالبصمة (digest). دليل التشغيل هو
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

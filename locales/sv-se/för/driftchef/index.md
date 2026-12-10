@@ -5,7 +5,7 @@
 
 ## Vad det krävs för att driva detta
 
-Tjänsten är en Rust-process per replika plus PostgreSQL 18 och Redis; front end
+Tjänsten är en Rust-process per replika plus PostgreSQL 19 och Redis; front end
 är en Node-process. Båda levereras som härdade containeravbilder utan root,
 med basavbilder låsta med digest. Driftsmanualen är
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

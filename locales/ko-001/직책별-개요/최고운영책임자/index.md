@@ -5,7 +5,7 @@
 
 ## 이것을 운영하는 데 필요한 것
 
-서비스는 복제본당 하나의 Rust 프로세스에 PostgreSQL 18과 Redis를 더한 것이며, 프런트엔드는 Node 프로세스입니다. 둘 다
+서비스는 복제본당 하나의 Rust 프로세스에 PostgreSQL 19과 Redis를 더한 것이며, 프런트엔드는 Node 프로세스입니다. 둘 다
 기본 이미지를 다이제스트로 고정한, 보안이 강화된 비루트 컨테이너 이미지로 제공됩니다. 운영 런북은
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md)입니다.
 

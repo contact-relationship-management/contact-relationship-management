@@ -5,7 +5,7 @@
 
 ## Ce qu'exige l'exploitation
 
-Le service est un processus Rust par réplique, plus PostgreSQL 18 et Redis ; l'interface
+Le service est un processus Rust par réplique, plus PostgreSQL 19 et Redis ; l'interface
 est un processus Node. Les deux sont livrés sous forme d'images de conteneur durcies, sans
 privilèges root, avec des images de base épinglées par empreinte. Le guide d'exploitation est
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

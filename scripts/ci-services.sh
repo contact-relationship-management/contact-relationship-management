@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PostgreSQL 18 and Redis for `scripts/ci-check.sh test-db` and `all` on this machine (CRM-T186).
+# PostgreSQL 19 and Redis for `scripts/ci-check.sh test-db` and `all` on this machine (CRM-T186).
 #
 #   scripts/ci-services.sh run all            # start them, run the stages, always stop them
 #   scripts/ci-services.sh run test-db

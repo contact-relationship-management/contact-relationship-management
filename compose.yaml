@@ -16,7 +16,7 @@
 # only; the SvelteKit front end is run from its own directory (INSTALL.md).
 services:
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: docker.io/library/postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

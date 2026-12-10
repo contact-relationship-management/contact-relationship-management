@@ -5,7 +5,7 @@
 
 ## Kiến trúc
 
-- **Dịch vụ:** Rust trên Axum và axa (sqlx 0.9), PostgreSQL 18, Redis cho bộ nhớ đệm,
+- **Dịch vụ:** Rust trên Axum và axa (sqlx 0.9), PostgreSQL 19, Redis cho bộ nhớ đệm,
   bộ đếm dùng chung và lan truyền break-glass. `forbid(unsafe_code)`, clippy
   pedantic. Nguồn chân lý về hành vi là đặc tả
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).

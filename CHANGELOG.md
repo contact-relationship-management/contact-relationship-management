@@ -11,6 +11,24 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- PostgreSQL 19 replaces 18 everywhere it is pinned: `compose.yaml`, `compose.test.yaml`, the GitHub Actions and
+  Woodpecker database services, and the chaos, image-smoke and migrate-with-data scripts, each by digest. The demo keeps
+  its database in `tmpfs`, so nothing needs migrating; a deployment on 18 upgrades its server with `pg_upgrade` or a
+  dump and restore before it uses these files. The database tests ran on 19.0.
+- Rust 1.100.1 (`rust-toolchain.toml`); the crates still declare 1.98.
+- `jsonschema` 0.65 in the service; the matcher's lock drops the yanked `serde` 1.0.229 for 1.0.228. Front end and
+  site: Lily `themes` 0.10, `svelte-picker-bar` 0.11, `svelte-theme-picker` 0.6, `svelte-locale-translations` 0.7,
+  `@vitest/coverage-v8` 5.1.2, `marked` 18.3. The site stays on TypeScript 6: `svelte-check` fails to load 7.
+- Actions: `cosign-installer` 4.1.4, `codeql-action` 4.39.5, `install-action` 2.90.11, by commit SHA.
+- `serde_json` 1.0.157 in the service, for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- **Not yet fixed:** `lettre` 0.11.25 has five advisories (RUSTSEC-2026-0665 to RUSTSEC-2026-0669, among them SMTP
+  command and header injection); 0.11.26 fixes them but is inside the two-day publish-age window until 2026-12-11
+  (CRM-T400). The `supply-chain` stage fails until then.
+- `serde` 1.0.230 is inside the two-day publish-age window, so the service's lock still holds the yanked 1.0.229
+  (`axum-test` 21.1 asks for it); `cargo update` across the whole lock is refused until then.
+
 ## [0.4.0] — 2026-11-30
 
 ### Changed

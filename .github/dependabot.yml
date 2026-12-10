@@ -64,6 +64,10 @@ updates:
     groups:
       npm-site:
         patterns: ["*"]
+    ignore:
+      # svelte-check 4.7 cannot load TypeScript 7 (2026-12-10); stay on 6 until it can.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

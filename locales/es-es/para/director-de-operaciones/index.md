@@ -5,7 +5,7 @@
 
 ## Qué implica operarlo
 
-El servicio es un proceso de Rust por réplica, más PostgreSQL 18 y Redis; la
+El servicio es un proceso de Rust por réplica, más PostgreSQL 19 y Redis; la
 interfaz es un proceso de Node. Ambos se distribuyen como imágenes de contenedor endurecidas, sin privilegios de root,
 con imágenes base fijadas por resumen criptográfico. El manual de operaciones es
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

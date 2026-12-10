@@ -4,7 +4,7 @@
 
 ## 运行它需要什么
 
-服务由每个副本一个 Rust 进程，加上 PostgreSQL 18 和 Redis 组成；前端是一个 Node 进程。两者都以加固的非 root 容器镜像交付，基础镜像按摘要（digest）固定。运维手册见 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md)。
+服务由每个副本一个 Rust 进程，加上 PostgreSQL 19 和 Redis 组成；前端是一个 Node 进程。两者都以加固的非 root 容器镜像交付，基础镜像按摘要（digest）固定。运维手册见 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md)。
 
 ## 规划时需要了解的运行事实
 

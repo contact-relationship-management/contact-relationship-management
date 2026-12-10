@@ -5,7 +5,7 @@
 
 ## Hvad det kræver at køre dette
 
-Tjenesten er én Rust-proces pr. replika plus PostgreSQL 18 og Redis; brugerfladen er en Node-proces. Begge leveres som
+Tjenesten er én Rust-proces pr. replika plus PostgreSQL 19 og Redis; brugerfladen er en Node-proces. Begge leveres som
 hærdede containerbilleder uden root, med basisbilleder fastlåst med digest. Driftshåndbogen er
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
 

@@ -5,7 +5,7 @@
 
 ## Kinachohitajika kuiendesha
 
-Huduma ni mchakato mmoja wa Rust kwa kila nakala pamoja na PostgreSQL 18 na Redis; sehemu ya mbele
+Huduma ni mchakato mmoja wa Rust kwa kila nakala pamoja na PostgreSQL 19 na Redis; sehemu ya mbele
 ni mchakato wa Node. Zote mbili husafirishwa kama taswira za kontena zilizoimarishwa, zisizo za root,
 zenye taswira za msingi zilizobanwa kwa digest. Mwongozo wa uendeshaji ni
 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).

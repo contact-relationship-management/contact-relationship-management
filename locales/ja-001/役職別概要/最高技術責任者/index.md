@@ -5,7 +5,7 @@
 
 ## アーキテクチャ
 
-- **サービス:** Axum と axa(sqlx 0.9)上の Rust、PostgreSQL 18、キャッシュ、共有カウンター、ブレークグラスの
+- **サービス:** Axum と axa(sqlx 0.9)上の Rust、PostgreSQL 19、キャッシュ、共有カウンター、ブレークグラスの
   伝播のための Redis。`forbid(unsafe_code)`、clippy pedantic。動作の根拠となる情報源は仕様です
   ([index](../../../../spec/index.md)、[architecture](../../../../spec/architecture.md))。
 - **UI:** SvelteKit 3 / Svelte 5。トークンがブラウザーの JavaScript に届くことのないバックエンド・フォー・

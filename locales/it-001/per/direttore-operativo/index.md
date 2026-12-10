@@ -5,7 +5,7 @@
 
 ## Che cosa serve per farlo funzionare
 
-Il servizio è un processo Rust per ogni replica più PostgreSQL 18 e Redis; il front end è un processo Node. Entrambi
+Il servizio è un processo Rust per ogni replica più PostgreSQL 19 e Redis; il front end è un processo Node. Entrambi
 sono distribuiti come immagini di container rafforzate, non root, con immagini di base fissate per digest. Il runbook
 operativo è [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
 

@@ -4,7 +4,7 @@
 
 ## Beth sydd ei angen i'w rhedeg
 
-Un broses Rust fesul replica yw'r gwasanaeth, ynghyd â PostgreSQL 18 a Redis; proses Node yw'r parth blaen. Mae'r ddau yn cael eu cyflenwi fel delweddau cynhwysydd caledu, nad ydynt yn rhedeg fel root, gyda delweddau sylfaen wedi'u pinio yn ôl crynodeb (digest). Y llawlyfr gweithrediadau yw [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
+Un broses Rust fesul replica yw'r gwasanaeth, ynghyd â PostgreSQL 19 a Redis; proses Node yw'r parth blaen. Mae'r ddau yn cael eu cyflenwi fel delweddau cynhwysydd caledu, nad ydynt yn rhedeg fel root, gyda delweddau sylfaen wedi'u pinio yn ôl crynodeb (digest). Y llawlyfr gweithrediadau yw [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
 
 ## Ffeithiau gweithredol i gynllunio o'u cwmpas
 

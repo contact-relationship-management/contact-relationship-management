@@ -19,7 +19,7 @@ repository, or the **deployer**.
 | Administration: SSH, VPN, backups in transit | the deployer's | not set by this repository | possibly | deployer |
 
 **The database hop.** Since `axa` 0.25 (2026-12-06) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
-`DB_URL`, and the server needs `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 with OpenSSL 3.5
+`DB_URL`, and the server needs `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 or later (19 here) with OpenSSL 3.5
 or later; its default does not offer the hybrid. The compose files here run the database without TLS and are for
 synthetic data.
 

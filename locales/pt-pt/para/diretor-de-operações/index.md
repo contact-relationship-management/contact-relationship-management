@@ -5,7 +5,7 @@
 
 ## O que é preciso para operar isto
 
-O serviço é um processo Rust por réplica, mais PostgreSQL 18 e Redis; o front-end é um processo Node. Ambos são
+O serviço é um processo Rust por réplica, mais PostgreSQL 19 e Redis; o front-end é um processo Node. Ambos são
 distribuídos como imagens de contêiner reforçadas, sem root, com imagens base fixadas por digest. O manual de operações
 é [operations-runbook.md](../../../../spec/compliance/operations-runbook.md).
 

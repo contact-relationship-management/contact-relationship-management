@@ -11,7 +11,7 @@ adds its spec detail here in the same PR as the code.
 ## Stack
 
 Per [architecture](../../spec/architecture.md):
-Rust 2024, Axum, axa, and sqlx, PostgreSQL 18, crate-root
+Rust 2024, Axum, axa, and sqlx, PostgreSQL 19, crate-root
 `migrations/` (sqlx), conventional `src/controllers/` layout, pure
 `src/rules/` core, Postgres-queue background jobs (campaign send,
 notification sweep), stub-first upstream clients, offline PASETO + ABAC,

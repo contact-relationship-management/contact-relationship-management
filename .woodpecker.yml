@@ -8,7 +8,7 @@ variables:
 
 services:
   - name: postgres
-    image: postgres:18@sha256:979bccfde35445db618c65107d27d08c6c21339d8dc3ad4c830c6633947be0e4
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

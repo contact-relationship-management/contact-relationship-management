@@ -12,7 +12,7 @@ Entry point for AI coding agents at the repository root. Five projects live here
 | iOS app (Swift, SwiftUI, Lily for Swift) | `contact-relationship-management-mobile-app-with-swift` | [AGENTS.md](contact-relationship-management-mobile-app-with-swift/AGENTS.md) |
 | Android app (Kotlin, Jetpack Compose, Lily for Kotlin) | `contact-relationship-management-mobile-app-with-kotlin` | [AGENTS.md](contact-relationship-management-mobile-app-with-kotlin/AGENTS.md) |
 
-Rust 1.100.0 (pinned in `rust-toolchain.toml`; the crates declare `rust-version = "1.98"`, two releases back), Node 26, pnpm,
+Rust 1.100.1 (pinned in `rust-toolchain.toml`; the crates declare `rust-version = "1.98"`, two releases back), Node 26, pnpm,
 Podman. The mobile apps need Xcode 16 or later (Swift 6) or a JDK 17+ with the Android SDK; Lily for Swift and Kotlin is fetched
 at a pinned commit by `scripts/fetch-lily.sh` ([spec/mobile-apps](spec/mobile-apps/index.md), CRM-D28).
 
@@ -51,7 +51,7 @@ being pushed; `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push` ski
 scripts/ci-check.sh fmt && scripts/ci-check.sh clippy && scripts/ci-check.sh test
 scripts/ci-check.sh lint            # typos, zizmor, rumdl
 python3 scripts/check-actions-pinned.py
-# database tests need PostgreSQL 18 and Redis 8; this starts them on free ports and stops them afterwards
+# database tests need PostgreSQL 19 and Redis 8; this starts them on free ports and stops them afterwards
 scripts/ci-services.sh run test-db
 ```
 

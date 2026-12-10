@@ -32,13 +32,13 @@ with no version in the path; the version is a header.
 
 | Part | Directory | Start |
 | --- | --- | --- |
-| Service | `contact-relationship-management-service-with-rust` | `cargo build`; tests need PostgreSQL 18 and Redis 8 |
+| Service | `contact-relationship-management-service-with-rust` | `cargo build`; tests need PostgreSQL 19 and Redis 8 |
 | Web client | `contact-relationship-management-ui-with-svelte` | `pnpm install`, then the dev server (see its `AGENTS.md`) |
 | iOS | `contact-relationship-management-mobile-app-with-swift` | Xcode 16+, `scripts/fetch-lily.sh` first |
 | Android | `contact-relationship-management-mobile-app-with-kotlin` | JDK 17+, Android SDK, `scripts/fetch-lily.sh` first |
 | Matcher | `contact-relationship-management-matcher-with-rust` | pure library for duplicate matching |
 
-Prerequisites: Rust 1.100.0 (`rust-toolchain.toml`), Node 26, pnpm, Podman. Full steps: `INSTALL.md`.
+Prerequisites: Rust 1.100.1 (`rust-toolchain.toml`), Node 26, pnpm, Podman. Full steps: `INSTALL.md`.
 
 ## Configure
 

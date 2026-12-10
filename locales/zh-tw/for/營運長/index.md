@@ -4,7 +4,7 @@
 
 ## 執行它需要什麼
 
-服務由每個副本一個 Rust 行程，加上 PostgreSQL 18 和 Redis 組成；前端是一個 Node 行程。兩者都以加固的非 root 容器映象交付，基礎映象按摘要（digest）固定。維運手冊見 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md)。
+服務由每個副本一個 Rust 行程，加上 PostgreSQL 19 和 Redis 組成；前端是一個 Node 行程。兩者都以加固的非 root 容器映象交付，基礎映象按摘要（digest）固定。維運手冊見 [operations-runbook.md](../../../../spec/compliance/operations-runbook.md)。
 
 ## 規劃時需要了解的執行事實
 

@@ -5,7 +5,7 @@
 
 ## Architectuur
 
-- **Dienst:** Rust op Axum en axa (sqlx 0.9), PostgreSQL 18, Redis voor cache,
+- **Dienst:** Rust op Axum en axa (sqlx 0.9), PostgreSQL 19, Redis voor cache,
   gedeelde tellers en verspreiding van break-glass. `forbid(unsafe_code)`, clippy
   pedantic. De bron van waarheid voor gedrag is de specificatie
   ([index](../../../../spec/index.md), [architecture](../../../../spec/architecture.md)).
