@@ -20,8 +20,8 @@ subproject keeps a detailed changelog:
 - Rust 1.100.1 (`rust-toolchain.toml`); the crates still declare 1.98.
 - `jsonschema` 0.65 in the service; the matcher's lock drops the yanked `serde` 1.0.229 for 1.0.228. Front end and
   site: Lily `themes` 0.10, `svelte-picker-bar` 0.11, `svelte-theme-picker` 0.6, `svelte-locale-translations` 0.7,
-  `@vitest/coverage-v8` 5.1.2, `marked` 18.3. The site stays on TypeScript 6: `svelte-check` fails to load 7.
-- Actions: `cosign-installer` 4.1.4, `codeql-action` 4.39.5, `install-action` 2.90.11, by commit SHA.
+  `@vitest/coverage-v8` 5.1.2, `marked` 18.4. The site stays on TypeScript 6: `svelte-check` fails to load 7.
+- Actions: `cosign-installer` 4.1.4, `codeql-action` 4.39.5, `install-action` 2.90.12, `setup-node` 7.2.0, by commit SHA.
 - `serde_json` 1.0.157 in the service, for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
 - **Not yet fixed:** `lettre` 0.11.25 has five advisories (RUSTSEC-2026-0665 to RUSTSEC-2026-0669, among them SMTP
   command and header injection); 0.11.26 fixes them but is inside the two-day publish-age window until 2026-12-11
