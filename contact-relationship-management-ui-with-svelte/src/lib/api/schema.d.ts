@@ -20608,6 +20608,8 @@ export interface components {
             sentiment: {
                 [key: string]: number;
             };
+            /** @description The IANA zone the months of `per_recorder_month` are counted in: the organization's. */
+            time_zone: string;
             /** Format: uint */
             touches: number;
             /** Format: int64 */

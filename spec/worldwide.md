@@ -320,7 +320,7 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 | Dashboard and campaign conversions by closing day (`dashboards.rs`, `campaign.rs`) | Organization | No | **Gap:** name the zone |
 | Attribution by closing day (`attribution.rs`) | Organization | No | **Gap:** name the zone |
 | Knowledge-base deflection (`kb.rs`) | Organization | No | **Gap:** name the zone |
-| Engagement by recorder and month (`insights/rollup.rs`) | **UTC** | No | **Gap:** not the organization's month, and the answer does not say UTC |
+| Engagement by recorder and month (`insights/rollup.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10; it was UTC and unnamed |
 | An insight window given as dates (`insights/mod.rs`, `parse_instant`) | **UTC** days | No | **Gap:** a date bound is read as a UTC day, not the caller's or the organization's |
 
 ### The clients

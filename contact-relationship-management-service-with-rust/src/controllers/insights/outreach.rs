@@ -51,6 +51,8 @@ pub(crate) struct EngagementView {
     window_days: i64,
     touches: usize,
     per_recorder_month: std::collections::BTreeMap<String, usize>,
+    /// The IANA zone the months of `per_recorder_month` are counted in: the organization's.
+    time_zone: String,
     per_kind: std::collections::BTreeMap<String, usize>,
     sentiment: std::collections::BTreeMap<String, usize>,
     note: &'static str,
@@ -270,7 +272,10 @@ pub(super) async fn engagement(
     let window = days_or(query.days, 90)?;
     let now = crate::clock::now();
     let since = now.checked_sub_days(window).or_overflow("since")?;
-    let groups = super::rollup::engagement_counts(crate::db::pool(&ctx), since, now).await?;
+    // A month is the organization's (CRM-R117): one total for readers in several zones.
+    let calendar = crate::controllers::organization::periods(crate::db::pool(&ctx)).await?;
+    let zone = crate::rules::periods::zone_name(&calendar.zone).to_string();
+    let groups = super::rollup::engagement_counts(crate::db::pool(&ctx), since, now, &zone).await?;
     let mut per_recorder_month: std::collections::BTreeMap<String, usize> =
         std::collections::BTreeMap::new();
     let mut per_kind: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -307,6 +312,7 @@ pub(super) async fn engagement(
             window_days: window,
             touches: total,
             per_recorder_month,
+            time_zone: zone,
             per_kind,
             sentiment,
             note: "sentiment counts recorded declarations only; unrecorded stays unrecorded",

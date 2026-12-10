@@ -308,3 +308,68 @@ async fn a_contact_page_cuts_its_lists_at_200_and_says_so() {
     })
     .await;
 }
+
+/// CRM-R117: a touch is counted in the organization's month, not UTC's, and the answer names
+/// the zone. An hour before the latest start of a UTC month is the month before in UTC and,
+/// fourteen hours ahead in Kiritimati, already the month itself.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn engagement_months_are_the_organization_s_and_the_answer_names_the_zone() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (at, utc_month, local_month): (String, String, String) = sqlx::query_as(
+            "SELECT to_char(b - interval '1 hour', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), \
+                    to_char(b - interval '1 hour', 'YYYY-MM'), to_char(b, 'YYYY-MM') \
+             FROM (SELECT date_trunc('month', now() AT TIME ZONE 'UTC') AS b) AS boundary",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_ne!(utc_month, local_month);
+        let contact = request
+            .post("/api/contacts")
+            .json(&json!({ "person_ref": a_person(), "display_name": "Zone Month" }))
+            .await
+            .json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let recorder = a_user();
+        request
+            .post("/api/activities")
+            .json(
+                &json!({ "subject_kind": "contact", "subject_pid": contact, "kind": "call",
+                           "summary": "month fixture", "occurred_at": at,
+                           "actor_ref": recorder }),
+            )
+            .await
+            .assert_status_ok();
+
+        let utc: Value = request.get("/api/insights/engagement?days=90").await.json();
+        assert_eq!(utc["time_zone"], "UTC");
+        assert_eq!(
+            utc["per_recorder_month"][format!("{recorder} {utc_month}")],
+            1,
+            "{utc}"
+        );
+
+        request
+            .put("/api/settings/organization")
+            .json(&json!({ "time_zone": "Pacific/Kiritimati", "fiscal_year_start_month": 1 }))
+            .await
+            .assert_status_ok();
+        let local: Value = request.get("/api/insights/engagement?days=90").await.json();
+        assert_eq!(local["time_zone"], "Pacific/Kiritimati");
+        assert_eq!(
+            local["per_recorder_month"][format!("{recorder} {local_month}")],
+            1,
+            "{local}"
+        );
+        assert!(
+            local["per_recorder_month"][format!("{recorder} {utc_month}")].is_null(),
+            "{local}"
+        );
+    })
+    .await;
+}

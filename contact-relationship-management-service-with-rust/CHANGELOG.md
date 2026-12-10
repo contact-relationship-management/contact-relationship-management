@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `GET /api/insights/engagement` counts a touch in the organization's month, not UTC's, and its answer has `time_zone`, the zone the months are counted in (CRM-R117, CRM-T383). With the organization's zone left at UTC nothing changes; otherwise a touch near the start or end of a month can move to the neighbouring month.
 - `axa` 0.25.0. Every TLS connection of the service, **the database included**, now uses `aws-lc-rs` and offers the post-quantum hybrid first (CRM-T357). The database server must offer it too. `ring` is still built, through the token libraries.
 - A campaign send lost with its worker now waits as `needs_review` in the job queue table instead of being marked failed; run the campaign again to continue. Nothing in the service shows or clears the waiting job (CRM-T384). At start-up the queue adds `safe_to_repeat` on `axa_queue` and creates the append-only `axa_job_acts` table and triggers.
 - `/api/workflows` is for admin and service callers only, reads and dry runs included (CRM-R40): a rule can reassign owners and change records without a per-record check. Before, write access could save one and anyone could read the list. **A client that managed workflows with write access now gets `403`.**

@@ -48,7 +48,7 @@ pub(super) async fn touches(pool: &PgPool) -> Result<Vec<Touch>> {
 pub(super) struct EngagementCount {
     /// Who recorded them, if anyone.
     pub actor_ref: Option<String>,
-    /// The month they happened in, `YYYY-MM` (UTC).
+    /// The month they happened in, `YYYY-MM`, in the zone asked for.
     pub month: String,
     /// `call`, `email`, ….
     pub kind: String,
@@ -59,21 +59,24 @@ pub(super) struct EngagementCount {
 }
 
 /// Live activities that happened between `since` and `until`, inclusive,
-/// grouped by recorder, month, kind and sentiment.
+/// grouped by recorder, month, kind and sentiment. The month is the one in `zone`, an IANA name
+/// bound as a value (CRM-R117).
 pub(super) async fn engagement_counts(
     pool: &PgPool,
     since: Timestamp,
     until: Timestamp,
+    zone: &str,
 ) -> Result<Vec<EngagementCount>> {
     Ok(sqlx::query_as!(
         EngagementCount,
-        "SELECT actor_ref, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM') AS \"month!\", \
+        "SELECT actor_ref, to_char(occurred_at AT TIME ZONE $3, 'YYYY-MM') AS \"month!\", \
                 kind, sentiment, COUNT(*) AS \"count!\" \
          FROM activities \
          WHERE deleted_at IS NULL AND occurred_at >= $1 AND occurred_at <= $2 \
          GROUP BY 1, 2, 3, 4",
         since,
         until,
+        zone,
     )
     .fetch_all(pool)
     .await?)

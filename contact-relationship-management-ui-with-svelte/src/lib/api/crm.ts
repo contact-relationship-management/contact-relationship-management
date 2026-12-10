@@ -1271,6 +1271,8 @@ export function engagementWorkload(
   window_days: number;
   touches: number;
   per_recorder_month: Record<string, number>;
+  /** The IANA zone the months above are counted in: the organization's. */
+  time_zone?: string;
   per_kind: Record<string, number>;
   sentiment: Record<string, number>;
   note: string;

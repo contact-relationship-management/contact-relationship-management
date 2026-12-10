@@ -3847,6 +3847,10 @@ Assessment, 2026-12-04:
       - **Done 2026-12-10 (the list):** every date with no time, schedule and figure by day or month in the service,
       with the zone that decides it and what CRM-R117 still asks, is in `spec/worldwide.md`. Read from the migrations
       and the source; nothing was run in two zones, and the web UI's pages were not read one by one.
+      - **Done 2026-12-10 (engagement months):** `GET /api/insights/engagement` counted months in UTC and did not say
+      so. It counts them in the organization's zone and names it (`time_zone`); a request test puts a touch an hour
+      before a UTC month starts and reads it in that month for UTC and in the next for Kiritimati. One zone and one
+      boundary; no change of summer time was tried.
       - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
       follows one zone's hours; the quota, attribution, dashboard and deflection answers do not name the zone they were
