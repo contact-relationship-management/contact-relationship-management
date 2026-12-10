@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE campaigns SET status = 'running' WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction",
+  "query": "UPDATE campaigns SET status = 'running' WHERE id = $1 AND status = 'scheduled' AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction",
   "describe": {
     "columns": [
       {
@@ -264,5 +264,5 @@
       true
     ]
   },
-  "hash": "fcd655b16e2e340804e1009100a0adda70940ba519836ab58d23195cf431a58a"
+  "hash": "43e6bc0de31847f5d16b6d7d9b45546a68ffa26142f788ff1709d8241a8326bf"
 }

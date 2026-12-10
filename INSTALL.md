@@ -67,8 +67,11 @@ With a real sender, `POST /api/campaigns/{pid}/run` checks the campaign and
 hands the sending to a background job, answering `202` while it runs (`200`
 once complete). In production, `workers.mode` is `BackgroundQueue` (jobs are
 kept in PostgreSQL), so run a worker: `cargo run -- start --all`
-in development, or a separate `start --worker` process. A campaign whose
-remaining sends all fail stops (stays `running`); call `run` again to resume.
+in development, or a separate `start --worker` process. A job goes on
+while contacts it has not tried remain; when only failed sends are left it stops
+(the campaign stays `running`), and `run` again resumes it. Cancelling a
+campaign stops the job at its next message: one already being handed to the
+provider at that moment can still go.
 Simulated mode, and the test configuration, still finish inside the request.
 
 `POST /api/nurture/advance` mails due nurture steps through the same sender;

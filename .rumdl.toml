@@ -1,10 +1,16 @@
 # Markdown lint (CRM-T94). The prose is written as one paragraph per line, so line length is
-# not checked; inline HTML is used on purpose in a few pages. Relative links that leave the
-# repository point at sibling projects of the author's workspace, which this check cannot see.
+# not checked; inline HTML is used on purpose in a few pages. Relative links are checked (MD057,
+# CRM-T405) except in the three spec pages named below, whose `../../` links point at sibling
+# projects of the author's workspace, which this check cannot see.
 # `CLAUDE.md` is the one line `@AGENTS.md` (Claude Code's include), so it has no heading.
 # The templates under spec/special-files-for-public-repos are copied from elsewhere as they are.
 # `.git` holds the pre-push and nightly worktrees (`ci-gate`, `ci-nightly`), whole checkouts
 # where the paths above do not match.
 [global]
-disable = ["MD013", "MD033", "MD057"]
+disable = ["MD013", "MD033"]
 exclude = [".git", "spec/special-files-for-public-repos", "CLAUDE.md"]
+
+[per-file-ignores]
+"spec/auth.md" = ["MD057"]
+"spec/index.md" = ["MD057"]
+"spec/integrations.md" = ["MD057"]

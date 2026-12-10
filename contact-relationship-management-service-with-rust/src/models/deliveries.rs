@@ -50,20 +50,52 @@ pub async fn ensure_rows(
     campaign_pid: Uuid,
     contacts: &[Uuid],
 ) -> Result<()> {
-    for contact_pid in contacts {
-        sqlx::query!(
-            "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid) \
-             VALUES ($1, $2, $3) \
-             ON CONFLICT (campaign_pid, contact_pid) WHERE superseded_by_merge_pid IS NULL \
-             DO NOTHING",
-            Uuid::new_v4(),
-            campaign_pid,
-            contact_pid,
-        )
-        .execute(&mut *conn)
-        .await?;
-    }
+    // One statement for the whole audience, whatever its size (CRM-T399).
+    sqlx::query!(
+        "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid) \
+         SELECT gen_random_uuid(), $1, contact_pid FROM UNNEST($2::uuid[]) AS audience (contact_pid) \
+         ON CONFLICT (campaign_pid, contact_pid) WHERE superseded_by_merge_pid IS NULL \
+         DO NOTHING",
+        campaign_pid,
+        contacts,
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(())
+}
+
+/// Give back claims that were not handed to the provider, because the campaign stopped running
+/// (CRM-T394). Only rows still `sending` change: one already settled keeps its outcome.
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn release<'e>(db: impl PgExecutor<'e>, ids: &[i32]) -> Result<()> {
+    sqlx::query!(
+        "UPDATE email_deliveries SET state = 'pending', \
+           error = 'released: the campaign was not running at the hand-off', updated_at = now() \
+         WHERE id = ANY($1) AND state = 'sending'",
+        ids,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// How many rows have not been tried in this run: `pending` ones. A run goes on while there are
+/// any; rows that failed, had no address or were suppressed wait for a later run (CRM-T396).
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn pending<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<i64> {
+    Ok(sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"n!\" FROM email_deliveries \
+         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND state = 'pending'",
+        campaign_pid,
+    )
+    .fetch_one(db)
+    .await?)
 }
 
 /// Atomically claim up to `limit` rows that still need a send, pending ones

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contacts SET preferred_channel = $2, stakeholder_role = NULL, influence = NULL, interest = NULL, consent_jurisdiction = NULL WHERE id = $1 OR merged_into_pid = $3 /* whatever deleted_at holds: the contact was soft-deleted above, the merged ones before */",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7eb57fc84f434a7db30819f562193c27013f5a7b74901aa26fa89184b18d2d11"
+}

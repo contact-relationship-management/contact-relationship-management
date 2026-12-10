@@ -41,7 +41,9 @@ EXCEPTIONS = {
     r"^npm install --global pnpm@\S+$": "pnpm, which Node no longer ships",
     r"^cargo install --locked [\w -]+$": "a cargo tool the image lacks",
     r"^cargo install sqlx-cli --version \S+ --locked --no-default-features --features [\w,-]+$": "the query-cache check's tool, at a pinned version",
-    r"^curl -fsSL https://deb\.nodesource\.com/setup_\d+\.x \| bash - && apt-get install -y nodejs$": "Node in a Rust image",
+    r"^curl -fsSLO https://nodejs\.org/dist/v\d+\.\d+\.\d+/node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz$": "Node in a Rust image, by exact version",
+    r"^echo \"[0-9a-f]{64}  node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz\" \| sha256sum -c -$": "that archive's published SHA-256",
+    r"^tar -xJf node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz -C /usr/local --strip-components=1$": "puts Node on the PATH",
 }
 
 # Stages that `all` may leave out, and why.

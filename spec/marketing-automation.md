@@ -22,6 +22,22 @@ when `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE=smtp`, with one delivery row per
 mails twice; see CRM-T39). Engagement feeds lead
 scoring (campaign click) and attribution.
 
+A cancelled campaign stays cancelled and stops sending (CRM-T394). The send job
+moves a campaign to `running` only from `scheduled` and to `completed` only
+from `running`, with the row locked as the status endpoint locks it, and it
+reads the live status immediately before each hand-off to the sender. When the
+campaign is no longer `running` (cancelled, or deleted) nothing more is handed
+off, the claims of that batch go back to `pending`, and no completion is
+audited or announced. One message whose hand-off had already begun when the
+cancellation committed can still go: the status is read before the provider
+call, not held through it.
+
+A run goes on while deliveries it has not tried remain (CRM-T396). Deliveries
+that failed, had no address or were suppressed wait for a later run, so a run
+ends when only those are left, and the campaign completes when none can be
+retried. The audience is recorded with one statement per batch, not one per
+contact (CRM-T399); it is still evaluated once per batch.
+
 ## Segments
 
 Declarative JSON filters over contact fields (status, account tier,

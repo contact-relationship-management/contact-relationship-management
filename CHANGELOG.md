@@ -11,8 +11,22 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Fixed
+
+- A cancelled campaign stays cancelled and stops sending at the next message (CRM-T394), and a send no longer stops
+  while contacts it has not tried remain (CRM-T396). See the service changelog for what to check after a cancellation
+  made during a real send on an earlier release.
+
+### Security
+
+- Woodpecker no longer pipes an installer script from the network into a shell: Node comes as an exact version checked
+  against its published SHA-256, the Rust image is 1.100 by digest, and `scripts/check-ci-entry-point.py` no longer
+  allows the old command (CRM-T401). The pipeline was not run on Codeberg after the change.
+
 ### Changed
 
+- Markdown relative links are checked again (rumdl `MD057`), except in the three spec pages that link to sibling
+  projects outside the repository (CRM-T405).
 - PostgreSQL 19 replaces 18 everywhere it is pinned: `compose.yaml`, `compose.test.yaml`, the GitHub Actions and
   Woodpecker database services, and the chaos, image-smoke and migrate-with-data scripts, each by digest. The demo keeps
   its database in `tmpfs`, so nothing needs migrating; a deployment on 18 upgrades its server with `pg_upgrade` or a

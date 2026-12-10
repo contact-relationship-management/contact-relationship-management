@@ -369,21 +369,36 @@ async fn eligible(
     Ok(Some(contact))
 }
 
+/// Whether the campaign is still `running` now. Read immediately before each hand-off, so a
+/// cancellation (or a deletion) committed since the batch was claimed stops the next message
+/// (CRM-T394).
+async fn still_running(conn: &mut PgConnection, campaign_id: i32) -> Result<bool> {
+    let status = sqlx::query_scalar!(
+        "SELECT status FROM campaigns WHERE id = $1 AND deleted_at IS NULL",
+        campaign_id,
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(status.as_deref() == Some("running"))
+}
+
 /// Settle one claimed delivery: re-check consent against the live row,
 /// resolve the address, hand the message to the sender, and record the result.
+/// `false` when the campaign was no longer running at the hand-off: nothing was sent and the
+/// claim is the caller's to release.
 pub(super) async fn deliver_one(
     ctx: &AppContext,
     run: &Run<'_>,
     item: deliveries::Claimed,
     outcome: &mut RunOutcome,
-) -> Result<()> {
+) -> Result<bool> {
     let Run {
         campaign, sender, ..
     } = *run;
     let pool = db::pool(ctx);
     let mut conn = pool.acquire().await?;
     let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
-        return Ok(());
+        return Ok(true);
     };
     let (contact, message_id, provider_id) = if sender.needs_address() {
         // The lookup can take seconds. No connection is held through it, and what was decided
@@ -392,7 +407,7 @@ pub(super) async fn deliver_one(
         let address = clients::email_address(&contact.person_ref).await;
         conn = pool.acquire().await?;
         let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
-            return Ok(());
+            return Ok(true);
         };
         let Some(address) = address else {
             deliveries::settle(
@@ -404,17 +419,23 @@ pub(super) async fn deliver_one(
             )
             .await?;
             outcome.no_address = outcome.no_address.tally(1);
-            return Ok(());
+            return Ok(true);
         };
+        if !still_running(&mut conn, campaign.id).await? {
+            return Ok(false);
+        }
         match send_mail(
             &mut conn, campaign, sender, &contact, address, item.id, outcome,
         )
         .await?
         {
             Some((message_id, provider_id)) => (contact, message_id, provider_id),
-            None => return Ok(()),
+            None => return Ok(true),
         }
     } else {
+        if !still_running(&mut conn, campaign.id).await? {
+            return Ok(false);
+        }
         (contact, sender.new_message_id(), None)
     };
     drop(conn);
@@ -438,7 +459,7 @@ pub(super) async fn deliver_one(
     .await?;
     txn.commit().await?;
     outcome.sent = outcome.sent.tally(1);
-    Ok(())
+    Ok(true)
 }
 
 /// Render and hand one message to the sender at `address`. `None` when the delivery was settled
@@ -570,9 +591,10 @@ pub struct CampaignSendArgs {
     pub actor: Option<String>,
 }
 
-/// Sends a campaign batch by batch until nothing more can be sent. A pass that
-/// sends nothing (every remaining contact is failing) stops the job, leaving
-/// the campaign `running`; a later `run` resumes it.
+/// Sends a campaign batch by batch while it is running and deliveries not yet tried remain
+/// (CRM-T396). Deliveries that failed, had no address or were suppressed wait for a later `run`:
+/// when only those are left the job stops, leaving the campaign `running` if a failure can still
+/// be retried. A campaign cancelled meanwhile stops the job at the next hand-off (CRM-T394).
 pub struct CampaignSendWorker {
     ctx: AppContext,
 }
@@ -585,9 +607,8 @@ impl BackgroundWorker<CampaignSendArgs> for CampaignSendWorker {
 
     async fn perform(&self, args: CampaignSendArgs) -> Result<()> {
         loop {
-            let (row, progressed) =
-                run_batch(&self.ctx, args.campaign_pid, args.actor.as_deref()).await?;
-            if row.status != "running" || progressed == 0 {
+            let (_, more) = run_batch(&self.ctx, args.campaign_pid, args.actor.as_deref()).await?;
+            if !more {
                 return Ok(());
             }
         }
@@ -598,12 +619,13 @@ impl BackgroundWorker<CampaignSendArgs> for CampaignSendWorker {
 /// evaluator, CRM-D6), record a delivery row per contact, claim a batch
 /// atomically, and for each contact re-check consent, resolve the address and
 /// send through the configured [`mail::Sender`]. Returns the campaign row and
-/// how many messages this batch sent.
+/// whether another batch should follow now: the campaign is still running, this batch claimed
+/// something, and deliveries not yet tried remain.
 pub(super) async fn run_batch(
     ctx: &AppContext,
     campaign_pid: Uuid,
     actor: Option<&str>,
-) -> Result<(campaigns::Model, u64)> {
+) -> Result<(campaigns::Model, bool)> {
     let pool = db::pool(ctx);
     let campaign = find_campaign(pool, campaign_pid).await?;
     let sender = mail::current();
@@ -627,16 +649,26 @@ pub(super) async fn run_batch(
     let campaign_pid = campaign.pid;
     let mut campaign = campaign;
     if campaign.status == "scheduled" {
-        campaign = sqlx::query_as!(
+        // Only from `scheduled`: a cancellation committed since the read above stands (CRM-T394).
+        let started = sqlx::query_as!(
             campaigns::Model,
-            "UPDATE campaigns SET status = 'running' WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
+            "UPDATE campaigns SET status = 'running' WHERE id = $1 AND status = 'scheduled' \
+            AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
             segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
             \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
             consent_jurisdiction",
             campaign.id,
         )
-        .fetch_one(pool)
+        .fetch_optional(pool)
         .await?;
+        campaign = if let Some(row) = started {
+            row
+        } else {
+            // Someone else moved it: another worker started it, or an operator cancelled it.
+            let live = find_campaign(pool, campaign_pid).await?;
+            check_runnable(&live, &sender)?;
+            live
+        };
     }
 
     let limit = if sender.needs_address() {
@@ -653,8 +685,17 @@ pub(super) async fn run_batch(
         as_of,
         audience: &audience_pids,
     };
+    let claimed_any = !claimed.is_empty();
+    let claimed_ids: Vec<i32> = claimed.iter().map(|item| item.id).collect();
+    let mut stopped = false;
     for item in claimed {
-        deliver_one(ctx, &run, item, &mut outcome).await?;
+        if !deliver_one(ctx, &run, item, &mut outcome).await? {
+            // The campaign stopped running: nothing more is handed off, and every claim of this
+            // batch not yet settled goes back as it was (CRM-T394).
+            deliveries::release(pool, &claimed_ids).await?;
+            stopped = true;
+            break;
+        }
     }
 
     let remaining = deliveries::retriable(pool, campaign_pid).await?;
@@ -679,11 +720,17 @@ pub(super) async fn run_batch(
         txn.commit().await?;
     }
     let row = close_batch(pool, &campaign, recipients, remaining == 0, &sender, actor).await?;
-    Ok((row, outcome.sent))
+    let more = !stopped
+        && claimed_any
+        && row.status == "running"
+        && deliveries::pending(pool, campaign_pid).await? > 0;
+    Ok((row, more))
 }
 
-/// The closing update of one batch: the recipients so far and, when nothing is left to send, the
-/// campaign completed, audited and announced.
+/// The closing update of one batch: the recipients so far and, when nothing is left to send and
+/// the campaign is still `running`, the campaign completed, audited and announced. The row is
+/// locked first, as the status endpoint locks it, so a cancellation is either seen here or waits
+/// for this transaction and is then refused as a move from `completed` (CRM-T394).
 async fn close_batch(
     pool: &sqlx::PgPool,
     campaign: &campaigns::Model,
@@ -696,8 +743,12 @@ async fn close_batch(
     // Deterministic demo engagement: all delivered, 3/5 opened, 1/4 clicked, none unsubscribed by
     // the simulation. A real sender leaves these alone: SMTP acceptance is not delivery, and the
     // provider's events count them as they come, so they are never written back from this run.
-    let simulated = done && sender.is_simulated();
     let mut txn = pool.begin().await?;
+    let live = rows::campaign_for_update(&mut *txn, campaign_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let done = done && live.status == "running";
+    let simulated = done && sender.is_simulated();
     // A simulated run reports three fifths opened and a quarter clicked.
     let (opened, clicked) = recipients
         .checked_mul(3)

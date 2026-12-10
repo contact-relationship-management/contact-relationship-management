@@ -662,14 +662,15 @@ async fn scrub_person(
     .await?;
     // Declared preference and role fields, on this contact and the duplicates merged into it
     // (AG-07).
-    sqlx::query(
+    sqlx::query!(
         "UPDATE contacts SET preferred_channel = $2, stakeholder_role = NULL, influence = NULL, \
          interest = NULL, consent_jurisdiction = NULL \
-         WHERE id = $1 OR merged_into_pid = $3",
+         WHERE id = $1 OR merged_into_pid = $3 \
+         /* whatever deleted_at holds: the contact was soft-deleted above, the merged ones before */",
+        contact.id,
+        ERASED,
+        cpid,
     )
-    .bind(contact.id)
-    .bind(ERASED)
-    .bind(cpid)
     .execute(&mut *txn)
     .await?;
     let affected = scrub_linked(txn, cpid).await?;

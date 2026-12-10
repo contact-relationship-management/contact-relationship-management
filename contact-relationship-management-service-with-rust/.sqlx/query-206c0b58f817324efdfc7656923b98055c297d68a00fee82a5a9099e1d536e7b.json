@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries SET state = 'pending', error = 'released: the campaign was not running at the hand-off', updated_at = now() WHERE id = ANY($1) AND state = 'sending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "206c0b58f817324efdfc7656923b98055c297d68a00fee82a5a9099e1d536e7b"
+}

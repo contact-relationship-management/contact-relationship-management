@@ -1636,6 +1636,117 @@ async fn consent_withdrawn_during_the_address_lookup_stops_a_campaign_send() {
     .await;
 }
 
+/// CRM-T394: a campaign cancelled while a worker holds a claimed batch stays cancelled. The worker
+/// reads the live status immediately before the hand-off, so nothing is sent, the claim goes back
+/// to `pending`, and no completion is recorded.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_campaign_cancelled_before_the_hand_off_sends_nothing_and_stays_cancelled() {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let _ada = seed_contact!(&request, "Ada Lovelace").await;
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http;
+        });
+        let send = async {
+            request
+                .post(&format!("/api/campaigns/{campaign}/run"))
+                .await
+                .json::<Value>()
+        };
+        let cancel = async {
+            // The worker has claimed the delivery and is waiting for the address.
+            asked.notified().await;
+            request
+                .post(&format!("/api/campaigns/{campaign}/status"))
+                .json(&json!({ "to": "cancelled" }))
+                .await
+                .assert_status_ok();
+            answer.notify_one();
+        };
+        let (answered, ()) = tokio::join!(send, cancel);
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Stub;
+        });
+
+        assert_eq!(recorder.sent().len(), 0, "mailed after the cancellation");
+        assert_eq!(answered["status"], "cancelled", "{answered}");
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            state, "pending",
+            "the claim is given back, not left in flight"
+        );
+        let actions: Vec<String> = sqlx::query_scalar(
+            "SELECT action FROM audit_logs WHERE entity = 'campaign' ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert!(
+            !actions.iter().any(|action| action == "campaign_completed"),
+            "{actions:?}"
+        );
+        let touches: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM activities WHERE kind = 'email'")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(touches, 0);
+
+        // A cancelled campaign cannot be run again.
+        let again = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await;
+        assert_eq!(again.status_code().as_u16(), 422);
+        assert!(recorder.sent().is_empty());
+    })
+    .await;
+}
+
+/// CRM-T396: a run goes on while deliveries not yet tried remain. With batches of one, contacts
+/// with no address do not end the run before the contact who has one is reached, in whatever
+/// order the three are claimed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_run_reaches_a_deliverable_contact_past_ones_with_no_address() {
+    settings::update(|s| s.mail_batch = 1);
+    request::<App, _, _>(|request, _ctx| async move {
+        let (recorder, _restore) = recording();
+        let _ada = seed_contact!(&request, "Ada").await;
+        let grace = seed_contact!(&request, "Grace").await;
+        give_address!(&request, grace, "grace@example.test");
+        let _alan = seed_contact!(&request, "Alan").await;
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let run = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await;
+        run.assert_status_ok();
+        let row: Value = run.json();
+        assert_eq!(row["status"], "completed", "{row}");
+        assert_eq!(recorder.sent().len(), 1);
+        let progress: Value = request
+            .get(&format!("/api/campaigns/{campaign}/deliveries"))
+            .await
+            .json();
+        assert_eq!(progress["by_state"]["no_address"], 2, "{progress}");
+        assert_eq!(progress["by_state"]["sent"], 1, "{progress}");
+    })
+    .await;
+    settings::update(|s| s.mail_batch = 200);
+}
+
 /// One contact enrolled in a two-step sequence, with a claim on the first step left in flight
 /// `age` ago as a stopped process would leave it. `note` is what the claim had recorded.
 macro_rules! left_in_flight {

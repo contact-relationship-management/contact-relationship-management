@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A campaign cancelled while its send job was working could go on sending the batch it had claimed, and could then be marked `running` or `completed` over the cancellation. The job now starts a campaign only from `scheduled`, completes it only from `running`, and reads the live status before each message; claims it did not send go back to `pending` (CRM-T394). A message already being handed to the provider when the cancellation commits can still go. **A campaign cancelled during a real send before this release may have mailed more people than its status suggests: compare its `email_deliveries` with the time of the cancellation in the audit trail.**
+- A real send stopped at the first batch that sent nothing, so with contacts that had no address at the front of the queue it left deliverable contacts unsent and the campaign `running`. It now goes on while contacts it has not tried remain (CRM-T396).
+- A campaign batch records its audience with one statement in place of one per contact (CRM-T399).
+- The erasure statement that clears a contact's declared preference and role fields is now a checked query, read by the query-cache check and the soft-delete census like the others (CRM-T406).
 - `GET /api/attribution?model=time_decay` no longer fails with `422` for the whole report when one won deal holds 134,217,728 minor units or more (USD 1,342,177.28): the amount times a touch's weight passed `i128`. Shares are now exact for every amount (CRM-T397).
 - `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}` now serialize and mask `amount_minor_text` alongside `amount_minor` via `ExactDeal` so masked deals and amounts above `2^53 - 1` minor units remain exact on contact and account detail views (CRM-T392).
 - Public unsubscribe, confirmation, preference, and email-webhook handlers now resolve a merged contact through to the surviving live record instead of reporting success without changing consent or failing lookup (CRM-T385).

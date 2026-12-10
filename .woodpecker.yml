@@ -4,7 +4,7 @@ when:
 
 variables:
   # rust-toolchain.toml carries the exact pin; rustup honours it.
-  - &rust_image 'rust:1.99-bookworm@sha256:9181b56c2a21ab1d5e73cffe04fc762426d30aa7fac3c91141dd033f49a7fc8b'
+  - &rust_image 'rust:1.100-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea'
 
 services:
   - name: postgres
@@ -61,7 +61,11 @@ steps:
   - name: api-types
     image: *rust_image
     commands:
-      - curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && apt-get install -y nodejs
+      # Node by exact version, checked against the SHA-256 nodejs.org publishes for it (CRM-T401).
+      # Updated by hand: nothing proposes a new version here.
+      - curl -fsSLO https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
+      - echo "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1  node-v26.14.0-linux-x64.tar.xz" | sha256sum -c -
+      - tar -xJf node-v26.14.0-linux-x64.tar.xz -C /usr/local --strip-components=1
       - npm install --global pnpm@11.0.8
       - scripts/ci-check.sh api-types
 
@@ -93,6 +97,10 @@ steps:
     commands:
       - cargo install --locked cargo-audit cargo-deny cargo-cyclonedx
       # The same Node major as package.json's engines; Node 25+ has no corepack.
-      - curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && apt-get install -y nodejs
+      # Node by exact version, checked against the SHA-256 nodejs.org publishes for it (CRM-T401).
+      # Updated by hand: nothing proposes a new version here.
+      - curl -fsSLO https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
+      - echo "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1  node-v26.14.0-linux-x64.tar.xz" | sha256sum -c -
+      - tar -xJf node-v26.14.0-linux-x64.tar.xz -C /usr/local --strip-components=1
       - npm install --global pnpm@11.0.8
       - scripts/ci-check.sh supply-chain

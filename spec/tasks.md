@@ -3966,12 +3966,24 @@ alone; `deliveries::ensure_rows` inserts one contact at a time; `apportion` in `
 before any real mail is sent, because each can send mail a person should not get; CRM-T395 needs the owner's decision
 in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
 
-- [ ] CRM-T394 **A cancelled campaign stays cancelled (audit 1, high; CRM-R24, CRM-R6).** The worker sets a scheduled
+- [x] CRM-T394 **A cancelled campaign stays cancelled (audit 1, high; CRM-R24, CRM-R6).** The worker sets a scheduled
       campaign to `running`, and a finished batch to `completed`, by `id` alone, so a cancellation committed between
       its read and its write is lost, and a claimed batch keeps sending after the operator sees "cancelled". Make both
       updates conditional on the expected status, emit the completion event only from the transaction that completes,
       and re-read the status before each hand-off to the sender. Test with the recording sender: pause before the
       first hand-off, cancel, release; zero further sends, final status `cancelled`, no completion event. (M)
+      - **Done 2026-12-10:** `run_batch` moves the campaign to `running` only `WHERE status = 'scheduled'`;
+      `close_batch` locks the row (`campaign_for_update`, as the status endpoint does) and completes, audits and
+      announces only when it is still `running`; `still_running` reads the live status before each hand-off, in the
+      simulated path too, and a batch that meets a stopped campaign gives its unsettled claims back with
+      `deliveries::release`. Request test `a_campaign_cancelled_before_the_hand_off_sends_nothing_and_stays_cancelled`
+      (the address lookup paused, the campaign cancelled, the lookup released): no message, status `cancelled`, the
+      delivery `pending`, no `campaign_completed` audit row, no touch, and a second `run` refused with 422. With the
+      status read taken out the test fails with one message sent.
+      - **Not done:** the status is read before the provider call and no lock is held through it, so one message whose
+      hand-off had begun when the cancellation committed still goes; holding a lock through the call would make a
+      cancellation wait on the provider. Two concurrent workers were not run (that is CRM-T395). A deleted campaign
+      also stops at the next hand-off, and the job then ends with "not found"; no test covers the deletion.
 - [ ] CRM-T395 **One live claim per delivery (audit 2, high; CRM-R6).** `deliveries::claim` marks a whole batch
       `sending` and starts every row's ten-minute timeout at once; a row late in a slow batch can be claimed again by a
       second worker while the first still holds it, and settlement matches by row id alone, so one person gets two
@@ -3979,12 +3991,19 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       owner token required by hand-off and settlement, and treat an unknown outcome as CRM-T380 decides. Test two live
       workers and an expired claim with the recording sender: one provider call, one touch, the stale settlement
       refused. Depends on CRM-T380. (M)
-- [ ] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
+- [x] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
       successful sends as progress, so with a batch of one, a first contact with no address (settled `no_address`)
       ends the run while a deliverable second contact is still `pending` and the campaign stays `running`. Tell fresh
       pending rows from retries deferred to a later run, continue while fresh rows remain, and bound transient-failure
       attempts. Test: batch size one, first recipient without an address, second with one; one run reaches the second
       and completes the campaign. (S)
+      - **Done 2026-12-10:** `run_batch` answers whether another batch should follow: the campaign is `running`, the
+      batch claimed something, and `deliveries::pending` counts rows not yet tried. Failed, no-address and suppressed
+      rows wait for a later `run`, as before, and `MAX_ATTEMPTS` (5) already bounds transient failures. Request test
+      `a_run_reaches_a_deliverable_contact_past_ones_with_no_address`: batches of one, two contacts with no address
+      and one with; one call sends one message and completes the campaign whatever the claim order. The stall test
+      (every send failing answers 202, campaign `running`) still passes.
+      - **Not done:** the new test was not run against the old loop; that it fails there was traced, not observed.
 - [x] CRM-T397 **Time-decay attribution takes any deal amount (audit 4, medium; CRM-R49, CRM-R89).** A touch at the
       close weighs 2^100, and `apportion` multiplied the amount by the weight in `i128`, so 134,217,728 minor units
       (USD 1,342,177.28) overflowed even for one touch and `GET /api/attribution` failed with 422 for the whole
@@ -4009,6 +4028,11 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       batches of 200 is 500,000 insert attempts for 10,000 rows (counted from the loops, not measured). Replace it with
       one set-based insert first; decide separately when a running campaign admits newly eligible contacts, keeping
       the send-time consent check. Test by counting statements across a multi-batch run. (M)
+      - **Partly done 2026-12-10:** `deliveries::ensure_rows` is one `INSERT ... SELECT ... FROM UNNEST($2::uuid[]) ... ON
+      CONFLICT DO NOTHING`: 10,000 contacts in batches of 200 is now 50 insert statements, not 500,000.
+      `two_runs_claim_different_rows` covers asking twice adding nothing.
+      - **Open:** the segment is still evaluated, and the audience offered, once per batch; when a running campaign
+      admits newly eligible contacts is the owner's decision. No test counts statements, and no timing was measured.
 
 ### Antigravity audit of 2026-11-30
 
@@ -4028,11 +4052,20 @@ unpinned code in CI), then CRM-T406 (a query no census reads), CRM-T402 and CRM-
 Not taken: its advice to add `[patch.crates-io]` for the matcher, because the service is meant to build against the
 published crate.
 
-- [ ] CRM-T401 **Woodpecker runs no unpinned installer (AG-14, high; supply chain).** `.woodpecker.yml` still pipes
+- [x] CRM-T401 **Woodpecker runs no unpinned installer (AG-14, high; supply chain).** `.woodpecker.yml` still pipes
       `curl -fsSL https://deb.nodesource.com/setup_26.x | bash -` into a Rust image for the steps that need Node, and
       `scripts/check-ci-entry-point.py` allows it. Its Rust image is `rust:1.99-bookworm` while `rust-toolchain.toml`
       pins 1.100.1. Use the digest-pinned `node:26-bookworm` image already in the file (or split the step), take the
       allowance out of the check, and move the Rust image to 1.100 by digest. (S)
+      - **Done 2026-12-10:** the `api-types` and `supply-chain` steps need Rust and Node together, so they keep the
+      Rust image and take Node 26.14.0 as the `linux-x64` archive from nodejs.org, checked with `sha256sum -c`
+      against the published SHA-256 before it is unpacked, as the gitleaks step does. The check allows those three
+      commands by pattern and no longer allows the NodeSource one. The Rust image is the `rust:1.100-bookworm` digest
+      the service `Containerfile` uses. Tried locally: the three commands in that image (`linux/amd64`) verify and
+      unpack; `pins` passes.
+      - **Not done:** the pipeline was not run on Codeberg. Nothing proposes a newer Node here: Dependabot does not
+      read `.woodpecker.yml`, so the version and its sum are updated by hand. An `arm64` agent would need the other
+      archive.
 - [ ] CRM-T402 **The UI image runs the Node it is built with (AG-26, medium).** The `Containerfile` builds on
       `node:26-bookworm-slim` (`engines.node = "=26"`) and runs on `gcr.io/distroless/nodejs24-debian12`.
       `distroless/nodejs26-debian13` now exists: move the runtime to it by digest and run `scripts/image-smoke.sh`. (S)
@@ -4043,13 +4076,19 @@ published crate.
       on the attributes comes first. (M)
 - [ ] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
       the service and the UI only; the matcher, the site and the two mobile apps have none. (S)
-- [ ] CRM-T405 **Broken relative links are checked again (AG-27, low).** `.rumdl.toml` disables `MD057` for every
+- [x] CRM-T405 **Broken relative links are checked again (AG-27, low).** `.rumdl.toml` disables `MD057` for every
       file because some links leave the repository with `../../`. Re-enable it and except only those files, or
       rewrite those links. (S)
-- [ ] CRM-T406 **The erasure query is a checked one (AG-07, medium).** `src/controllers/privacy.rs` still runs one
+      - **Done 2026-12-10:** `MD057` is on. The 17 links it reported were all sibling-project links in
+      `spec/auth.md`, `spec/index.md` and `spec/integrations.md`, which are excepted by name; no link inside the
+      repository was broken. `rumdl check .` passes. Links inside those three pages are not checked.
+- [x] CRM-T406 **The erasure query is a checked one (AG-07, medium).** `src/controllers/privacy.rs` still runs one
       statement through runtime `sqlx::query(...)`, so neither `cargo sqlx prepare --check` nor the `.sqlx/` census
       (`deleted_at`, sealed columns) reads it. Move it to `query!`, regenerate `.sqlx/`, run `--lib` and the
       privacy request tests. (S)
+      - **Done 2026-12-10:** it is `sqlx::query!`, with the census comment saying why it does not filter on
+      `deleted_at` (it runs after the soft delete, over the contact and those merged into it). `.sqlx/` regenerated on
+      PostgreSQL 19; `--lib` (the census) and the request suite pass.
 - [ ] CRM-T407 **`AI_STATEMENT.md` is current (AG-27, low).** It says version 1.0.0, last updated 2026-10-10, before
       releases 0.2.0 to 0.4.0. It is the maintainer's own declaration, so the owner reviews and dates it. (S)
 
