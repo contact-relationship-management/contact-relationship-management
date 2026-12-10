@@ -4092,6 +4092,10 @@ published crate.
       on the attributes comes first. (M)
 - [ ] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
       the service and the UI only; the matcher, the site and the two mobile apps have none. (S)
+      - **Partly done 2026-12-10:** the stage also writes `sbom/matcher.cdx.json` (`cargo cyclonedx`) and
+      `sbom/site.cdx.json` (`pnpm sbom --prod`, after `pnpm audit --prod` of the site, which found nothing). The two
+      commands were run by hand and gave 10 and 31 components; the release workflow signs every `sbom/*.json`.
+      - **Open:** the two mobile apps. **Not run:** the stage as a whole, which fails on `lettre` until CRM-T400.
 - [x] CRM-T405 **Broken relative links are checked again (AG-27, low).** `.rumdl.toml` disables `MD057` for every
       file because some links leave the repository with `../../`. Re-enable it and except only those files, or
       rewrite those links. (S)

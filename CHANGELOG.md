@@ -25,6 +25,8 @@ subproject keeps a detailed changelog:
 
 ### Changed
 
+- The `supply-chain` stage also audits the site's production dependencies and writes bills of materials for the
+  matcher and the site (`sbom/matcher.cdx.json`, `sbom/site.cdx.json`); the mobile apps still have none (CRM-T404).
 - Markdown relative links are checked again (rumdl `MD057`), except in the three spec pages that link to sibling
   projects outside the repository (CRM-T405).
 - PostgreSQL 19 replaces 18 everywhere it is pinned: `compose.yaml`, `compose.test.yaml`, the GitHub Actions and
