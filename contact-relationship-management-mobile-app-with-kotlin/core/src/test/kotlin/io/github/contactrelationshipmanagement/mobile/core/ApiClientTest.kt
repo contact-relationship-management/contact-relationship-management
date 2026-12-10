@@ -66,6 +66,23 @@ class ApiClientTest {
         }
     }
 
+    @Test fun aSessionThatEndsBetweenPagesSendsNoMore() {
+        route("GET /api/contacts", link = "</api/contacts?cursor=2>; rel=\"next\"") { "[${contact(pidA, "Ada")}]" }
+        route("GET /api/contacts?cursor=2") { "[${contact(pidB, "Grace")}]" }
+        val session = Session()
+        session.signedIn("first")
+        val client = ApiClient(base, session.bound())
+        // The user signs out, and another signs in, while the first page is being answered.
+        routes["GET /api/contacts"] = { _ ->
+            session.signOut()
+            session.signedIn("second")
+            Triple(200, "[${contact(pidA, "Ada")}]", mapOf("Link" to "</api/contacts?cursor=2>; rel=\"next\""))
+        }
+        assertFailsWith<SessionSuperseded> { client.contacts() }
+        assertEquals(1, seen.size, "the second page was asked for")
+        assertEquals("Bearer first", seen.single().headers["Authorization"])
+    }
+
     @Test fun withoutATokenNoneIsSentAndTheListSaysSo() {
         route("GET /api/contacts") { "[]" }
         val listed = ApiClient(base) { null }.contacts()

@@ -3,6 +3,8 @@ package io.github.contactrelationshipmanagement.mobile.core
 import java.net.URI
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -41,6 +43,43 @@ class SessionTest {
         assertEquals("t", session.accessToken)
         session.signOut()
         assertNull(session.accessToken)
+    }
+
+    @Test fun aBoundTokenIsGivenOnlyWhileItsSessionLasts() {
+        val session = Session()
+        // Signed out: a demo server is asked with no token, until someone signs in.
+        val before = session.bound()
+        assertNull(before())
+        session.signedIn("first")
+        assertFailsWith<SessionSuperseded> { before() }
+        val first = session.bound()
+        assertEquals("first", first())
+        assertEquals("first", first(), "asked again for the next page")
+        session.signOut()
+        assertFailsWith<SessionSuperseded> { first() }
+        // The next user's token is never what an earlier operation sends.
+        session.signedIn("second")
+        assertFailsWith<SessionSuperseded> { first() }
+        assertEquals("second", session.bound()())
+    }
+
+    @Test fun onlyTheLatestSignInAttemptOfTheSessionOpensTheBrowser() {
+        val session = Session()
+        val slow = session.attempt()
+        val quick = session.attempt()
+        assertNull(session.begin(slow, endpoints, "c"), "an earlier press answered late")
+        val url = assertNotNull(session.begin(quick, endpoints, "c"))
+        assertIs<Session.Completion.Exchange>(session.complete("${Oidc.REDIRECT_URI}?code=abc&state=${stateOf(url)}"))
+    }
+
+    @Test fun anAttemptMadeBeforeASignOutOpensNothing() {
+        val session = Session()
+        val attempt = session.attempt()
+        // Sign-out, or new settings (which sign out), while the identity provider was being asked.
+        session.signOut()
+        assertNull(session.begin(attempt, endpoints, "c"))
+        assertIs<Session.Completion.Refused>(session.complete("${Oidc.REDIRECT_URI}?code=abc&state=x"))
+        assertNotNull(session.begin(session.attempt(), endpoints, "c"))
     }
 
     @Test fun everySignInAndSignOutIsANewEpoch() {

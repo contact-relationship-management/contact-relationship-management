@@ -3871,11 +3871,20 @@ CRM-T389 were committed in `04eb124`; CRM-T391, CRM-T392, and CRM-T393 on 2026-1
       regenerated (`cargo sqlx prepare --check` clean), and verified against PostgreSQL 18 across all four
       `(marketing, newsletter)` pairs (`nurture_open_and_click_webhooks_check_the_sequences_consent_purpose`).
       - **Not done / not verified:** live vendor webhook delivery not exercised.
-- [ ] CRM-T387 **Bind Android API server, token and session generation immutably (audit 3, high; CRM-R111, MOB-9).**
+- [x] CRM-T387 **Bind Android API server, token and session generation immutably (audit 3, high; CRM-R111, MOB-9).**
       `CrmViewModel.client()` builds `ApiClient` with a fixed `ServerUrl` and a live `{ session.accessToken }` lambda, so
       a configuration and session change between `pipelines()` and `deals()` (or before a queued activity write) can send
       the new bearer token to the earlier server. Bind `(server, token, epoch)` per operation, check generation before
       each HTTP request/page, and cancel obsolete coroutine jobs on sign-out or reconfiguration. (M)
+      - **Done 2026-12-10:** `Session.bound()` gives a token provider tied to the session it was made in; it throws
+      `SessionSuperseded` once that session has ended. `CrmViewModel.client()` builds each client from the server and
+      that provider together, `ApiClient` asks it before every request and every page, and the view model runs a
+      session's work under one job that sign-out (which every settings change calls) cancels. Core tests
+      `aBoundTokenIsGivenOnlyWhileItsSessionLasts` and `aSessionThatEndsBetweenPagesSendsNoMore` (a sign-out and a new
+      sign-in while page one is answered: one request seen, with the first token). `mobile-kotlin` passes.
+      - **Not done:** no test drives `CrmViewModel` (it needs Android), so the cancellation and the wiring are compiled
+      and read, not tested; a request already on the wire when the session ends still completes, to its own server,
+      and its answer is dropped. Not run on an emulator or a device.
 - [x] CRM-T388 **Preserve duplicate deliveries across contact merge and unmerge (audit 4, high; CRM-R8, CRM-R24).**
       Merging two contacts that both have an `email_deliveries` row for the same campaign or nurture step fails with
       `email_deliveries_campaign_pid_contact_pid_key` in both preview and apply. Replace the whole-table unique constraint
@@ -3895,10 +3904,16 @@ CRM-T389 were committed in `04eb124`; CRM-T391, CRM-T392, and CRM-T393 on 2026-1
       PostgreSQL 18 (`held_nurture_enrolments_do_not_starve_later_recipients`, covering 500 employee-held and
       no-address rows, ID 501 advancing, and held contacts resuming when cleared).
       - **Not done / not verified:** concurrent overlapping `/api/nurture/advance` runs not stress-tested.
-- [ ] CRM-T390 **Guard Android OIDC discovery against sign-out, settings change and superseded attempts (audit 6, medium; CRM-R111, MOB-4).**
+- [x] CRM-T390 **Guard Android OIDC discovery against sign-out, settings change and superseded attempts (audit 6, medium; CRM-R111, MOB-4).**
       `CrmViewModel.signIn()` captures `oidc` before `discover()` and launches `session.begin` without checking session
       epoch, current settings or a per-attempt ID. Bind `(attemptId, epoch, settings)` across discovery, browser launch,
       callback, and token exchange. (S)
+      - **Done 2026-12-10:** `Session.attempt()` numbers each press with its session, and `begin(attempt, ...)` gives
+      no URL when a later press, a sign-out or a settings change (which signs out) came first; the view model also
+      compares the settings, and shows an attempt's error only in the session and settings that made it. The callback
+      and the exchange were already bound: a sign-out clears the attempt in flight, and the exchange checks the epoch.
+      Core tests `onlyTheLatestSignInAttemptOfTheSessionOpensTheBrowser` and `anAttemptMadeBeforeASignOutOpensNothing`.
+      - **Not done:** the view model's part is not tested; not run against a real identity provider.
 - [x] CRM-T391 **Show live SLA breach flags on mobile ticket queues (audit 7, medium; CRM-R11, CRM-R111).**
       `GET /api/tickets` computes `live_first_response_breached` and `live_resolution_breached` at read time, while iOS
       and Android read only the stored `*_breached` flags. Decode the `live_*` flags and fall back to the stored flags

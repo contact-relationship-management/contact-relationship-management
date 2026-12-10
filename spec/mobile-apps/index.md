@@ -38,6 +38,11 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   Android Keystore is a later task, for a deployer who asks for it.
   Signing out, or a change that signs out, also drops the records, the search text and the log draft held in memory,
   and what a request or sign-in started before it brings back is ignored (Android CRM-T342, iOS CRM-T381).
+  On Android an operation takes the server and the session's token together when it starts and asks for the token
+  again before each request, each page of a list included: once that session has ended it sends nothing more, so a
+  later session's token never goes to an earlier server, and the work of an ended session is cancelled (CRM-T387). A
+  press of "sign in" opens the browser only if no later press, sign-out or change of settings came while the identity
+  provider was being asked (CRM-T390).
 - **MOB-3 The server URL is checked, never corrected.** The issuer URL is checked the same way. It must parse, have a host, carry no user,
   password, query or fragment, and use `https`, or `http` to `localhost`, `127.0.0.1`, `::1` or (Android emulator) `10.0.2.2`. Anything else
   is an error shown at the field; the app does not add a scheme, strip a path or swap `http` for `https`. A trailing

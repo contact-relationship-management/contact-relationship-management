@@ -78,7 +78,10 @@ internal object Http {
     }
 }
 
-/** The service's REST API (spec/mobile-apps). [token] is read for each request; null sends none. */
+/**
+ * The service's REST API (spec/mobile-apps). [token] is asked before each request, each page of a list included;
+ * null sends none. Give it [Session.bound], so that a request for a session that has ended is not sent.
+ */
 public class ApiClient(public val server: ServerUrl, private val token: () -> String?) {
     public fun contacts(): Listed<Contact> = all("/api/contacts", Contact.serializer())
 
@@ -109,20 +112,23 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
 
     /** Every page of a list, following `Link: rel="next"` on the same origin, up to [Paging.MAX_PAGES] (MOB-8). */
     private fun <T> all(path: String, serializer: KSerializer<T>): Listed<T> {
-        val bearer = token()
         val rows = mutableListOf<T>()
         var url: String? = server.resolve(path)
         var pages = 0
+        var withoutToken = false
         while (url != null) {
             if (pages >= Paging.MAX_PAGES) throw ApiException.TooManyPages()
             pages += 1
+            // Asked again for every page: a session that ended while the list was being read sends no more.
+            val bearer = token()
+            if (pages == 1) withoutToken = bearer == null
             val answer = checked(Http.send(url, "GET", headers(bearer)))
             rows += decode(answer.body, ListSerializer(serializer))
             url = Paging.nextLink(answer.link)?.let { link ->
                 Paging.sameOrigin(server, link) ?: throw ApiException.ForeignNextLink(link)
             }
         }
-        return Listed(rows, servedWithoutToken = bearer == null)
+        return Listed(rows, servedWithoutToken = withoutToken)
     }
 
     private fun headers(bearer: String?): Map<String, String> = buildMap {
