@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The container runs on Node 26 (`distroless/nodejs26-debian13`, by digest), the major it is built with and `engines.node` names; it ran on Node 24 (CRM-T402).
+
 ### Fixed
 
 - The quotas page shows quota, revenue, remaining, commission, team and territory amounts from the service's exact text when it sends it, so an amount above 2^53 − 1 minor units is no longer one unit out (CRM-T398). Not checked in a browser with such an amount.

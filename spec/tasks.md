@@ -4077,9 +4077,14 @@ published crate.
       - **Not done:** the pipeline was not run on Codeberg. Nothing proposes a newer Node here: Dependabot does not
       read `.woodpecker.yml`, so the version and its sum are updated by hand. An `arm64` agent would need the other
       archive.
-- [ ] CRM-T402 **The UI image runs the Node it is built with (AG-26, medium).** The `Containerfile` builds on
+- [x] CRM-T402 **The UI image runs the Node it is built with (AG-26, medium).** The `Containerfile` builds on
       `node:26-bookworm-slim` (`engines.node = "=26"`) and runs on `gcr.io/distroless/nodejs24-debian12`.
       `distroless/nodejs26-debian13` now exists: move the runtime to it by digest and run `scripts/image-smoke.sh`. (S)
+      - **Done 2026-12-10:** the runtime stage is `gcr.io/distroless/nodejs26-debian13:nonroot` by its index digest.
+      Built locally with Podman (`linux/arm64`) and run read-only, with no capabilities and no new privileges, the
+      tour on: Node reports 26.15.0, the user is `nonroot`, and `/`, `/signin` and `/tour` answer 200.
+      - **Not done:** `scripts/image-smoke.sh` exercises the service image, not this one, so it was not the check
+      used; no sign-in, upload or proxied API call was made through the container; `linux/amd64` was not built.
 - [ ] CRM-T403 **Record-level access on accounts (AG-18, medium; CRM-R8).** Leads, contacts, deals, tickets, activities
       and insights check each record; accounts do not, and no account resource attributes exist. The audit pointed at
       CRM-T321, which is about tickets. Decide the attributes (owner, tier?) in the spec, then enforce on read, write and

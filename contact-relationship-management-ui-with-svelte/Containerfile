@@ -11,7 +11,8 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build && pnpm prune --prod
 
-FROM gcr.io/distroless/nodejs24-debian12:nonroot@sha256:14d42e2511532589a7c7e01a753667a74fcc96266e137e8125006b87b0c32d0a
+# The same Node major the build stage and `engines.node` name (CRM-T402).
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:98f3e55809fbef854a14bbcfc7a83e70906ff818643b60ff1c997a1c9ff49ac9
 # Build arguments from the release workflow (scripts/release-version.sh gives
 # VERSION, checked against the manifest and the tag); the defaults mark a
 # local build.
