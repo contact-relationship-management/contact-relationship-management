@@ -139,6 +139,21 @@ pub async fn stalled_after_days<'e>(db: impl PgExecutor<'e>) -> Result<u32> {
     }
 }
 
+/// The zone of the caller of a request: the one it names in `CRM-Time-Zone`, when that is a real
+/// zone, else the organization's.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn caller_zone<'e>(
+    db: impl PgExecutor<'e>,
+    headers: &axum::http::HeaderMap,
+) -> Result<jiff::tz::TimeZone> {
+    let org = periods(db).await?;
+    let named = headers.get(USER_ZONE_HEADER).and_then(|v| v.to_str().ok());
+    Ok(periods::caller_zone(named, &org))
+}
+
 /// "Today" for the caller of a request: in the zone it names in `CRM-Time-Zone`, else the
 /// organization's.
 ///
@@ -149,11 +164,9 @@ pub async fn caller_today<'e>(
     db: impl PgExecutor<'e>,
     headers: &axum::http::HeaderMap,
 ) -> Result<crate::time::Date> {
-    let org = periods(db).await?;
-    let named = headers.get(USER_ZONE_HEADER).and_then(|v| v.to_str().ok());
     Ok(periods::today_in(
         crate::clock::now(),
-        &periods::caller_zone(named, &org),
+        &caller_zone(db, headers).await?,
     ))
 }
 

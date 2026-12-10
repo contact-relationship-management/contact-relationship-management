@@ -633,6 +633,55 @@ async fn the_stuck_list_shows_tickets_nothing_has_touched_for_the_days_asked() {
     .await;
 }
 
+/// CRM-R117: a window given as dates is the caller's days, not UTC's. A deadline at 03:00 UTC on
+/// 1 February 2023 is still 31 January in Lima and already 1 February in UTC and Kiritimati.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_window_of_dates_is_the_caller_s_days() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let made: Value = request.post("/api/tickets").json(&json!({ "title": "Edge" })).await.json();
+        let pid = made["pid"].as_str().unwrap().to_string();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE tickets DISABLE TRIGGER USER; \
+             UPDATE tickets SET first_response_due_at = '2023-02-01T03:00:00Z', \
+               first_responded_at = '2023-02-01T02:00:00Z', resolution_due_at = '2023-06-01T12:00:00Z' \
+             WHERE pid = '{pid}'; \
+             ALTER TABLE tickets ENABLE TRIGGER USER;"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        let met = |zone: Option<&'static str>, window: &'static str| {
+            let request = &request;
+            async move {
+                let mut asked = request.get(&format!("/api/insights/sla-attainment?{window}"));
+                if let Some(zone) = zone {
+                    asked = asked.add_header("crm-time-zone", zone);
+                }
+                let view: Value = asked.await.json();
+                view["first_response"]["met"].as_i64().unwrap()
+            }
+        };
+        let january = "from=2023-01-01&to=2023-01-31";
+        let february = "from=2023-02-01&to=2023-02-28";
+        // No zone named: the organization's, which is UTC here.
+        assert_eq!((met(None, january).await, met(None, february).await), (0, 1));
+        assert_eq!(
+            (met(Some("America/Lima"), january).await, met(Some("America/Lima"), february).await),
+            (1, 0)
+        );
+        assert_eq!(met(Some("Pacific/Kiritimati"), february).await, 1);
+        // A name that is no zone is the organization's, as for "today".
+        assert_eq!(met(Some("Mars/Olympus"), february).await, 1);
+        // An instant is an instant in any zone.
+        let exact = "from=2023-02-01T02:59:00Z&to=2023-02-01T03:01:00Z";
+        assert_eq!(met(Some("America/Lima"), exact).await, 1);
+    })
+    .await;
+}
+
 /// Service level attainment over a window (CRM-T315): a deadline due in the window is met, missed or,
 /// while a waiting ticket's clock is stopped short of it, not yet decided; the share met is of those
 /// decided, a deleted ticket is not counted, and a window that cannot be read is refused.

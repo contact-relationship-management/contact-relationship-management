@@ -321,7 +321,7 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 | Attribution by closing day (`attribution.rs`) | Organization | No | **Gap:** name the zone |
 | Knowledge-base deflection (`kb.rs`) | Organization | No | **Gap:** name the zone |
 | Engagement by recorder and month (`insights/rollup.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10; it was UTC and unnamed |
-| An insight window given as dates (`insights/mod.rs`, `parse_instant`) | **UTC** days | No | **Gap:** a date bound is read as a UTC day, not the caller's or the organization's |
+| An insight window given as dates (`insights/mod.rs`, `parse_instant`) | Caller | No; the answer's own bounds are instants | Met since 2026-12-10; a date was a UTC day |
 
 ### The clients
 

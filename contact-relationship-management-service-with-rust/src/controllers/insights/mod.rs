@@ -63,7 +63,8 @@ struct DaysQuery {
     days: Option<u32>,
 }
 
-/// A `?from=&to=` window (dates or RFC 3339; default trailing 30 days).
+/// A `?from=&to=` window (dates or RFC 3339; default trailing 30 days). A date is the caller's day:
+/// in the zone the request names in `CRM-Time-Zone`, else the organization's (CRM-R117).
 #[derive(Debug, Deserialize)]
 struct WindowQuery {
     from: Option<String>,
@@ -80,17 +81,23 @@ fn window_bound(
     raw: Option<&str>,
     name: &str,
     end_of_day: bool,
+    zone: &jiff::tz::TimeZone,
 ) -> Result<Option<crate::time::Timestamp>> {
     raw.map(|raw| {
-        parse_instant(raw, end_of_day).ok_or_else(|| {
+        parse_instant(raw, end_of_day, zone).ok_or_else(|| {
             super::unprocessable(&format!("{name} must be a date or an RFC 3339 instant"))
         })
     })
     .transpose()
 }
 
-/// Parse one window boundary.
-fn parse_instant(raw: &str, end_of_day: bool) -> Option<crate::time::Timestamp> {
+/// Parse one window boundary: an instant as it is, a date as the start or the last second of that
+/// day in `zone`.
+fn parse_instant(
+    raw: &str,
+    end_of_day: bool,
+    zone: &jiff::tz::TimeZone,
+) -> Option<crate::time::Timestamp> {
     if let Ok(instant) = raw.parse::<crate::time::Timestamp>() {
         return Some(instant);
     }
@@ -100,7 +107,7 @@ fn parse_instant(raw: &str, end_of_day: bool) -> Option<crate::time::Timestamp> 
     } else {
         jiff::civil::Time::midnight()
     };
-    date.at_utc(time)
+    date.at_in(time, zone)
 }
 
 /// The insight routes (all read-only GETs).

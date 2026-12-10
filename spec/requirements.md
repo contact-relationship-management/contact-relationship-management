@@ -1985,7 +1985,7 @@ already agreed.*
 - Moving a person, or changing a zone setting, does not move a stored instant.
 
 **What exists** (CRM-T171, CRM-T179, CRM-R45): an organization zone; the engagement view's months counted in it, with
-`time_zone` in the answer naming it (they were UTC months, unnamed, until 2026-12-10); the reader's zone, sent by the web UI, for "today"
+`time_zone` in the answer naming it (they were UTC months, unnamed, until 2026-12-10); an insight window given as dates read as the caller's days; the reader's zone, sent by the web UI, for "today"
 and for showing times; business calendars with a zone each, chosen per SLA policy. **Not built or not checked:** no other
 record keeps a zone of its own; nothing says whose day governs each date-only field; one SLA policy cannot follow several
 zones' hours; month and forecast figures use the organization's zone only. The list of every date with no time,

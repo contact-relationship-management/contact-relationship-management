@@ -456,13 +456,15 @@ pub(super) async fn executive(
     // stamps the closes, leads and audit rows counted here, the service stamps `opened_at` and
     // `occurred_at`, and either can be a moment ahead of the other, so a row made a moment ago on
     // the one ahead would fall just after an end read on the other.
-    let to = match window_bound(query.to.as_deref(), "to", true)? {
+    // A date bound is the caller's day (CRM-R117).
+    let zone = crate::controllers::organization::caller_zone(db::pool(&ctx), &headers).await?;
+    let to = match window_bound(query.to.as_deref(), "to", true, &zone)? {
         Some(to) => to,
         None => crate::clock::database_now(db::pool(&ctx))
             .await?
             .max(crate::clock::now()),
     };
-    let from = window_bound(query.from.as_deref(), "from", false)?.unwrap_or(
+    let from = window_bound(query.from.as_deref(), "from", false, &zone)?.unwrap_or(
         // SALES-WINDOW-1: with no start given the window is 30 days; a start that cannot be
         // computed is the end, an empty window, not a made-up date.
         to.checked_sub_days(30).unwrap_or(to),

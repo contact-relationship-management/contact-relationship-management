@@ -313,6 +313,15 @@ impl Date {
             .map(Timestamp)
     }
 
+    /// The instant at `time` on this day in `zone` (CRM-R117); `None` outside `jiff`'s range. A time the
+    /// zone's clocks skip is the instant they resume at, and one they repeat is its first.
+    #[must_use]
+    pub fn at_in(self, time: civil::Time, zone: &jiff::tz::TimeZone) -> Option<Timestamp> {
+        zone.to_timestamp(self.0.to_datetime(time))
+            .ok()
+            .map(Timestamp)
+    }
+
     /// Today in UTC, on this process's clock.
     #[must_use]
     pub fn today_utc() -> Self {
@@ -776,6 +785,36 @@ mod tests {
         assert_eq!(whole_days(Date::from_ymd(2027, 3, 1).unwrap() - day), 365);
         assert_eq!(whole_days(Date::from_ymd(2026, 2, 1).unwrap() - day), -28);
         assert_eq!(whole_days(SignedDuration::from_hours(-47)), -1);
+    }
+
+    /// CRM-R117: a day begins and ends where its zone says, on either side of the date line and
+    /// across a change of summer time.
+    #[test]
+    fn a_day_s_bounds_are_its_zone_s() {
+        let zone = |name: &str| jiff::tz::TimeZone::get(name).unwrap();
+        let day = Date::from(civil::date(2025, 1, 31));
+        let at = |time, name: &str| day.at_in(time, &zone(name)).unwrap().to_rfc3339();
+        assert_eq!(
+            day.at_in(civil::Time::midnight(), &zone("UTC")),
+            day.at_utc(civil::Time::midnight())
+        );
+        assert!(
+            at(civil::Time::midnight(), "Pacific/Kiritimati").starts_with("2025-01-30T10:00:00")
+        );
+        assert!(at(civil::time(23, 59, 59, 0), "America/Lima").starts_with("2025-02-01T04:59:59"));
+        // London, 2026-03-29: 01:30 does not exist, and the day is 23 hours long.
+        let spring = Date::from(civil::date(2026, 3, 29));
+        let london = zone("Europe/London");
+        let start = spring.at_in(civil::Time::midnight(), &london).unwrap();
+        let end = spring.at_in(civil::time(23, 59, 59, 0), &london).unwrap();
+        assert_eq!((end.0.duration_since(start.0)).as_hours(), 22);
+        assert!(
+            spring
+                .at_in(civil::time(1, 30, 0, 0), &london)
+                .unwrap()
+                .to_rfc3339()
+                .starts_with("2026-03-29T01:30:00")
+        );
     }
 
     #[test]

@@ -341,8 +341,11 @@ pub(super) async fn sla_attainment(
     headers: HeaderMap,
 ) -> Result<Response> {
     let now = crate::clock::now();
-    let to = super::window_bound(query.to.as_deref(), "to", true)?.unwrap_or(now);
-    let from = match super::window_bound(query.from.as_deref(), "from", false)? {
+    // A date bound is the caller's day (CRM-R117).
+    let zone =
+        crate::controllers::organization::caller_zone(crate::db::pool(&ctx), &headers).await?;
+    let to = super::window_bound(query.to.as_deref(), "to", true, &zone)?.unwrap_or(now);
+    let from = match super::window_bound(query.from.as_deref(), "from", false, &zone)? {
         Some(from) => from,
         None => to.checked_sub_days(30).or_overflow("from")?,
     };
