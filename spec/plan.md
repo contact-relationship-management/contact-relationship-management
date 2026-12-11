@@ -19,7 +19,7 @@ message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T
 |---|---|---|
 | Any real mail | One live claim per delivery (CRM-T395): two workers can still mail one person twice with no crash | The owner's decision in CRM-T380 on a delivery whose outcome is unknown |
 | Any real mail | `lettre` 0.11.26 for five advisories, among them SMTP command and header injection (CRM-T400) | The two-day publish-age window, which ends 2026-12-11, or the owner's override |
-| Any real mail | Jobs left `needs_review` are shown nowhere (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | CRM-T380 for the first; the owner's decision for the second; a deployer's legal review for the third |
+| Any real mail | Jobs left `needs_review` are counted and listed but cannot be released (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | CRM-T380 for the first; the owner's decision for the second; a deployer's legal review for the third |
 | Any real mail | A real provider, a processor agreement and the lawful-basis review (CRM-T39, CRM-G2) | A vendor and legal work, not code |
 | Any real personal data | Record-level access on tickets (CRM-T321, CRM-T326) and on accounts (CRM-T403) | Tickets: engineering. Accounts: the owner's decision on the attributes |
 | Any real personal data | Federated sign-in with MFA (CRM-T277), the persona matrix over every route (CRM-T278), the remaining sealed columns and KMS keys (CRM-T279), read audit everywhere and to a SIEM (CRM-T281) | Engineering, then a deployment's own evidence (CRM-G1) |

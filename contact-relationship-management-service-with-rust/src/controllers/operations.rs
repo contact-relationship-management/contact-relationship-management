@@ -56,9 +56,91 @@ async fn residency() -> Result<Response> {
     })
 }
 
+/// One job waiting for a person.
+#[derive(Debug, Serialize)]
+struct WaitingJob {
+    id: uuid::Uuid,
+    /// The worker it is for, such as `CampaignSendWorker`.
+    name: String,
+    /// Runs so far.
+    attempts: i32,
+    /// Why it waits, as the queue recorded it, cut to 500 characters.
+    reason: Option<String>,
+    /// When it was queued (RFC 3339, UTC).
+    queued_at: String,
+    /// When it was set aside (RFC 3339, UTC).
+    waiting_since: String,
+}
+
+/// The answer of `GET /api/operations/jobs/waiting`.
+#[derive(Debug, Serialize)]
+struct WaitingJobs {
+    /// Whether the queue's table was there to read. `false` when this database has never had a
+    /// queue (`WORKER_MODE` was never `BackgroundQueue`), and then `jobs` says nothing.
+    read: bool,
+    /// Oldest first, at most [`WAITING_LIMIT`].
+    jobs: Vec<WaitingJob>,
+    /// More wait than are listed.
+    truncated: bool,
+    note: &'static str,
+}
+
+/// The most waiting jobs one answer lists.
+const WAITING_LIMIT: i64 = 200;
+
+/// `GET /api/operations/jobs/waiting`: the jobs the queue stopped after losing their worker and
+/// keeps for a person (`needs_review`), oldest first (CRM-T384). A read only: nothing here
+/// releases or cancels one. A job's arguments are not shown.
+#[debug_handler]
+async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
+    let pool = crate::db::pool(&ctx);
+    // The queue makes its own table the first time a process connects one, so a database that
+    // never had a queue has none: that is "not read", not "nothing waits".
+    let exists: bool = sqlx::query_scalar("SELECT to_regclass('public.axa_queue') IS NOT NULL")
+        .fetch_one(pool)
+        .await?;
+    let mut jobs = Vec::new();
+    if exists {
+        let rows: Vec<(uuid::Uuid, String, i32, Option<String>, String, String)> = sqlx::query_as(
+            "SELECT id, name, attempts, left(error, 500), \
+                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), \
+                    to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
+             FROM axa_queue WHERE status = 'needs_review' ORDER BY updated_at, id LIMIT $1",
+        )
+        .bind(WAITING_LIMIT.saturating_add(1))
+        .fetch_all(pool)
+        .await?;
+        jobs = rows
+            .into_iter()
+            .map(
+                |(id, name, attempts, reason, queued_at, waiting_since)| WaitingJob {
+                    id,
+                    name,
+                    attempts,
+                    reason,
+                    queued_at,
+                    waiting_since,
+                },
+            )
+            .collect();
+    }
+    let limit = usize::try_from(WAITING_LIMIT).unwrap_or(usize::MAX);
+    let truncated = jobs.len() > limit;
+    jobs.truncate(limit);
+    format::json(WaitingJobs {
+        read: exists,
+        jobs,
+        truncated,
+        note: "a waiting job is never run again by itself; a campaign send is queued afresh with \
+               POST /api/campaigns/{pid}/run, and the waiting row stays until it is cleared in the \
+               database",
+    })
+}
+
 /// The operations routes.
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api/operations")
+        .add("/jobs/waiting", get(waiting_jobs))
         .add("/residency", get(residency))
 }

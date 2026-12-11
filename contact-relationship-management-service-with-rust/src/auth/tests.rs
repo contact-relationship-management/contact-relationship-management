@@ -518,6 +518,8 @@ fn derive_action_matrix() {
             // CRM-R106: what the deployment may call is for an administrator to read.
             "/api/operations/residency",
             "/api/operations/residency/",
+            // CRM-T384: so is what waits in the job queue.
+            "/api/operations/jobs/waiting",
         ] {
             assert_eq!(
                 derive_action(&method, path),

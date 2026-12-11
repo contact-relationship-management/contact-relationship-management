@@ -1751,6 +1751,17 @@ async fn a_job_waiting_for_review_shows_on_the_metrics() {
         assert!(has(&body, "jobs_needs_review 1"), "{body}");
         assert!(has(&body, "jobs_failed 0"), "{body}");
 
+        // An administrator can list it: the worker, why it waits and since when, not its arguments.
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        assert_eq!(listed["read"], true, "{listed}");
+        assert_eq!(listed["truncated"], false);
+        let jobs = listed["jobs"].as_array().unwrap();
+        assert_eq!(jobs.len(), 1, "{listed}");
+        assert_eq!(jobs[0]["name"], "CampaignSendWorker");
+        assert_eq!(jobs[0]["reason"], "abandoned by its worker");
+        assert!(jobs[0].get("args").is_none());
+        assert!(jobs[0]["waiting_since"].as_str().unwrap().ends_with('Z'));
+
         // The test server has no queue: its scrape says the job gauges were not read.
         let scraped = request.get("/metrics.prom").await;
         scraped.assert_status_ok();

@@ -1617,6 +1617,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "get",
+        "/api/operations/jobs/waiting",
+        "operations",
+        "Jobs the queue stopped after losing their worker and keeps for a person, oldest first, without their arguments (CRM-T384); a read only; admin only",
+        Kind::Ok,
+    ),
+    (
+        "get",
         "/api/operations/residency",
         "operations",
         "Declared region and outside hosts, and each configured outside service with whether the list allows it (CRM-R106); admin only",

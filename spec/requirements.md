@@ -168,8 +168,10 @@ themselves.*
   has the queue (`WORKER_MODE=BackgroundQueue`) counts the waiting jobs on `/metrics.prom`:
   `jobs_needs_review`, with `jobs_failed`, `jobs_ready` and `jobs_oldest_ready_seconds`, read at each
   scrape. `job_queue_counts_read` is 1 when they were read and 0 when the process has no queue or the
-  read failed; then they are zero and say nothing. Nothing in the service or the web UI lists or
-  releases a waiting job (CRM-T384).
+  read failed; then they are zero and say nothing. `GET /api/operations/jobs/waiting` (admin) lists the
+  waiting jobs, oldest first, at most 200: the worker, the runs so far, why it waits and since when, never
+  its arguments; `read` is false when the database has no queue table. Nothing in the service releases or
+  clears a waiting job, and the web UI does not show them (CRM-T384).
 
 ## CRM-R10 — Tickets
 

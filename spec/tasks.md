@@ -3874,7 +3874,10 @@ Assessment, 2026-12-04:
       (0 when the process has no queue or the read failed, so a zero is not taken for "nothing waits"). A unit test
       of the gauges, and a request test that leaves a `needs_review` row and reads 1 through a queue, and "not read"
       from the test server, which has none.
-      - **Open:** no admin view lists the waiting jobs and nothing releases one (the decision is with CRM-T380); no
+      - **Done 2026-12-10 (the list):** `GET /api/operations/jobs/waiting` (admin) lists them, oldest first, without
+      their arguments; the same request test reads the row through it. A database with no queue table (`read: false`)
+      and a list past 200 are not tested, the read is not audited, and the web UI has no page for it.
+      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); no
       alert rule is shipped; the scrape was not tried on a running `BackgroundQueue` process, only through the
       function it calls.
 
