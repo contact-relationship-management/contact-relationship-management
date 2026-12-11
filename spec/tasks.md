@@ -2498,8 +2498,8 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)
-      - **Done 2026-12-11 (six reads):** a record's file list, custom-field values, tags, outside links, a contact's
-      merge history and a working group's roster each write an audit row, and are refused if it cannot be written.
+      - **Done 2026-12-11 (seven reads):** a record's file list, custom-field values, tags, outside links, a contact's
+      merge history, a working group's roster and a segment preview each write an audit row, and are refused if it cannot be written.
       One request test reads each and finds its row; the attachment, custom-field, tag, link, merge and engagement
       request tests pass with it. CRM-R104 now lists what is audited; its earlier text predated the deal-list,
       account, insight and report audits.

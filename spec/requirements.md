@@ -1852,12 +1852,14 @@ exported which sensitive record, so that we can watch the system and investigate
   their lists, the deal list, search, every insight (`insight_read`), a report run, attainment, a file download, the
   consent history, the suppression state and the subject-access export; and, since 2026-12-11, of what hangs off a
   record: its file list (`attachment_list_read`), custom-field values (`custom_fields_read`), tags (`tags_read`),
-  outside links (`external_links_read`), a contact's merge history (`contact_merges_read`) and a working group's
-  roster (`group_read`). A list read records a count, never the rows.
+  outside links (`external_links_read`), a contact's merge history (`contact_merges_read`), a working group's
+  roster (`group_read`) and a segment preview, which answers a sample of names (`segment_preview_read`). A list read
+  records a count, never the rows.
 - Not built: a read audit of the dashboards, an account's lifetime value, the forecast, the import lists, an
-  account's partnerships, the group list, notifications, webhook deliveries, workflow runs, a segment preview and a
-  campaign's deliveries and funnel (found by a scan of the `GET` handlers on 2026-12-11, not confirmed one by one, and
-  no test holds every `GET` to it); the source address on every row; streaming to a SIEM; anchoring by the software.
+  account's partnerships, the group list, notifications, webhook deliveries, workflow runs and a campaign's
+  deliveries and funnel (found by a scan of the `GET` handlers on 2026-12-11; the import lists, webhook and campaign
+  deliveries were read and answer counts and identifiers, the others were not confirmed one by one, and no test holds
+  every `GET` to it); the source address on every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database
 

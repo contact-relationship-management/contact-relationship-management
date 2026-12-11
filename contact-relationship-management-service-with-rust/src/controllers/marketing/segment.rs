@@ -219,6 +219,16 @@ pub(super) async fn preview_segment(
         .take(5)
         .map(|c| c.display_name.clone())
         .collect();
+    // The sample is names: a read of personal data, audited and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        pool,
+        "segment",
+        segment.pid,
+        "segment_preview_read",
+        caller.actor(),
+        Some(serde_json::json!({ "count": matched.len(), "sampled": sample.len() })),
+    )
+    .await?;
     format::json(Preview {
         count: matched.len(),
         sample,

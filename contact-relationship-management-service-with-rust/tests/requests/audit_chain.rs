@@ -161,6 +161,33 @@ async fn reads_of_what_hangs_off_a_record_are_audited() {
             .unwrap_or_else(|| panic!("no group_read in {trail}"));
         assert_eq!(read["snapshot"], serde_json::json!({ "members": 1 }));
 
+        // A segment preview answers a sample of names.
+        let segment: Value = request
+            .post("/api/segments")
+            .json(&serde_json::json!({ "name": "Audited segment", "filter": {} }))
+            .await
+            .json();
+        let segment_pid = segment["pid"].as_str().unwrap();
+        let preview: Value = request
+            .get(&format!("/api/segments/{segment_pid}/preview"))
+            .await
+            .json();
+        assert_eq!(preview["sample"][0], "Sub-read Subject", "{preview}");
+        let trail: Value = request
+            .get(&format!("/api/audits/{segment_pid}"))
+            .await
+            .json();
+        let read = trail
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["action"] == "segment_preview_read")
+            .unwrap_or_else(|| panic!("no segment_preview_read in {trail}"));
+        assert_eq!(
+            read["snapshot"],
+            serde_json::json!({ "count": 1, "sampled": 1 })
+        );
+
         let verdict: Value = request.get("/api/audits/verify").await.json();
         assert_eq!(verdict["ok"], true, "{verdict}");
     })
