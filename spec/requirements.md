@@ -162,7 +162,10 @@ themselves.*
   has an unknown outcome: it is recorded as failed, **not sent again**, and the
   enrolment moves to its next step with no touch recorded. An attempt that has
   lost its claim sends nothing. A campaign differs: it sends an abandoned
-  delivery again (CRM-T380).
+  delivery again (CRM-T380). Its claim is the row's attempt number: a run hands
+  a message to the provider, settles the row or releases it only while it holds
+  the latest attempt, and the ten minutes run from the hand-off, not from when
+  the batch was claimed (CRM-T395).
 - A queued campaign send lost with its worker is not run again by itself: the job waits as
   `needs_review` in the queue table. `POST /api/campaigns/{pid}/run` queues a new one. A process that
   has the queue (`WORKER_MODE=BackgroundQueue`) counts the waiting jobs on `/metrics.prom`:

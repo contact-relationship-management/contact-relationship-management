@@ -323,15 +323,16 @@ async fn eligible(
     // so read the contact again immediately before sending (CRM-D6).
     let contact = rows::contact(&mut *conn, item.contact_pid).await?;
     let Some(contact) = contact else {
-        deliveries::settle(
+        if settle(
             &mut *conn,
-            item.id,
+            item,
             "suppressed",
-            None,
             Some("contact is no longer available"),
         )
-        .await?;
-        outcome.suppressed = outcome.suppressed.tally(1);
+        .await?
+        {
+            outcome.suppressed = outcome.suppressed.tally(1);
+        }
         return Ok(None);
     };
     let decision = crate::consent_profiles::decide(
@@ -350,20 +351,16 @@ async fn eligible(
         .map_err(|_| Error::string("the consent basis could not be recorded"))?;
     deliveries::note_basis(&mut *conn, item.id, &basis).await?;
     if !decision.sends() {
-        deliveries::settle(
-            &mut *conn,
-            item.id,
-            "suppressed",
-            None,
-            Some("consent profile blocked the send at send time"),
-        )
-        .await?;
-        outcome.suppressed = outcome.suppressed.tally(1);
+        let why = "consent profile blocked the send at send time";
+        if settle(&mut *conn, item, "suppressed", Some(why)).await? {
+            outcome.suppressed = outcome.suppressed.tally(1);
+        }
         return Ok(None);
     }
     if let Some(reason) = skip_reason(&mut *conn, contact.pid, audience).await? {
-        deliveries::settle(&mut *conn, item.id, "suppressed", None, Some(reason)).await?;
-        outcome.suppressed = outcome.suppressed.tally(1);
+        if settle(&mut *conn, item, "suppressed", Some(reason)).await? {
+            outcome.suppressed = outcome.suppressed.tally(1);
+        }
         return Ok(None);
     }
     Ok(Some(contact))
@@ -410,22 +407,16 @@ pub(super) async fn deliver_one(
             return Ok(true);
         };
         let Some(address) = address else {
-            deliveries::settle(
-                &mut *conn,
-                item.id,
-                "no_address",
-                None,
-                Some("no address on file"),
-            )
-            .await?;
-            outcome.no_address = outcome.no_address.tally(1);
+            if settle(&mut conn, &item, "no_address", Some("no address on file")).await? {
+                outcome.no_address = outcome.no_address.tally(1);
+            }
             return Ok(true);
         };
         if !still_running(&mut conn, campaign.id).await? {
             return Ok(false);
         }
         match send_mail(
-            &mut conn, campaign, sender, &contact, address, item.id, outcome,
+            &mut conn, campaign, sender, &contact, address, &item, outcome,
         )
         .await?
         {
@@ -442,7 +433,13 @@ pub(super) async fn deliver_one(
     // The delivery row and the touch activity commit together.
     let now: DateTimeWithTimeZone = crate::clock::now();
     let mut txn = pool.begin().await?;
-    deliveries::settle(&mut *txn, item.id, "sent", Some(&message_id), None).await?;
+    if !deliveries::settle_claim(&mut *txn, &item, "sent", Some(&message_id), None).await? {
+        // A later run took the row up before this one settled it: that run records the outcome
+        // and the touch, and this one records neither (CRM-T395).
+        txn.rollback().await?;
+        lost_claim(&item);
+        return Ok(true);
+    }
     if let Some(provider_id) = &provider_id {
         deliveries::note_provider_id(&mut *txn, item.id, provider_id).await?;
     }
@@ -462,6 +459,29 @@ pub(super) async fn deliver_one(
     Ok(true)
 }
 
+/// Settle a claimed delivery as not sent. `false`, and a log line, when a later run holds the row.
+async fn settle(
+    conn: &mut PgConnection,
+    item: &deliveries::Claimed,
+    state: &str,
+    why: Option<&str>,
+) -> Result<bool> {
+    let held = deliveries::settle_claim(conn, item, state, None, why).await?;
+    if !held {
+        lost_claim(item);
+    }
+    Ok(held)
+}
+
+/// A later run has taken this delivery up; this run leaves it alone.
+fn lost_claim(item: &deliveries::Claimed) {
+    tracing::warn!(
+        delivery = item.id,
+        attempt = item.attempt,
+        "a later run holds this delivery; this run did not send or settle it"
+    );
+}
+
 /// Render and hand one message to the sender at `address`. `None` when the delivery was settled
 /// as not sent (no template, a send error); otherwise the message id and the provider's id for it.
 async fn send_mail(
@@ -470,7 +490,7 @@ async fn send_mail(
     sender: &mail::Sender,
     contact: &contacts::Model,
     address: String,
-    delivery_id: i32,
+    item: &deliveries::Claimed,
     outcome: &mut RunOutcome,
 ) -> Result<Option<(String, Option<String>)>> {
     let unsubscribe_url = crate::unsubscribe::current().map(|u| u.url(contact.pid, campaign.pid));
@@ -485,8 +505,9 @@ async fn send_mail(
         .await?
     else {
         let why = "permanent: the email template is gone";
-        deliveries::settle(&mut *conn, delivery_id, "failed", None, Some(why)).await?;
-        outcome.failed = outcome.failed.tally(1);
+        if settle(&mut *conn, item, "failed", Some(why)).await? {
+            outcome.failed = outcome.failed.tally(1);
+        }
         return Ok(None);
     };
     let message = mail::Message {
@@ -497,18 +518,18 @@ async fn send_mail(
         unsubscribe_url,
         message_id: sender.new_message_id(),
     };
+    // The hand-off: only the live claim sends, and the row's clock starts again here, so a slow
+    // batch does not leave its later rows looking abandoned (CRM-T395).
+    if !deliveries::hold(&mut *conn, item).await? {
+        lost_claim(item);
+        return Ok(None);
+    }
     match sender.send(&message).await {
         Ok(provider_id) => Ok(Some((message.message_id, provider_id))),
         Err(error) => {
-            deliveries::settle(
-                &mut *conn,
-                delivery_id,
-                "failed",
-                None,
-                Some(&error.describe()),
-            )
-            .await?;
-            outcome.failed = outcome.failed.tally(1);
+            if settle(&mut *conn, item, "failed", Some(&error.describe())).await? {
+                outcome.failed = outcome.failed.tally(1);
+            }
             Ok(None)
         }
     }
@@ -686,13 +707,13 @@ pub(super) async fn run_batch(
         audience: &audience_pids,
     };
     let claimed_any = !claimed.is_empty();
-    let claimed_ids: Vec<i32> = claimed.iter().map(|item| item.id).collect();
+    let all_claims = claimed.clone();
     let mut stopped = false;
     for item in claimed {
         if !deliver_one(ctx, &run, item, &mut outcome).await? {
             // The campaign stopped running: nothing more is handed off, and every claim of this
             // batch not yet settled goes back as it was (CRM-T394).
-            deliveries::release(pool, &claimed_ids).await?;
+            deliveries::release(pool, &all_claims).await?;
             stopped = true;
             break;
         }

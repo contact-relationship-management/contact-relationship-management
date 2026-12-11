@@ -4091,6 +4091,19 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       owner token required by hand-off and settlement, and treat an unknown outcome as CRM-T380 decides. Test two live
       workers and an expired claim with the recording sender: one provider call, one touch, the stale settlement
       refused. Depends on CRM-T380. (M)
+      - **Partly done 2026-12-11 (the token, without CRM-T380):** a claim carries the row's attempt number. A campaign
+      run must still hold that attempt to hand a message to the provider (`deliveries::hold`, which also restarts the
+      row's ten-minute clock at the hand-off, so a row late in a slow batch no longer looks abandoned while its run
+      holds it), to settle the row (`settle_claim`) and to release it; a run that lost the row to a later claim
+      logs it and writes nothing, no touch included. Request test `a_claim_taken_over_by_a_later_run_cannot_send_or_settle`:
+      an aged claim is taken up by a second claim; the first can no longer hold, settle or release, and the second
+      settles once.
+      - **Open:** the test drives the model functions, not two workers with the recording sender, so "one provider
+      call, one touch" is argued from the code, not observed. A batch is still claimed whole; a claim is taken up
+      after ten minutes without a hand-off or a settlement, so a send that takes longer than that, or a worker lost
+      after the provider accepted, can still mail twice (CRM-T380). A stale run can still overwrite the consent
+      basis noted on the row. The simulated sender does not hold before it settles; its settlement is refused the
+      same way.
 - [x] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
       successful sends as progress, so with a batch of one, a first contact with no address (settled `no_address`)
       ends the run while a deliverable second contact is still `pending` and the campaign stays `running`. Tell fresh
@@ -4230,6 +4243,9 @@ published crate.
 
 ### Upkeep of 2026-12-10
 
+      - **Checked 2026-12-11 through the demo:** `podman compose up --build` from a worktree of the branch, then every
+      call of the tutorial against port 1241, with the answers it describes (no recipients without consent, one with,
+      the four audit entries). Not from a fresh clone of the published repository.
 - [ ] CRM-T400 **`lettre` 0.11.26 for RUSTSEC-2026-0665 to RUSTSEC-2026-0669.** 0.11.25 allows SMTP command injection
       through line breaks in command arguments, header injection through custom header names, a quadratic line-ending
       conversion, a `FileTransport` path traversal and predictable MIME boundaries on wasm. The service uses the SMTP

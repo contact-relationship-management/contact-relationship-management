@@ -338,6 +338,81 @@ async fn two_runs_claim_different_rows() {
     .await;
 }
 
+/// CRM-T395: a claim left for longer than the abandonment time is taken up by a second run. The
+/// first run, still alive, can then neither hand the message off, settle the row nor release it;
+/// the second can.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
+    request::<App, _, _>(|request, ctx| async move {
+        let campaign = Uuid::new_v4();
+        let contact = Uuid::new_v4();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &[contact])
+            .await
+            .unwrap();
+        let first = deliveries::claim(pool, campaign, 10).await.unwrap();
+        assert_eq!(first.len(), 1);
+        let first = first[0];
+        // The live claim holds the row, and holding it again is fine.
+        assert!(deliveries::hold(pool, &first).await.unwrap());
+
+        // The first run stalls past the abandonment time; a second run takes the row up.
+        sqlx::query(
+            "UPDATE email_deliveries SET updated_at = now() - interval '11 minutes' WHERE id = $1",
+        )
+        .bind(first.id)
+        .execute(pool)
+        .await
+        .unwrap();
+        let second = deliveries::claim(pool, campaign, 10).await.unwrap();
+        assert_eq!(second.len(), 1);
+        let second = second[0];
+        assert_eq!(second.id, first.id);
+        assert!(second.attempt > first.attempt);
+
+        // The first run wakes: it may not hand off, settle or release.
+        assert!(!deliveries::hold(pool, &first).await.unwrap());
+        assert!(
+            !deliveries::settle_claim(pool, &first, "sent", Some("<stale@example.test>"), None)
+                .await
+                .unwrap()
+        );
+        deliveries::release(pool, &[first]).await.unwrap();
+        let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries WHERE id = $1")
+            .bind(first.id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(state, "sending", "the stale run changed the row");
+
+        // The second run sends and settles, once.
+        assert!(deliveries::hold(pool, &second).await.unwrap());
+        assert!(
+            deliveries::settle_claim(pool, &second, "sent", Some("<live@example.test>"), None)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !deliveries::settle_claim(pool, &second, "failed", None, Some("again"))
+                .await
+                .unwrap(),
+            "a settled row is not settled twice"
+        );
+        let (state, message): (String, Option<String>) =
+            sqlx::query_as("SELECT state, message_id FROM email_deliveries WHERE id = $1")
+                .bind(first.id)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(state, "sent");
+        assert_eq!(message.as_deref(), Some("<live@example.test>"));
+        let _ = request;
+    })
+    .await;
+}
+
 /// The path of a link under the public URL.
 fn link_path(url: &str) -> String {
     url.strip_prefix("https://crm.example.org")

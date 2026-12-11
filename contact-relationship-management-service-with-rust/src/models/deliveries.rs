@@ -38,6 +38,9 @@ pub struct Claimed {
     pub id: i32,
     /// The contact to mail.
     pub contact_pid: Uuid,
+    /// Which attempt on the row this claim is. A later claim of the same row has a higher one, so
+    /// this claim can then neither hand the message off nor settle the row (CRM-T395).
+    pub attempt: i32,
 }
 
 /// Make sure a pending row exists for each contact. Existing rows are kept.
@@ -70,12 +73,17 @@ pub async fn ensure_rows(
 /// # Errors
 ///
 /// When the statement fails.
-pub async fn release<'e>(db: impl PgExecutor<'e>, ids: &[i32]) -> Result<()> {
+pub async fn release<'e>(db: impl PgExecutor<'e>, claims: &[Claimed]) -> Result<()> {
+    let ids: Vec<i32> = claims.iter().map(|claim| claim.id).collect();
+    let attempts: Vec<i32> = claims.iter().map(|claim| claim.attempt).collect();
+    // Only this run's own claims: a row a later run has taken up is that run's (CRM-T395).
     sqlx::query!(
-        "UPDATE email_deliveries SET state = 'pending', \
+        "UPDATE email_deliveries d SET state = 'pending', \
            error = 'released: the campaign was not running at the hand-off', updated_at = now() \
-         WHERE id = ANY($1) AND state = 'sending'",
-        ids,
+         FROM UNNEST($1::int4[], $2::int4[]) AS mine (id, attempt) \
+         WHERE d.id = mine.id AND d.attempts = mine.attempt AND d.state = 'sending'",
+        &ids,
+        &attempts,
     )
     .execute(db)
     .await?;
@@ -123,7 +131,7 @@ pub async fn claim<'e>(
                  AND updated_at < now() - make_interval(mins => $4))) \
            ORDER BY (state = 'pending') DESC, id LIMIT $2 \
            FOR UPDATE SKIP LOCKED) \
-         RETURNING id, contact_pid",
+         RETURNING id, contact_pid, attempts AS attempt",
         campaign_pid,
         limit,
         MAX_ATTEMPTS,
@@ -133,7 +141,57 @@ pub async fn claim<'e>(
     .await?)
 }
 
-/// Record the outcome of one claimed row.
+/// Say that this claim is about to hand its message to the provider: the row's abandonment clock
+/// starts again from now, so a row late in a slow batch is not taken for abandoned while its run
+/// still holds it. `false` when the claim is no longer the live one (a later run took the row up,
+/// or it was settled or released): the message must then not be sent by this run (CRM-T395).
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed) -> Result<bool> {
+    let held = sqlx::query!(
+        "UPDATE email_deliveries SET updated_at = now() \
+         WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+        claim.id,
+        claim.attempt,
+    )
+    .execute(db)
+    .await?;
+    Ok(held.rows_affected() == 1)
+}
+
+/// Record the outcome of a campaign's claimed row, if this claim is still the live one. `false`
+/// when it is not: a later run holds the row, and nothing was written (CRM-T395).
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn settle_claim<'e>(
+    db: impl PgExecutor<'e>,
+    claim: &Claimed,
+    state: &str,
+    message_id: Option<&str>,
+    error: Option<&str>,
+) -> Result<bool> {
+    let settled = sqlx::query!(
+        "UPDATE email_deliveries SET state = $3, message_id = $4, error = $5, \
+           sent_at = CASE WHEN $6 THEN now() ELSE sent_at END, updated_at = now() \
+         WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+        claim.id,
+        claim.attempt,
+        state,
+        message_id,
+        error,
+        state == "sent",
+    )
+    .execute(db)
+    .await?;
+    Ok(settled.rows_affected() == 1)
+}
+
+/// Record the outcome of one row by its id alone, as a nurture step does (it carries its own
+/// attempt check). A campaign run uses [`settle_claim`].
 ///
 /// # Errors
 ///
