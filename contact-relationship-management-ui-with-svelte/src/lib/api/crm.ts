@@ -858,6 +858,8 @@ export function campaignFunnel(
   rate_date: string | null;
   /** `close_day` when each deal was converted at the rate of the day it closed. */
   rate_basis: string | null;
+  /** With `rate_basis` `close_day`: the zone each closing day is counted in (CRM-T383). */
+  rate_day_zone?: string | null;
   rates: ReportRateUsed[];
   unconverted: ReportUnconverted[];
 }> {
@@ -2410,7 +2412,14 @@ export interface TeamStanding {
 export function teamAttainment(
   at?: string,
   init?: FetchLike,
-): Promise<{ as_of: string; at: string; rows: TeamStanding[]; note: string }> {
+): Promise<{
+  as_of: string;
+  at: string;
+  /** The zone whose days decide the period (CRM-T383). */
+  time_zone?: string;
+  rows: TeamStanding[];
+  note: string;
+}> {
   return api(`/quotas/team-attainment${at ? `?at=${at}` : ""}`, init);
 }
 
@@ -2469,6 +2478,8 @@ export function territoryAttainment(
   as_of: string;
   from: string;
   to: string;
+  /** The zone whose days decide the period (CRM-T383). */
+  time_zone?: string;
   rows: TerritoryStanding[];
   unassigned: TerritoryRevenue[];
   note: string;
@@ -2492,6 +2503,8 @@ export function quotaAttainment(
 ): Promise<{
   as_of: string;
   at: string;
+  /** The zone whose days decide the period (CRM-T383). */
+  time_zone?: string;
   rows: QuotaAttainment[];
   note: string;
 }> {

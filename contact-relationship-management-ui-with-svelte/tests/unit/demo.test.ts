@@ -1122,5 +1122,13 @@ describe("answers counted by days name the zone they are counted in (CRM-T383)",
       (get("insights/kb-deflection?days=30").body as { time_zone: string })
         .time_zone,
     ).toBe("UTC");
+    for (const path of [
+      "quotas/attainment",
+      "quotas/team-attainment",
+      "quotas/territory-attainment",
+    ])
+      expect((get(path).body as { time_zone: string }).time_zone, path).toBe(
+        "UTC",
+      );
   });
 });

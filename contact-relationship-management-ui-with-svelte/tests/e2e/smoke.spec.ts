@@ -1514,6 +1514,9 @@ test.describe("masked amounts (CRM-T32)", () => {
           rate_basis: route.request().url().includes("rate_basis")
             ? "close_day"
             : null,
+          rate_day_zone: route.request().url().includes("rate_basis")
+            ? "Asia/Tokyo"
+            : null,
           rates: converted
             ? [
                 {
@@ -1555,6 +1558,8 @@ test.describe("masked amounts (CRM-T32)", () => {
     await expect(page.getByTestId("funnel-rates")).not.toContainText(
       "(26 Oct 2026)",
     );
+    // The closing days are counted in a named zone (CRM-T383).
+    await expect(page.getByTestId("funnel-zone")).toContainText("Asia/Tokyo");
     await page.getByTestId("funnel-convert").uncheck();
     await expect(page.getByTestId("funnel-close-day")).toBeDisabled();
   });

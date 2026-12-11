@@ -1915,6 +1915,8 @@ test.describe("export, undo and search", () => {
     await startTour(page);
     await page.goto("/quotas");
     await expect(page.getByTestId("quota-standing-row")).toHaveCount(2);
+    // The periods' days are counted in a named zone (CRM-T383); the tour's is UTC.
+    await expect(page.getByTestId("quota-zone")).toContainText("UTC");
     await expect(page.getByTestId("quota-row")).toHaveCount(2);
     await page.getByTestId("quota-owner").fill("owner-cy");
     await page.getByTestId("quota-currency").fill("GBP");

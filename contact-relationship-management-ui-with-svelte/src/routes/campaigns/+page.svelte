@@ -14,7 +14,7 @@
   } from "#lib/api/crm.js";
   import { currencyCode, money } from "#lib/money.js";
   import { ratioPercent } from "#lib/format.js";
-  import { i18n, t } from "#lib/i18n.svelte.js";
+  import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import { arrow, formatDate, formatDecimalText, formatInteger } from "#lib/locale-format.js";
   import type { Campaign, Ratio, ReportRateUsed, ReportUnconverted } from "#lib/api/crm.js";
 
@@ -27,6 +27,7 @@
     won_revenue_minor: number | null;
     roi: Ratio | null;
     rate_date: string | null;
+    rate_day_zone: string | null;
     rates: ReportRateUsed[];
     unconverted: ReportUnconverted[];
   } | null>(null);
@@ -58,6 +59,7 @@
       won_revenue_minor: data.won_revenue_minor,
       roi: data.roi,
       rate_date: data.rate_date,
+      rate_day_zone: data.rate_day_zone ?? null,
       rates: data.rates,
       unconverted: data.unconverted,
     };
@@ -226,6 +228,11 @@
             </span>
           {/if}
         </p>
+        {#if funnel.rate_day_zone}
+          <p class="muted small" data-testid="funnel-zone">
+            {tf("days.countedIn", { zone: funnel.rate_day_zone })}
+          </p>
+        {/if}
         {#if funnel.rates.length > 0}
           <p class="muted small" data-testid="funnel-rates">
             {t("rpt.ratesUsed")}{funnel.rate_date ? ` (${formatDate(funnel.rate_date)})` : ""}:

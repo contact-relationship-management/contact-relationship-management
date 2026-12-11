@@ -3909,9 +3909,9 @@ Assessment, 2026-12-04:
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
       follows one zone's hours. (An account's lifetime value and a campaign funnel converted by close day name the zone
       of the rate day as `rate_day_zone` since 2026-12-11. The web UI shows the zone under attribution, the
-      knowledge-base deflection counts and an account's lifetime value since the same day, "Days are counted in
-      {zone}." in 21 locales, 20 machine-written; not yet under quotas, team and territory standings or a campaign
-      funnel. The tour counts in UTC and says UTC.) Which
+      knowledge-base deflection counts, an account's lifetime value, the quota, team and territory standings and a
+      campaign funnel by closing day since the same day, "Days are counted in {zone}." in 21 locales, 20
+      machine-written. The tour counts in UTC and says UTC.) Which
       record needs a zone of its own is the
       owner's decision.
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
@@ -4286,8 +4286,8 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
 - CRM-T387 and CRM-T390 (Android); CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
   recall at scale); CRM-T292 (coverage).
-- The web UI shows the zone the service names on three views, not yet on quotas, standings or a campaign funnel
-  (CRM-T383); the demo layer counts days in UTC.
+- The demo layer counts days in UTC, and says so (CRM-T383); the zone the service names is shown on every view that
+  has one.
 - Run a full `scripts/ci-check.sh all` on the branch tip: the last full run was on `41fe0ef`, before the last three
   commits.
 

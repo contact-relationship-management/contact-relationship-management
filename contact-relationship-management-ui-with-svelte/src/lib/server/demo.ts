@@ -2349,6 +2349,8 @@ function campaignFunnel(pid: string, query: URLSearchParams): DemoReply {
     won_revenue_other_currencies: {},
     rate_date: null,
     rate_basis: basis,
+    // The tour counts days in UTC; the service names the organization's zone (CRM-T383).
+    rate_day_zone: basis ? "UTC" : null,
     rates: [],
     unconverted: [],
   });
@@ -4609,6 +4611,7 @@ function teamRoutes(
       });
     return ok({
       as_of: new Date().toISOString(),
+      time_zone: "UTC", // the tour counts days in UTC (CRM-T383)
       at,
       rows,
       note: "currencies are listed, never added or converted",
@@ -4703,6 +4706,7 @@ function territoryRoutes(
         }));
     return ok({
       as_of: new Date().toISOString(),
+      time_zone: "UTC", // the tour counts days in UTC (CRM-T383)
       from,
       to,
       rows: [...state.territories]
@@ -4838,6 +4842,7 @@ function quotaRoutes(
     const rows = attainmentRows(at, query.get("owner_ref"));
     return ok({
       as_of: new Date().toISOString(),
+      time_zone: "UTC", // the tour counts days in UTC (CRM-T383)
       at,
       rows,
       note: "a statement of what the plan pays, not a payment",

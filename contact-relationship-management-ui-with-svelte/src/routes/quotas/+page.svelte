@@ -35,7 +35,7 @@
     type CommissionTier,
   } from "#lib/api/crm.js";
   import { formMinor, money } from "#lib/money.js";
-  import { i18n, t } from "#lib/i18n.svelte.js";
+  import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import {
     arrow,
     formatBasisPoints,
@@ -231,6 +231,9 @@
 <h2>{t("quota.standing")}</h2>
 {#if standing.value?.as_of}
   <p class="muted small">{t("rpt.asOf")}: {formatDateTime(standing.value.as_of)}</p>
+  {#if standing.value?.time_zone}
+    <p class="muted small" data-testid="quota-zone">{tf("days.countedIn", { zone: standing.value.time_zone })}</p>
+  {/if}
 {/if}
 {#if rows.length === 0}
   <p class="muted" data-testid="quota-standing-none">{t("quota.standingNone")}</p>
@@ -469,6 +472,9 @@
 {#if teamList.length > 0}
   {#if teamStanding.value?.as_of}
     <p class="muted small">{t("rpt.asOf")}: {formatDateTime(teamStanding.value.as_of)}</p>
+    {#if teamStanding.value?.time_zone}
+      <p class="muted small" data-testid="team-zone">{tf("days.countedIn", { zone: teamStanding.value.time_zone })}</p>
+    {/if}
   {/if}
   <table data-testid="team-list">
     <thead>
@@ -556,6 +562,9 @@
 {#if territoryRows.length > 0 || unassigned.length > 0}
   {#if territoryStanding.value?.as_of}
     <p class="muted small">{t("rpt.asOf")}: {formatDateTime(territoryStanding.value.as_of)}</p>
+    {#if territoryStanding.value?.time_zone}
+      <p class="muted small" data-testid="territory-zone">{tf("days.countedIn", { zone: territoryStanding.value.time_zone })}</p>
+    {/if}
   {/if}
   <table data-testid="territory-list">
     <thead>
