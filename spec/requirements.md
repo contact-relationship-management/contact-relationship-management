@@ -1855,11 +1855,13 @@ exported which sensitive record, so that we can watch the system and investigate
   outside links (`external_links_read`), a contact's merge history (`contact_merges_read`), a working group's
   roster (`group_read`) and a segment preview, which answers a sample of names (`segment_preview_read`). A list read
   records a count, never the rows.
-- Not built: a read audit of the dashboards, an account's lifetime value, the forecast, the import lists, an
-  account's partnerships, the group list, notifications, webhook deliveries, workflow runs and a campaign's
-  deliveries and funnel (found by a scan of the `GET` handlers on 2026-12-11; the import lists, webhook and campaign
-  deliveries were read and answer counts and identifiers, the others were not confirmed one by one, and no test holds
-  every `GET` to it); the source address on every row; streaming to a SIEM; anchoring by the software.
+- A request test (`read_audit_census`) calls every `GET` route that has no path parameter and holds it to one of
+  three: it writes an audit row, it is listed as answering settings or definitions and not a record, or it is listed
+  as open. A new unaudited read fails the test until it is audited or listed on purpose.
+- Not built: a read audit of the 18 routes that test lists as open (the dashboards, the forecast, the import lists,
+  the trail's own reads, the break-glass list, events, groups, notifications, the waiting jobs, and the quota, team
+  and territory lists); the same hold over routes with a path parameter, among them an account's lifetime value and
+  partnerships, webhook deliveries, workflow runs and a campaign's deliveries and funnel; the source address on every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database
 

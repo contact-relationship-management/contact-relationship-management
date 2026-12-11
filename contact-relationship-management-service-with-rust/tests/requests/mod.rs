@@ -45,6 +45,7 @@ mod pagination;
 mod policy_file;
 mod privacy;
 mod quotas;
+mod read_audit_census;
 mod record_imports;
 mod relationships;
 mod reports;
