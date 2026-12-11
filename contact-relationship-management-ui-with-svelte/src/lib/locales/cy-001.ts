@@ -308,6 +308,7 @@ export default {
   "contact.unmergeNot": "Ni ellir dadwneud yr uno hwn.",
   "contact.mergedOn": "unwyd ar",
   "nav.breakGlass": "Mynediad brys",
+  "nav.waitingJobs": "Tasgau sy'n aros",
   "footer.accessibility": "Hygyrchedd",
   "footer.privacy": "Hysbysiad preifatrwydd",
   "breakGlass.title": "Mynediad darllen brys",
@@ -324,6 +325,20 @@ export default {
   "breakGlass.note": "Nodyn adolygu (o leiaf 10 nod)",
   "breakGlass.recordReview": "Cofnodi adolygiad",
   "breakGlass.reviewedBy": "Adolygwyd gan",
+  "jobs.title": "Tasgau sy'n aros am adolygiad",
+  "jobs.intro":
+    "Nid yw tasg gefndir a gollodd ei gweithiwr yn cael ei rhedeg eto ar ei phen ei hun. Mae'n aros yma nes bod person yn gweithredu. Dim ond eu rhestru y mae'r dudalen hon.",
+  "jobs.none": "Nid oes tasg yn aros.",
+  "jobs.notRead":
+    "Nid oes ciw tasgau yn y gronfa ddata hon, felly nid oes dim i'w restru.",
+  "jobs.worker": "Gweithiwr",
+  "jobs.attempts": "Rhediadau",
+  "jobs.reason": "Pam mae'n aros",
+  "jobs.queuedAt": "Rhoddwyd yn y ciw",
+  "jobs.waitingSince": "Yn aros ers",
+  "jobs.truncated": "Mae mwy o dasgau'n aros nag a restrir.",
+  "jobs.howTo":
+    "I anfon ymgyrch y mae ei thasg yn aros yma, rhedwch yr ymgyrch eto o'i thudalen. Mae'r dasg sy'n aros yn dal ar y rhestr nes bod gweithredwr yn ei chlirio.",
   "contact.eraseConfirm": "Dileu'r cyswllt hwn? Ni ellir dadwneud hyn.",
   "lead.score": "Sgôr",
   "lead.breakdown": "Dadansoddiad sgôr",

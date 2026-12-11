@@ -283,6 +283,7 @@ export default {
   "contact.unmergeNot": "Questa unione non può essere annullata.",
   "contact.mergedOn": "unito il",
   "nav.breakGlass": "Accesso di emergenza",
+  "nav.waitingJobs": "Attività in attesa",
   "footer.accessibility": "Accessibilità",
   "footer.privacy": "Informativa sulla privacy",
   "breakGlass.title": "Accesso di emergenza in lettura",
@@ -299,6 +300,20 @@ export default {
   "breakGlass.note": "Nota di verifica (almeno 10 caratteri)",
   "breakGlass.recordReview": "Registra la verifica",
   "breakGlass.reviewedBy": "Verificato da",
+  "jobs.title": "Attività in attesa di revisione",
+  "jobs.intro":
+    "Un’attività in background il cui processo è andato perso non viene rieseguita da sola. Attende qui finché una persona non interviene. Questa pagina si limita a elencarle.",
+  "jobs.none": "Nessuna attività è in attesa.",
+  "jobs.notRead":
+    "Questo database non ha una coda di attività, quindi non c’è nulla da elencare.",
+  "jobs.worker": "Processo",
+  "jobs.attempts": "Esecuzioni",
+  "jobs.reason": "Perché attende",
+  "jobs.queuedAt": "Messa in coda",
+  "jobs.waitingSince": "In attesa da",
+  "jobs.truncated": "Le attività in attesa sono più di quelle elencate.",
+  "jobs.howTo":
+    "Per inviare una campagna la cui attività attende qui, riesegui la campagna dalla sua pagina. L’attività in attesa resta in elenco finché un operatore non la rimuove.",
   "contact.eraseConfirm":
     "Cancellare questo contatto? L'operazione non si può annullare.",
   "lead.score": "Punteggio",

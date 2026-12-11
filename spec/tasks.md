@@ -3893,7 +3893,8 @@ Assessment, 2026-12-04:
       from the test server, which has none.
       - **Done 2026-12-10 (the list):** `GET /api/operations/jobs/waiting` (admin) lists them, oldest first, without
       their arguments; the same request test reads the row through it. A database with no queue table (`read: false`)
-      and a list past 200 are not tested, and the web UI has no page for it. The read is audited since 2026-12-11
+      and a list past 200 are not tested. The web UI lists them at `/jobs` since 2026-12-11 (read-only; its browser
+      tests stub the service, and its strings are machine-written in 20 languages). The read is audited since 2026-12-11
       (`waiting_jobs_read`, CRM-T281).
       - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); no
       alert rule is shipped; the scrape was not tried on a running `BackgroundQueue` process, only through the

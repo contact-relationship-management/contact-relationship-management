@@ -280,6 +280,7 @@ export default {
   "contact.unmergeNot": "Esta fusión no se puede deshacer.",
   "contact.mergedOn": "fusionado el",
   "nav.breakGlass": "Acceso de emergencia",
+  "nav.waitingJobs": "Trabajos en espera",
   "footer.accessibility": "Accesibilidad",
   "footer.privacy": "Aviso de privacidad",
   "breakGlass.title": "Acceso de lectura de emergencia",
@@ -296,6 +297,20 @@ export default {
   "breakGlass.note": "Nota de revisión (al menos 10 caracteres)",
   "breakGlass.recordReview": "Registrar revisión",
   "breakGlass.reviewedBy": "Revisado por",
+  "jobs.title": "Trabajos en espera de revisión",
+  "jobs.intro":
+    "Un trabajo en segundo plano cuyo proceso se perdió no vuelve a ejecutarse por sí solo. Espera aquí hasta que una persona actúe. Esta página solo los enumera.",
+  "jobs.none": "No hay ningún trabajo en espera.",
+  "jobs.notRead":
+    "Esta base de datos no tiene cola de trabajos, así que no hay nada que enumerar.",
+  "jobs.worker": "Proceso",
+  "jobs.attempts": "Ejecuciones",
+  "jobs.reason": "Por qué espera",
+  "jobs.queuedAt": "En cola desde",
+  "jobs.waitingSince": "En espera desde",
+  "jobs.truncated": "Hay más trabajos en espera de los que se muestran.",
+  "jobs.howTo":
+    "Para enviar una campaña cuyo trabajo espera aquí, vuelva a ejecutar la campaña desde su página. El trabajo en espera sigue en la lista hasta que un operador lo retire.",
   "contact.eraseConfirm": "¿Borrar este contacto? Esto no se puede deshacer.",
   "lead.score": "Puntuación",
   "lead.breakdown": "Desglose de puntuación",

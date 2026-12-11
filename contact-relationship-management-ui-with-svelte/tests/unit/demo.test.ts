@@ -220,6 +220,22 @@ describe("the sample data hangs together", () => {
     expect(post("campaigns/camp-4/run").status).toBe(422);
   });
 
+  it("lists one fictitious job waiting for review, and takes no change to it", () => {
+    const waiting = get("operations/jobs/waiting");
+    expect(waiting.status).toBe(200);
+    const body = waiting.body as {
+      read: boolean;
+      truncated: boolean;
+      jobs: { name: string; reason: string; args?: unknown }[];
+    };
+    expect(body.read).toBe(true);
+    expect(body.truncated).toBe(false);
+    expect(body.jobs).toHaveLength(1);
+    expect(body.jobs[0]!.name).toBe("CampaignSendWorker");
+    expect(body.jobs[0]!.args).toBeUndefined();
+    expect(post("operations/jobs/waiting").status).toBe(404);
+  });
+
   it("break-glass needs a real reason, and a grantee cannot review their own", () => {
     expect(post("break-glass", { reason: "short", minutes: 15 }).status).toBe(
       422,

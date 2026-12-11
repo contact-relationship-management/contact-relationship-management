@@ -275,6 +275,7 @@ export default {
     "Diese Zusammenführung lässt sich nicht rückgängig machen.",
   "contact.mergedOn": "zusammengeführt am",
   "nav.breakGlass": "Notfallzugriff",
+  "nav.waitingJobs": "Wartende Aufträge",
   "footer.accessibility": "Barrierefreiheit",
   "footer.privacy": "Datenschutzhinweis",
   "breakGlass.title": "Notfall-Lesezugriff",
@@ -291,6 +292,20 @@ export default {
   "breakGlass.note": "Prüfnotiz (mindestens 10 Zeichen)",
   "breakGlass.recordReview": "Prüfung erfassen",
   "breakGlass.reviewedBy": "Geprüft von",
+  "jobs.title": "Aufträge, die auf Prüfung warten",
+  "jobs.intro":
+    "Ein Hintergrundauftrag, dessen Worker verloren ging, wird nicht von selbst erneut ausgeführt. Er wartet hier, bis eine Person handelt. Diese Seite listet sie nur auf.",
+  "jobs.none": "Kein Auftrag wartet.",
+  "jobs.notRead":
+    "Diese Datenbank hat keine Auftragswarteschlange, daher gibt es nichts aufzulisten.",
+  "jobs.worker": "Worker",
+  "jobs.attempts": "Ausführungen",
+  "jobs.reason": "Warum er wartet",
+  "jobs.queuedAt": "Eingereiht",
+  "jobs.waitingSince": "Wartet seit",
+  "jobs.truncated": "Es warten mehr Aufträge, als aufgelistet sind.",
+  "jobs.howTo":
+    "Um eine Kampagne zu senden, deren Auftrag hier wartet, starten Sie die Kampagne auf ihrer Seite erneut. Der wartende Auftrag bleibt aufgelistet, bis ein Betreiber ihn entfernt.",
   "contact.eraseConfirm":
     "Diesen Kontakt löschen? Dies kann nicht rückgängig gemacht werden.",
   "lead.score": "Score",

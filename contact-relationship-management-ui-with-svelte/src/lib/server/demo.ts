@@ -3117,6 +3117,24 @@ export function demoHandle(
     const reply = breakGlass(method, seg, body);
     if (reply) return reply;
   }
+  if (head === "operations" && get && id === "jobs" && tail === "waiting") {
+    // One fictitious job, so the tour shows what a waiting job looks like (CRM-T384).
+    return ok({
+      read: true,
+      jobs: [
+        {
+          id: "job-1",
+          name: "CampaignSendWorker",
+          attempts: 1,
+          reason: "abandoned by its worker",
+          queued_at: `${day(-1)}T08:00:00Z`,
+          waiting_since: `${day(-1)}T08:05:00Z`,
+        },
+      ],
+      truncated: false,
+      note: "",
+    });
+  }
   return problem(
     404,
     "This endpoint is not part of the guided tour's sample data.",

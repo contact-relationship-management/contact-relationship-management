@@ -28,6 +28,7 @@ const SCREENS = [
   "/dpo",
   "/break-glass",
   "/break-glass/review",
+  "/jobs",
   "/engagement",
   "/partners",
   "/en-001/kanban",

@@ -261,6 +261,7 @@ export default {
   "contact.unmergeNot": "이 병합은 되돌릴 수 없습니다.",
   "contact.mergedOn": "병합일",
   "nav.breakGlass": "긴급 접근",
+  "nav.waitingJobs": "대기 중인 작업",
   "footer.accessibility": "접근성",
   "footer.privacy": "개인정보 처리 안내",
   "breakGlass.title": "긴급 읽기 접근",
@@ -277,6 +278,20 @@ export default {
   "breakGlass.note": "검토 메모(10자 이상)",
   "breakGlass.recordReview": "검토 기록",
   "breakGlass.reviewedBy": "검토자",
+  "jobs.title": "검토를 기다리는 작업",
+  "jobs.intro":
+    "워커를 잃은 백그라운드 작업은 저절로 다시 실행되지 않습니다. 사람이 조치할 때까지 여기에서 대기합니다. 이 페이지는 목록만 보여 줍니다.",
+  "jobs.none": "대기 중인 작업이 없습니다.",
+  "jobs.notRead":
+    "이 데이터베이스에는 작업 대기열이 없어 표시할 항목이 없습니다.",
+  "jobs.worker": "워커",
+  "jobs.attempts": "실행 횟수",
+  "jobs.reason": "대기 사유",
+  "jobs.queuedAt": "대기열 등록 시각",
+  "jobs.waitingSince": "대기 시작 시각",
+  "jobs.truncated": "표시된 것보다 더 많은 작업이 대기 중입니다.",
+  "jobs.howTo":
+    "작업이 여기에서 대기 중인 캠페인을 보내려면 캠페인 페이지에서 캠페인을 다시 실행하세요. 대기 중인 작업은 운영자가 지울 때까지 목록에 남습니다.",
   "contact.eraseConfirm": "이 연락처를 삭제하시겠습니까? 되돌릴 수 없습니다.",
   "lead.score": "점수",
   "lead.breakdown": "점수 세부 내역",

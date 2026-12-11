@@ -274,6 +274,7 @@ export default {
   "contact.unmergeNot": "Deze samenvoeging kan niet ongedaan worden gemaakt.",
   "contact.mergedOn": "samengevoegd op",
   "nav.breakGlass": "Noodtoegang",
+  "nav.waitingJobs": "Wachtende taken",
   "footer.accessibility": "Toegankelijkheid",
   "footer.privacy": "Privacyverklaring",
   "breakGlass.title": "Nood-leestoegang",
@@ -290,6 +291,20 @@ export default {
   "breakGlass.note": "Beoordelingsnotitie (minstens 10 tekens)",
   "breakGlass.recordReview": "Beoordeling vastleggen",
   "breakGlass.reviewedBy": "Beoordeeld door",
+  "jobs.title": "Taken die op beoordeling wachten",
+  "jobs.intro":
+    "Een achtergrondtaak waarvan de worker verloren ging, wordt niet vanzelf opnieuw uitgevoerd. De taak wacht hier tot een persoon iets doet. Deze pagina toont ze alleen.",
+  "jobs.none": "Er wacht geen taak.",
+  "jobs.notRead":
+    "Deze database heeft geen takenwachtrij, dus er is niets te tonen.",
+  "jobs.worker": "Worker",
+  "jobs.attempts": "Uitvoeringen",
+  "jobs.reason": "Waarom de taak wacht",
+  "jobs.queuedAt": "In de wachtrij gezet",
+  "jobs.waitingSince": "Wacht sinds",
+  "jobs.truncated": "Er wachten meer taken dan er worden getoond.",
+  "jobs.howTo":
+    "Om een campagne te verzenden waarvan de taak hier wacht, voert u de campagne opnieuw uit vanaf de campagnepagina. De wachtende taak blijft in de lijst staan tot een beheerder die verwijdert.",
   "contact.eraseConfirm":
     "Deze contactpersoon wissen? Dit kan niet ongedaan worden gemaakt.",
   "lead.score": "Score",

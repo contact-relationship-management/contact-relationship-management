@@ -283,6 +283,7 @@ export default {
   "contact.unmergeNot": "Cette fusion ne peut pas être annulée.",
   "contact.mergedOn": "fusionné le",
   "nav.breakGlass": "Accès d'urgence",
+  "nav.waitingJobs": "Tâches en attente",
   "footer.accessibility": "Accessibilité",
   "footer.privacy": "Avis de confidentialité",
   "breakGlass.title": "Accès en lecture d'urgence",
@@ -299,6 +300,20 @@ export default {
   "breakGlass.note": "Note d'examen (10 caractères minimum)",
   "breakGlass.recordReview": "Enregistrer l'examen",
   "breakGlass.reviewedBy": "Examiné par",
+  "jobs.title": "Tâches en attente de vérification",
+  "jobs.intro":
+    "Une tâche d’arrière-plan dont le processus a été perdu n’est pas relancée d’elle-même. Elle attend ici jusqu’à ce qu’une personne intervienne. Cette page se limite à les lister.",
+  "jobs.none": "Aucune tâche n’est en attente.",
+  "jobs.notRead":
+    "Cette base de données n’a pas de file de tâches : il n’y a rien à lister.",
+  "jobs.worker": "Processus",
+  "jobs.attempts": "Exécutions",
+  "jobs.reason": "Pourquoi elle attend",
+  "jobs.queuedAt": "Mise en file",
+  "jobs.waitingSince": "En attente depuis",
+  "jobs.truncated": "Il y a plus de tâches en attente que de tâches listées.",
+  "jobs.howTo":
+    "Pour envoyer une campagne dont la tâche attend ici, relancez la campagne depuis sa page. La tâche en attente reste listée jusqu’à ce qu’un opérateur la retire.",
   "contact.eraseConfirm": "Effacer ce contact ? Cette action est irréversible.",
   "lead.score": "Score",
   "lead.breakdown": "Détail du score",

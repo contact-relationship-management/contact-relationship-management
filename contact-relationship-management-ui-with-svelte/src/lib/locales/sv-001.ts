@@ -269,6 +269,7 @@ export default {
   "contact.unmergeNot": "Den här sammanslagningen kan inte ångras.",
   "contact.mergedOn": "sammanslagen den",
   "nav.breakGlass": "Nödåtkomst",
+  "nav.waitingJobs": "Väntande jobb",
   "footer.accessibility": "Tillgänglighet",
   "footer.privacy": "Integritetsmeddelande",
   "breakGlass.title": "Nödläsåtkomst",
@@ -285,6 +286,20 @@ export default {
   "breakGlass.note": "Granskningsanteckning (minst 10 tecken)",
   "breakGlass.recordReview": "Registrera granskning",
   "breakGlass.reviewedBy": "Granskad av",
+  "jobs.title": "Jobb som väntar på granskning",
+  "jobs.intro":
+    "Ett bakgrundsjobb vars worker gick förlorad körs inte igen av sig självt. Det väntar här tills en person agerar. Den här sidan listar dem bara.",
+  "jobs.none": "Inga jobb väntar.",
+  "jobs.notRead":
+    "Den här databasen har ingen jobbkö, så det finns inget att lista.",
+  "jobs.worker": "Worker",
+  "jobs.attempts": "Körningar",
+  "jobs.reason": "Varför det väntar",
+  "jobs.queuedAt": "Köat",
+  "jobs.waitingSince": "Har väntat sedan",
+  "jobs.truncated": "Fler jobb väntar än som visas.",
+  "jobs.howTo":
+    "Om du vill skicka en kampanj vars jobb väntar här kör du kampanjen igen från dess sida. Det väntande jobbet står kvar i listan tills en operatör tar bort det.",
   "contact.eraseConfirm": "Radera den här kontakten? Det går inte att ångra.",
   "lead.score": "Poäng",
   "lead.breakdown": "Poängfördelning",

@@ -199,6 +199,7 @@ describe("api path map", () => {
     await crm.requestBreakGlass("urgent care audit", 15);
     await crm.listBreakGlass();
     await crm.reviewBreakGlass("bg-1", "confirmed");
+    await crm.listWaitingJobs();
     await crm.uploadAttachment(
       "contacts",
       "c1",
@@ -236,6 +237,7 @@ describe("api path map", () => {
       "/api/proxy/break-glass",
       "/api/proxy/break-glass",
       "/api/proxy/break-glass/bg-1/review",
+      "/api/proxy/operations/jobs/waiting",
       "/api/proxy/contacts/c1/attachments?name=note.txt",
     ]);
     vi.unstubAllGlobals();

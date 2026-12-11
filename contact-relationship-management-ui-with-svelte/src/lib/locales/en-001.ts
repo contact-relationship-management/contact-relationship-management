@@ -263,6 +263,7 @@ export default {
   "contact.unmergeNot": "This merge cannot be undone.",
   "contact.mergedOn": "merged on",
   "nav.breakGlass": "Emergency access",
+  "nav.waitingJobs": "Waiting jobs",
   "footer.accessibility": "Accessibility",
   "footer.privacy": "Privacy notice",
   "breakGlass.title": "Emergency read access",
@@ -279,6 +280,20 @@ export default {
   "breakGlass.note": "Review note (at least 10 characters)",
   "breakGlass.recordReview": "Record review",
   "breakGlass.reviewedBy": "Reviewed by",
+  "jobs.title": "Jobs waiting for review",
+  "jobs.intro":
+    "A background job whose worker was lost is not run again by itself. It waits here until a person acts. This page only lists them.",
+  "jobs.none": "No job is waiting.",
+  "jobs.notRead":
+    "This database has no job queue, so there is nothing to list.",
+  "jobs.worker": "Worker",
+  "jobs.attempts": "Runs",
+  "jobs.reason": "Why it waits",
+  "jobs.queuedAt": "Queued",
+  "jobs.waitingSince": "Waiting since",
+  "jobs.truncated": "More jobs are waiting than are listed.",
+  "jobs.howTo":
+    "To send a campaign whose job waits here, run the campaign again from its page. The waiting job stays listed until an operator clears it.",
   "contact.eraseConfirm": "Erase this contact? This cannot be undone.",
   "lead.score": "Score",
   "lead.breakdown": "Score breakdown",

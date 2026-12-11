@@ -303,6 +303,7 @@ export default {
   "contact.unmergeNot": "لا يمكن التراجع عن هذا الدمج.",
   "contact.mergedOn": "دُمجت في",
   "nav.breakGlass": "وصول طارئ",
+  "nav.waitingJobs": "المهام المنتظرة",
   "footer.accessibility": "إمكانية الوصول",
   "footer.privacy": "إشعار الخصوصية",
   "breakGlass.title": "وصول طارئ للقراءة",
@@ -319,6 +320,19 @@ export default {
   "breakGlass.note": "ملاحظة المراجعة (10 أحرف على الأقل)",
   "breakGlass.recordReview": "تسجيل المراجعة",
   "breakGlass.reviewedBy": "تمت المراجعة بواسطة",
+  "jobs.title": "مهام بانتظار المراجعة",
+  "jobs.intro":
+    "المهمة الخلفية التي فُقد منفّذها لا تُشغَّل من جديد تلقائيًا. تبقى هنا إلى أن يتصرف شخص. هذه الصفحة تعرضها فقط.",
+  "jobs.none": "لا توجد مهمة منتظرة.",
+  "jobs.notRead": "قاعدة البيانات هذه ليس فيها قائمة مهام، فلا شيء للعرض.",
+  "jobs.worker": "المنفّذ",
+  "jobs.attempts": "مرات التشغيل",
+  "jobs.reason": "سبب الانتظار",
+  "jobs.queuedAt": "وقت الإدراج",
+  "jobs.waitingSince": "منتظرة منذ",
+  "jobs.truncated": "المهام المنتظرة أكثر من المعروضة.",
+  "jobs.howTo":
+    "لإرسال حملة تنتظر مهمتها هنا، شغّل الحملة من جديد من صفحتها. تبقى المهمة المنتظرة معروضة إلى أن يزيلها مشغّل.",
   "contact.eraseConfirm":
     "هل تريد محو جهة الاتصال هذه؟ لا يمكن التراجع عن هذا.",
   "lead.score": "النقاط",

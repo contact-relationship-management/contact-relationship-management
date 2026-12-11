@@ -123,6 +123,7 @@
     { href: "/executive", key: "nav.executive" },
     { href: "/dpo", key: "nav.dpo" },
     { href: "/break-glass", key: "nav.breakGlass" },
+    { href: "/jobs", key: "nav.waitingJobs" },
     { href: "/engagement", key: "nav.engagement" },
     { href: "/partners", key: "nav.partners" },
     { href: "/tour", key: "nav.tour" },

@@ -259,6 +259,7 @@ export default {
   "contact.unmergeNot": "この統合は取り消せません。",
   "contact.mergedOn": "統合日",
   "nav.breakGlass": "緊急アクセス",
+  "nav.waitingJobs": "待機中のジョブ",
   "footer.accessibility": "アクセシビリティ",
   "footer.privacy": "プライバシーに関するお知らせ",
   "breakGlass.title": "緊急時の閲覧アクセス",
@@ -275,6 +276,20 @@ export default {
   "breakGlass.note": "レビューメモ(10 文字以上)",
   "breakGlass.recordReview": "レビューを記録",
   "breakGlass.reviewedBy": "レビュー担当者",
+  "jobs.title": "確認待ちのジョブ",
+  "jobs.intro":
+    "ワーカーが失われたバックグラウンドジョブは、自動では再実行されません。担当者が対応するまでここで待機します。このページは一覧を表示するだけです。",
+  "jobs.none": "待機中のジョブはありません。",
+  "jobs.notRead":
+    "このデータベースにはジョブキューがないため、表示するものはありません。",
+  "jobs.worker": "ワーカー",
+  "jobs.attempts": "実行回数",
+  "jobs.reason": "待機の理由",
+  "jobs.queuedAt": "キュー登録日時",
+  "jobs.waitingSince": "待機開始日時",
+  "jobs.truncated": "表示されている数より多くのジョブが待機しています。",
+  "jobs.howTo":
+    "ここでジョブが待機しているキャンペーンを送信するには、キャンペーンのページからもう一度実行してください。待機中のジョブは、運用担当者が消去するまで一覧に残ります。",
   "contact.eraseConfirm":
     "この連絡先を消去しますか? この操作は元に戻せません。",
   "lead.score": "スコア",

@@ -269,6 +269,7 @@ export default {
   "contact.unmergeNot": "Uunganishaji huu hauwezi kutenguliwa.",
   "contact.mergedOn": "uliunganishwa tarehe",
   "nav.breakGlass": "Ufikiaji wa dharura",
+  "nav.waitingJobs": "Kazi zinazosubiri",
   "footer.accessibility": "Ufikivu",
   "footer.privacy": "Taarifa ya faragha",
   "breakGlass.title": "Ufikiaji wa dharura wa kusoma",
@@ -285,6 +286,20 @@ export default {
   "breakGlass.note": "Maelezo ya ukaguzi (angalau herufi 10)",
   "breakGlass.recordReview": "Rekodi ukaguzi",
   "breakGlass.reviewedBy": "Imekaguliwa na",
+  "jobs.title": "Kazi zinazosubiri mapitio",
+  "jobs.intro":
+    "Kazi ya usuli ambayo mtekelezaji wake amepotea haiendeshwi tena yenyewe. Inasubiri hapa hadi mtu achukue hatua. Ukurasa huu unaziorodhesha tu.",
+  "jobs.none": "Hakuna kazi inayosubiri.",
+  "jobs.notRead":
+    "Hifadhidata hii haina foleni ya kazi, kwa hiyo hakuna cha kuorodhesha.",
+  "jobs.worker": "Mtekelezaji",
+  "jobs.attempts": "Mara ilizoendeshwa",
+  "jobs.reason": "Kwa nini inasubiri",
+  "jobs.queuedAt": "Iliwekwa kwenye foleni",
+  "jobs.waitingSince": "Inasubiri tangu",
+  "jobs.truncated": "Kazi zinazosubiri ni nyingi kuliko zilizoorodheshwa.",
+  "jobs.howTo":
+    "Ili kutuma kampeni ambayo kazi yake inasubiri hapa, endesha kampeni tena kutoka kwenye ukurasa wake. Kazi inayosubiri hubaki kwenye orodha hadi mwendeshaji aiondoe.",
   "contact.eraseConfirm": "Kufuta mwasiliani huyu? Hili haliwezi kutenguliwa.",
   "lead.score": "Alama",
   "lead.breakdown": "Mchanganuo wa alama",

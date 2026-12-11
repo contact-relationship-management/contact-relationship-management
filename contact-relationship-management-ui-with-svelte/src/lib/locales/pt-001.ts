@@ -280,6 +280,7 @@ export default {
   "contact.unmergeNot": "Esta mesclagem não pode ser desfeita.",
   "contact.mergedOn": "mesclado em",
   "nav.breakGlass": "Acesso de emergência",
+  "nav.waitingJobs": "Tarefas em espera",
   "footer.accessibility": "Acessibilidade",
   "footer.privacy": "Aviso de privacidade",
   "breakGlass.title": "Acesso de leitura de emergência",
@@ -296,6 +297,20 @@ export default {
   "breakGlass.note": "Nota da revisão (pelo menos 10 caracteres)",
   "breakGlass.recordReview": "Registrar revisão",
   "breakGlass.reviewedBy": "Revisado por",
+  "jobs.title": "Tarefas à espera de revisão",
+  "jobs.intro":
+    "Uma tarefa em segundo plano cujo processo se perdeu não volta a ser executada por si só. Fica aqui à espera até que uma pessoa atue. Esta página apenas as lista.",
+  "jobs.none": "Nenhuma tarefa está em espera.",
+  "jobs.notRead":
+    "Esta base de dados não tem fila de tarefas, por isso não há nada a listar.",
+  "jobs.worker": "Processo",
+  "jobs.attempts": "Execuções",
+  "jobs.reason": "Por que espera",
+  "jobs.queuedAt": "Colocada na fila",
+  "jobs.waitingSince": "Em espera desde",
+  "jobs.truncated": "Há mais tarefas em espera do que as listadas.",
+  "jobs.howTo":
+    "Para enviar uma campanha cuja tarefa espera aqui, execute novamente a campanha a partir da sua página. A tarefa em espera continua listada até que um operador a remova.",
   "contact.eraseConfirm": "Apagar este contato? Isso não pode ser desfeito.",
   "lead.score": "Pontuação",
   "lead.breakdown": "Detalhamento da pontuação",

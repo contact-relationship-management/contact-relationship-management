@@ -1454,6 +1454,27 @@ export function listBreakGlass(
   return api("/break-glass", init);
 }
 
+/** A background job the queue set aside for a person (CRM-T384). Its arguments are never sent. */
+export interface WaitingJob {
+  id: string;
+  /** The worker it is for, such as `CampaignSendWorker`. */
+  name: string;
+  attempts: number;
+  reason: string | null;
+  queued_at: string;
+  waiting_since: string;
+}
+
+/** The jobs waiting for a person, oldest first (admin tier). `read` is false with no queue. */
+export function listWaitingJobs(init?: FetchLike): Promise<{
+  read: boolean;
+  jobs: WaitingJob[];
+  truncated: boolean;
+  note: string;
+}> {
+  return api("/operations/jobs/waiting", init);
+}
+
 /** Record the review of one grant; refused for the grantee, once only. */
 export function reviewBreakGlass(
   pid: string,

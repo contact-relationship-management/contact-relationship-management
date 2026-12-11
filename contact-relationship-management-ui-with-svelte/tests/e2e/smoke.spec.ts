@@ -1576,6 +1576,75 @@ test("an idle signed-in session is signed out (CRM-T43)", async ({ page }) => {
   await expect(page).toHaveURL(/\/signin$/);
 });
 
+test.describe("waiting jobs page (CRM-T384)", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test("lists what waits, with why and since when, and offers no action", async ({
+    page,
+  }) => {
+    await page.route("**/api/proxy/operations/jobs/waiting", (route) =>
+      route.fulfill({
+        json: {
+          read: true,
+          truncated: true,
+          note: "",
+          jobs: [
+            {
+              id: "j1",
+              name: "CampaignSendWorker",
+              attempts: 2,
+              reason: "abandoned by its worker",
+              queued_at: "2026-12-01T08:00:00Z",
+              waiting_since: "2026-12-01T08:05:00Z",
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto("/jobs");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Jobs waiting for review" }),
+    ).toBeVisible();
+    const grid = page.getByTestId("jobs");
+    await expect(grid).toContainText("CampaignSendWorker");
+    await expect(grid).toContainText("abandoned by its worker");
+    await expect(page.getByTestId("jobs-truncated")).toBeVisible();
+    await expect(
+      page
+        .locator("main")
+        .getByRole("button", { name: /release|retry|cancel|clear/i }),
+    ).toHaveCount(0);
+  });
+
+  test("says so when nothing waits, and when there is no queue to read", async ({
+    page,
+  }) => {
+    let read = true;
+    await page.route("**/api/proxy/operations/jobs/waiting", (route) =>
+      route.fulfill({ json: { read, truncated: false, note: "", jobs: [] } }),
+    );
+    await page.goto("/jobs");
+    await expect(page.getByTestId("jobs-none")).toBeVisible();
+    read = false;
+    await page.reload();
+    await expect(page.getByTestId("jobs-not-read")).toBeVisible();
+  });
+
+  test("shows a refusal for someone who is not an administrator", async ({
+    page,
+  }) => {
+    await page.route("**/api/proxy/operations/jobs/waiting", (route) =>
+      route.fulfill({ status: 403, json: { description: "forbidden" } }),
+    );
+    await page.goto("/jobs");
+    await expect(page.getByTestId("error")).toContainText(
+      "You do not have permission",
+    );
+  });
+});
+
 test.describe("break-glass page (CRM-T44)", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);

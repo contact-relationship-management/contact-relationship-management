@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/jobs` lists the background jobs waiting for a person, oldest first: the worker, the runs so far, why it waits and since when (CRM-T384). It reads only; nothing on the page releases or clears a job. It is for an administrator, and others see a refusal. The strings are machine-written in 20 languages and not reviewed.
+
 ### Changed
 
 - The container runs on Node 26 (`distroless/nodejs26-debian13`, by digest), the major it is built with and `engines.node` names; it ran on Node 24 (CRM-T402).

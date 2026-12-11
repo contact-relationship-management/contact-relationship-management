@@ -258,6 +258,7 @@ export default {
   "contact.unmergeNot": "Không thể hoàn tác lần hợp nhất này.",
   "contact.mergedOn": "đã hợp nhất vào",
   "nav.breakGlass": "Truy cập khẩn cấp",
+  "nav.waitingJobs": "Tác vụ đang chờ",
   "footer.accessibility": "Khả năng tiếp cận",
   "footer.privacy": "Thông báo quyền riêng tư",
   "breakGlass.title": "Quyền đọc khẩn cấp",
@@ -274,6 +275,20 @@ export default {
   "breakGlass.note": "Ghi chú xem xét (ít nhất 10 ký tự)",
   "breakGlass.recordReview": "Ghi nhận xem xét",
   "breakGlass.reviewedBy": "Người xem xét",
+  "jobs.title": "Tác vụ chờ xem xét",
+  "jobs.intro":
+    "Một tác vụ nền bị mất tiến trình xử lý sẽ không tự chạy lại. Tác vụ chờ ở đây cho đến khi có người xử lý. Trang này chỉ liệt kê các tác vụ đó.",
+  "jobs.none": "Không có tác vụ nào đang chờ.",
+  "jobs.notRead":
+    "Cơ sở dữ liệu này không có hàng đợi tác vụ nên không có gì để liệt kê.",
+  "jobs.worker": "Tiến trình xử lý",
+  "jobs.attempts": "Số lần chạy",
+  "jobs.reason": "Lý do chờ",
+  "jobs.queuedAt": "Đưa vào hàng đợi lúc",
+  "jobs.waitingSince": "Chờ từ",
+  "jobs.truncated": "Số tác vụ đang chờ nhiều hơn số được liệt kê.",
+  "jobs.howTo":
+    "Để gửi một chiến dịch có tác vụ đang chờ ở đây, hãy chạy lại chiến dịch từ trang của chiến dịch. Tác vụ đang chờ vẫn nằm trong danh sách cho đến khi người vận hành xóa nó.",
   "contact.eraseConfirm": "Xóa liên hệ này? Không thể hoàn tác.",
   "lead.score": "Điểm",
   "lead.breakdown": "Chi tiết điểm",

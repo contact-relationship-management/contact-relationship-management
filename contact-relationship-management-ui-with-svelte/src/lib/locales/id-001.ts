@@ -262,6 +262,7 @@ export default {
   "contact.unmergeNot": "Penggabungan ini tidak dapat dibatalkan.",
   "contact.mergedOn": "digabungkan pada",
   "nav.breakGlass": "Akses darurat",
+  "nav.waitingJobs": "Pekerjaan menunggu",
   "footer.accessibility": "Aksesibilitas",
   "footer.privacy": "Pemberitahuan privasi",
   "breakGlass.title": "Akses baca darurat",
@@ -278,6 +279,21 @@ export default {
   "breakGlass.note": "Catatan tinjauan (minimal 10 karakter)",
   "breakGlass.recordReview": "Catat tinjauan",
   "breakGlass.reviewedBy": "Ditinjau oleh",
+  "jobs.title": "Pekerjaan yang menunggu peninjauan",
+  "jobs.intro":
+    "Pekerjaan latar belakang yang kehilangan pekerjanya tidak dijalankan lagi dengan sendirinya. Pekerjaan itu menunggu di sini sampai seseorang bertindak. Halaman ini hanya menampilkan daftarnya.",
+  "jobs.none": "Tidak ada pekerjaan yang menunggu.",
+  "jobs.notRead":
+    "Basis data ini tidak memiliki antrean pekerjaan, jadi tidak ada yang dapat ditampilkan.",
+  "jobs.worker": "Pekerja",
+  "jobs.attempts": "Jumlah dijalankan",
+  "jobs.reason": "Mengapa menunggu",
+  "jobs.queuedAt": "Masuk antrean",
+  "jobs.waitingSince": "Menunggu sejak",
+  "jobs.truncated":
+    "Pekerjaan yang menunggu lebih banyak daripada yang ditampilkan.",
+  "jobs.howTo":
+    "Untuk mengirim kampanye yang pekerjaannya menunggu di sini, jalankan kembali kampanye dari halamannya. Pekerjaan yang menunggu tetap tercantum sampai operator menghapusnya.",
   "contact.eraseConfirm":
     "Hapus kontak ini? Tindakan ini tidak dapat dibatalkan.",
   "lead.score": "Skor",
