@@ -3561,8 +3561,9 @@ complete the ordinary production privacy, access and operational checks.
       writes an event (`nurture_step_sent`), a delivery and an activity on the contact, and no audit row, so the
       hash chain does not show who a sequence mailed; a campaign's per-recipient sends are the same. An audit row
       per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked: on 2026-12-11
-      the request suite reached 128 of the 134 write routes under `/api` with a `2xx`, not the uploads to an
-      account, deal or lead, a deal's custom fields and tags, or `POST /api/webhook-subscriptions/relay`; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
+      the request suite reached 128 of the 134 write routes under `/api` with a `2xx`; the other six (uploads to
+      an account, deal or lead, a deal's custom fields and tags, the webhook relay) are made in `write_audit.rs`
+      since the same day, and the relay is listed as a sweep; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it
@@ -4275,8 +4276,8 @@ below is open and keeps its own detail above; this list says what to pick up and
   stage that failed in the five full gate runs of this session.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
   with the recording sender; keep a stale run from overwriting the consent basis on the row. The claim token is done.
-- CRM-T343, the rest: a request test that loses a response and retries, on more than contact creation; request tests
-  that reach the six write routes no test calls with a `2xx`; a check for writes outside `/api`.
+- CRM-T343, the rest: a request test that loses a response and retries, on more than contact creation; a check for
+  writes outside `/api`. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.

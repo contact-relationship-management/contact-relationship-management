@@ -42,7 +42,7 @@ can be retried with the same key. A request that has lost its key to a later one
 
 **Limits:** a request that commits in several steps (an import) may be partly applied when its retry
 is refused. A write that records no audit row is not marked, so a retry of it can repeat. Under
-`/api` those are listed, each with its reason, in `src/middleware/write_audit.rs`: four sweeps and reads
+`/api` those are listed, each with its reason, in `src/middleware/write_audit.rs`: five sweeps and reads
 sent as `POST`. Any other change under
 `/api` that succeeds without an audit row is counted in `writes_without_audit_total` and logged,
 and in the database tests it is answered `500`, so a new write that does not audit fails the

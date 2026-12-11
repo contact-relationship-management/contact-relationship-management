@@ -84,6 +84,12 @@ pub(crate) const WITHOUT_AUDIT: &[(&str, &str, &str)] = &[
     ),
     (
         "POST",
+        "/api/webhook-subscriptions/relay",
+        "a sweep: each send is in the webhook delivery log; it audits only a refused host or a \
+         subscription it disables",
+    ),
+    (
+        "POST",
         "/api/workflows/run-due",
         "a sweep: audits each record a run changes; none when no workflow is due",
     ),
