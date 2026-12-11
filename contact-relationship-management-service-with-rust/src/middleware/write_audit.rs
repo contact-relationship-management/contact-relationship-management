@@ -123,6 +123,11 @@ fn strict() -> bool {
 
 /// See the module.
 pub(crate) async fn write_audit_mw(req: Request, next: Next) -> Response {
+    checked(req, next, strict()).await
+}
+
+/// The middleware with its strictness given, so a test can choose it without the environment.
+async fn checked(req: Request, next: Next, strict: bool) -> Response {
     let method = req.method().clone();
     let read = matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
     if read || !req.uri().path().starts_with("/api/") {
@@ -142,7 +147,7 @@ pub(crate) async fn write_audit_mw(req: Request, next: Next) -> Response {
         .writes_without_audit_total
         .inc();
     tracing::warn!(%method, route = %pattern, "a change succeeded without an audit row");
-    if strict() {
+    if strict {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             axum::Json(serde_json::json!({
@@ -157,8 +162,104 @@ pub(crate) async fn write_audit_mw(req: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{WITHOUT_AUDIT, listed, pattern};
-    use axum::http::Method;
+    use super::{WITHOUT_AUDIT, checked, listed, note, nothing_changed, pattern};
+    use axum::{
+        Router,
+        body::Body,
+        http::{Method, Request, StatusCode},
+        middleware::from_fn,
+        routing::{get, post},
+    };
+    use tower::ServiceExt;
+
+    /// A router whose handlers change nothing, say they audited, say nothing changed, or fail;
+    /// behind the check, strict or not.
+    fn app(strict: bool) -> Router {
+        Router::new()
+            .route("/api/silent", post(|| async { "made" }))
+            .route(
+                "/api/audited",
+                post(|| async {
+                    note();
+                    "made"
+                }),
+            )
+            .route(
+                "/api/unchanged",
+                post(|| async {
+                    nothing_changed();
+                    "same"
+                }),
+            )
+            .route(
+                "/api/refused",
+                post(|| async { (StatusCode::UNPROCESSABLE_ENTITY, "no") }),
+            )
+            .route("/api/reports/run", post(|| async { "a read" }))
+            .route("/api/silent-read", get(|| async { "read" }))
+            .route("/public/silent", post(|| async { "made" }))
+            .layer(from_fn(move |req, next| checked(req, next, strict)))
+    }
+
+    async fn status(strict: bool, method: Method, path: &str) -> StatusCode {
+        app(strict)
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn a_silent_change_is_refused_when_strict_and_counted_when_not() {
+        let counter = &crate::metrics::Metrics::global().writes_without_audit_total;
+        let before = counter.get();
+        assert_eq!(
+            status(true, Method::POST, "/api/silent").await,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            status(false, Method::POST, "/api/silent").await,
+            StatusCode::OK
+        );
+        assert!(
+            counter.get() >= before + 2.0,
+            "each silent change is counted"
+        );
+    }
+
+    #[tokio::test]
+    async fn what_audits_says_so_or_is_not_a_change_passes_even_when_strict() {
+        for (method, path, expected) in [
+            (Method::POST, "/api/audited", StatusCode::OK),
+            (Method::POST, "/api/unchanged", StatusCode::OK),
+            (
+                Method::POST,
+                "/api/refused",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (Method::POST, "/api/reports/run", StatusCode::OK),
+            (Method::GET, "/api/silent-read", StatusCode::OK),
+            (Method::POST, "/public/silent", StatusCode::OK),
+        ] {
+            assert_eq!(
+                status(true, method.clone(), path).await,
+                expected,
+                "{method} {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn noting_outside_a_request_does_nothing() {
+        note();
+        nothing_changed();
+    }
 
     #[test]
     fn a_record_s_id_is_not_part_of_the_route() {
