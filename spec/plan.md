@@ -5,6 +5,41 @@ Companion to [tasks.md](tasks.md) (the CRM-T30–T44 rows) and
 [regulatory.md](regulatory.md). This is an engineering assessment, not a
 legal or accreditation opinion.
 
+## Review, 2026-12-11
+
+Still **not ready**. This review adds to the one of 2026-12-10 below, whose table still holds; it re-assessed only
+what changed on branch `prod-readiness-20261210` (32 commits on `a0c1238`, not pushed).
+
+Done, each with its limits in its task:
+
+- **Read audit (CRM-T281).** Every `GET` under `/api` writes an audit row on what it read or is listed with why not:
+  a census test over the published routes, a unit test that places each of the 47 reads about one record, and a
+  request test that reads the 28 audited in their handlers on real records and counts the rows. Open: the two
+  notification reads, the reader's address, the SIEM stream.
+- **Write audit (CRM-T343).** A change under `/api` that succeeds without an audit row, on a route not listed with a
+  reason, is counted (`writes_without_audit_total`) and, in the database tests, refused. The whole request suite
+  passes that way and reaches 128 of the 134 write routes. It found a preferences link audited as a read, now fixed.
+  Open: nurture and campaign messages are in the delivery ledger, not the audit trail.
+- **Duplicate sends (CRM-T395, part).** Only the latest claim of a campaign delivery can hand it off, settle it or
+  release it, and the abandonment clock runs from the hand-off. A send longer than ten minutes, or a worker lost after
+  the provider accepted, can still mail twice until CRM-T380 is decided.
+- **Operations.** Jobs waiting for review are listed for an administrator in the API and the web UI (CRM-T384);
+  answers counted by the organization's days name their zone (CRM-T383); example Prometheus alert rules are shipped
+  and held to the metrics that exist.
+- **Newcomers.** A tutorial for first calls to the API (CRM-T408), run end to end through `podman compose up --build`;
+  three more FAQ answers; the compliance mapping and supplier pack say what the read audit covers.
+
+**Checks run:** five full gate runs (`scripts/ci-services.sh run all`), the last on `41fe0ef`; every stage passed
+in it but `supply-chain`, which fails on `lettre` (CRM-T400). The three commits after it had their request,
+unit, `fmt`, `clippy` and query-cache checks, not a full gate run. Two browser failures in the third run came from
+a second browser run of mine sharing its port, not from the code: the fourth run, with nothing beside it, passed.
+
+**Not verified:** nothing against a real mail provider, identity provider or device; the example alert rules were not
+loaded into Prometheus or checked with `promtool`; the tutorial was not run from a fresh clone of the published
+repository; the `/jobs` page was not seen against a running service; mutation tests and benchmarks were not run.
+
+What is left, with what each waits on, is [tasks.md, "Remaining work, 2026-12-11"](tasks.md#remaining-work-2026-12-11).
+
 ## Review, 2026-12-10
 
 Still **not ready**. This review reads the open rows of [tasks.md](tasks.md) and the audit of 2026-12-03 in

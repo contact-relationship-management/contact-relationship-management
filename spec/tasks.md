@@ -3560,8 +3560,9 @@ complete the ordinary production privacy, access and operational checks.
       loses the response and retries). **Open, a decision:** a nurture step sent by `POST /api/nurture/advance`
       writes an event (`nurture_step_sent`), a delivery and an activity on the contact, and no audit row, so the
       hash chain does not show who a sequence mailed; a campaign's per-recipient sends are the same. An audit row
-      per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked, and no list
-      says which are not called; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
+      per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked: on 2026-12-11
+      the request suite reached 128 of the 134 write routes under `/api` with a `2xx`, not the uploads to an
+      account, deal or lead, a deal's custom fields and tags, or `POST /api/webhook-subscriptions/relay`; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it
@@ -4261,3 +4262,45 @@ is one exception in `deny.toml` and `.cargo/audit.toml`, with CRM-T361's review 
 Renumbered on 2026-12-05: tasks first written here as CRM-T347 to CRM-T374 are CRM-T356 to CRM-T383, because
 `origin/main` had already used CRM-T347 to CRM-T355 for other work. Notes outside this repository may still use the
 old numbers.
+
+### Remaining work, 2026-12-11
+
+Written at the end of the session of 2026-12-10 to 2026-12-11 (branch `prod-readiness-20261210`, not pushed). Each row
+below is open and keeps its own detail above; this list says what to pick up and what it waits on. The review is in
+[plan.md](plan.md#review-2026-12-11).
+
+**Engineering, no decision needed:**
+
+- CRM-T400: take `lettre` 0.11.26 once the publish-age window ends (2026-12-11 14:09 UTC); `supply-chain` is the only
+  stage that failed in the five full gate runs of this session.
+- CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
+  with the recording sender; keep a stale run from overwriting the consent basis on the row. The claim token is done.
+- CRM-T343, the rest: a request test that loses a response and retries, on more than contact creation; request tests
+  that reach the six write routes no test calls with a `2xx`; a check for writes outside `/api`.
+- CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
+- CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.
+- CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
+- CRM-T387 and CRM-T390 (Android); CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
+  recall at scale); CRM-T292 (coverage).
+- The web UI does not show the zone the service now names (`time_zone`, `rate_day_zone`, CRM-T383), and the demo
+  layer counts days in UTC.
+- Run a full `scripts/ci-check.sh all` on the branch tip: the last full run was on `41fe0ef`, before the last three
+  commits.
+
+**Waiting on the owner:**
+
+- CRM-T380: resend, or never resend, a campaign delivery whose outcome is unknown. CRM-T395's rest and CRM-T384's
+  release of a waiting job follow from it.
+- CRM-T281: whether a person's own notifications are audited at each read; whether and how audit rows hold the
+  reader's network address and user agent (a new column or table of staff addresses: its retention, whether the
+  chain covers it, who reads it).
+- CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
+  the delivery ledger stays the record of who was mailed.
+- CRM-T383: whose day governs follow-ups, renewals and deals past their date; the day a consent rule starts on; the
+  zone of an SLA policy.
+- CRM-T403 (account attributes), CRM-T399 (when a running campaign admits newly eligible contacts), CRM-T379, CRM-T316,
+  CRM-T372, CRM-T407, and whether to push this branch.
+
+**Outside the project:** CRM-T39 and CRM-G2 (a real provider, processor agreement, lawful basis), CRM-T42 (penetration
+test), CRM-T48 (assistive-technology audit), CRM-T338 (clinical safety pack), a speaker's review of every machine-written
+translation, among them the strings added on 2026-12-10 and 2026-12-11.
