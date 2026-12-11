@@ -4291,7 +4291,8 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T400: take `lettre` 0.11.26 once the publish-age window ends (2026-12-11 14:09 UTC); `supply-chain` is the only
   stage that failed in the five full gate runs of this session.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
-  with the recording sender. The claim token, including the consent basis, is done.
+  with the recording sender. The claim token, including the consent basis, is done, and a real run that loses its
+  claim before the hand-off or after the send is tested.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
@@ -4299,10 +4300,9 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
 - CRM-T387 and CRM-T390 (Android); CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
   recall at scale); CRM-T292 (coverage).
-- The demo layer counts days in UTC, and says so (CRM-T383); the zone the service names is shown on every view that
-  has one.
-- Run a full `scripts/ci-check.sh all` on the branch tip: the last full run was on `41fe0ef`, before the last three
-  commits.
+- Done 2026-12-11: the demo layer counts days in UTC and says so, and the zone the service names is shown on every view
+  that has one (CRM-T383). A full `scripts/ci-check.sh all` on `22a8fe7` passed every stage but `supply-chain`
+  (`e2e` timed out starting its server at a load average of 242 and passed when run again alone, 239 tests).
 
 **Waiting on the owner:**
 

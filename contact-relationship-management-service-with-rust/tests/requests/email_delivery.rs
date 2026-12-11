@@ -338,6 +338,93 @@ async fn two_runs_claim_different_rows() {
     .await;
 }
 
+/// CRM-T395, through a real run: a later run takes the delivery up while this run holds it, once
+/// before the hand-off and once after the send. A trigger the test adds stands for the later run,
+/// raising the row's attempt at the chosen moment. Before the hand-off nothing is sent; after it,
+/// the message has left but this run neither settles the row nor records a touch: the later run
+/// owns the outcome.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_run_that_loses_its_claim_neither_sends_nor_settles_what_it_lost() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        // Before the hand-off: when the run first notes its consent basis. After the send: when it
+        // holds the row to hand the message off, so the send goes ahead and the settlement finds a
+        // later attempt. The basis is noted again, unchanged, after the address lookup, so the
+        // hold is the second update that leaves the basis as it was.
+        for (moment, function, sends) in [
+            (
+                "before the hand-off",
+                "CREATE FUNCTION crm_t395_take_over() RETURNS trigger LANGUAGE plpgsql AS \
+                 $$ BEGIN IF NEW.basis IS DISTINCT FROM OLD.basis THEN \
+                 NEW.attempts := OLD.attempts + 1; END IF; RETURN NEW; END $$",
+                0,
+            ),
+            (
+                "after the send",
+                "CREATE FUNCTION crm_t395_take_over() RETURNS trigger LANGUAGE plpgsql AS \
+                 $$ BEGIN IF OLD.basis IS NOT NULL AND NEW.basis IS NOT DISTINCT FROM OLD.basis \
+                 AND OLD.state = 'sending' AND NEW.state = 'sending' THEN \
+                 IF nextval('crm_t395_seen') = 2 THEN \
+                 NEW.attempts := OLD.attempts + 1; END IF; END IF; RETURN NEW; END $$",
+                1,
+            ),
+        ] {
+            recorder.clear();
+            let campaign = scheduled_campaign!(&request, Some("Hello"));
+            for sql in [
+                "CREATE SEQUENCE crm_t395_seen",
+                function,
+                "CREATE TRIGGER crm_t395_take_over BEFORE UPDATE ON email_deliveries \
+                 FOR EACH ROW EXECUTE FUNCTION crm_t395_take_over()",
+            ] {
+                sqlx::query(sql).execute(pool).await.unwrap();
+            }
+            let run = request
+                .post(&format!("/api/campaigns/{campaign}/run"))
+                .await;
+            for sql in [
+                "DROP TRIGGER crm_t395_take_over ON email_deliveries",
+                "DROP FUNCTION crm_t395_take_over()",
+                "DROP SEQUENCE crm_t395_seen",
+            ] {
+                sqlx::query(sql).execute(pool).await.unwrap();
+            }
+            assert!(run.status_code().is_success(), "{moment}: {}", run.text());
+            assert_eq!(
+                recorder.sent().len(),
+                sends,
+                "{moment}: messages handed off"
+            );
+            let (state, attempts, message): (String, i32, Option<String>) = sqlx::query_as(
+                "SELECT state, attempts, message_id FROM email_deliveries \
+                 WHERE campaign_pid = $1::uuid",
+            )
+            .bind(campaign.to_string())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(state, "sending", "{moment}: the later run's to settle");
+            assert_eq!(attempts, 2, "{moment}: the later run's attempt stands");
+            assert_eq!(message, None, "{moment}: this run recorded no message");
+            let touches: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM activities WHERE subject_pid = $1::uuid \
+                 AND summary LIKE '%Autumn news%'",
+            )
+            .bind(ada.to_string())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(touches, 0, "{moment}: no touch from the run that lost");
+        }
+    })
+    .await;
+}
+
 /// CRM-T395: a claim left for longer than the abandonment time is taken up by a second run. The
 /// first run, still alive, can then neither hand the message off, settle the row nor release it;
 /// the second can.
