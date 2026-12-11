@@ -1869,8 +1869,7 @@ exported which sensitive record, so that we can watch the system and investigate
   listed as not a record with a reason (six: an article's earlier text, the trail's own read for one record, a
   working calendar, a template, a ticket's suggested articles, a workflow's definition).
 - Not built: a read audit of a person's own notifications and their unread count, which the census lists as open
-  (the count is asked for often; whether each ask is a row in the trail is undecided); a test that each read the
-  unit test lists as audited in its handler does write its row (some have one, not all); the source address on
+  (the count is asked for often; whether each ask is a row in the trail is undecided); the source address on
   every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database

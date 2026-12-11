@@ -97,6 +97,16 @@ async fn a_file_is_stored_listed_downloaded_and_deleted() {
             .await;
         download.assert_status_ok();
         assert_eq!(download.as_bytes().as_ref(), PDF);
+        // A download is a disclosure: it is in the file's trail (CRM-R104).
+        let trail: Value = request.get(&format!("/api/audits/{pid}")).await.json();
+        assert!(
+            trail
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["action"] == "downloaded" && row["entity"] == "attachment"),
+            "{trail}"
+        );
         let headers = download.headers();
         assert!(
             headers["content-disposition"]
