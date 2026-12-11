@@ -35,6 +35,8 @@ SECTIONS = [
         ("Install and use", "INSTALL.md", "Prerequisites, running the service and the UI, sending email, the guided tour, the whole-repo check."),
         ("Root agent guide", "AGENTS.md", "Where to start: the three projects, how work is done here, the gates, easy mistakes."),
         ("Demo stack", "compose.yaml", "One command from a fresh clone: PostgreSQL, Redis and the API, sign-in off, synthetic data only."),
+        ("Tutorial: run the guided tour", "docs/tutorial-first-tour.md", "Start the web UI on fictional data with no database: sign in, the six tour screens, the display settings."),
+        ("Tutorial: first calls to the API", "docs/tutorial-first-api-calls.md", "Start the demo service and use curl to record a contact, record and withdraw consent, run a simulated campaign and verify the audit trail."),
         ("Tutorial: the family bridges", "docs/tutorial-family-bridges.md", "Configure the bridges to the worker service: the environment variables, a signed hire event sent with curl, and the employment check."),
         ("Skill: using the project", "skills/contact-relationship-management-skill/SKILL.md", "An agent skill for a person who wants to try, run, configure or call the project."),
         ("Skill: maintaining the project", "skills/contact-relationship-management-maintainer-skill/SKILL.md", "An agent skill for a maintainer: spec-first workflow, gates, dependencies, release."),

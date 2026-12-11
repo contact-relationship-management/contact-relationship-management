@@ -27,6 +27,7 @@ const DOCS = [
   "COMPARISONS.md",
   "INSTALL.md",
   "docs/tutorial-first-tour.md",
+  "docs/tutorial-first-api-calls.md",
   "docs/tutorial-family-bridges.md",
   "spec/index.md",
   "spec/locale/index.md",

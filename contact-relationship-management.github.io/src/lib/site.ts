@@ -12,7 +12,7 @@ export const SITE_URL = "https://contact-relationship-management.github.io";
 export type DocPage = { slug: string; path: string; nav: NavKey; header?: boolean };
 
 /** The navigation labels, translated in `$lib/i18n.ts`. */
-export type NavKey = "overview" | "tutorial" | "comparisons" | "install" | "bridges" | "spec" | "locales" | "privacy";
+export type NavKey = "overview" | "tutorial" | "comparisons" | "install" | "apiTutorial" | "bridges" | "spec" | "locales" | "privacy";
 
 // `/` is not one of these: it is the landing page, from `locales/en-001/index.md`.
 export const DOC_PAGES: readonly DocPage[] = [
@@ -20,6 +20,7 @@ export const DOC_PAGES: readonly DocPage[] = [
   { slug: "compare", path: "COMPARISONS.md", nav: "comparisons", header: true },
   { slug: "install", path: "INSTALL.md", nav: "install", header: true },
   { slug: "overview", path: "README.md", nav: "overview" },
+  { slug: "api-tutorial", path: "docs/tutorial-first-api-calls.md", nav: "apiTutorial" },
   { slug: "family-bridges", path: "docs/tutorial-family-bridges.md", nav: "bridges" },
   { slug: "spec", path: "spec/index.md", nav: "spec" },
   { slug: "locales", path: "spec/locale/index.md", nav: "locales" },

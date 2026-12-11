@@ -49,6 +49,7 @@ The buttons at the top of the page change the language, theme and text size. The
 
 ## Next steps
 
+- [First calls to the API](tutorial-first-api-calls.md) starts the service and records a contact, consent and a campaign with `curl`.
 - [Install and use](../INSTALL.md) describes how to start the API, PostgreSQL and Redis with one command.
 - [The family bridges](tutorial-family-bridges.md) describes the optional connections to other systems. They are off until configured.
 - [Comparisons](../COMPARISONS.md) lists other CRM products.

@@ -19,6 +19,9 @@ subproject keeps a detailed changelog:
 
 ### Added
 
+- A tutorial for first calls to the API with `curl`: a contact, consent, a simulated campaign and the audit trail
+  ([docs/tutorial-first-api-calls.md](docs/tutorial-first-api-calls.md), CRM-T408). It is on the site at
+  `/api-tutorial/`.
 - The `mobile-kotlin` and `mobile-swift` stages write a CycloneDX bill of materials for each app to `sbom/`
   (CRM-T404). They are not attached to a release, and nothing audits them for known vulnerabilities.
 

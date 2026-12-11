@@ -4174,6 +4174,14 @@ published crate.
       PostgreSQL 19; `--lib` (the census) and the request suite pass.
 - [ ] CRM-T407 **`AI_STATEMENT.md` is current (AG-27, low).** It says version 1.0.0, last updated 2026-10-10, before
       releases 0.2.0 to 0.4.0. It is the maintainer's own declaration, so the owner reviews and dates it. (S)
+- [x] CRM-T408 **A newcomer can make first calls to the API from a tutorial.** The demo started with one command, but
+      nothing walked a reader from there to a contact, consent, a campaign and the audit trail. (S)
+      - **Done 2026-12-11:** `docs/tutorial-first-api-calls.md`, linked from the README, `INSTALL.md` and the
+      first-tour tutorial, listed in `llms.txt`, and on the site at `/api-tutorial/` (the `site` stage passes, 691
+      tests). Each call and answer in it was run against a service built from this tree with the demo's settings
+      (`development`, sign-in off) on PostgreSQL 19. **Not done:** it was not run through `podman compose up --build`
+      on port 1241 from a fresh clone; the navigation label is machine-written in 21 languages and unreviewed; the
+      page itself is English only. The runbook also gained what to alert on for jobs waiting for review (CRM-T384).
 
 ### Upkeep of 2026-12-10
 

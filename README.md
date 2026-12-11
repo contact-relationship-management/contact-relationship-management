@@ -44,6 +44,8 @@ through it.
 To run the API with PostgreSQL and Redis as well, `podman compose up --build`
 from the repository root starts a demo with sign-in off and email simulated
 ([compose.yaml](compose.yaml)). It is for synthetic data only.
+[The first-API-calls tutorial](docs/tutorial-first-api-calls.md) continues from
+there with `curl`.
 
 ## GitHub Pages site
 

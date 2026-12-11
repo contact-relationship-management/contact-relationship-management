@@ -165,6 +165,15 @@ table owner, so keep the owner role out of day-to-day use.
 - Alert on: failed authentication spikes, `ok:false` from audit verify, 5xx
   rate, database connection exhaustion, backup failure, certificate expiry.
 - Scrape metrics from the monitoring network only.
+- **Jobs waiting for a person (CRM-T384).** A campaign send whose worker was lost is not run again by
+  itself: the queue keeps it as `needs_review`. Scrape `/metrics.prom` from a process started with
+  `WORKER_MODE=BackgroundQueue` and alert on `jobs_needs_review > 0 and job_queue_counts_read == 1`; a
+  process with no queue reports `job_queue_counts_read 0` and zeros that mean nothing. A rising
+  `jobs_oldest_ready_seconds` means no worker is running jobs. `GET /api/operations/jobs/waiting`
+  (admin) lists what waits and since when. To send the campaign, queue it afresh with
+  `POST /api/campaigns/{pid}/run`: contacts already marked sent are not sent again, but one whose
+  delivery was in progress when the worker was lost may be (CRM-T380, undecided). Nothing in the
+  service clears the waiting row; no alert rule file is shipped.
 
 ## 6. Vulnerability and change management
 

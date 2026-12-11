@@ -20,6 +20,9 @@ and the port is published on this machine's loopback address only. Use synthetic
 set their URLs, so nothing here needs the PPM or WPM repositories. For a real deployment, turn authentication on
 (see [spec/auth.md](spec/auth.md)) and run with `APP_ENV=production`.
 
+[Tutorial: first calls to the API](docs/tutorial-first-api-calls.md) continues from here with `curl`: a contact, consent,
+a simulated campaign and the audit trail.
+
 ## Rust service
 
 ```bash

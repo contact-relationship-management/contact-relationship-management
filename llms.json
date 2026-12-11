@@ -43,6 +43,18 @@
           "description": "One command from a fresh clone: PostgreSQL, Redis and the API, sign-in off, synthetic data only."
         },
         {
+          "title": "Tutorial: run the guided tour",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/tutorial-first-tour.md",
+          "path": "docs/tutorial-first-tour.md",
+          "description": "Start the web UI on fictional data with no database: sign in, the six tour screens, the display settings."
+        },
+        {
+          "title": "Tutorial: first calls to the API",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/tutorial-first-api-calls.md",
+          "path": "docs/tutorial-first-api-calls.md",
+          "description": "Start the demo service and use curl to record a contact, record and withdraw consent, run a simulated campaign and verify the audit trail."
+        },
+        {
           "title": "Tutorial: the family bridges",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/tutorial-family-bridges.md",
           "path": "docs/tutorial-family-bridges.md",

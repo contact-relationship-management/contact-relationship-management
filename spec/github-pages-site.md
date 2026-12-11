@@ -34,7 +34,7 @@ sibling repository, published by `make publish-github-pages`.
 - **Pages.** The landing page `/` and `/<locale>/` (`locales/<locale>/index.md`: the hero is what comes before the
   first `##`, the rest are the sections, and a list renders as cards); `docs/tutorial-first-tour.md` (`/tutorial/`),
   `COMPARISONS.md` (`/compare/`), every `docs/compare/<product>.md` (`/compare/<product>/`), `INSTALL.md`
-  (`/install/`), `README.md` (`/overview/`), `docs/tutorial-family-bridges.md` (`/family-bridges/`), `spec/index.md`
+  (`/install/`), `README.md` (`/overview/`), `docs/tutorial-first-api-calls.md` (`/api-tutorial/`), `docs/tutorial-family-bridges.md` (`/family-bridges/`), `spec/index.md`
   (`/spec/`), the locale status `spec/locale/index.md` (`/locales/`), `docs/privacy-notice.md` (`/privacy/`) and `locales/<locale>/privacy/index.md` (`/<locale>/privacy/`), linked from the footer in the page's locale (the language button on a notice opens the notice in the other locale), and every role brief
   `locales/<locale>/for/<slug>/index.md` at `/<locale>/for/<slug>/`, with a list per locale at `/<locale>/for/`
   (16 locales, 11 roles each), and `locales/<locale>/path-to-production/index.md` at `/<locale>/path-to-production/`
