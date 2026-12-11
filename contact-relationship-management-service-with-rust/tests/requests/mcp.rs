@@ -218,8 +218,32 @@ async fn the_write_tool_exists_only_when_writes_are_enabled() {
         let list: Value = rpc!(request, "tools/list", json!({})).json();
         assert!(names(&list).contains(&"add_activity".to_string()));
         let on = tool!(request, "add_activity", args);
+        // What the API refuses comes back as a tool error that says why, and changes nothing.
+        let refused = tool!(
+            request,
+            "add_activity",
+            json!({ "subject_kind": "contact", "subject_pid": pid, "kind": "note",
+                    "summary": " " })
+        );
+        let missing = tool!(
+            request,
+            "add_activity",
+            json!({ "subject_kind": "contact", "subject_pid": uuid::Uuid::new_v4(),
+                    "kind": "note", "summary": "nowhere" })
+        );
         settings::update(|s| s.mcp_writes = false);
         assert_eq!(on["result"]["isError"], false, "{on}");
+        for (answer, says) in [
+            (&refused, "the CRM rejected the values"),
+            (
+                &missing,
+                "no such record, or it is not visible to the caller",
+            ),
+        ] {
+            assert_eq!(answer["result"]["isError"], true, "{answer}");
+            let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(text.contains(says), "{text}");
+        }
         let feed: Value = request
             .get(&format!(
                 "/api/activities?subject_kind=contact&subject_pid={pid}"
@@ -231,6 +255,10 @@ async fn the_write_tool_exists_only_when_writes_are_enabled() {
                 .unwrap()
                 .iter()
                 .any(|a| a["summary"] == "logged by an agent")
+        );
+        assert!(
+            !feed.as_array().unwrap().iter().any(|a| a["summary"] == " "),
+            "a refused call made an activity"
         );
     })
     .await;

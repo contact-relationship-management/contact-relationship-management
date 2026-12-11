@@ -13,6 +13,9 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- With sign-in off, logging an activity on a record that does not exist was accepted and kept; it is a `404` in
+  every mode, as it already was with sign-in required.
+- A preference choice or confirmation link that changes nothing no longer counts as a write without an audit row.
 - A cancelled campaign stays cancelled and stops sending at the next message (CRM-T394), and a send no longer stops
   while contacts it has not tried remain (CRM-T396). See the service changelog for what to check after a cancellation
   made during a real send on an earlier release.

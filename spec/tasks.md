@@ -2777,7 +2777,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       already so and a second confirmation link for a purpose already confirmed, which found both answering `500`
       under the strict write-audit check (fixed). `external_links.rs`: removing a link from an account, a deal and a
       lead, not only a contact. Removing an account's link asks no record-level question, as nothing about accounts does
-      yet (CRM-T403). Not re-measured after the round.
+      yet (CRM-T403). `mcp/mod.rs`: a tool call the API refuses (`422`) or whose record is not there (`404`) comes
+      back as a tool error saying why; the second found that, with sign-in off, an activity was logged on a contact that
+      did not exist (the subject was looked up only when enforcing). It is a `404` in every mode now. Not re-measured
+      after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,
@@ -3261,7 +3264,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       restricted ticket's notes, or a masked contact's, could be read in full there; it now asks the subject's read
       decision once per subject, leaves out denied or gone subjects and masks the rest as the subject's own read does.
       `POST /api/activities`, the activity edit (`PUT /api/activities/{pid}`) and ticking a task
-      (`PUT /api/activities/{pid}/done`) ask the subject's write decision (with enforcement on, an unknown subject is a `404`).
+      (`PUT /api/activities/{pid}/done`) ask the subject's write decision (an unknown subject is a `404`; until 2026-12-11 only with enforcement on, and with sign-in off an activity on nothing was kept).
       A masked contact read masked a ticket `description` that tickets do not have; it now masks the ticket titles. The
       enforcement test checks the feed for two readers, the masked contact's ticket titles and a refused activity.
       - **Done 2026-11-26 (SLA register):** `GET /api/insights/sla` listed every late ticket's title with no record-level

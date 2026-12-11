@@ -1369,12 +1369,14 @@ pub(super) async fn authorize_subject_write<'e>(
     kind: &str,
     pid: Uuid,
 ) -> Result<()> {
-    if !auth::require_auth() {
-        return Ok(());
-    }
+    // The subject must exist whether or not sign-in is required: an activity on nothing would
+    // be kept, and shown nowhere.
     let attrs = crate::notifications::subject_attrs(db, kind, pid)
         .await?
         .ok_or(Error::NotFound)?;
+    if !auth::require_auth() {
+        return Ok(());
+    }
     auth::authorize_record(caller, authentication_verifier::Action::Write, &attrs)
         .map_err(record_rejection)?;
     Ok(())
