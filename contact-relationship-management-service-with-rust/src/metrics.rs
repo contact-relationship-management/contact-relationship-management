@@ -210,6 +210,30 @@ mod tests {
         assert!(body.contains("deals_open 7"));
     }
 
+    /// The example alert rules name only metrics this service registers: a renamed metric would
+    /// otherwise leave a rule that can never fire.
+    #[test]
+    fn the_example_alert_rules_name_registered_metrics() {
+        let rules = include_str!("../config/prometheus-alerts.example.yml");
+        let body = Metrics::global().render();
+        let mut named = 0;
+        for line in rules.lines() {
+            let Some(expr) = line.trim_start().strip_prefix("expr:") else {
+                continue;
+            };
+            for word in expr.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                if word.contains('_') {
+                    named += 1;
+                    assert!(
+                        body.contains(&format!("# TYPE {word} ")),
+                        "{word} is in an alert rule and is not a metric of this service"
+                    );
+                }
+            }
+        }
+        assert!(named >= 5, "the rules were not read: {named} metric names");
+    }
+
     /// CRM-T384: job counts that were read are shown and marked as a reading; with none read,
     /// the gauges are zero and marked as not one, so a zero is never taken for "nothing waits".
     #[test]

@@ -176,7 +176,12 @@ table owner, so keep the owner role out of day-to-day use.
   (admin) lists what waits and since when. To send the campaign, queue it afresh with
   `POST /api/campaigns/{pid}/run`: contacts already marked sent are not sent again, but one whose
   delivery was in progress when the worker was lost may be (CRM-T380, undecided). Nothing in the
-  service clears the waiting row; no alert rule file is shipped.
+  service clears the waiting row.
+- **Example alert rules.** `contact-relationship-management-service-with-rust/config/prometheus-alerts.example.yml`
+  holds Prometheus rules for the two items above, for ready jobs not being run, failed jobs and a process
+  that is not reading the queue. A unit test holds every metric it names to the service's registry. It was
+  not loaded into a Prometheus; check it with `promtool check rules` before use, and add your own rules for
+  the rest of the alert list above, which the service has no metric for.
 
 ## 6. Vulnerability and change management
 
