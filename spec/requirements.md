@@ -1858,9 +1858,12 @@ exported which sensitive record, so that we can watch the system and investigate
 - A request test (`read_audit_census`) calls every `GET` route that has no path parameter and holds it to one of
   three: it writes an audit row, it is listed as answering settings or definitions and not a record, or it is listed
   as open. A new unaudited read fails the test until it is audited or listed on purpose.
-- Not built: a read audit of the 18 routes that test lists as open (the dashboards, the forecast, the import lists,
-  the trail's own reads, the break-glass list, events, groups, notifications, the waiting jobs, and the quota, team
-  and territory lists); the same hold over routes with a path parameter, among them an account's lifetime value and
+- Since 2026-12-11 one middleware audits the collection reads that had no audit of their own, each successful
+  `GET` writing a row that names the view: the three dashboards (`dashboard_read`), the forecast, the three import
+  lists, the trail's own reads (`audit_trail_read`), the break-glass list, recent events, the group list, the
+  waiting jobs, and the quota, team and territory lists.
+- Not built: a read audit of a person's own notifications and their unread count, which the census lists as open
+  (the count is asked for often; whether each ask is a row in the trail is undecided); the same hold over routes with a path parameter, among them an account's lifetime value and
   partnerships, webhook deliveries, workflow runs and a campaign's deliveries and funnel; the source address on every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database

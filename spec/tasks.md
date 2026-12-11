@@ -2507,8 +2507,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       parameter and fails unless it audits, is listed as settings or definitions (23, each with a reason),
       or is listed as open (18). It found `/api/audits?owner=` unlisted when first run. The reasons in the first list
       are from reading the route descriptions and some handlers, not a review by the privacy lead.
-      - **Open:** the 18 routes the census lists as open; routes with a path parameter, which the census does not
-      reach; the source address; the stream.
+      - **Done 2026-12-11 (sixteen collection reads):** the middleware that audits the insight views also audits the
+      dashboards, the forecast, the import lists, the trail's own reads, the break-glass list, recent events, the
+      group list, the waiting jobs and the quota, team and territory lists. The census's open list is down to the
+      two notification reads, and the whole request suite (339) passes with it. Each of these reads now costs one
+      write under the chain lock; the cost on a dashboard that many people open was not measured.
+      - **Open:** the two notification reads (decide whether a person's own inbox is audited at each ask); routes
+      with a path parameter, which the census does not reach; the source address; the stream.
 - [x] CRM-T282 **A deployment id checked at start (CRM-R105, CRM-D26).** Written at first start, refused on mismatch; runbook text
       that there is no shared mode. (S)
       - **Built (2026-11-20):** `src/deployment.rs` and migration `20261120000000_deployment.sql`: a one-row `deployment`
@@ -3887,7 +3892,8 @@ Assessment, 2026-12-04:
       from the test server, which has none.
       - **Done 2026-12-10 (the list):** `GET /api/operations/jobs/waiting` (admin) lists them, oldest first, without
       their arguments; the same request test reads the row through it. A database with no queue table (`read: false`)
-      and a list past 200 are not tested, the read is not audited, and the web UI has no page for it.
+      and a list past 200 are not tested, and the web UI has no page for it. The read is audited since 2026-12-11
+      (`waiting_jobs_read`, CRM-T281).
       - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); no
       alert rule is shipped; the scrape was not tried on a running `BackgroundQueue` process, only through the
       function it calls.

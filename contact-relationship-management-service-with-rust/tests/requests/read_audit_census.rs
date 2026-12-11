@@ -54,38 +54,13 @@ const NOT_A_RECORD: &[(&str, &str)] = &[
 /// Moving a route out of here means auditing it, or deciding it is not a record and saying why.
 const OPEN: &[(&str, &str)] = &[
     (
-        "/api/account-imports",
-        "who imported what, and the identifiers created",
-    ),
-    ("/api/audits", "the trail itself, by owner"),
-    ("/api/audits/recent", "the trail itself"),
-    ("/api/break-glass", "who holds emergency access"),
-    (
-        "/api/contact-imports",
-        "who imported what, and the identifiers created",
-    ),
-    ("/api/dashboards/activity", "figures over activities"),
-    ("/api/dashboards/sales", "figures over deals"),
-    ("/api/dashboards/sla", "figures over tickets"),
-    ("/api/events/recent", "recent events, which name records"),
-    ("/api/forecast", "figures over deals"),
-    ("/api/groups", "working groups and their purposes"),
-    (
-        "/api/lead-imports",
-        "who imported what, and the identifiers created",
-    ),
-    (
         "/api/notifications",
-        "a person's inbox (not probed: it needs a recipient)",
+        "a person's own inbox (not probed: it needs a recipient)",
     ),
     (
         "/api/notifications/unread-count",
-        "a person's inbox (not probed)",
+        "a person's own inbox, asked for often (not probed)",
     ),
-    ("/api/operations/jobs/waiting", "jobs waiting for a person"),
-    ("/api/quotas", "targets by holder"),
-    ("/api/quotas/teams", "team membership"),
-    ("/api/quotas/territories", "territory rules and holders"),
 ];
 
 /// Reads that need a query to answer, and the query this test gives them.

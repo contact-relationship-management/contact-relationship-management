@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sixteen collection reads write an audit row naming the view, and answer `500` if it cannot be written: `/api/dashboards/sales`, `/sla` and `/activity`, `/api/forecast`, the lead, contact and account import lists, `/api/audits` and `/api/audits/recent`, `/api/break-glass`, `/api/events/recent`, `/api/groups`, `/api/operations/jobs/waiting`, and `/api/quotas`, `/api/quotas/teams` and `/api/quotas/territories` (CRM-R104, CRM-T281). Each now costs one more write; a page that asks for a dashboard often adds that many rows to the trail.
 - Seven reads write an audit row, and are refused if it cannot be written: a record's file list, custom-field values, tags and outside links, a contact's merge history, a working group's roster, and a segment preview (CRM-R104, CRM-T281). Each of these reads now costs one more write.
 - `GET /api/operations/jobs/waiting` (admin) lists the jobs waiting for a person in `needs_review`, oldest first, at most 200, without their arguments. It reads only; nothing releases one (CRM-T384).
 - `/metrics.prom` counts the job queue at each scrape in a process that has one: `jobs_needs_review` (a campaign send lost with its worker waits there for a person), `jobs_failed`, `jobs_ready` and `jobs_oldest_ready_seconds`. `job_queue_counts_read` is 0 when they were not read, and they are then zero: alert on `jobs_needs_review > 0` only where it is 1 (CRM-T384).
