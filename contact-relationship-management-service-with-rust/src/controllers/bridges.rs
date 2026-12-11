@@ -127,9 +127,11 @@ async fn open_delivery(
     .fetch_optional(pool)
     .await?
     {
+        crate::middleware::write_audit::nothing_changed();
         return format::json(view("http", false, Some(id.to_string()), true));
     }
     if clients::mode() != Mode::Http {
+        crate::middleware::write_audit::nothing_changed();
         return format::json(view("stub", false, None, false));
     }
     let who = owner_of(&caller)?;
@@ -194,6 +196,7 @@ pub(crate) struct ImportView {
 #[debug_handler]
 async fn import_teams(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> Result<Response> {
     if clients::mode() != Mode::Http {
+        crate::middleware::write_audit::nothing_changed();
         return format::json(ImportView {
             mode: "stub",
             teams: Vec::new(),
@@ -245,6 +248,9 @@ async fn import_teams(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> R
         teams.push(put_team(&mut txn, &who, caller.actor(), &name, &members, Some("wpm")).await?);
     }
     txn.commit().await?;
+    if teams.is_empty() {
+        crate::middleware::write_audit::nothing_changed();
+    }
     format::json(ImportView {
         mode: "http",
         teams,
@@ -333,6 +339,7 @@ async fn wpm_event(
     // this one runs waits on the row, then finds it.
     if !employments::claim_event(&mut *txn, &event.id, &event.kind).await? {
         txn.commit().await?;
+        crate::middleware::write_audit::nothing_changed();
         return format::json(WpmEventView {
             result: "duplicate",
             reason: None,
@@ -349,6 +356,10 @@ async fn wpm_event(
     };
     employments::settle_event(&mut *txn, &event.id, result).await?;
     txn.commit().await?;
+    if changed == 0 {
+        // No contact changed: the event is kept by id, which is what stops a repeat.
+        crate::middleware::write_audit::nothing_changed();
+    }
     format::json(WpmEventView {
         result,
         reason,
@@ -491,6 +502,7 @@ async fn employment_check(
         left_by_event: 0,
     };
     if clients::mode() != Mode::Http {
+        crate::middleware::write_audit::nothing_changed();
         return format::json(view);
     }
     view.mode = "http";

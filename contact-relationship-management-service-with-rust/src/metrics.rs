@@ -27,6 +27,9 @@ pub struct Metrics {
     pub nurture_step_sent_total: Counter,
     /// SLA breaches recorded by the sweep.
     pub sla_breached_total: Counter,
+    /// Changes that succeeded without an audit row, on a route not listed as making none
+    /// (CRM-T343). Anything but zero is a defect.
+    pub writes_without_audit_total: Counter,
     /// Live gauge: open deals.
     pub deals_open: IntGauge,
     /// Live gauge: open + pending tickets.
@@ -79,6 +82,11 @@ impl Metrics {
         let nurture_step_sent_total =
             counter("nurture_step_sent_total", "Total nurture steps sent.");
         let sla_breached_total = counter("sla_breached_total", "Total SLA breaches recorded.");
+        let writes_without_audit_total = counter(
+            "writes_without_audit_total",
+            "Changes that succeeded without an audit row on a route not listed as making none; \
+             anything but zero is a defect.",
+        );
         let deals_open = gauge("deals_open", "Deals currently open.");
         let tickets_open = gauge("tickets_open", "Tickets currently open or pending.");
         let job_queue_counts_read = gauge(
@@ -100,13 +108,14 @@ impl Metrics {
             "Seconds the oldest ready job has waited.",
         ))
         .expect("static gauge opts are always valid");
-        let collectors: [Box<dyn prometheus::core::Collector>; 13] = [
+        let collectors: [Box<dyn prometheus::core::Collector>; 14] = [
             Box::new(lead_captured_total.clone()),
             Box::new(lead_converted_total.clone()),
             Box::new(deal_won_total.clone()),
             Box::new(deal_lost_total.clone()),
             Box::new(nurture_step_sent_total.clone()),
             Box::new(sla_breached_total.clone()),
+            Box::new(writes_without_audit_total.clone()),
             Box::new(deals_open.clone()),
             Box::new(tickets_open.clone()),
             Box::new(job_queue_counts_read.clone()),
@@ -128,6 +137,7 @@ impl Metrics {
             deal_lost_total,
             nurture_step_sent_total,
             sla_breached_total,
+            writes_without_audit_total,
             deals_open,
             tickets_open,
             job_queue_counts_read,

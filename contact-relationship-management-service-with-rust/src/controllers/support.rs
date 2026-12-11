@@ -925,7 +925,11 @@ async fn ticket_customer_reply(
             )
             .await
         }
-        "open" => format::json(mask_ticket_if_needed(&caller, ticket)),
+        "open" => {
+            // Already open: the reply moves nothing.
+            crate::middleware::write_audit::nothing_changed();
+            format::json(mask_ticket_if_needed(&caller, ticket))
+        }
         other => Err(unprocessable(&format!(
             "a customer reply does not reopen a {other} ticket"
         ))),

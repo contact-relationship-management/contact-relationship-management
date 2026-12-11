@@ -464,6 +464,10 @@ impl App {
             .get_ref::<Cache>()
             .ok_or_else(|| Error::string("the cache was not connected"))?;
         let api = router
+            // CRM-T343: innermost, so it sees only what the handler did.
+            .layer(axum::middleware::from_fn(
+                middleware::write_audit::write_audit_mw,
+            ))
             .layer(axum::middleware::from_fn_with_state(
                 crate::db::pool(ctx).clone(),
                 middleware::idempotency::idempotency_mw,

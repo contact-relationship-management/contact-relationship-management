@@ -38,6 +38,7 @@ impl Model {
         // CRM-T343: every change writes its audit row here, so this is where the request's
         // idempotency key is marked, in the change's own transaction.
         crate::idempotency_store::mark_committed(conn).await?;
+        crate::middleware::write_audit::note();
         Self::append(conn, entity, entity_pid, action, actor, snapshot).await
     }
 

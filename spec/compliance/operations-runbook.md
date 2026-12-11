@@ -165,6 +165,9 @@ table owner, so keep the owner role out of day-to-day use.
 - Alert on: failed authentication spikes, `ok:false` from audit verify, 5xx
   rate, database connection exhaustion, backup failure, certificate expiry.
 - Scrape metrics from the monitoring network only.
+- **A change with no audit row (CRM-T343).** Alert on `writes_without_audit_total > 0`: a change
+  under `/api` succeeded without an audit row on a route not listed as making none. It is a defect
+  in the service, not an attack; the log line names the method and route. Report it.
 - **Jobs waiting for a person (CRM-T384).** A campaign send whose worker was lost is not run again by
   itself: the queue keeps it as `needs_review`. Scrape `/metrics.prom` from a process started with
   `WORKER_MODE=BackgroundQueue` and alert on `jobs_needs_review > 0 and job_queue_counts_read == 1`; a

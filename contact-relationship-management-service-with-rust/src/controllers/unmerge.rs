@@ -501,6 +501,7 @@ async fn unmerge(
     };
     if payload.dry_run {
         txn.rollback().await?;
+        crate::middleware::write_audit::nothing_changed();
         return format::json(body);
     }
 

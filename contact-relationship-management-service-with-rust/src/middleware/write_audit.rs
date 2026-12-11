@@ -1,0 +1,191 @@
+//! Every change answers for itself in the audit trail (CRM-T343).
+//!
+//! The audit write a change makes is also what marks its request's idempotency key, so a write
+//! that makes no audit row is unprotected against a repeat, and is missing from the trail. This
+//! middleware notes, for each request that is not a read, whether the audit write ran
+//! ([`crate::models::audit_logs::Model::record_on`] calls [`note`]). A successful change that
+//! made none, on a route not listed in [`WITHOUT_AUDIT`], is counted and logged; with
+//! `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict` (set by the database test stage) it is
+//! answered `500`, so the request suite fails on a new write that does not audit.
+
+use axum::{
+    extract::Request,
+    http::{Method, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
+use std::cell::Cell;
+
+tokio::task_local! {
+    static AUDITED: Cell<bool>;
+}
+
+/// Called by the audit write of a change: this request has audited itself. Does nothing outside
+/// a request (a job, a sweep).
+pub(crate) fn note() {
+    let _ = AUDITED.try_with(|audited| audited.set(true));
+}
+
+/// Called by a handler on a path that answers `2xx` having changed nothing (a dry run, a repeat
+/// that finds the work done, a bridge in stub mode): there is nothing to audit. Say it where the
+/// handler returns, so that a path that does change something cannot borrow it.
+pub(crate) fn nothing_changed() {
+    note();
+}
+
+/// Routes that succeed without an audit row whatever they are sent, each with why. `{pid}`
+/// stands for any UUID. A route that sometimes changes nothing is not listed here: its handler
+/// calls [`nothing_changed`] on that path.
+pub(crate) const WITHOUT_AUDIT: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/api/account-imports/preview",
+        "a preview: reads the file and changes no record",
+    ),
+    (
+        "POST",
+        "/api/contact-imports/preview",
+        "a preview: reads the file and changes no record",
+    ),
+    (
+        "POST",
+        "/api/lead-imports/preview",
+        "a preview: reads the file and changes no record",
+    ),
+    (
+        "POST",
+        "/api/email-templates/preview",
+        "renders a template from the body and writes nothing",
+    ),
+    (
+        "POST",
+        "/api/reports/run",
+        "a read with a body; its handler audits it as a read",
+    ),
+    (
+        "POST",
+        "/api/workflows/{pid}/dry-run",
+        "a dry run: audited as a read, and writes nothing else",
+    ),
+    (
+        "POST",
+        "/api/contacts/{pid}/preferences-link",
+        "issues a link token and audits it as a read, in its own transaction: a repeat issues a \
+         second link, and both work until they expire",
+    ),
+    (
+        "POST",
+        "/api/notifications/sweep",
+        "makes due reminders from records already audited; a reminder is not in the trail",
+    ),
+    (
+        "POST",
+        "/api/nurture/advance",
+        "a sweep: each send is in the delivery ledger, not the audit trail (CRM-T343, open)",
+    ),
+    (
+        "POST",
+        "/api/sla/sweep",
+        "a sweep: audits each ticket it moves, in that ticket's transaction; none when none is due",
+    ),
+    (
+        "POST",
+        "/api/workflows/run-due",
+        "a sweep: audits each record a run changes; none when no workflow is due",
+    ),
+];
+
+/// The path with each UUID segment replaced by `{pid}`.
+pub(crate) fn pattern(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            if uuid::Uuid::try_parse(segment).is_ok() {
+                "{pid}"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Whether a successful request on this route is expected to leave no audit row.
+pub(crate) fn listed(method: &Method, pattern: &str) -> bool {
+    WITHOUT_AUDIT
+        .iter()
+        .any(|(m, p, _)| *m == method.as_str() && *p == pattern)
+}
+
+/// Whether unlisted writes without an audit row are refused rather than counted.
+fn strict() -> bool {
+    std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT").is_ok_and(|v| v == "strict")
+}
+
+/// See the module.
+pub(crate) async fn write_audit_mw(req: Request, next: Next) -> Response {
+    let method = req.method().clone();
+    let read = matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
+    if read || !req.uri().path().starts_with("/api/") {
+        return next.run(req).await;
+    }
+    let pattern = pattern(req.uri().path());
+    let (response, audited) = AUDITED
+        .scope(Cell::new(false), async move {
+            let response = next.run(req).await;
+            (response, AUDITED.with(Cell::get))
+        })
+        .await;
+    if audited || !response.status().is_success() || listed(&method, &pattern) {
+        return response;
+    }
+    crate::metrics::Metrics::global()
+        .writes_without_audit_total
+        .inc();
+    tracing::warn!(%method, route = %pattern, "a change succeeded without an audit row");
+    if strict() {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({
+                "error": "write_audit",
+                "description": format!("{method} {pattern} succeeded without an audit row"),
+            })),
+        )
+            .into_response();
+    }
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WITHOUT_AUDIT, listed, pattern};
+    use axum::http::Method;
+
+    #[test]
+    fn a_record_s_id_is_not_part_of_the_route() {
+        assert_eq!(
+            pattern("/api/contacts/7b0c1f0e-58a4-4c3b-9d54-0a7f6a1f4f11/merge"),
+            "/api/contacts/{pid}/merge"
+        );
+        assert_eq!(pattern("/api/reports/run"), "/api/reports/run");
+    }
+
+    #[test]
+    fn a_route_is_listed_by_method_and_path() {
+        assert!(listed(&Method::POST, "/api/reports/run"));
+        assert!(!listed(&Method::PUT, "/api/reports/run"));
+        assert!(!listed(&Method::POST, "/api/contacts"));
+    }
+
+    #[test]
+    fn each_listed_route_is_listed_once_with_a_reason() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (method, path, why) in WITHOUT_AUDIT {
+            assert!(
+                seen.insert((method, path)),
+                "{method} {path} is listed twice"
+            );
+            assert!(path.starts_with("/api/"), "{path}");
+            assert!(why.len() > 20, "{method} {path} needs a reason");
+        }
+    }
+}

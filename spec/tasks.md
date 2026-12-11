@@ -3547,6 +3547,18 @@ complete the ordinary production privacy, access and operational checks.
       inbound webhooks) can still repeat; a part-applied import is refused, not resumed; the web UI shows only its general conflict message for the new
       `409`. No check makes a new write
       audit itself, so one that does not is silently unprotected. Box left open until a restart test exists.
+      - **Done 2026-12-11 (a check that a write audits itself):** a middleware notes, for each request under `/api`
+      that is not a read, whether the audit write of a change ran. A `2xx` without one, on a route not listed with
+      a reason in `src/middleware/write_audit.rs`, is counted (`writes_without_audit_total`) and logged, and the
+      database test stage sets `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`, which answers it `500`. Eleven
+      routes are listed (previews, reads sent as `POST`, four sweeps, the preferences link); paths that change
+      nothing say so where they return (a merge or unmerge dry run, a reply to an open ticket, a bridge in stub
+      mode or asked twice, a worker event that changes no contact). The request suite (340) passes strict. The
+      team import does audit; the note above that it does not was wrong.
+      - **Found by it, open:** a nurture step sent by `POST /api/nurture/advance` writes no audit row (it is in the
+      delivery ledger), so the trail does not show who was mailed by a sequence; a preferences link is audited as
+      a read, so its key is not marked. **Limits:** only routes a test calls with a `2xx` are checked, and no list
+      says which are not called; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it

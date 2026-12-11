@@ -113,8 +113,11 @@ case "${stage}" in
       echo "test-db: the query macros did not run, so the cache was not compared" >&2
       exit 1
     fi
+    # CRM-T343: with `strict`, a change under /api that succeeds without an audit row, on a route
+    # not listed as making none, is answered 500, so the request that made it fails its test.
     (cd "${SVC}" \
       && DB_URL="${url}" DATABASE_URL="${url}" \
+         CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict \
          cargo test "${FEATURES[@]}" -- --ignored --test-threads=1)
     # The Redis tests skip silently when CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL is unset, so run them
     # on their own, against a real Redis. Not set for the run above: the rate
