@@ -22,6 +22,10 @@ Use synthetic data only. The project is a demonstration. Its production checklis
 
 No. From the repository root, `podman compose up --build` starts the demo API, PostgreSQL and Redis. Start the web UI separately. The optional integrations let a won deal become a project idea or let workforce events pause marketing to employees. You can try the CRM with both integrations off. [Installation guide](../../INSTALL.md) · [Family bridges tutorial](../tutorial-family-bridges.md)
 
+### How do I make my first calls to the API?
+
+Start the demo with `podman compose up --build` from the repository root, then follow the tutorial. It uses `curl` to record a contact, record and withdraw consent, run a simulated campaign and check the audit trail. The demo has sign-in turned off, so use fictional data. [First calls to the API](../tutorial-first-api-calls.md)
+
 ## Contacts and imports
 
 ### Should I create a contact, an account, a lead or a deal?
@@ -81,6 +85,14 @@ Your access policy can allow you to read a record while hiding sensitive fields 
 ### A contact wants a copy of their data or asks us to erase it. Where do we start?
 
 A user with full read access to the contact can request an audited JSON export at `GET /api/contacts/{pid}/subject-access`. It includes consent history and linked activities and identifies exclusions. Ask the person service separately for identity data it holds. For erasure, an administrator can use `POST /api/contacts/{pid}/erase`. An open deal, open support ticket or active nurture enrolment can block erasure. Unsubscribing alone leaves the relationship history in place. [Subject access, erasure and retention](../../spec/requirements.md#crm-r20--subject-rights--retention-the-code-side-of-crm-g2)
+
+### Is there a record of who looked at a contact?
+
+Yes. Opening a contact, lead, ticket or account writes an entry to the audit trail with the reader and the time. Lists, searches, reports, dashboards and file downloads write one entry for each request, with a count and without the rows. An administrator can read one record's trail at `GET /api/audits/{pid}` and check that the trail is intact at `GET /api/audits/verify`. A person's own notifications are an exception and are not recorded. The trail does not yet record the reader's network address. [Read audit](../../spec/requirements.md#crm-r104--every-read-and-export-of-sensitive-data-is-audited-and-can-go-to-the-customers-siem)
+
+### A campaign stopped part-way and did not resume. Where do I look?
+
+An administrator can open **Waiting jobs** in the web UI. A send whose background worker was lost is set aside for a person and is listed there with the reason and the time. Run the campaign again from its page to send to the contacts not yet reached. A contact whose delivery was in progress when the worker was lost may receive the message twice. [Operations runbook](../../spec/compliance/operations-runbook.md#5-logging-and-monitoring)
 
 ## Language and mobile use
 
