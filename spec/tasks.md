@@ -2772,6 +2772,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       that step with "no longer exists". **Left:** a contact or lead deleted between the event and the run, the scheduled
       sweep's batch limit and its row lock held by another replica, and a failing scheduled workflow, which need a second
       connection or a stalled one.
+      - **Round 19 (2026-12-11, from the report of `22a8fe7`, 97.25%):** `marketing/campaign.rs`: a real run that loses
+      its delivery claim before the hand-off or after the send (CRM-T395). `marketing/public.rs`: a preference choice
+      already so and a second confirmation link for a purpose already confirmed, which found both answering `500`
+      under the strict write-audit check (fixed). `external_links.rs`: removing a link from an account, a deal and a
+      lead, not only a contact. Removing an account's link asks no record-level question, as nothing about accounts does
+      yet (CRM-T403). Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,

@@ -114,18 +114,25 @@ async fn links_can_be_added_listed_and_removed_on_every_kind_of_record() {
             assert_eq!(add(&request, plural, pid, system, url).await.0, 409);
         }
 
-        // Remove one.
-        let one = links(&request, "contacts", &contact_pid).await;
-        let link_pid = one[0]["pid"].as_str().unwrap();
-        request
-            .delete(&format!("/api/external-links/{link_pid}"))
-            .await
-            .assert_status_ok();
-        assert_eq!(links(&request, "contacts", &contact_pid).await.len(), 0);
-        request
-            .delete(&format!("/api/external-links/{link_pid}"))
-            .await
-            .assert_status_not_found();
+        // Remove each, whatever it hangs on; a second removal finds nothing.
+        for (plural, pid) in [
+            ("contacts", &contact_pid),
+            ("accounts", &account_pid),
+            ("deals", &deal_pid),
+            ("leads", &lead_pid),
+        ] {
+            let one = links(&request, plural, pid).await;
+            let link_pid = one[0]["pid"].as_str().unwrap();
+            request
+                .delete(&format!("/api/external-links/{link_pid}"))
+                .await
+                .assert_status_ok();
+            assert_eq!(links(&request, plural, pid).await.len(), 0, "{plural}");
+            request
+                .delete(&format!("/api/external-links/{link_pid}"))
+                .await
+                .assert_status_not_found();
+        }
         let verify: Value = request.get("/api/audits/verify").await.json();
         assert_eq!(verify["ok"], true, "{verify}");
     })
