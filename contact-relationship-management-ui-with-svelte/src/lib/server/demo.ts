@@ -4294,6 +4294,8 @@ function accountClv(accountPid: string, query: URLSearchParams) {
         converted_minor: converted,
         rate_date: null,
         rate_basis: "close_day",
+        // The tour counts days in UTC; the service names the organization's zone.
+        rate_day_zone: "UTC",
         rates: [...rates.values()].sort((a, b) => a.from.localeCompare(b.from)),
         unconverted: [...left.entries()]
           .sort(([a], [b]) => a.localeCompare(b))
@@ -5000,6 +5002,8 @@ function kbDeflectionAnswer(days: number) {
       .sort((a, b) => b.views - a.views || a.title.localeCompare(b.title))
       .slice(0, 10),
     note: "counts only, kept per day; a visitor is not identified, so a vote is a visitor's own word and a ticket is not tied to a visit; deflection is an estimate, not a measure",
+    // The tour counts days in UTC; the service names the organization's zone.
+    time_zone: "UTC",
   } satisfies KbDeflection;
 }
 
@@ -5209,6 +5213,8 @@ function attributionAnswer(query: URLSearchParams): DemoReply {
           a.name.localeCompare(b.name),
       ),
     truncated: false,
+    // The tour counts days in UTC; the service names the organization's zone.
+    time_zone: "UTC",
     note: "each won deal's amount is shared among the campaigns that touched its buyer in the window before it closed; shares add up to the amount; per currency, never added across currencies",
   } satisfies Attribution);
 }

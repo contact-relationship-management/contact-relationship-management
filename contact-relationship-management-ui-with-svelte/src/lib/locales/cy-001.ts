@@ -704,6 +704,7 @@ export default {
   "rpt.currency": "Arian cyfred",
   "rpt.value": "Gwerth",
   "rpt.asOf": "Ar",
+  "days.countedIn": "Cyfrifir y dyddiau yn {zone}.",
   "rpt.none": "Dim yn cyfateb",
   "rpt.truncated": "Mwy o grwpiau nag a ddangosir",
   "rpt.name": "Enw'r adroddiad",

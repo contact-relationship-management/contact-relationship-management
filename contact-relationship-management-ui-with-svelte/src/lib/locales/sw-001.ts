@@ -666,6 +666,7 @@ export default {
   "rpt.currency": "Sarafu",
   "rpt.value": "Thamani",
   "rpt.asOf": "Kufikia",
+  "days.countedIn": "Siku zinahesabiwa kwa saa za {zone}.",
   "rpt.none": "Hakuna kinacholingana",
   "rpt.truncated": "Makundi zaidi ya yanayoonyeshwa",
   "rpt.name": "Jina la ripoti",

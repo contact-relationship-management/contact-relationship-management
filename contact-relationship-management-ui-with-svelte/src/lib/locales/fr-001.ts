@@ -681,6 +681,7 @@ export default {
   "rpt.currency": "Devise",
   "rpt.value": "Valeur",
   "rpt.asOf": "À la date du",
+  "days.countedIn": "Les jours sont comptés en {zone}.",
   "rpt.none": "Rien ne correspond",
   "rpt.truncated": "Plus de groupes que ceux affichés",
   "rpt.name": "Nom du rapport",

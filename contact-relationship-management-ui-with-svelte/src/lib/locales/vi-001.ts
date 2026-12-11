@@ -654,6 +654,7 @@ export default {
   "rpt.currency": "Tiền tệ",
   "rpt.value": "Giá trị",
   "rpt.asOf": "Tính đến",
+  "days.countedIn": "Ngày được tính theo múi giờ {zone}.",
   "rpt.none": "Không có gì khớp",
   "rpt.truncated": "Có nhiều nhóm hơn số đang hiển thị",
   "rpt.name": "Tên báo cáo",

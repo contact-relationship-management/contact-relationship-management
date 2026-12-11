@@ -656,6 +656,7 @@ export default {
   "rpt.currency": "통화",
   "rpt.value": "값",
   "rpt.asOf": "기준 시점",
+  "days.countedIn": "날짜는 {zone} 기준으로 셉니다.",
   "rpt.none": "일치하는 항목이 없습니다",
   "rpt.truncated": "표시된 것보다 그룹이 더 많습니다",
   "rpt.name": "보고서 이름",

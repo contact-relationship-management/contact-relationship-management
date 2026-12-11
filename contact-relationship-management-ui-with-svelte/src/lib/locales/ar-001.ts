@@ -693,6 +693,7 @@ export default {
   "rpt.currency": "العملة",
   "rpt.value": "القيمة",
   "rpt.asOf": "حتى",
+  "days.countedIn": "تُحسب الأيام بتوقيت {zone}.",
   "rpt.none": "لا شيء يطابق",
   "rpt.truncated": "مجموعات أكثر مما يُعرض",
   "rpt.name": "اسم التقرير",

@@ -656,6 +656,7 @@ export default {
   "rpt.currency": "मुद्रा",
   "rpt.value": "मान",
   "rpt.asOf": "की स्थिति",
+  "days.countedIn": "दिन {zone} समय क्षेत्र में गिने जाते हैं।",
   "rpt.none": "कुछ मेल नहीं खाता",
   "rpt.truncated": "दिखाए गए से अधिक समूह",
   "rpt.name": "रिपोर्ट का नाम",

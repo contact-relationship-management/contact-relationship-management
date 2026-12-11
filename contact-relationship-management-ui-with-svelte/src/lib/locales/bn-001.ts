@@ -662,6 +662,7 @@ export default {
   "rpt.currency": "মুদ্রা",
   "rpt.value": "মান",
   "rpt.asOf": "যে সময় অনুযায়ী",
+  "days.countedIn": "দিনগুলি {zone} সময় অঞ্চলে গণনা করা হয়।",
   "rpt.none": "কিছুই মেলেনি",
   "rpt.truncated": "দেখানোর চেয়ে বেশি দল আছে",
   "rpt.name": "প্রতিবেদনের নাম",

@@ -665,6 +665,7 @@ export default {
   "rpt.currency": "Valuta",
   "rpt.value": "Værdi",
   "rpt.asOf": "Pr.",
+  "days.countedIn": "Dage tælles i {zone}.",
   "rpt.none": "Intet matcher",
   "rpt.truncated": "Flere grupper end vist",
   "rpt.name": "Rapportnavn",

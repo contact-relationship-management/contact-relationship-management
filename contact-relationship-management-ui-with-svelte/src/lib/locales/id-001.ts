@@ -663,6 +663,7 @@ export default {
   "rpt.currency": "Mata uang",
   "rpt.value": "Nilai",
   "rpt.asOf": "Per",
+  "days.countedIn": "Hari dihitung dalam {zone}.",
   "rpt.none": "Tidak ada yang cocok",
   "rpt.truncated": "Kelompok lebih banyak daripada yang ditampilkan",
   "rpt.name": "Nama laporan",

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Attribution, the knowledge-base deflection counts and an account's lifetime value converted by closing day say which time zone their days are counted in, as the service names it (CRM-T383). Quotas, standings and a campaign funnel do not yet. The tour counts in UTC and says so. The sentence is machine-written in 20 languages and not reviewed.
 - `/jobs` lists the background jobs waiting for a person, oldest first: the worker, the runs so far, why it waits and since when (CRM-T384). It reads only; nothing on the page releases or clears a job. It is for an administrator, and others see a refusal. The strings are machine-written in 20 languages and not reviewed.
 
 ### Changed

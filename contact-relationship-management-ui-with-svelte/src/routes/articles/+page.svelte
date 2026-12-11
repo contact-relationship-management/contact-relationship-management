@@ -92,6 +92,11 @@
         </span>
       </li>
     </ul>
+    {#if stats.time_zone}
+      <p class="muted small" data-testid="deflection-zone">
+        {tf("days.countedIn", { zone: stats.time_zone })}
+      </p>
+    {/if}
     <p class="muted small">{stats.note}</p>
   </div>
 {/if}

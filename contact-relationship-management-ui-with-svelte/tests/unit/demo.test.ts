@@ -1112,3 +1112,15 @@ describe("demo additional routes, groupings, FX unconverted, and error branches"
     expect(req("PATCH", `email-templates/${tpl.pid}`).status).toBe(405);
   });
 });
+
+describe("answers counted by days name the zone they are counted in (CRM-T383)", () => {
+  it("the tour counts in UTC and says so", () => {
+    expect((get("attribution").body as { time_zone: string }).time_zone).toBe(
+      "UTC",
+    );
+    expect(
+      (get("insights/kb-deflection?days=30").body as { time_zone: string })
+        .time_zone,
+    ).toBe("UTC");
+  });
+});

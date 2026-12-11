@@ -656,6 +656,7 @@ export default {
   "rpt.currency": "通貨",
   "rpt.value": "値",
   "rpt.asOf": "時点",
+  "days.countedIn": "日付は {zone} で数えます。",
   "rpt.none": "一致するものはありません",
   "rpt.truncated": "表示しているよりも多くのグループがあります",
   "rpt.name": "レポート名",

@@ -1547,6 +1547,8 @@ test.describe("export, undo and search", () => {
     // Linear over the three won deals: the campaign that touched two of them earns the most, and
     // the deal nobody touched is kept apart.
     await expect(page.getByTestId("attribution-row")).toHaveCount(2);
+    // The window's days are counted in a named zone (CRM-T383); the tour's is UTC.
+    await expect(page.getByTestId("attribution-zone")).toContainText("UTC");
     const first = page.getByTestId("attribution-row").first();
     await expect(first).toContainText("Spring product update");
     await expect(first).toContainText("£114,000.00");
@@ -1739,6 +1741,7 @@ test.describe("export, undo and search", () => {
     await expect(panel).toContainText("81");
     await expect(panel).toContainText("84%");
     await expect(panel).toContainText("43 / 51");
+    await expect(page.getByTestId("deflection-zone")).toContainText("UTC");
   });
 
   test("the executive page is shown for a chosen window, and a window that ends before it starts is refused", async ({

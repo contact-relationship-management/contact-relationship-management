@@ -664,6 +664,7 @@ export default {
   "rpt.currency": "کرنسی",
   "rpt.value": "قدر",
   "rpt.asOf": "بمطابق",
+  "days.countedIn": "دن {zone} کے وقت کے مطابق گنے جاتے ہیں۔",
   "rpt.none": "کچھ بھی مطابقت نہیں رکھتا",
   "rpt.truncated": "دکھائے گئے سے زیادہ گروپ ہیں",
   "rpt.name": "رپورٹ کا نام",

@@ -686,6 +686,7 @@ export default {
   "rpt.currency": "Валюта",
   "rpt.value": "Значение",
   "rpt.asOf": "По состоянию на",
+  "days.countedIn": "Дни считаются по поясу {zone}.",
   "rpt.none": "Ничего не найдено",
   "rpt.truncated": "Групп больше, чем показано",
   "rpt.name": "Название отчёта",

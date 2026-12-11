@@ -622,6 +622,7 @@ export default {
   "rpt.currency": "币种",
   "rpt.value": "值",
   "rpt.asOf": "截至",
+  "days.countedIn": "日期按 {zone} 时区计算。",
   "rpt.none": "没有匹配项",
   "rpt.truncated": "分组多于所示",
   "rpt.name": "报表名称",

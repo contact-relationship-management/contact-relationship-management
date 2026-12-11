@@ -7,7 +7,7 @@
   import { money as formatMoney } from "#lib/money.js";
   import { errorMessage } from "#lib/errors.js";
   import { attribution, type Attribution, type AttributionAmount } from "#lib/api/crm.js";
-  import { i18n, t } from "#lib/i18n.svelte.js";
+  import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import { formatDate, formatDateTime, formatDecimalText } from "#lib/locale-format.js";
 
   let model = $state<"first" | "last" | "linear" | "time_decay" | "position">("linear");
@@ -206,6 +206,11 @@
       {t("attr.asOf")}: {formatDateTime(result.as_of)} ·
       {t("attr.deals")}: {result.deals}
     </p>
+    {#if result.time_zone}
+      <p class="muted small" data-testid="attribution-zone">
+        {tf("days.countedIn", { zone: result.time_zone })}
+      </p>
+    {/if}
     {#if result.campaigns.length === 0}
       <p data-testid="attribution-none">{t("attr.none")}</p>
     {:else}

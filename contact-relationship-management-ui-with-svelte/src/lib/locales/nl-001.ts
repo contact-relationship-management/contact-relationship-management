@@ -673,6 +673,7 @@ export default {
   "rpt.currency": "Valuta",
   "rpt.value": "Waarde",
   "rpt.asOf": "Per",
+  "days.countedIn": "Dagen worden geteld in {zone}.",
   "rpt.none": "Niets komt overeen",
   "rpt.truncated": "Er zijn meer groepen dan getoond",
   "rpt.name": "Rapportnaam",

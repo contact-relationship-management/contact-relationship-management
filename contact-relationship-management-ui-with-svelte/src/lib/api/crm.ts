@@ -1980,6 +1980,8 @@ export interface Attribution {
   unattributed_deals: number;
   unattributed: AttributionAmount[];
   campaigns: AttributionCampaign[];
+  /** The IANA zone the window's days are counted in: the organization's (CRM-T383). */
+  time_zone?: string;
   truncated: boolean;
   /** With `convert_to`: the currency every figure is in (CRM-R51). */
   convert_to: string | null;
@@ -2142,6 +2144,8 @@ export interface KbDeflection {
   deflection: Ratio;
   top_articles: KbArticleStats[];
   note: string;
+  /** The IANA zone the period's days are counted in: the organization's (CRM-T383). */
+  time_zone?: string;
 }
 
 /** The public knowledge base's counts over the last `days` days. */
@@ -2519,6 +2523,8 @@ export interface Clv {
   converted_minor?: number | null;
   /** `close_day` when each deal was converted at the rate of its own closing day (CRM-R70). */
   rate_basis?: string | null;
+  /** With `rate_basis` `close_day`: the zone each closing day is counted in (CRM-T383). */
+  rate_day_zone?: string | null;
   margin_converted_minor?: number | null;
   unconverted?: Array<{ currency: string; amount_minor: number }>;
 }

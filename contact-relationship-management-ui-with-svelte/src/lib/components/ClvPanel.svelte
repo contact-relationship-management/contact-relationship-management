@@ -8,7 +8,7 @@
   import { accountClv, type Clv } from "#lib/api/crm.js";
   import { money } from "#lib/money.js";
   import { errorMessage } from "#lib/errors.js";
-  import { i18n, t } from "#lib/i18n.svelte.js";
+  import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import { formatBasisPoints, formatDateTime, parseNumber, parseScaled } from "#lib/locale-format.js";
 
   let { pid }: { pid: string } = $props();
@@ -141,6 +141,11 @@
           {t("rpt.unconverted")}: {result.unconverted.map((u) => u.currency).join(", ")}
         </p>
       {/if}
+    {/if}
+    {#if result.rate_day_zone}
+      <p class="muted small" data-testid="clv-zone">
+        {tf("days.countedIn", { zone: result.rate_day_zone })}
+      </p>
     {/if}
     <p class="muted small">{formatDateTime(result.as_of)}</p>
   {/if}
