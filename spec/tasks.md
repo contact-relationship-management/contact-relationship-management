@@ -3571,7 +3571,10 @@ complete the ordinary production privacy, access and operational checks.
       say nothing changed; knowledge-base feedback (an anonymous count) and provider delivery events (kept in the
       delivery's event record; a suppression or withdrawal they cause is audited) are listed. Outside `/api` the route
       is named as matched, so an unsubscribe token is not logged or repeated (a unit test). The request suite (344)
-      passes strict. **Limit:** a public path that no test calls with a `2xx` is not checked.
+      passes strict. **Limit:** a public path that no test calls with a `2xx` is not checked. Two such paths, found from
+      the coverage report the same day, did not say so: a preference choice that is already so and a second
+      confirmation link for a purpose already confirmed each answered `500` under the strict check (in production, a
+      count and a log line); both now say nothing changed, and the consent tests choose and confirm what is already so.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it

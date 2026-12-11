@@ -239,6 +239,10 @@ async fn a_double_opt_in_is_pending_until_the_person_confirms_and_never_override
         let path = path_of(requested["confirm_url"].as_str().unwrap());
         assert!(path.starts_with("/confirm/"));
         assert_eq!(state!(request, pid, "events"), "pending");
+        // Asked twice before confirming: two links, as two mails would carry.
+        let again = request_consent!(request, pid, "events");
+        let second_path = path_of(again["confirm_url"].as_str().unwrap());
+        assert_ne!(second_path, path);
 
         // Opening the link (a mail scanner would) changes nothing.
         let page = request.get(&path).await;
@@ -273,6 +277,16 @@ async fn a_double_opt_in_is_pending_until_the_person_confirms_and_never_override
             .get(&path)
             .await
             .assert_status(StatusCode::NOT_FOUND);
+        // The second mail's link confirms what is already so: the same thanks, no new event.
+        request.post(&second_path).await.assert_status_ok();
+        let after: Value = request
+            .get(&format!("/api/contacts/{pid}/consent"))
+            .await
+            .json();
+        assert_eq!(
+            after, history,
+            "a confirmation that changed nothing recorded something"
+        );
         let token = path.trim_start_matches("/confirm/");
         let held = |column: &'static str, value: String| {
             let db = contact_relationship_management::db::pool(&ctx);
@@ -465,6 +479,24 @@ async fn the_preference_page_changes_one_purpose_at_a_time() {
             .await
             .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
         request.get(&third).await.assert_status_ok();
+        // Choosing what is already so changes no consent, and still spends the link for the next.
+        let answer = request
+            .post(&third)
+            .form(&[("purpose", "newsletter"), ("action", "granted")])
+            .await;
+        answer.assert_status_ok();
+        assert_eq!(state!(request, pid, "newsletter"), "granted");
+        let fourth = next_path(&answer.text());
+        assert_ne!(fourth, third);
+        let after: Value = request
+            .get(&format!("/api/contacts/{pid}/consent"))
+            .await
+            .json();
+        assert_eq!(
+            after.as_array().unwrap().len(),
+            history.as_array().unwrap().len(),
+            "no consent event for a choice that changed nothing"
+        );
         request
             .get("/preferences/garbage")
             .await

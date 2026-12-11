@@ -607,7 +607,12 @@ pub(super) async fn confirm_post(
         let contact_pid = contact.pid;
         let state = crate::consents::state_of(&mut *txn, &contact, purpose).await?;
         let result = match state.as_str() {
-            "granted" => Some(true),
+            "granted" => {
+                // Confirmed already (a second mail's link): the same thanks, and no consent
+                // changes. The link is spent, which its own table records.
+                crate::middleware::write_audit::nothing_changed();
+                Some(true)
+            }
             "pending" => {
                 apply_consent_in(&mut txn, contact, purpose, "granted", "double_opt_in", None)
                     .await?;
@@ -778,7 +783,11 @@ pub(super) async fn preferences_post(
             .await?
             .ok_or(axa::Error::NotFound)?;
         let survivor_pid = contact.pid;
-        if crate::consents::state_of(&mut *txn, &contact, purpose).await? != choice.action {
+        if crate::consents::state_of(&mut *txn, &contact, purpose).await? == choice.action {
+            // Already so: no consent changes. The link is spent and the next one issued, which
+            // the link's own table records.
+            crate::middleware::write_audit::nothing_changed();
+        } else {
             apply_consent_in(
                 &mut txn,
                 contact,
