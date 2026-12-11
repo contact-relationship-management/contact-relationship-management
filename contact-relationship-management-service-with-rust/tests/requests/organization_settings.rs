@@ -386,6 +386,7 @@ async fn a_deal_closes_on_the_organization_s_day() {
             .await
             .json();
         assert_eq!(clv["converted_minor"], 5_000, "{clv}");
+        assert_eq!(clv["rate_day_zone"], "Pacific/Kiritimati", "{clv}");
         let funnel: Value = request
             .get(&format!(
                 "/api/campaigns/{campaign}/funnel?convert=true&rate_basis=close_day"
@@ -393,6 +394,7 @@ async fn a_deal_closes_on_the_organization_s_day() {
             .await
             .json();
         assert_eq!(funnel["won_revenue_minor"], 5_000, "{funnel}");
+        assert_eq!(funnel["rate_day_zone"], "Pacific/Kiritimati", "{funnel}");
         let report: Value = request
             .post("/api/reports/run")
             .json(

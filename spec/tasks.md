@@ -3879,7 +3879,8 @@ Assessment, 2026-12-04:
       and under Kiritimati. The web UI does not show it.
       - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
-      follows one zone's hours; a converted dashboard or campaign figure does not name the zone of its rate day. Which
+      follows one zone's hours. (An account's lifetime value and a campaign funnel converted by close day name the zone
+      of the rate day as `rate_day_zone` since 2026-12-11; the web UI does not show it.) Which
       record needs a zone of its own is the
       owner's decision.
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as

@@ -317,7 +317,7 @@ organization's (`controllers/organization.rs`, `caller_today`); "organization" i
 | Figure | Zone it is counted in | Named in the answer | For CRM-R117 |
 | --- | --- | --- | --- |
 | Reports grouped by period (`rules/reports.rs`) | Organization, with its fiscal year | Yes (`time_zone`) | Met |
-| The rate day of a converted figure on a dashboard or a campaign (`dashboards.rs`, `campaign.rs`) | Organization | No | **Gap:** name the zone |
+| The rate day of an account's lifetime value or a campaign funnel converted by close day (`dashboards.rs`, `campaign.rs`) | Organization | Yes (`rate_day_zone`) | Met since 2026-12-11 |
 | Attribution by closing day (`attribution.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10 |
 | Knowledge-base deflection (`kb.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10 |
 | Engagement by recorder and month (`insights/rollup.rs`) | Organization | Yes (`time_zone`) | Met since 2026-12-10; it was UTC and unnamed |

@@ -693,6 +693,7 @@ async fn an_accounts_clv_can_convert_each_deal_at_the_rate_of_the_day_it_closed(
             .json();
         assert_eq!(one["converted_minor"], 13_000, "{one}");
         assert!(one["rate_basis"].is_null(), "{one}");
+        assert!(one["rate_day_zone"].is_null(), "{one}");
 
         // On the day each closed: 8,000 and 5,000 at their own rates, the pounds as they are; the
         // deal before any rate and the yen are left out and named.

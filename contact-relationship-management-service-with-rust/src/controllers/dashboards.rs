@@ -147,6 +147,9 @@ pub(crate) struct Clv {
     rate_date: Option<crate::time::Date>,
     /// With `rate_basis=close_day`: `close_day`; `null` otherwise (CRM-R70).
     rate_basis: Option<String>,
+    /// With `rate_basis=close_day`: the organization's IANA zone, whose days decided the day
+    /// each deal closed and so its rate (CRM-R117); `null` otherwise.
+    rate_day_zone: Option<String>,
     /// With `convert_to`: the rate used for each currency that was converted (each distinct rate,
     /// with `rate_basis=close_day`).
     rates: Vec<super::fx_rates::RateUsed>,
@@ -545,10 +548,12 @@ async fn account_clv(
     // With `convert_to`, each currency's CLV is converted once and the results added.
     let mut conversion = None;
     let mut dated = None;
+    let mut rate_day_zone = None;
     if let (Some(target), true, false) = (&query.convert_to, query.rate_basis.is_some(), masked) {
         // Each deal at the rate of the day it closed, rounded once per deal (CRM-R70); the day is
         // the organization's (CRM-T181).
         let calendar = super::organization::periods(crate::db::pool(&ctx)).await?;
+        rate_day_zone = Some(crate::rules::periods::zone_name(&calendar.zone).to_string());
         let deals_by_day: Vec<(crate::time::Date, String, i64)> = won
             .iter()
             .map(|deal| {
@@ -612,6 +617,7 @@ async fn account_clv(
             .rate_basis
             .clone()
             .filter(|_| converted_minor.is_some()),
+        rate_day_zone,
         rates,
         unconverted,
         margin_minor,

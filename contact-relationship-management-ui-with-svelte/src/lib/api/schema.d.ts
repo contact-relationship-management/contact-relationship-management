@@ -19524,6 +19524,11 @@ export interface components {
              *     `rate_basis`, where each deal has its own.
              */
             rate_date: string | null;
+            /**
+             * @description When deals were converted at the rate of the day they closed: the organization's IANA
+             *     zone, whose days decided that day (CRM-R117); `null` otherwise.
+             */
+            rate_day_zone: string | null;
             /** @description With `convert=true`: the rate used for each currency that was converted. */
             rates: components["schemas"]["ReportRateUsed"][];
             roi: components["schemas"]["Ratio"] | (null);
@@ -19661,6 +19666,11 @@ export interface components {
              *     `rate_basis=close_day`, where each deal has its own.
              */
             rate_date: string | null;
+            /**
+             * @description With `rate_basis=close_day`: the organization's IANA zone, whose days decided the day
+             *     each deal closed and so its rate (CRM-R117); `null` otherwise.
+             */
+            rate_day_zone: string | null;
             /**
              * @description With `convert_to`: the rate used for each currency that was converted (each distinct rate,
              *     with `rate_basis=close_day`).

@@ -828,6 +828,9 @@ pub(crate) struct CampaignFunnel {
     rate_date: Option<crate::time::Date>,
     /// `close_day` when each deal was converted at the rate of the day it closed (CRM-R86).
     rate_basis: Option<String>,
+    /// When deals were converted at the rate of the day they closed: the organization's IANA
+    /// zone, whose days decided that day (CRM-R117); `null` otherwise.
+    rate_day_zone: Option<String>,
     /// With `convert=true`: the rate used for each currency that was converted.
     rates: Vec<crate::controllers::fx_rates::RateUsed>,
     /// With `convert=true`: revenue that had no rate in force and stays out of the figures.
@@ -1002,11 +1005,13 @@ pub(super) async fn campaign_funnel(
     // (once per currency) and counts toward ROI; what has no rate stays listed apart.
     let mut conversion = None;
     let mut dated = None;
+    let mut rate_day_zone = None;
     if convert && query.rate_basis.is_some() && !other_currency.is_empty() {
         // Each deal at the rate of the day it closed, rounded once per deal (CRM-R86); what had
         // no rate on its day is all that stays listed apart. The day is the organization's
         // (CRM-T181).
         let calendar = crate::controllers::organization::periods(crate::db::pool(&ctx)).await?;
+        rate_day_zone = Some(crate::rules::periods::zone_name(&calendar.zone).to_string());
         let foreign: Vec<(crate::time::Date, String, i64)> = attributed_deals
             .iter()
             .filter(|deal| !deal.currency.eq_ignore_ascii_case(&campaign.currency))
@@ -1094,6 +1099,7 @@ pub(super) async fn campaign_funnel(
         roi: (!masked).then_some(roi),
         rate_date,
         rate_basis: query.rate_basis.clone(),
+        rate_day_zone: rate_day_zone.filter(|_| !masked),
         rates: if masked { Vec::new() } else { rates },
         unconverted: if masked { Vec::new() } else { unconverted },
     })
