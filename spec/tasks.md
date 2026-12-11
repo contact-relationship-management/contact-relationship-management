@@ -3564,7 +3564,14 @@ complete the ordinary production privacy, access and operational checks.
       per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked: on 2026-12-11
       the request suite reached 128 of the 134 write routes under `/api` with a `2xx`; the other six (uploads to
       an account, deal or lead, a deal's custom fields and tags, the webhook relay) are made in `write_audit.rs`
-      since the same day, and the relay is listed as a sweep; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
+      since the same day, and the relay is listed as a sweep; a sweep that is listed is not checked per record.
+      - **Done 2026-12-11 (outside `/api`):** the check covers every path that is not a read, but `/mcp`, whose tool
+      calls go through the API's router and are checked there. It found five public writes answered `2xx` with no audit
+      row in the suite: a repeat unsubscribe, a filled honeypot on a web form and an inbound reply that resumes nothing now
+      say nothing changed; knowledge-base feedback (an anonymous count) and provider delivery events (kept in the
+      delivery's event record; a suppression or withdrawal they cause is audited) are listed. Outside `/api` the route
+      is named as matched, so an unsubscribe token is not logged or repeated (a unit test). The request suite (344)
+      passes strict. **Limit:** a public path that no test calls with a `2xx` is not checked.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own
       (`src/lib/errors.ts`, CRM-R76); a unit test. The 20 translations are machine-written and not reviewed, and it
@@ -4280,7 +4287,7 @@ below is open and keeps its own detail above; this list says what to pick up and
   stage that failed in the five full gate runs of this session.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
   with the recording sender. The claim token, including the consent basis, is done.
-- CRM-T343, the rest: a check for writes outside `/api`; the box (a restart test with a killed process). (The six write routes no test reached are reached since 2026-12-11.)
+- CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.

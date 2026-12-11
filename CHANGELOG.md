@@ -19,6 +19,9 @@ subproject keeps a detailed changelog:
 
 ### Added
 
+- The check that a successful write leaves an audit row (CRM-T343) covers public paths too (unsubscribe,
+  web forms, inbound mail, provider events, knowledge-base feedback); outside `/api` it names the matched route, so
+  a token in the path is not logged.
 - A tutorial for first calls to the API with `curl`: a contact, consent, a simulated campaign and the audit trail
   ([docs/tutorial-first-api-calls.md](docs/tutorial-first-api-calls.md), CRM-T408). It is on the site at
   `/api-tutorial/`.

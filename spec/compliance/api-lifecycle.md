@@ -41,10 +41,10 @@ changed and, to continue, send a new key. A request that was refused (`4xx`) or 
 can be retried with the same key. A request that has lost its key to a later one cannot commit.
 
 **Limits:** a request that commits in several steps (an import) may be partly applied when its retry
-is refused. A write that records no audit row is not marked, so a retry of it can repeat. Under
-`/api` those are listed, each with its reason, in `src/middleware/write_audit.rs`: five sweeps and reads
-sent as `POST`. Any other change under
-`/api` that succeeds without an audit row is counted in `writes_without_audit_total` and logged,
+is refused. A write that records no audit row is not marked, so a retry of it can repeat. Those are
+listed, each with its reason, in `src/middleware/write_audit.rs`: five sweeps, reads sent as `POST`,
+knowledge-base feedback and the provider delivery events. Any other change, under `/api` or on a public
+path (but `/mcp`, whose tool calls are checked on the API route they call), that succeeds without an audit row is counted in `writes_without_audit_total` and logged,
 and in the database tests it is answered `500`, so a new write that does not audit fails the
 suite if a test calls it. Keys are not read outside `/api` (knowledge-base feedback, the public
 consent pages, the inbound webhooks, which have their own repeat guards or none). Mail handed to a

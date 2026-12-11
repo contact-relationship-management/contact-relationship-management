@@ -90,6 +90,23 @@ pub(crate) const WITHOUT_AUDIT: &[(&str, &str, &str)] = &[
     ),
     (
         "POST",
+        "/kb/articles/{pid}/feedback",
+        "an anonymous helpful or not-helpful count on a published article; it names no one",
+    ),
+    (
+        "POST",
+        "/webhooks/email",
+        "a provider's delivery event, kept in the delivery's own event record; a suppression or \
+         consent withdrawal it causes is audited",
+    ),
+    (
+        "POST",
+        "/webhooks/email/{provider}",
+        "a provider's delivery event, kept in the delivery's own event record; a suppression or \
+         consent withdrawal it causes is audited",
+    ),
+    (
+        "POST",
         "/api/workflows/run-due",
         "a sweep: audits each record a run changes; none when no workflow is due",
     ),
@@ -130,10 +147,19 @@ pub(crate) async fn write_audit_mw(req: Request, next: Next) -> Response {
 async fn checked(req: Request, next: Next, strict: bool) -> Response {
     let method = req.method().clone();
     let read = matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
-    if read || !req.uri().path().starts_with("/api/") {
+    // `/mcp` calls the API's own router, so each tool's write is checked there.
+    if read || req.uri().path() == "/mcp" {
         return next.run(req).await;
     }
-    let pattern = pattern(req.uri().path());
+    // Outside `/api` a path can carry a secret (an unsubscribe token), so the route as matched is
+    // named instead; under `/api` a record's id stands in for it, as the list is written.
+    let pattern = if req.uri().path().starts_with("/api/") {
+        pattern(req.uri().path())
+    } else {
+        req.extensions()
+            .get::<axum::extract::MatchedPath>()
+            .map_or_else(|| "(unmatched)".to_string(), |m| m.as_str().to_string())
+    };
     let (response, audited) = AUDITED
         .scope(Cell::new(false), async move {
             let response = next.run(req).await;
@@ -198,6 +224,7 @@ mod tests {
             .route("/api/reports/run", post(|| async { "a read" }))
             .route("/api/silent-read", get(|| async { "read" }))
             .route("/public/silent", post(|| async { "made" }))
+            .route("/unsubscribe/{token}", post(|| async { "made" }))
             .layer(from_fn(move |req, next| checked(req, next, strict)))
     }
 
@@ -227,6 +254,11 @@ mod tests {
             status(false, Method::POST, "/api/silent").await,
             StatusCode::OK
         );
+        assert_eq!(
+            status(true, Method::POST, "/public/silent").await,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "a write outside /api is checked too"
+        );
         assert!(
             counter.get() >= before + 2.0,
             "each silent change is counted"
@@ -245,7 +277,6 @@ mod tests {
             ),
             (Method::POST, "/api/reports/run", StatusCode::OK),
             (Method::GET, "/api/silent-read", StatusCode::OK),
-            (Method::POST, "/public/silent", StatusCode::OK),
         ] {
             assert_eq!(
                 status(true, method.clone(), path).await,
@@ -253,6 +284,27 @@ mod tests {
                 "{method} {path}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_secret_in_the_path_is_not_repeated() {
+        let response = app(true)
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/unsubscribe/s3cr3t-t0ken")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.contains("/unsubscribe/{token}"), "{body}");
+        assert!(!body.contains("s3cr3t"), "{body}");
     }
 
     #[test]
@@ -285,7 +337,7 @@ mod tests {
                 seen.insert((method, path)),
                 "{method} {path} is listed twice"
             );
-            assert!(path.starts_with("/api/"), "{path}");
+            assert!(path.starts_with('/') && *path != "/mcp", "{path}");
             assert!(why.len() > 20, "{method} {path} needs a reason");
         }
     }

@@ -274,6 +274,7 @@ async fn accept(
         .is_some_and(|w| !w.trim().is_empty())
     {
         tracing::info!(form = %form.slug, "web form honeypot filled; nothing created");
+        crate::middleware::write_audit::nothing_changed();
         return Ok(());
     }
     let mut problems = Problems::new();

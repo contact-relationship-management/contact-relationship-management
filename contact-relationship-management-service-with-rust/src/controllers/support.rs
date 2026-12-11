@@ -898,7 +898,12 @@ async fn inbound_email(
     let Ok(mail) = serde_json::from_slice::<InboundMail>(&body) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    format::json(serde_json::json!({ "result": recognise_reply(&ctx, &mail).await? }))
+    let result = recognise_reply(&ctx, &mail).await?;
+    if result != "resumed" {
+        // Only a resumed ticket changed, and its move is audited.
+        crate::middleware::write_audit::nothing_changed();
+    }
+    format::json(serde_json::json!({ "result": result }))
 }
 
 /// `POST /api/tickets/{pid}/customer-reply` — the customer has answered (CRM-R63): a ticket

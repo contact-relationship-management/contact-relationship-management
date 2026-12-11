@@ -227,6 +227,7 @@ pub(super) async fn unsubscribe_post(
     };
     let outcome: Result<()> = async {
         let mut txn = db::pool(&ctx).begin().await?;
+        let mut withdrew = false;
         // The link withdraws the purpose of the message it came from, and no other. A merged
         // recipient resolves through to the surviving contact; an erased or already-withdrawn
         // contact needs nothing more, and either way the person gets the same confirmation.
@@ -245,9 +246,14 @@ pub(super) async fn unsubscribe_post(
                     None,
                 )
                 .await?;
+                withdrew = true;
             }
         }
         txn.commit().await?;
+        if !withdrew {
+            // Already withdrawn, erased or gone: the same confirmation, and nothing to audit.
+            crate::middleware::write_audit::nothing_changed();
+        }
         Ok(())
     }
     .await;
