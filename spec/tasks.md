@@ -3550,14 +3550,17 @@ complete the ordinary production privacy, access and operational checks.
       - **Done 2026-12-11 (a check that a write audits itself):** a middleware notes, for each request under `/api`
       that is not a read, whether the audit write of a change ran. A `2xx` without one, on a route not listed with
       a reason in `src/middleware/write_audit.rs`, is counted (`writes_without_audit_total`) and logged, and the
-      database test stage sets `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`, which answers it `500`. Eleven
-      routes are listed (previews, reads sent as `POST`, four sweeps, the preferences link); paths that change
+      database test stage sets `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`, which answers it `500`. Ten
+      routes are listed (previews, reads sent as `POST`, four sweeps); paths that change
       nothing say so where they return (a merge or unmerge dry run, a reply to an open ticket, a bridge in stub
       mode or asked twice, a worker event that changes no contact). The request suite (340) passes strict. The
       team import does audit; the note above that it does not was wrong.
-      - **Found by it, open:** a nurture step sent by `POST /api/nurture/advance` writes no audit row (it is in the
-      delivery ledger), so the trail does not show who was mailed by a sequence; a preferences link is audited as
-      a read, so its key is not marked. **Limits:** only routes a test calls with a `2xx` are checked, and no list
+      - **Found by it:** a preferences link was audited as a read, so its key was not marked; fixed 2026-12-11, the
+      link and its audit row now commit together (the existing consent and delivery request tests pass; no test
+      loses the response and retries). **Open, a decision:** a nurture step sent by `POST /api/nurture/advance`
+      writes an event (`nurture_step_sent`), a delivery and an activity on the contact, and no audit row, so the
+      hash chain does not show who a sequence mailed; a campaign's per-recipient sends are the same. An audit row
+      per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked, and no list
       says which are not called; a sweep that is listed is not checked per record; nothing outside `/api` is seen.
       - **Done 2026-12-10 (the web UI's message):** a `409` with `error: idempotency` now reads "This may already have
       been done. Check whether the change was made before you try again.", ahead of any message of the page's own

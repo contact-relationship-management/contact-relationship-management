@@ -297,16 +297,19 @@ pub(super) async fn preferences_link(
     let expires_at = crate::clock::now()
         .checked_add_days(PREFERENCES_DAYS)
         .or_overflow("expires_at")?;
+    // The link and its audit row commit together, and the audit write marks the request's
+    // idempotency key (CRM-T343): a retry whose response was lost does not issue a second link.
+    let mut txn = pool.begin().await?;
     let token = crate::link_tokens::issue(
-        pool,
+        &mut *txn,
         crate::link_tokens::PREFERENCES,
         contact.pid,
         0,
         expires_at,
     )
     .await?;
-    Audit::record_read_on(
-        pool,
+    Audit::record_on(
+        &mut txn,
         "contact",
         contact.pid,
         "preferences_link_issued",
@@ -314,6 +317,7 @@ pub(super) async fn preferences_link(
         None,
     )
     .await?;
+    txn.commit().await?;
     format::json(PreferencesLink {
         url: signer.link("preferences", &token),
         expires_at,

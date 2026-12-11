@@ -69,19 +69,13 @@ pub(crate) const WITHOUT_AUDIT: &[(&str, &str, &str)] = &[
     ),
     (
         "POST",
-        "/api/contacts/{pid}/preferences-link",
-        "issues a link token and audits it as a read, in its own transaction: a repeat issues a \
-         second link, and both work until they expire",
-    ),
-    (
-        "POST",
         "/api/notifications/sweep",
         "makes due reminders from records already audited; a reminder is not in the trail",
     ),
     (
         "POST",
         "/api/nurture/advance",
-        "a sweep: each send is in the delivery ledger, not the audit trail (CRM-T343, open)",
+        "a sweep: each send is an event, a delivery and an activity, not an audit row (CRM-T343)",
     ),
     (
         "POST",

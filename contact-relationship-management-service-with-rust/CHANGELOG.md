@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `POST /api/contacts/{pid}/preferences-link` commits the link and its audit row together, and the audit row marks the request's idempotency key, so a retry whose response was lost does not issue a second link (CRM-T343). Before, the row was written as a read, after the link.
 - A campaign cancelled while its send job was working could go on sending the batch it had claimed, and could then be marked `running` or `completed` over the cancellation. The job now starts a campaign only from `scheduled`, completes it only from `running`, and reads the live status before each message; claims it did not send go back to `pending` (CRM-T394). A message already being handed to the provider when the cancellation commits can still go. **A campaign cancelled during a real send before this release may have mailed more people than its status suggests: compare its `email_deliveries` with the time of the cancellation in the audit trail.**
 - A real send stopped at the first batch that sent nothing, so with contacts that had no address at the front of the queue it left deliverable contacts unsent and the campaign `running`. It now goes on while contacts it has not tried remain (CRM-T396).
 - A campaign batch records its audience with one statement in place of one per contact (CRM-T399).

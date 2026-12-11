@@ -4,8 +4,8 @@
 // locale resolved by its language, so `cy-gb` and `cy-001` both read Welsh and `zh-001` reads Chinese.
 //
 // The pages that are a role brief, or a locale's list of briefs, are in that locale; every other page is English,
-// because its document is. The Arabic, Welsh, Spanish, Hindi and Chinese strings are machine drafts, written by Claude and not
-// reviewed by a native speaker (as the UI's are; see spec/locale/index.md).
+// because its document is. Every table but the English one is a machine draft, written by Claude and not reviewed by a
+// native speaker (as the UI's are; see spec/locale/index.md).
 
 const en = {
   "nav.overview": "Overview",
