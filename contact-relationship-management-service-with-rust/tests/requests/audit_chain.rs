@@ -161,6 +161,35 @@ async fn reads_of_what_hangs_off_a_record_are_audited() {
             .unwrap_or_else(|| panic!("no group_read in {trail}"));
         assert_eq!(read["snapshot"], serde_json::json!({ "members": 1 }));
 
+        // A read about one record that the middleware audits is written on that record.
+        request
+            .get(&format!("/api/contacts/{pid}/consents"))
+            .await
+            .assert_status_ok();
+        let trail: Value = request.get(&format!("/api/audits/{pid}")).await.json();
+        let read = trail
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["action"] == "consent_purposes_read")
+            .unwrap_or_else(|| panic!("no consent_purposes_read in {trail}"));
+        assert_eq!(read["entity"], "contact");
+        assert_eq!(
+            read["snapshot"],
+            serde_json::json!({ "view": "/api/contacts/{pid}/consents" })
+        );
+        // A read that fails writes nothing: there is no such contact.
+        let nobody = uuid::Uuid::from_u128(1);
+        assert_eq!(
+            request
+                .get(&format!("/api/contacts/{nobody}/consents"))
+                .await
+                .status_code(),
+            404
+        );
+        let none: Value = request.get(&format!("/api/audits/{nobody}")).await.json();
+        assert_eq!(none.as_array().unwrap().len(), 0, "{none}");
+
         // A segment preview answers a sample of names.
         let segment: Value = request
             .post("/api/segments")

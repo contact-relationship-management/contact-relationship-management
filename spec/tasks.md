@@ -2512,8 +2512,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       group list, the waiting jobs and the quota, team and territory lists. The census's open list is down to the
       two notification reads, and the whole request suite (339) passes with it. Each of these reads now costs one
       write under the chain lock; the cost on a dashboard that many people open was not measured.
-      - **Open:** the two notification reads (decide whether a person's own inbox is audited at each ask); routes
-      with a path parameter, which the census does not reach; the source address; the stream.
+      - **Done 2026-12-11 (reads about one record):** the middleware audits twelve more, on the record read (an
+      account's lifetime value and partnerships, a campaign's deliveries and funnel, a contact's consent by purpose,
+      one import, a deal's split and clawbacks, a webhook's deliveries, a workflow's runs). A unit test puts every
+      `GET` with a path parameter (47) in exactly one of: audited in its handler (29), audited by the middleware
+      (12), not a record, with a reason (6). A request test reads a contact's consent by purpose and finds the row,
+      and finds none after a `404`; the whole request suite (339) passes.
+      - **Open:** the two notification reads (decide whether a person's own inbox is audited at each ask); the 29
+      "audited in its handler" are a list, and not each has a test that finds its row; the source address; the
+      stream. The runbook's incident section says what is and is not audited.
 - [x] CRM-T282 **A deployment id checked at start (CRM-R105, CRM-D26).** Written at first start, refused on mismatch; runbook text
       that there is no shared mode. (S)
       - **Built (2026-11-20):** `src/deployment.rs` and migration `20261120000000_deployment.sql`: a one-row `deployment`

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Twelve reads about one record write an audit row on that record, and answer `500` if it cannot be written: an account's `clv` and `partnerships`, a campaign's `deliveries` and `funnel`, a contact's `consents`, one lead, contact or account import, a deal's quota split and clawbacks, a webhook subscription's `deliveries` and a workflow's `runs` (CRM-R104, CRM-T281).
 - Sixteen collection reads write an audit row naming the view, and answer `500` if it cannot be written: `/api/dashboards/sales`, `/sla` and `/activity`, `/api/forecast`, the lead, contact and account import lists, `/api/audits` and `/api/audits/recent`, `/api/break-glass`, `/api/events/recent`, `/api/groups`, `/api/operations/jobs/waiting`, and `/api/quotas`, `/api/quotas/teams` and `/api/quotas/territories` (CRM-R104, CRM-T281). Each now costs one more write; a page that asks for a dashboard often adds that many rows to the trail.
 - Seven reads write an audit row, and are refused if it cannot be written: a record's file list, custom-field values, tags and outside links, a contact's merge history, a working group's roster, and a segment preview (CRM-R104, CRM-T281). Each of these reads now costs one more write.
 - `GET /api/operations/jobs/waiting` (admin) lists the jobs waiting for a person in `needs_review`, oldest first, at most 200, without their arguments. It reads only; nothing releases one (CRM-T384).

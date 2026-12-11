@@ -1862,9 +1862,16 @@ exported which sensitive record, so that we can watch the system and investigate
   `GET` writing a row that names the view: the three dashboards (`dashboard_read`), the forecast, the three import
   lists, the trail's own reads (`audit_trail_read`), the break-glass list, recent events, the group list, the
   waiting jobs, and the quota, team and territory lists.
+- The same middleware audits twelve reads about one record, each row written on that record: an account's lifetime
+  value and partnerships, a campaign's deliveries and funnel, a contact's consent by purpose, one lead, contact or
+  account import, a deal's credit split and clawbacks, a webhook's deliveries and a workflow's runs. A unit test
+  holds every `GET` with a path parameter to one of three: audited in its handler, audited by the middleware, or
+  listed as not a record with a reason (six: an article's earlier text, the trail's own read for one record, a
+  working calendar, a template, a ticket's suggested articles, a workflow's definition).
 - Not built: a read audit of a person's own notifications and their unread count, which the census lists as open
-  (the count is asked for often; whether each ask is a row in the trail is undecided); the same hold over routes with a path parameter, among them an account's lifetime value and
-  partnerships, webhook deliveries, workflow runs and a campaign's deliveries and funnel; the source address on every row; streaming to a SIEM; anchoring by the software.
+  (the count is asked for often; whether each ask is a row in the trail is undecided); a test that each read the
+  unit test lists as audited in its handler does write its row (some have one, not all); the source address on
+  every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database
 

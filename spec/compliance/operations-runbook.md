@@ -218,8 +218,13 @@ either check.
 1. **Detect and contain:** revoke the affected credentials, isolate the
    service, preserve logs and a database snapshot.
 2. **Assess:** run `GET /api/audits/verify`; use `GET /api/audits/{pid}` and
-   the owner-scoped audit query to determine what was read or changed. Note
-   that most reads are not audited (CRM-T40).
+   the owner-scoped audit query to determine what was read or changed. A read
+   of a contact, lead, ticket or account, of what hangs off one (files, custom
+   fields, tags, links, merge history), and each list, search, report,
+   dashboard and insight request writes a row (CRM-R104); a list row holds a
+   count, not which records were returned. Not audited: a person's own
+   notifications, and the six reads CRM-R104 lists as not a record. No row holds the reader's network address;
+   take that from the ingress logs.
 3. **Notify:** supervisory authority within 72 hours of awareness where
    personal data is at risk (GDPR Art. 33); affected individuals without undue
    delay if high risk (Art. 34); HIPAA breach rule: individuals within 60 days
@@ -240,6 +245,8 @@ Reporting a vulnerability in the software itself: [SECURITY.md](../../SECURITY.m
 - [ ] Chain-head anchoring running
 - [ ] Penetration test done; findings closed (CRM-T42)
 - [ ] Accessibility statement published; manual assistive-technology test done
+- [ ] Alerts in place for those listed in section 5, among them `jobs_needs_review`; someone is named to look at `/jobs`
+- [ ] Ingress logs kept with the reader's address for as long as the audit trail, since the trail has none
 - [ ] Incident contacts and on-call defined
 
 ## Chaos test before a release
