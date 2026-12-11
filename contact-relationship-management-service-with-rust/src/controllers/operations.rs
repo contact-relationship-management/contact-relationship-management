@@ -86,7 +86,9 @@ struct WaitingJobs {
 }
 
 /// The most waiting jobs one answer lists.
-const WAITING_LIMIT: i64 = 200;
+const WAITING_LIMIT: usize = 200;
+/// One more than [`WAITING_LIMIT`], read to learn whether more wait than are listed.
+const WAITING_READ: i64 = 201;
 
 /// `GET /api/operations/jobs/waiting`: the jobs the queue stopped after losing their worker and
 /// keeps for a person (`needs_review`), oldest first (CRM-T384). A read only: nothing here
@@ -107,7 +109,7 @@ async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
                     to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
              FROM axa_queue WHERE status = 'needs_review' ORDER BY updated_at, id LIMIT $1",
         )
-        .bind(WAITING_LIMIT.saturating_add(1))
+        .bind(WAITING_READ)
         .fetch_all(pool)
         .await?;
         jobs = rows
@@ -124,9 +126,8 @@ async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
             )
             .collect();
     }
-    let limit = usize::try_from(WAITING_LIMIT).unwrap_or(usize::MAX);
-    let truncated = jobs.len() > limit;
-    jobs.truncate(limit);
+    let truncated = jobs.len() > WAITING_LIMIT;
+    jobs.truncate(WAITING_LIMIT);
     format::json(WaitingJobs {
         read: exists,
         jobs,
