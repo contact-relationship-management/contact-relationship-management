@@ -328,6 +328,112 @@ async fn a_change_whose_response_was_lost_is_not_made_again() {
     .await;
 }
 
+/// CRM-T343: the same as above, on other kinds of change. Each is made once with a key, its
+/// response is lost, and a late retry is refused without making it again.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn other_changes_whose_response_was_lost_are_not_made_again() {
+    use contact_relationship_management::unsubscribe::{self, Unsubscriber};
+    /// Takes the link signer away again when the test ends, even by panic.
+    struct Unsigned;
+    impl Drop for Unsigned {
+        fn drop(&mut self) {
+            unsubscribe::install(None);
+        }
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        // Installed once the app has started, which sets the signer from its own settings.
+        unsubscribe::install(Some(
+            Unsubscriber::new(
+                "0123456789abcdef0123456789abcdef",
+                "https://crm.example.org",
+                true,
+            )
+            .unwrap(),
+        ));
+        let _unsigned = Unsigned;
+        let pool = db::pool(&ctx);
+        let contact = super::seed_contact!(&request, "Lost Link").await;
+        let cases: Vec<(String, Value, &'static str)> = vec![
+            (
+                "/api/leads".into(),
+                json!({ "display_name": "Lost Lead", "source": "web" }),
+                "SELECT count(*) FROM leads WHERE deleted_at IS NULL",
+            ),
+            (
+                "/api/tickets".into(),
+                json!({ "title": "Lost ticket", "priority": "normal" }),
+                "SELECT count(*) FROM tickets WHERE deleted_at IS NULL",
+            ),
+            (
+                "/api/accounts".into(),
+                json!({
+                    "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Lost Account",
+                }),
+                "SELECT count(*) FROM accounts WHERE deleted_at IS NULL",
+            ),
+            (
+                "/api/segments".into(),
+                json!({ "name": "Lost segment", "filter": {} }),
+                "SELECT count(*) FROM segments WHERE deleted_at IS NULL",
+            ),
+            (
+                format!("/api/contacts/{contact}/preferences-link"),
+                Value::Null,
+                "SELECT count(*) FROM link_tokens",
+            ),
+        ];
+        for statement in [
+            "CREATE OR REPLACE FUNCTION lose_the_response() RETURNS trigger LANGUAGE plpgsql
+             AS $$ BEGIN RAISE EXCEPTION 'lost'; END $$",
+            "CREATE TRIGGER lose_the_response BEFORE UPDATE ON idempotency_keys
+             FOR EACH ROW WHEN (NEW.state = 'done') EXECUTE FUNCTION lose_the_response()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        let mut wrong = Vec::new();
+        for (path, body, count) in &cases {
+            let key = format!("lost-{}", uuid::Uuid::new_v4());
+            let rows = || async {
+                sqlx::query_scalar::<_, i64>(*count)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap()
+            };
+            let send = || {
+                let call = request
+                    .post(path)
+                    .add_header("idempotency-key", key.clone());
+                if body.is_null() {
+                    call
+                } else {
+                    call.json(body)
+                }
+            };
+            let before = rows().await;
+            let first = send().await.status_code();
+            age(pool, &key).await;
+            let late = send().await.status_code();
+            let made = rows().await - before;
+            if first != 200 || late != 409 || made != 1 {
+                wrong.push(format!(
+                    "{path}: first {first}, late retry {late}, made {made}"
+                ));
+            }
+        }
+        for statement in [
+            "DROP TRIGGER lose_the_response ON idempotency_keys",
+            "DROP FUNCTION lose_the_response()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    })
+    .await;
+}
+
 /// CRM-T343: a request whose key was taken over (it ran past two minutes) cannot commit its change;
 /// the request holding the key can.
 #[tokio::test]

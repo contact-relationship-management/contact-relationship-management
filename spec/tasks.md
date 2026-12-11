@@ -3556,8 +3556,9 @@ complete the ordinary production privacy, access and operational checks.
       mode or asked twice, a worker event that changes no contact). The request suite (340) passes strict. The
       team import does audit; the note above that it does not was wrong.
       - **Found by it:** a preferences link was audited as a read, so its key was not marked; fixed 2026-12-11, the
-      link and its audit row now commit together (the existing consent and delivery request tests pass; no test
-      loses the response and retries). **Open, a decision:** a nurture step sent by `POST /api/nurture/advance`
+      link and its audit row now commit together. A request test loses the response and retries late on a lead, a
+      ticket, an account, a segment and a preferences link: each is made once and the retry is refused; against the
+      code before the fix, the preferences link was made twice and the retry answered `200`. **Open, a decision:** a nurture step sent by `POST /api/nurture/advance`
       writes an event (`nurture_step_sent`), a delivery and an activity on the contact, and no audit row, so the
       hash chain does not show who a sequence mailed; a campaign's per-recipient sends are the same. An audit row
       per message is one more serialized write per message. **Limits:** only routes a test calls with a `2xx` are checked: on 2026-12-11
@@ -4279,8 +4280,7 @@ below is open and keeps its own detail above; this list says what to pick up and
   stage that failed in the five full gate runs of this session.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
   with the recording sender; keep a stale run from overwriting the consent basis on the row. The claim token is done.
-- CRM-T343, the rest: a request test that loses a response and retries, on more than contact creation; a check for
-  writes outside `/api`. (The six write routes no test reached are reached since 2026-12-11.)
+- CRM-T343, the rest: a check for writes outside `/api`; the box (a restart test with a killed process). (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
