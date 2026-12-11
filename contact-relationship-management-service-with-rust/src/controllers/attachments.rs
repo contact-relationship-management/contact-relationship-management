@@ -139,6 +139,16 @@ async fn list_for(
     )
     .fetch_all(db::pool(&ctx))
     .await?;
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        db::pool(&ctx),
+        entity,
+        pid,
+        "attachment_list_read",
+        caller.actor(),
+        Some(serde_json::json!({ "count": rows.len() })),
+    )
+    .await?;
     format::json(
         rows.into_iter()
             .map(AttachmentView::from)

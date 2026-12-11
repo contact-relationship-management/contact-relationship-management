@@ -480,7 +480,19 @@ async fn get_values(
     )
     .await?;
     let mut conn = db::pool(&ctx).acquire().await?;
-    format::json(values_of(&mut conn, entity, pid, masked).await?)
+    let values = values_of(&mut conn, entity, pid, masked).await?;
+    drop(conn);
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        db::pool(&ctx),
+        entity,
+        pid,
+        "custom_fields_read",
+        caller.actor(),
+        Some(serde_json::json!({ "masked": masked })),
+    )
+    .await?;
+    format::json(values)
 }
 
 async fn put_values(

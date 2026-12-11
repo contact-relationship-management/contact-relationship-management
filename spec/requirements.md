@@ -1848,9 +1848,16 @@ exported which sensitive record, so that we can watch the system and investigate
   with at-least-once delivery and a cursor so nothing is lost when the SIEM is down.
 - Retention of the trail follows the customer's schedule (the NHS Records Management Code in the example), not a fixed
   number.
-- There today: the hash-chained trail, its verification, audited single reads of contacts, leads and tickets (CRM-T40).
-  Not built: read audit of deals, accounts, insights, reports and exports; source address on every row; streaming to a
-  SIEM; anchoring by the software.
+- There today: the hash-chained trail and its verification; audited reads of a contact, lead, ticket and account and of
+  their lists, the deal list, search, every insight (`insight_read`), a report run, attainment, a file download, the
+  consent history, the suppression state and the subject-access export; and, since 2026-12-11, of what hangs off a
+  record: its file list (`attachment_list_read`), custom-field values (`custom_fields_read`), tags (`tags_read`),
+  outside links (`external_links_read`), a contact's merge history (`contact_merges_read`) and a working group's
+  roster (`group_read`). A list read records a count, never the rows.
+- Not built: a read audit of the dashboards, an account's lifetime value, the forecast, the import lists, an
+  account's partnerships, the group list, notifications, webhook deliveries, workflow runs, a segment preview and a
+  campaign's deliveries and funnel (found by a scan of the `GET` handlers on 2026-12-11, not confirmed one by one, and
+  no test holds every `GET` to it); the source address on every row; streaming to a SIEM; anchoring by the software.
 
 ## CRM-R105 — One customer, one database
 

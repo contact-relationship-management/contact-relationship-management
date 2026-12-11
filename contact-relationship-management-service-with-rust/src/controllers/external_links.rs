@@ -122,6 +122,16 @@ async fn list_for(
     )
     .fetch_all(db::pool(&ctx))
     .await?;
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        db::pool(&ctx),
+        kind,
+        pid,
+        "external_links_read",
+        caller.actor(),
+        Some(json!({ "count": links.len() })),
+    )
+    .await?;
     format::json(ExternalLinks {
         links,
         systems: rules::SYSTEM_TOKENS,

@@ -2498,6 +2498,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)
+      - **Done 2026-12-11 (six reads):** a record's file list, custom-field values, tags, outside links, a contact's
+      merge history and a working group's roster each write an audit row, and are refused if it cannot be written.
+      One request test reads each and finds its row; the attachment, custom-field, tag, link, merge and engagement
+      request tests pass with it. CRM-R104 now lists what is audited; its earlier text predated the deal-list,
+      account, insight and report audits.
+      - **Open:** the reads CRM-R104 lists as not audited (from a scan of handlers, not confirmed one by one); a
+      census test that holds every `GET` route to an audit or a stated exemption; the source address; the stream.
 - [x] CRM-T282 **A deployment id checked at start (CRM-R105, CRM-D26).** Written at first start, refused on mismatch; runbook text
       that there is no shared mode. (S)
       - **Built (2026-11-20):** `src/deployment.rs` and migration `20261120000000_deployment.sql`: a one-row `deployment`

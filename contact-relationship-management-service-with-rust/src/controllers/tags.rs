@@ -241,7 +241,18 @@ async fn get_tags(
     )
     .await?;
     refuse_masked(masked)?;
-    format::json(names_of(crate::db::pool(&ctx), pid).await?)
+    let names = names_of(crate::db::pool(&ctx), pid).await?;
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        crate::db::pool(&ctx),
+        entity,
+        pid,
+        "tags_read",
+        caller.actor(),
+        None,
+    )
+    .await?;
+    format::json(names)
 }
 
 async fn put_tags(

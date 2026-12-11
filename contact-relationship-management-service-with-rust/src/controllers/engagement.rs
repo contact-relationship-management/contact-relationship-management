@@ -551,6 +551,16 @@ async fn get_group(
             .flatten()
             .collect()
     };
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        pool,
+        "working_group",
+        group.pid,
+        "group_read",
+        caller.actor(),
+        Some(serde_json::json!({ "members": roster.len() })),
+    )
+    .await?;
     format::json(Group {
         group,
         roster,

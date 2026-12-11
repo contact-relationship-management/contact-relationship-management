@@ -608,6 +608,16 @@ async fn merges(
             undoable: entry.before.is_some() && merged.person_ref != TOMBSTONE_PERSON,
         });
     }
+    // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
+    Audit::record_read_on(
+        pool,
+        "contact",
+        pid,
+        "contact_merges_read",
+        caller.actor(),
+        Some(serde_json::json!({ "count": out.len() })),
+    )
+    .await?;
     format::json(ContactMerges { merges: out })
 }
 

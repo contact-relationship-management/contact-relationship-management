@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Six reads write an audit row, and are refused if it cannot be written: a record's file list, custom-field values, tags and outside links, a contact's merge history, and a working group's roster (CRM-R104, CRM-T281). Each of these reads now costs one more write.
 - `GET /api/operations/jobs/waiting` (admin) lists the jobs waiting for a person in `needs_review`, oldest first, at most 200, without their arguments. It reads only; nothing releases one (CRM-T384).
 - `/metrics.prom` counts the job queue at each scrape in a process that has one: `jobs_needs_review` (a campaign send lost with its worker waits there for a person), `jobs_failed`, `jobs_ready` and `jobs_oldest_ready_seconds`. `job_queue_counts_read` is 0 when they were not read, and they are then zero: alert on `jobs_needs_review > 0` only where it is 1 (CRM-T384).
 - Quotas, standings, team roll-ups and territory revenue give every amount as exact decimal text beside the number: `amount_minor_text`, `quota_minor_text`, `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text`, `other_currencies_text` (CRM-T398). The numeric fields are unchanged. A commission band's amounts have no text form yet.

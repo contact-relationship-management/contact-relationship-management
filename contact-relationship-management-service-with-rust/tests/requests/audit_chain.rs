@@ -92,6 +92,81 @@ async fn personal_data_reads_are_audited() {
     .await;
 }
 
+/// What is held about a record beside its own row is audited when read (CRM-R104, CRM-T281):
+/// its files, custom-field values, tags, outside links, merge history, and a group's roster.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn reads_of_what_hangs_off_a_record_are_audited() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let pid = seed_contact!(&request, "Sub-read Subject").await;
+        for part in [
+            "attachments",
+            "custom-fields",
+            "tags",
+            "external-links",
+            "merges",
+        ] {
+            request
+                .get(&format!("/api/contacts/{pid}/{part}"))
+                .await
+                .assert_status_ok();
+        }
+        let trail: Value = request.get(&format!("/api/audits/{pid}")).await.json();
+        let rows = trail.as_array().unwrap();
+        for action in [
+            "attachment_list_read",
+            "custom_fields_read",
+            "tags_read",
+            "external_links_read",
+            "contact_merges_read",
+        ] {
+            let row = rows
+                .iter()
+                .find(|row| row["action"] == action)
+                .unwrap_or_else(|| panic!("no {action} in {trail}"));
+            assert_eq!(row["entity"], "contact", "{row}");
+        }
+        // A count, never the rows.
+        let files = rows
+            .iter()
+            .find(|row| row["action"] == "attachment_list_read")
+            .unwrap();
+        assert_eq!(files["snapshot"], serde_json::json!({ "count": 0 }));
+
+        let group: Value = request
+            .post("/api/groups")
+            .json(&serde_json::json!({ "name": "Audited group", "purpose": "A roster to read" }))
+            .await
+            .json();
+        let group_pid = group["pid"].as_str().unwrap();
+        request
+            .post(&format!("/api/groups/{group_pid}/members"))
+            .json(&serde_json::json!({ "contact_pid": pid }))
+            .await
+            .assert_status_ok();
+        request
+            .get(&format!("/api/groups/{group_pid}"))
+            .await
+            .assert_status_ok();
+        let trail: Value = request
+            .get(&format!("/api/audits/{group_pid}"))
+            .await
+            .json();
+        let read = trail
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["action"] == "group_read")
+            .unwrap_or_else(|| panic!("no group_read in {trail}"));
+        assert_eq!(read["snapshot"], serde_json::json!({ "members": 1 }));
+
+        let verdict: Value = request.get("/api/audits/verify").await.json();
+        assert_eq!(verdict["ok"], true, "{verdict}");
+    })
+    .await;
+}
+
 /// Deal-list and insight reads are audited (CRM-T47 remainder).
 #[tokio::test]
 #[serial]
