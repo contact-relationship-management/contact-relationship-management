@@ -4169,7 +4169,12 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       CONFLICT DO NOTHING`: 10,000 contacts in batches of 200 is now 50 insert statements, not 500,000.
       `two_runs_claim_different_rows` covers asking twice adding nothing.
       - **Open:** the segment is still evaluated, and the audience offered, once per batch; when a running campaign
-      admits newly eligible contacts is the owner's decision. No test counts statements, and no timing was measured.
+      admits newly eligible contacts is the owner's decision. No timing was measured.
+      - **Done 2026-12-11 (the count):** `one_run_call_walks_a_long_audience_in_batches_and_a_stall_answers_202` counts
+      the statements that insert delivery rows (a statement-level trigger the test adds and drops) over a run of three
+      batches of one: 3. With the per-contact insert put back, it counted 9 and failed. Evaluating the segment once per
+      run was not done: a contact who leaves the segment between batches would then still be sent to, which is part of
+      the same decision.
 
 ### Antigravity audit of 2026-11-30
 
@@ -4289,7 +4294,8 @@ below is open and keeps its own detail above; this list says what to pick up and
   with the recording sender. The claim token, including the consent basis, is done.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
-- CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.
+- CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
+  drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
 - CRM-T387 and CRM-T390 (Android); CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
   recall at scale); CRM-T292 (coverage).

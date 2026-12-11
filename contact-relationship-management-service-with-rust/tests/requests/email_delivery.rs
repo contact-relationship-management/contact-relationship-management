@@ -1014,7 +1014,7 @@ async fn a_suppression_can_be_read_and_lifted_and_the_contact_is_mailed_again() 
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn one_run_call_walks_a_long_audience_in_batches_and_a_stall_answers_202() {
     settings::update(|s| s.mail_batch = 1);
-    request::<App, _, _>(|request, _ctx| async move {
+    request::<App, _, _>(|request, ctx| async move {
         let (recorder, _restore) = recording();
         for (i, name) in ["Ada", "Grace", "Alan"].iter().enumerate() {
             let pid = seed_contact!(&request, *name).await;
@@ -1022,13 +1022,38 @@ async fn one_run_call_walks_a_long_audience_in_batches_and_a_stall_answers_202()
         }
         // Batches of one, yet a single call finishes the whole audience.
         let campaign = scheduled_campaign!(&request, Some("Hello"));
+        // CRM-T399: count the statements that insert delivery rows, not the rows.
+        let pool = contact_relationship_management::db::pool(&ctx);
+        for sql in [
+            "CREATE TABLE crm_t399_inserts (n integer NOT NULL)",
+            "CREATE FUNCTION crm_t399_count() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN INSERT INTO crm_t399_inserts VALUES (1); RETURN NULL; END $$",
+            "CREATE TRIGGER crm_t399_count AFTER INSERT ON email_deliveries \
+             FOR EACH STATEMENT EXECUTE FUNCTION crm_t399_count()",
+        ] {
+            sqlx::query(sql).execute(pool).await.unwrap();
+        }
         let run = request
             .post(&format!("/api/campaigns/{campaign}/run"))
             .await;
+        let statements: i64 = sqlx::query_scalar("SELECT count(*) FROM crm_t399_inserts")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        for sql in [
+            "DROP TRIGGER crm_t399_count ON email_deliveries",
+            "DROP FUNCTION crm_t399_count()",
+            "DROP TABLE crm_t399_inserts",
+        ] {
+            sqlx::query(sql).execute(pool).await.unwrap();
+        }
         run.assert_status_ok();
         let row: Value = run.json();
         assert_eq!(row["status"], "completed", "{row}");
         assert_eq!(recorder.sent().len(), 3);
+        // One set-based insert per batch, three batches: not one statement per contact per batch
+        // (nine). The audience is still offered once a batch; see CRM-T399.
+        assert_eq!(statements, 3, "insert statements across a three-batch run");
 
         // When every remaining send fails the job stops instead of spinning:
         // the call answers 202 and the campaign stays running for a later run.
