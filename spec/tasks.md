@@ -3912,7 +3912,7 @@ Assessment, 2026-12-04:
       of the rate day as `rate_day_zone` since 2026-12-11. The web UI shows the zone under attribution, the
       knowledge-base deflection counts, an account's lifetime value, the quota, team and territory standings and a
       campaign funnel by closing day since the same day, "Days are counted in {zone}." in 21 locales, 20
-      machine-written. The tour counts in UTC and says UTC.) Which
+      machine-written; the tour, smoke and unit tests that show it pass. The tour counts in UTC and says UTC.) Which
       record needs a zone of its own is the
       owner's decision.
 - [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
@@ -4107,8 +4107,8 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       - **Open:** the test drives the model functions, not two workers with the recording sender, so "one provider
       call, one touch" is argued from the code, not observed. A batch is still claimed whole; a claim is taken up
       after ten minutes without a hand-off or a settlement, so a send that takes longer than that, or a worker lost
-      after the provider accepted, can still mail twice (CRM-T380). A stale run can still overwrite the consent
-      basis noted on the row. The simulated sender does not hold before it settles; its settlement is refused the
+      after the provider accepted, can still mail twice (CRM-T380). Since 2026-12-11 a stale run cannot overwrite the
+      consent basis noted on the row either (`note_claim_basis`, in the same test). The simulated sender does not hold before it settles; its settlement is refused the
       same way.
 - [x] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
       successful sends as progress, so with a batch of one, a first contact with no address (settled `no_address`)
@@ -4279,7 +4279,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T400: take `lettre` 0.11.26 once the publish-age window ends (2026-12-11 14:09 UTC); `supply-chain` is the only
   stage that failed in the five full gate runs of this session.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
-  with the recording sender; keep a stale run from overwriting the consent basis on the row. The claim token is done.
+  with the recording sender. The claim token, including the consent basis, is done.
 - CRM-T343, the rest: a check for writes outside `/api`; the box (a restart test with a killed process). (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: a test that counts statements across a multi-batch run; evaluate the segment once per run.

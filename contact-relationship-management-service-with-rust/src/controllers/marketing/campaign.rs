@@ -349,7 +349,10 @@ async fn eligible(
     let basis = decision
         .record()
         .map_err(|_| Error::string("the consent basis could not be recorded"))?;
-    deliveries::note_basis(&mut *conn, item.id, &basis).await?;
+    if !deliveries::note_claim_basis(&mut *conn, item, &basis).await? {
+        lost_claim(item);
+        return Ok(None);
+    }
     if !decision.sends() {
         let why = "consent profile blocked the send at send time";
         if settle(&mut *conn, item, "suppressed", Some(why)).await? {

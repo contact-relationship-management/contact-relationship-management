@@ -372,7 +372,18 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         assert_eq!(second.id, first.id);
         assert!(second.attempt > first.attempt);
 
-        // The first run wakes: it may not hand off, settle or release.
+        // The first run wakes: it may not note its consent basis, hand off, settle or release.
+        let basis = serde_json::json!({ "stale": true });
+        assert!(
+            !deliveries::note_claim_basis(pool, &first, &basis)
+                .await
+                .unwrap()
+        );
+        assert!(
+            deliveries::note_claim_basis(pool, &second, &serde_json::json!({ "live": true }))
+                .await
+                .unwrap()
+        );
         assert!(!deliveries::hold(pool, &first).await.unwrap());
         assert!(
             !deliveries::settle_claim(pool, &first, "sent", Some("<stale@example.test>"), None)
@@ -408,6 +419,17 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
                 .unwrap();
         assert_eq!(state, "sent");
         assert_eq!(message.as_deref(), Some("<live@example.test>"));
+        let basis: serde_json::Value =
+            sqlx::query_scalar("SELECT basis FROM email_deliveries WHERE id = $1")
+                .bind(first.id)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            basis,
+            serde_json::json!({ "live": true }),
+            "the stale run wrote the basis"
+        );
         let _ = request;
     })
     .await;

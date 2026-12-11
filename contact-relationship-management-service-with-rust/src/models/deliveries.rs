@@ -239,6 +239,30 @@ pub async fn note_basis<'e>(
     Ok(())
 }
 
+/// Record the consent decision for a campaign's claimed row, if this claim is still the live one.
+/// `false` when a later run holds the row: nothing is written, so a stale run cannot replace the
+/// basis the live run sends on (CRM-T395).
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn note_claim_basis<'e>(
+    db: impl PgExecutor<'e>,
+    claim: &Claimed,
+    basis: &serde_json::Value,
+) -> Result<bool> {
+    let noted = sqlx::query!(
+        "UPDATE email_deliveries SET basis = $3, updated_at = now() \
+         WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+        claim.id,
+        claim.attempt,
+        basis,
+    )
+    .execute(db)
+    .await?;
+    Ok(noted.rows_affected() == 1)
+}
+
 /// Rows per state for a campaign.
 ///
 /// # Errors
