@@ -162,6 +162,13 @@ pub(crate) async fn capture_lead(
     new: &NewLead<'_>,
     actor: Option<&str>,
 ) -> Result<(leads::Model, scoring::ScoreBreakdown)> {
+    // A lead made from a contact: the contact must be live, and stays so until the lead is saved,
+    // so one made during an erasure waits for it and is refused (CRM-T409).
+    if let Some(contact) = new.contact_pid
+        && !rows::hold_live_contact(&mut *txn, contact).await?
+    {
+        return Err(Error::NotFound);
+    }
     let row = sqlx::query_as!(
         leads::Model,
         "INSERT INTO leads (pid, source, campaign_pid, contact_pid, display_name, email, \

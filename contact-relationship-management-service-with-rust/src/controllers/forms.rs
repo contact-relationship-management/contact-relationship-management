@@ -335,8 +335,16 @@ async fn find_or_create_contact(
     name: &str,
     actor: &str,
 ) -> Result<contacts::Model> {
-    if let Some(found) = rows::contact_by_person_ref(&mut *txn, person_ref).await? {
-        return Ok(found);
+    // The contact found is held until the submission is saved (CRM-T409). One erased or merged
+    // while this waited is looked up again: a merge leaves its survivor, an erasure nobody, and
+    // then the visitor gets a new contact, as anyone not on file does.
+    for _ in 0_u8..2 {
+        let Some(found) = rows::contact_by_person_ref(&mut *txn, person_ref).await? else {
+            break;
+        };
+        if rows::hold_live_contact(&mut *txn, found.pid).await? {
+            return Ok(found);
+        }
     }
     // `preferred_channel` is sealed: binding `EncryptedText` seals it (CRM-T41).
     let row = sqlx::query_as!(

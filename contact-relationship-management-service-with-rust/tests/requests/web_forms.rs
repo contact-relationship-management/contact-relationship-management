@@ -960,3 +960,72 @@ async fn a_mail_server_that_refuses_leaves_the_lead_and_clears_the_send_mark() {
     })
     .await;
 }
+
+/// A visitor who sends a form again while their contact is being erased waits for the erasure, and
+/// the new submission goes to a new contact, as for anyone not on file: nothing is written to the
+/// erased one (CRM-T409).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_form_sent_during_an_erasure_writes_nothing_to_the_erased_contact() {
+    behind_a_proxy();
+    let _boot = forms_before_boot(&["erase-race"]);
+    request::<App, _, _>(|request, ctx| async move {
+        let (_recorder, _restore) = arrange(vec![form("erase-race", "newsletter", None)]);
+        let visitor = json!({ "name": "Ada Lovelace", "email": "ada@analytical.test" });
+        assert_eq!(
+            submit!(request, "erase-race", "203.0.113.21", visitor).status_code(),
+            StatusCode::ACCEPTED
+        );
+        let db = contact_relationship_management::db::pool(&ctx);
+        let first: (uuid::Uuid, String) =
+            sqlx::query_as("SELECT pid, person_ref FROM contacts WHERE deleted_at IS NULL")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        // The erasure runs on a second connection (the app's test pool has one), as the service's
+        // does: lock the contact, replace its person reference, mark it deleted.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut erasure = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1 FOR UPDATE")
+            .bind(first.0)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE contacts SET deleted_at = now(), person_ref = 'person:' || gen_random_uuid() \
+             WHERE pid = $1",
+        )
+        .bind(first.0)
+        .execute(&mut *erasure)
+        .await
+        .unwrap();
+        let again = async { submit!(request, "erase-race", "203.0.113.22", visitor).status_code() };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            erasure.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(again, commit);
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let on_erased: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE contact_pid = $1")
+                .bind(first.0)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+        assert_eq!(
+            on_erased, 1,
+            "only the first submission names the erased contact"
+        );
+        let fresh: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM contacts WHERE deleted_at IS NULL AND person_ref = $1",
+        )
+        .bind(&first.1)
+        .fetch_one(&other)
+        .await
+        .unwrap();
+        assert_eq!(fresh, 1, "the visitor is a new contact");
+    })
+    .await;
+}

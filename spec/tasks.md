@@ -4291,7 +4291,7 @@ published crate.
       (`development`, sign-in off) on PostgreSQL 19. **Not done:** it was not run through `podman compose up --build`
       on port 1241 from a fresh clone; the navigation label is machine-written in 21 languages and unreviewed; the
       page itself is English only. The runbook also gained what to alert on for jobs waiting for review (CRM-T384).
-- [ ] CRM-T409 **Nothing written to a contact during its erasure outlives the erasure (CRM-R20).** The erasure locks the
+- [x] CRM-T409 **Nothing written to a contact during its erasure outlives the erasure (CRM-R20).** The erasure locks the
       contact `FOR UPDATE` and scrubs what is attached to it, but the writes that attach something to a contact checked it
       with a plain read, outside or inside their transaction, so one committing just after the erasure kept personal
       data on an erased contact (no foreign key references `contacts`). The erasure's own refusal (an open deal, ticket
@@ -4313,9 +4313,18 @@ published crate.
       - **Done 2026-12-12:** external links on a contact and working-group members hold it too; the request test failed
       (`200`, kept) without each hold. Consent events need none: they carry no free text and the erasure keeps the
       consent history by design (CRM-R20).
-      - **Not done:** leads made from a contact, campaign deliveries, link tokens (the confirm and preferences links;
-      whether a token left on an erased contact can still act was not checked) and the merge path that writes
-      activities. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
+      - **Done 2026-12-12:** leads made from a contact (`capture_lead`: the API, web forms and imports), and the web
+      form's own contact: the contact a submission finds is held, and one erased or merged meanwhile is looked up again
+      (a merge leaves its survivor; after an erasure the visitor gets a new contact). Each request test failed without
+      its hold (the lead `200`; the second submission written to the erased contact). The whole request suite passed in
+      strict mode (357).
+      - **Checked, no change:** link tokens (every use of one looks the contact up as live or merged, so one left on an
+      erased contact shows and changes nothing, and the sweep removes it); campaign deliveries (the sender reads the
+      contact again before each send and settles a gone one as "contact is no longer available"; the row holds only the
+      pid); the merge (it locks both contacts `FOR UPDATE`, as the erasure does, so they take turns); consent events
+      (above).
+      - **Not verified:** under real load with many writers on one contact, only one interleaving per write was run;
+      a deadlock between two writes on one contact was reasoned about, not provoked. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
       could deadlock against another doing the same; each path needs that checked as it is changed.
 
 ### Upkeep of 2026-12-10

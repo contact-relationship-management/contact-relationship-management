@@ -982,3 +982,40 @@ async fn a_link_or_membership_added_during_an_erasure_is_not_kept() {
     })
     .await;
 }
+
+/// A lead made from a contact while the contact is being erased waits for the erasure and is
+/// refused, so the erasure, which scrubs the contact's leads, does not miss it (CRM-T409).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_lead_made_from_a_contact_during_an_erasure_is_refused() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let contact = seed_contact!(&request, "Erased Meanwhile").await;
+        let (other, erasure) = begin_erasure(&uri, &contact).await;
+        let write = async {
+            request
+                .post("/api/leads")
+                .json(
+                    &json!({ "display_name": "Erased Meanwhile", "source": "web",
+                               "contact_pid": contact }),
+                )
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            erasure.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(write, commit);
+        assert_eq!(status, 404, "the lead was made after the erasure");
+        let kept: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM leads WHERE contact_pid = $1::uuid")
+                .bind(&contact)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+        assert_eq!(kept, 0, "a lead was kept on the erased contact");
+    })
+    .await;
+}
