@@ -182,7 +182,7 @@ async fn every_kind_of_record_can_carry_fields_and_deleting_a_field_deletes_its_
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn a_choice_in_use_cannot_be_removed() {
-    request::<App, _, _>(|request, _ctx| async move {
+    request::<App, _, _>(|request, ctx| async move {
         let field = define!(
             &request,
             "contact",
@@ -210,6 +210,69 @@ async fn a_choice_in_use_cannot_be_removed() {
         };
         assert_eq!(put(json!(["b"])).await, 409);
         assert_eq!(put(json!(["a", "c"])).await, 200);
+
+        // A value written while a change to the choices is under way is checked against the
+        // choices that change leaves: here the change takes `c` away, and the write of `c`, which
+        // began before the change committed, is refused rather than stored.
+        // The app's test pool has one connection, so the change runs on a second one.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut change = other.begin().await.unwrap();
+        sqlx::query("UPDATE custom_field_defs SET choices = '[\"a\"]' WHERE pid = $1::uuid")
+            .bind(&field)
+            .execute(&mut *change)
+            .await
+            .unwrap();
+        let write = async {
+            request
+                .put(&format!("/api/contacts/{contact}/custom-fields"))
+                .json(&json!({ "values": { "stage": "c" } }))
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            change.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(write, commit);
+        assert_eq!(status, 422, "the write saw the choices before the change");
+        let stored = texts(
+            db::pool(&ctx),
+            &format!(
+                "SELECT value AS v FROM custom_field_values WHERE field_pid = '{field}'::uuid"
+            ),
+        )
+        .await;
+        assert_eq!(
+            stored,
+            ["a"],
+            "no value outside the field's choices is kept"
+        );
+
+        // The other order: a write of `c` is under way (it holds the definition, as the service's
+        // write does) when a change that takes `c` away arrives. The change waits, sees the value,
+        // and is refused.
+        assert_eq!(put(json!(["a", "c"])).await, 200);
+        let mut write = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM custom_field_defs WHERE pid = $1::uuid FOR SHARE")
+            .bind(&field)
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE custom_field_values SET value = 'c' WHERE field_pid = $1::uuid")
+            .bind(&field)
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            write.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(put(json!(["a"])), commit);
+        assert_eq!(
+            status, 409,
+            "the change did not see the value written meanwhile"
+        );
     })
     .await;
 }

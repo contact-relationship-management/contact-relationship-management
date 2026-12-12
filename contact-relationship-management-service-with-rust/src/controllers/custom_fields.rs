@@ -163,6 +163,22 @@ impl Def {
     }
 }
 
+/// The declared fields of `entity`, read to write values against them: `FOR SHARE` holds each
+/// definition until the write commits, so a change to its choices waits for the write (and then
+/// sees the value it stored), or the write waits for the change and checks against the new choices.
+async fn defs_to_write_against(conn: &mut PgConnection, entity: &str) -> Result<Vec<Def>> {
+    let rows = sqlx::query_as!(
+        DefRow,
+        "SELECT pid, entity, key, label, kind, choices, sensitivity, position \
+         FROM custom_field_defs WHERE entity = $1 \
+         ORDER BY entity, position, id FOR SHARE",
+        entity
+    )
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(Def::try_from).collect()
+}
+
 /// The declared fields of `entity`, or of every entity.
 async fn defs(conn: &mut PgConnection, entity: Option<&str>) -> Result<Vec<Def>> {
     let rows = sqlx::query_as!(
@@ -177,11 +193,12 @@ async fn defs(conn: &mut PgConnection, entity: Option<&str>) -> Result<Vec<Def>>
     rows.into_iter().map(Def::try_from).collect()
 }
 
+/// One definition, locked for the change or removal that reads it.
 async fn def_by_pid(conn: &mut PgConnection, pid: Uuid) -> Result<Def> {
     sqlx::query_as!(
         DefRow,
         "SELECT pid, entity, key, label, kind, choices, sensitivity, position \
-         FROM custom_field_defs WHERE pid = $1",
+         FROM custom_field_defs WHERE pid = $1 FOR UPDATE",
         pid
     )
     .fetch_optional(conn)
@@ -511,7 +528,7 @@ async fn put_values(
     )
     .await?;
     let mut txn = db::pool(&ctx).begin().await?;
-    let defs = defs(&mut txn, Some(entity)).await?;
+    let defs = defs_to_write_against(&mut txn, entity).await?;
     if payload.values.is_empty() {
         return Err(unprocessable("nothing to change"));
     }

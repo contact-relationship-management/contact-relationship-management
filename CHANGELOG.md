@@ -13,6 +13,8 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- A custom field value written while the field's choices were being changed could be kept with a choice the field no
+  longer had. The write and the change now take turns on the field's definition.
 - A workflow with more than one `set_field` step on a contact kept only the last: each step wrote the four settable
   fields from the contact as the run first read it, undoing the steps before it (and any change made since). Each
   step now reads the contact again, locked.
