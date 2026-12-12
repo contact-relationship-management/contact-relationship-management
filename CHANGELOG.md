@@ -33,6 +33,8 @@ subproject keeps a detailed changelog:
 
 ### Security
 
+- `lettre` 0.11.26 for RUSTSEC-2026-0665 to RUSTSEC-2026-0669 (SMTP command and header injection through line
+  breaks, a quadratic line-ending conversion, among others) (CRM-T400).
 - Woodpecker no longer pipes an installer script from the network into a shell: Node comes as an exact version checked
   against its published SHA-256, the Rust image is 1.100 by digest, and `scripts/check-ci-entry-point.py` no longer
   allows the old command (CRM-T401). The pipeline was not run on Codeberg after the change.

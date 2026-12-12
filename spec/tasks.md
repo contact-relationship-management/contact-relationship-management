@@ -4276,12 +4276,16 @@ published crate.
       - **Checked 2026-12-11 through the demo:** `podman compose up --build` from a worktree of the branch, then every
       call of the tutorial against port 1241, with the answers it describes (no recipients without consent, one with,
       the four audit entries). Not from a fresh clone of the published repository.
-- [ ] CRM-T400 **`lettre` 0.11.26 for RUSTSEC-2026-0665 to RUSTSEC-2026-0669.** 0.11.25 allows SMTP command injection
+- [x] CRM-T400 **`lettre` 0.11.26 for RUSTSEC-2026-0665 to RUSTSEC-2026-0669.** 0.11.25 allows SMTP command injection
       through line breaks in command arguments, header injection through custom header names, a quadratic line-ending
       conversion, a `FileTransport` path traversal and predictable MIME boundaries on wasm. The service uses the SMTP
       transport and builds messages with lettre, so the first three may apply; this was not checked against the code.
       0.11.26 was published 2026-12-09 14:09 UTC, inside the two-day `global-min-publish-age`, so it is taken on
       2026-12-11 or earlier with the owner's override. Done when `supply-chain` passes. (S)
+      - **Done 2026-12-12:** `lettre` 0.11.26 (with `email-encoding` 0.4.4), after the publish-age window, so no
+      override was needed. `supply-chain` passes; the service's unit tests (335) and the delivery and mail request
+      tests (47) pass. Not checked: whether the three advisories that may apply were reachable through this service's
+      own use of the SMTP transport, and no message was sent through a real SMTP server.
       - **Done 2026-12-10 instead:** `serde_json` 1.0.154 to 1.0.157 (RUSTSEC-2026-0649, 0650, 0659); PostgreSQL 19 and
       the Dependabot updates of 2026-12-06 (see `CHANGELOG.md`).
 
@@ -4300,8 +4304,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 
 **Engineering, no decision needed:**
 
-- CRM-T400: take `lettre` 0.11.26 once the publish-age window ends (2026-12-11 14:09 UTC); `supply-chain` is the only
-  stage that failed in the five full gate runs of this session.
+- Done 2026-12-12: CRM-T400, `lettre` 0.11.26; `supply-chain` passes.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
   with the recording sender. The claim token, including the consent basis, is done, and a real run that loses its
   claim before the hand-off or after the send is tested.
