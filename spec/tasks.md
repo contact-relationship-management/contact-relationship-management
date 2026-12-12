@@ -4330,6 +4330,18 @@ published crate.
       - **Not verified:** under real load with many writers on one contact, only one interleaving per write was run;
       a deadlock between two writes on one contact was reasoned about, not provoked. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
       could deadlock against another doing the same; each path needs that checked as it is changed.
+- [ ] CRM-T410 **An import's undo does not remove a contact a write is attaching to (CRM-R43).** The undo's
+      `UPDATE contacts ... AND NOT EXISTS (...)` takes a `FOR NO KEY UPDATE` lock, which does not wait for the
+      `FOR KEY SHARE` hold the writes take (CRM-T409), and its `EXISTS` checks cannot see a write not yet committed, so a
+      note, deal or tag written during the undo was kept on a contact the undo removed. (S)
+      - **Done 2026-12-12:** the undo locks the import's live contacts `FOR UPDATE` (in `id` order) before it decides,
+      as the erasure does. A writer that holds a contact first makes the undo wait, and the undo's next statement sees
+      what it wrote; one that comes after waits for the undo and is refused as for an erased contact (`404`). The request
+      test holds the contact and writes a note on a second connection: without the lock the undo never waited and the
+      test gave up; with it the contact is kept (`removed 0, kept 1`).
+      - **Not done:** accounts. Nothing that names an account (a contact, deal or ticket with `account_pid`, a
+      partnership, a membership) holds it, so the account undo, and an account's deletion, can still remove one a write
+      is naming at that moment. Fixing it needs an account hold in each of those writes, as CRM-T409 did for contacts.
 
 ### Upkeep of 2026-12-10
 

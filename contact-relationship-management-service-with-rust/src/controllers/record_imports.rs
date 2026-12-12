@@ -787,6 +787,16 @@ async fn remove_unused(conn: &mut PgConnection, kind: Kind, all: &[Uuid]) -> Res
     // One checked statement per table, in place of a table name written into the SQL.
     Ok(match kind {
         Kind::Contact => {
+            // Lock them first, as erasure does: a write that names a contact holds it with
+            // FOR KEY SHARE (CRM-T409), which the UPDATE's own lock does not wait for, so without
+            // this a note written during the undo is kept on a contact the undo removes.
+            sqlx::query_scalar!(
+                "SELECT pid FROM contacts WHERE pid = ANY($1) AND deleted_at IS NULL \
+                 ORDER BY id FOR UPDATE",
+                all,
+            )
+            .fetch_all(&mut *conn)
+            .await?;
             sqlx::query_scalar!(
                 "UPDATE contacts SET deleted_at = now() WHERE pid = ANY($1) AND deleted_at IS NULL \
                  AND NOT (marketing_consent <> 'never' \

@@ -269,3 +269,61 @@ async fn accounts_are_imported_with_tiers_and_duplicates_by_name_and_undone() {
     })
     .await;
 }
+
+/// A note written on an imported contact while the import is being undone is waited for, and the
+/// contact it names is kept: the undo locks the contacts before it decides which were used, so it
+/// never removes one a concurrent write is attaching to (CRM-T410).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_note_written_during_an_undo_keeps_its_contact() {
+    request::<App, _, _>(|request, ctx| async move {
+        let done: Value = request
+            .post("/api/contact-imports")
+            .json(&json!({ "csv": "Name,Email\nRace Undo,race.undo@import.test\n",
+                           "mapping": { "display_name": "Name", "email": "Email" },
+                           "source_note": "Trade show", "obtained_on": "2026-10-01" }))
+            .await
+            .json();
+        assert_eq!(done["created_count"], 1, "{done}");
+        let import = done["pid"].as_str().unwrap().to_string();
+        let contact: String = sqlx::query("SELECT pid::text AS p FROM contacts WHERE display_name = 'Race Undo'")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap()
+            .try_get("p")
+            .unwrap();
+
+        // A writer on a second connection: it holds the contact as the API's writes do, and
+        // adds a note it has not yet committed.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut write = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid AND deleted_at IS NULL FOR KEY SHARE")
+            .bind(&contact)
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO activities (pid, subject_kind, subject_pid, kind, occurred_at, summary) \
+             VALUES (gen_random_uuid(), 'contact', $1::uuid, 'note', now(), 'Called during the undo')",
+        )
+        .bind(&contact)
+        .execute(&mut *write)
+        .await
+        .unwrap();
+
+        let undo = async { request.post(&format!("/api/contact-imports/{import}/undo")).await };
+        let commit = super::commit_once_blocked(&other, write);
+        let (undone, ()) = tokio::join!(undo, commit);
+        let undone: Value = undone.json();
+        assert_eq!((undone["removed"].as_i64(), undone["kept"].as_i64()), (Some(0), Some(1)), "{undone}");
+        let live = count(
+            contact_relationship_management::db::pool(&ctx),
+            "SELECT count(*) AS n FROM contacts WHERE display_name = 'Race Undo' AND deleted_at IS NULL",
+        )
+        .await;
+        assert_eq!(live, 1, "the contact with a note is kept");
+    })
+    .await;
+}
