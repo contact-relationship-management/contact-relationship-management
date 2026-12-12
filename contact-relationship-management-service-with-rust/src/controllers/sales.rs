@@ -696,6 +696,13 @@ async fn create_deal(
         rows::account(pool, account).await?.ok_or(Error::NotFound)?;
     }
     let mut txn = pool.begin().await?;
+    // The primary contact must be live, and stays so until the deal is saved: an erasure under way
+    // waits for this deal, then sees it open and is refused (CRM-T409).
+    if let Some(contact) = payload.primary_contact_pid
+        && !rows::hold_live_contact(&mut txn, contact).await?
+    {
+        return Err(Error::NotFound);
+    }
     let row = insert_deal(
         &mut *txn,
         &payload,

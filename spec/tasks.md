@@ -4302,10 +4302,18 @@ published crate.
       - **Done 2026-12-12:** the same hold in `PUT /api/contacts/{pid}/tags`, `PUT /api/contacts/{pid}/custom-fields` and
       `POST /api/contacts/{pid}/attachments` (the stored file is removed when the row is refused). Two request tests
       (tags and custom fields in one, the upload in the other) each failed (`200`, kept) without their hold.
-      - **Not done:** the same hold in the other writes that name a contact: external links, working-group members, consent events and preferences, deals (`primary_contact_pid`), tickets,
-      leads made from a contact, nurture enrolments, campaign deliveries and link tokens; and the workflow and
-      merge paths that write activities. A write that holds the contact and later locks it `FOR UPDATE` in the same
-      transaction could deadlock against another doing the same; each path needs that checked as it is changed.
+      - **Done 2026-12-12:** the erasure's refusal. `POST /api/deals` (with a primary contact), `POST /api/tickets` (with
+      a contact) and every nurture enrolment (`enrol_in`: the API, web forms, workflows) hold the contact, so one opened
+      during an erasure waits and is refused (`404`) rather than being missed by the erasure's check. A deal naming no
+      contact that exists is now refused `404` (it was accepted). A workflow run locks its contact `FOR UPDATE` when it
+      loads it, which covers the tasks, fields and enrolments it writes; runs fired inline come from the contact's own
+      create or update, which already hold that lock, so nothing is upgraded. The request test failed without the
+      ticket's hold (`200`) and without the deal's (the missing contact accepted, `200`); the deal opened during an
+      erasure and the enrolment were not run without their holds. The whole request suite passed in strict mode (353).
+      - **Not done:** the same hold in the other writes that name a contact: external links, working-group members,
+      consent events and preferences, leads made from a contact, campaign deliveries and link tokens; and the merge path
+      that writes activities. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
+      could deadlock against another doing the same; each path needs that checked as it is changed.
 
 ### Upkeep of 2026-12-10
 

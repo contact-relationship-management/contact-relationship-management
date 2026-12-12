@@ -187,6 +187,11 @@ pub(crate) async fn enrol_in(
     contact: Uuid,
     actor: Option<&str>,
 ) -> Result<Option<Uuid>> {
+    // The contact must be live, and stays so until the enrolment is saved: an erasure under way
+    // waits for it, then sees it active and is refused (CRM-T409).
+    if !rows::hold_live_contact(&mut *txn, contact).await? {
+        return Err(Error::NotFound);
+    }
     let Some(first) = rows::steps_of(&mut *txn, sequence.pid)
         .await?
         .into_iter()

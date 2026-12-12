@@ -156,7 +156,10 @@ async fn enabled<'e>(db: impl sqlx::PgExecutor<'e>, trigger: &str) -> Result<Vec
     .collect()
 }
 
-/// A contact and the tier of its account, if it is live.
+/// A contact and the tier of its account, if it is live. The contact is locked `FOR UPDATE` for the
+/// run: every action that writes to it (a task, a field, an enrolment) then waits for an erasure
+/// or merge under way, and one under way waits for the run (CRM-T409). A run fired inside a
+/// contact's own create or update already holds this lock.
 async fn load(
     db: &mut PgConnection,
     pid: Uuid,
@@ -168,7 +171,7 @@ async fn load(
         \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
         DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, \
         given_name, consent_jurisdiction FROM contacts WHERE pid = $1 AND deleted_at IS NULL AND \
-        merged_into_pid IS NULL",
+        merged_into_pid IS NULL FOR UPDATE",
         pid,
     )
     .fetch_optional(&mut *db)

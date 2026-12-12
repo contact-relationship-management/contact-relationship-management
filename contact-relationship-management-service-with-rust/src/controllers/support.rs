@@ -297,16 +297,21 @@ async fn create_ticket(
     problems.user_opt("assignee_ref", payload.assignee_ref.as_deref());
     problems.finish()?;
     let pool = db::pool(&ctx);
+    let opened_at: DateTimeWithTimeZone = crate::clock::now();
+    let mut txn = pool.begin().await?;
+    // The contact must be live, and stays so until the ticket is saved: an erasure under way waits
+    // for this ticket, then sees it open and is refused (CRM-T409).
     let account_pid = if let Some(contact) = payload.contact_pid {
-        rows::contact(pool, contact)
+        if !rows::hold_live_contact(&mut txn, contact).await? {
+            return Err(Error::NotFound);
+        }
+        rows::contact(&mut *txn, contact)
             .await?
             .ok_or(Error::NotFound)?
             .account_pid
     } else {
         None
     };
-    let opened_at: DateTimeWithTimeZone = crate::clock::now();
-    let mut txn = pool.begin().await?;
     let deadlines = targets_for(&mut txn, &payload.priority)
         .await?
         .map(|(targets, calendar)| {

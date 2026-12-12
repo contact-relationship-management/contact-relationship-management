@@ -876,3 +876,60 @@ async fn tags_and_custom_fields_set_during_an_erasure_are_not_kept() {
     })
     .await;
 }
+
+/// A deal or a ticket opened on a contact while the contact is being erased waits for the erasure
+/// and is refused: the erasure, which is refused while one is open, could not have seen it
+/// (CRM-T409). A deal naming no contact that exists is refused too.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_deal_or_ticket_opened_during_an_erasure_is_refused() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let (pipeline_pid, _stages) = super::seed_pipeline!(&request).await;
+        let nobody = request
+            .post("/api/deals")
+            .json(
+                &json!({ "name": "Nobody", "pipeline_pid": pipeline_pid, "amount_minor": 1,
+                           "currency": "GBP", "primary_contact_pid": uuid::Uuid::new_v4() }),
+            )
+            .await;
+        assert_eq!(nobody.status_code(), 404, "a deal naming no contact");
+        for (what, path, kept_sql) in [
+            (
+                "deal",
+                "/api/deals",
+                "SELECT count(*) FROM deals WHERE primary_contact_pid = $1::uuid",
+            ),
+            (
+                "ticket",
+                "/api/tickets",
+                "SELECT count(*) FROM tickets WHERE contact_pid = $1::uuid",
+            ),
+        ] {
+            let contact = seed_contact!(&request, "Erased Meanwhile").await;
+            let body = if what == "deal" {
+                json!({ "name": "Renewal", "pipeline_pid": pipeline_pid, "amount_minor": 1,
+                        "currency": "GBP", "primary_contact_pid": contact })
+            } else {
+                json!({ "contact_pid": contact, "title": "Help", "priority": "normal",
+                        "channel": "email" })
+            };
+            let (other, erasure) = begin_erasure(&uri, &contact).await;
+            let write = async { request.post(path).json(&body).await.status_code() };
+            let commit = async {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                erasure.commit().await.unwrap();
+            };
+            let (status, ()) = tokio::join!(write, commit);
+            assert_eq!(status, 404, "the {what} was opened after the erasure");
+            let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(kept_sql))
+                .bind(&contact)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+            assert_eq!(kept, 0, "a {what} was kept on the erased contact");
+        }
+    })
+    .await;
+}
