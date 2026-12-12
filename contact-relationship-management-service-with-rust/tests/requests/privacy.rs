@@ -750,3 +750,52 @@ async fn a_missed_erasure_is_listed_and_then_repaired() {
     })
     .await;
 }
+
+/// An activity logged on a contact while the contact is being erased waits for the erasure and is
+/// refused, so nothing the erasure has already scrubbed is written back afterwards.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_activity_logged_during_an_erasure_is_not_kept() {
+    request::<App, _, _>(|request, ctx| async move {
+        let contact = seed_contact!(&request, "Erased Meanwhile").await;
+        // The erasure runs on a second connection (the app's test pool has one), as the service's
+        // does: lock the contact, scrub it, mark it deleted; it commits a little later.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut erasure = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid FOR UPDATE")
+            .bind(&contact)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&contact)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        let logged = async {
+            request
+                .post("/api/activities")
+                .json(&json!({ "subject_kind": "contact", "subject_pid": contact,
+                               "kind": "note", "summary": "Said something private" }))
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            erasure.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(logged, commit);
+        assert_eq!(status, 404, "the activity was written after the erasure");
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM activities WHERE subject_kind = 'contact' AND subject_pid = $1::uuid",
+        )
+        .bind(&contact)
+        .fetch_one(&other)
+        .await
+        .unwrap();
+        assert_eq!(kept, 0, "an activity was kept on the erased contact");
+    })
+    .await;
+}

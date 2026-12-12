@@ -1173,6 +1173,28 @@ pub async fn steps_of<'e>(
     .await
 }
 
+/// Whether contact `pid` is live, holding it (`FOR KEY SHARE`) until the caller's transaction ends.
+/// A write that attaches something to a contact calls this in its own transaction: an erasure or
+/// merge under way (which locks the contact `FOR UPDATE`) makes it wait and then answer `false`,
+/// and a write under way makes the erasure wait and then scrub what the write kept. No foreign key
+/// does this, since nothing references `contacts` by key.
+///
+/// # Errors
+///
+/// The query's error, when the database refuses or fails it.
+pub async fn hold_live_contact(
+    conn: &mut sqlx::PgConnection,
+    pid: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT 1 AS \"one!\" FROM contacts WHERE pid = $1 AND deleted_at IS NULL FOR KEY SHARE",
+        pid,
+    )
+    .fetch_optional(conn)
+    .await?
+    .is_some())
+}
+
 /// The live contact `pid`, locked for this transaction.
 ///
 /// # Errors

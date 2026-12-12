@@ -4291,6 +4291,19 @@ published crate.
       (`development`, sign-in off) on PostgreSQL 19. **Not done:** it was not run through `podman compose up --build`
       on port 1241 from a fresh clone; the navigation label is machine-written in 21 languages and unreviewed; the
       page itself is English only. The runbook also gained what to alert on for jobs waiting for review (CRM-T384).
+- [ ] CRM-T409 **Nothing written to a contact during its erasure outlives the erasure (CRM-R20).** The erasure locks the
+      contact `FOR UPDATE` and scrubs what is attached to it, but the writes that attach something to a contact checked it
+      with a plain read, outside or inside their transaction, so one committing just after the erasure kept personal
+      data on an erased contact (no foreign key references `contacts`). The erasure's own refusal (an open deal, ticket
+      or enrolment) has the same gap: one opened at that moment is not seen. (M)
+      - **Done 2026-12-12:** `rows::hold_live_contact` (`FOR KEY SHARE`, live rows only), used by `POST
+      /api/activities` on a contact: it waits for an erasure or merge under way and answers `404`. The request test
+      erases on a second connection while the activity is logged; it answered `200` and kept the activity before.
+      - **Not done:** the same hold in the other writes that name a contact: tags, custom field values, attachments,
+      external links, working-group members, consent events and preferences, deals (`primary_contact_pid`), tickets,
+      leads made from a contact, nurture enrolments, campaign deliveries and link tokens; and the workflow and
+      merge paths that write activities. A write that holds the contact and later locks it `FOR UPDATE` in the same
+      transaction could deadlock against another doing the same; each path needs that checked as it is changed.
 
 ### Upkeep of 2026-12-10
 

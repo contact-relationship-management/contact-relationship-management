@@ -1262,6 +1262,13 @@ async fn create_activity(
     let occurred_at: DateTimeWithTimeZone = payload.occurred_at.unwrap_or_else(crate::clock::now);
     let pid = Uuid::new_v4();
     let mut txn = db::pool(&ctx).begin().await?;
+    // A contact being erased or merged at this moment: wait for it, and then keep nothing on a
+    // contact that is gone, since the erasure has already scrubbed its activities.
+    if payload.subject_kind == "contact"
+        && !rows::hold_live_contact(&mut txn, payload.subject_pid).await?
+    {
+        return Err(Error::NotFound);
+    }
     // `summary` is sealed: binding `EncryptedText` seals it (CRM-T41).
     sqlx::query!(
         "INSERT INTO activities (pid, subject_kind, sentiment, subject_pid, kind, occurred_at, \
