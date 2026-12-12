@@ -337,3 +337,95 @@ async fn a_deal_closes_on_the_database_clock() {
     })
     .await;
 }
+
+/// What the sales routes refuse, each with nothing made: a deal on an account or a lead on a
+/// contact that is not there, a pipeline whose stages cannot be, and a reopen with no reason or of a
+/// deal that is not closed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_sales_routes_refuse_what_cannot_be() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let count = |table: &'static str| async move {
+            sqlx::query(sqlx::AssertSqlSafe(format!("SELECT count(*) AS n FROM {table}")))
+                .fetch_one(pool)
+                .await
+                .unwrap()
+                .get::<i64, _>("n")
+        };
+        let (pipeline, stages) = seed_pipeline!(&request).await;
+        let (deals, leads, pipelines) = (count("deals").await, count("leads").await, count("pipelines").await);
+
+        let unknown = uuid::Uuid::new_v4();
+        let deal = request
+            .post("/api/deals")
+            .json(&json!({ "name": "Nowhere", "pipeline_pid": pipeline, "amount_minor": 1_i64,
+                           "currency": "GBP", "account_pid": unknown }))
+            .await;
+        assert_eq!(deal.status_code(), 404, "a deal on an account that is not there");
+        let lead = request
+            .post("/api/leads")
+            .json(&json!({ "display_name": "Nobody", "source": "web", "contact_pid": unknown }))
+            .await;
+        assert_eq!(lead.status_code(), 404, "a lead on a contact that is not there");
+        for (stages_sent, why) in [
+            (
+                json!([{ "name": "Only", "probability_percent": 10 }]),
+                "a pipeline needs 2-20 stages",
+            ),
+            (
+                json!([{ "name": "Open", "probability_percent": 101 },
+                       { "name": "Won", "probability_percent": 100, "is_won": true }]),
+                "probability 101 out of range 0-100",
+            ),
+            (
+                json!([{ "name": "Open", "probability_percent": 10 },
+                       { "name": "Both", "probability_percent": 50, "is_won": true, "is_lost": true }]),
+                "a stage cannot be both won and lost",
+            ),
+            (
+                json!([{ "name": " ", "probability_percent": 10 },
+                       { "name": "Won", "probability_percent": 100, "is_won": true }]),
+                "stages[].name is required",
+            ),
+        ] {
+            let refused = request
+                .post("/api/pipelines")
+                .json(&json!({ "name": "Broken", "stages": stages_sent }))
+                .await;
+            assert_eq!(refused.status_code(), 422, "{why}");
+            assert!(refused.text().contains(why), "{why}: {}", refused.text());
+        }
+
+        let open: Value = request
+            .post("/api/deals")
+            .json(&json!({ "name": "Open", "pipeline_pid": pipeline, "amount_minor": 1_i64,
+                           "currency": "GBP" }))
+            .await
+            .json();
+        let open = open["pid"].as_str().unwrap().to_string();
+        let blank = request
+            .post(&format!("/api/deals/{open}/reopen"))
+            .json(&json!({ "reason": "  " }))
+            .await;
+        assert_eq!(blank.status_code(), 422, "a reopen with no reason");
+        let not_closed = request
+            .post(&format!("/api/deals/{open}/reopen"))
+            .json(&json!({ "reason": "changed our mind" }))
+            .await;
+        assert_eq!(not_closed.status_code(), 422, "a reopen of a deal that is open");
+        assert!(not_closed.text().contains("deal is not closed"), "{}", not_closed.text());
+        let stage: String = sqlx::query_scalar("SELECT stage_pid::text FROM deals WHERE pid = $1::uuid")
+            .bind(&open)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(stage, stages[0], "the refused reopens moved it");
+
+        assert_eq!(count("deals").await, deals + 1, "only the open deal was made");
+        assert_eq!(count("leads").await, leads);
+        assert_eq!(count("pipelines").await, pipelines);
+    })
+    .await;
+}

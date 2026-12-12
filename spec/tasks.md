@@ -2779,8 +2779,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       lead, not only a contact. Removing an account's link asks no record-level question, as nothing about accounts does
       yet (CRM-T403). `mcp/mod.rs`: a tool call the API refuses (`422`) or whose record is not there (`404`) comes
       back as a tool error saying why; the second found that, with sign-in off, an activity was logged on a contact that
-      did not exist (the subject was looked up only when enforcing). It is a `404` in every mode now. Not re-measured
-      after the round.
+      did not exist (the subject was looked up only when enforcing). It is a `404` in every mode now. `sales.rs`
+      (2026-12-12): what the sales routes refuse, each with nothing made (a deal on an unknown account, a lead on an
+      unknown contact, four kinds of impossible pipeline, a reopen with no reason or of an open deal); no fault found.
+      Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,
