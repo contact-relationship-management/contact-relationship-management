@@ -230,10 +230,7 @@ async fn a_choice_in_use_cannot_be_removed() {
                 .await
                 .status_code()
         };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            change.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, change);
         let (status, ()) = tokio::join!(write, commit);
         assert_eq!(status, 422, "the write saw the choices before the change");
         let stored = texts(
@@ -264,10 +261,7 @@ async fn a_choice_in_use_cannot_be_removed() {
             .execute(&mut *write)
             .await
             .unwrap();
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            write.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, write);
         let (status, ()) = tokio::join!(put(json!(["a"])), commit);
         assert_eq!(
             status, 409,

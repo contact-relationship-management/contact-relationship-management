@@ -325,10 +325,7 @@ async fn a_record_tagged_while_its_tag_is_deleted_keeps_no_orphan() {
                 .await
                 .status_code()
         };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            removal.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, removal);
         let (status, ()) = tokio::join!(tagging, commit);
         assert_eq!(status, 200);
         let orphans = count(

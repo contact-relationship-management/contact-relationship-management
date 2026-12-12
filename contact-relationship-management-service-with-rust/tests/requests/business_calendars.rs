@@ -302,10 +302,7 @@ async fn a_policy_cannot_name_a_calendar_being_removed() {
                 .await
                 .status_code()
         };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            removal.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, removal);
         let (status, ()) = tokio::join!(named, commit);
         assert_eq!(
             status, 422,

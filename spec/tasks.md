@@ -4323,6 +4323,10 @@ published crate.
       contact again before each send and settles a gone one as "contact is no longer available"; the row holds only the
       pid); the merge (it locks both contacts `FOR UPDATE`, as the erasure does, so they take turns); consent events
       (above).
+      - **Fixed 2026-12-12 (gate 9):** the race tests first waited a fixed 300 ms before committing, which
+      `tests/no_fixed_pause.rs` refuses (CRM-T347). They now commit once PostgreSQL shows a session waiting on a lock
+      (`commit_once_blocked`), so each proves the request blocked rather than guessing it had; without a fix the test
+      gives up after ten seconds.
       - **Not verified:** under real load with many writers on one contact, only one interleaving per write was run;
       a deadlock between two writes on one contact was reasoned about, not provoked. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
       could deadlock against another doing the same; each path needs that checked as it is changed.

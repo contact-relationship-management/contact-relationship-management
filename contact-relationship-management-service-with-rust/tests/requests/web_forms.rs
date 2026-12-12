@@ -1002,10 +1002,7 @@ async fn a_form_sent_during_an_erasure_writes_nothing_to_the_erased_contact() {
         .await
         .unwrap();
         let again = async { submit!(request, "erase-race", "203.0.113.22", visitor).status_code() };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            erasure.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, erasure);
         let (status, ()) = tokio::join!(again, commit);
         assert_eq!(status, StatusCode::ACCEPTED);
         let on_erased: i64 =

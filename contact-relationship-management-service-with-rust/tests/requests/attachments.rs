@@ -350,10 +350,7 @@ async fn a_file_uploaded_during_an_erasure_is_not_kept() {
             .await
             .unwrap();
         let upload = async { upload!(&request, contact, "record.pdf", PDF.to_vec()).status_code() };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            erasure.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, erasure);
         let (status, ()) = tokio::join!(upload, commit);
         assert_eq!(status, 404, "the file was kept after the erasure");
         let rows = sqlx::query("SELECT 1 FROM attachments WHERE subject_pid = $1::uuid")

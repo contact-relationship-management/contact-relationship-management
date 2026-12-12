@@ -782,10 +782,7 @@ async fn an_activity_logged_during_an_erasure_is_not_kept() {
                 .await
                 .status_code()
         };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            erasure.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, erasure);
         let (status, ()) = tokio::join!(logged, commit);
         assert_eq!(status, 404, "the activity was written after the erasure");
         let kept: i64 = sqlx::query_scalar(
@@ -860,10 +857,7 @@ async fn tags_and_custom_fields_set_during_an_erasure_are_not_kept() {
                     .await
                     .status_code()
             };
-            let commit = async {
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                erasure.commit().await.unwrap();
-            };
+            let commit = super::commit_once_blocked(&other, erasure);
             let (status, ()) = tokio::join!(write, commit);
             assert_eq!(status, 404, "{what} were written after the erasure");
             let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(kept_sql))
@@ -917,10 +911,7 @@ async fn a_deal_or_ticket_opened_during_an_erasure_is_refused() {
             };
             let (other, erasure) = begin_erasure(&uri, &contact).await;
             let write = async { request.post(path).json(&body).await.status_code() };
-            let commit = async {
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                erasure.commit().await.unwrap();
-            };
+            let commit = super::commit_once_blocked(&other, erasure);
             let (status, ()) = tokio::join!(write, commit);
             assert_eq!(status, 404, "the {what} was opened after the erasure");
             let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(kept_sql))
@@ -966,10 +957,7 @@ async fn a_link_or_membership_added_during_an_erasure_is_not_kept() {
             };
             let (other, erasure) = begin_erasure(&uri, &contact).await;
             let write = async { request.post(&path).json(&body).await.status_code() };
-            let commit = async {
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                erasure.commit().await.unwrap();
-            };
+            let commit = super::commit_once_blocked(&other, erasure);
             let (status, ()) = tokio::join!(write, commit);
             assert_eq!(status, 404, "the {what} was added after the erasure");
             let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(kept_sql))
@@ -1003,10 +991,7 @@ async fn a_lead_made_from_a_contact_during_an_erasure_is_refused() {
                 .await
                 .status_code()
         };
-        let commit = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            erasure.commit().await.unwrap();
-        };
+        let commit = super::commit_once_blocked(&other, erasure);
         let (status, ()) = tokio::join!(write, commit);
         assert_eq!(status, 404, "the lead was made after the erasure");
         let kept: i64 =

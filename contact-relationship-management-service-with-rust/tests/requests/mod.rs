@@ -160,3 +160,26 @@ macro_rules! seed_contact {
     };
 }
 pub(crate) use seed_contact;
+
+/// Commits `txn` once another session waits on one of its locks: the request under test has
+/// reached the lock and blocked on it. A wait on that state, never a fixed pause (CRM-T347).
+/// Panics after ten seconds when nothing waits, as happens when the request takes no lock.
+pub async fn commit_once_blocked(
+    pool: &sqlx::PgPool,
+    txn: sqlx::Transaction<'static, sqlx::Postgres>,
+) {
+    crate::wait::until(
+        "a request blocked on the open transaction's lock",
+        || async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' AND datname = current_database())",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap()
+        },
+    )
+    .await;
+    txn.commit().await.unwrap();
+}
