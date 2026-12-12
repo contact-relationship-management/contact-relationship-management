@@ -459,6 +459,17 @@ async fn open_deal_for_conversion(
     if deal.amount_minor < 0 {
         return Err(unprocessable("amount_minor must be non-negative"));
     }
+    // As `POST /api/deals`: the contact and any account are live and held until the deal is
+    // saved, so neither an erasure nor an import's undo removes one meanwhile (CRM-T409,
+    // CRM-T410), and an account that does not exist is refused.
+    if !rows::hold_live_contact(&mut *txn, contact_pid).await? {
+        return Err(Error::NotFound);
+    }
+    if let Some(account) = deal.account_pid
+        && !rows::hold_live_account(&mut *txn, account).await?
+    {
+        return Err(Error::NotFound);
+    }
     let row = insert_deal(
         &mut *txn,
         deal,
@@ -699,10 +710,13 @@ async fn create_deal(
     let first_stage = rows::first_stage_of(pool, pipeline.pid)
         .await?
         .ok_or_else(|| unprocessable("pipeline has no stages"))?;
-    if let Some(account) = payload.account_pid {
-        rows::account(pool, account).await?.ok_or(Error::NotFound)?;
-    }
     let mut txn = pool.begin().await?;
+    // The account, like the primary contact below, is held until the deal is saved (CRM-T410).
+    if let Some(account) = payload.account_pid
+        && !rows::hold_live_account(&mut txn, account).await?
+    {
+        return Err(Error::NotFound);
+    }
     // The primary contact must be live, and stays so until the deal is saved: an erasure under way
     // waits for this deal, then sees it open and is refused (CRM-T409).
     if let Some(contact) = payload.primary_contact_pid

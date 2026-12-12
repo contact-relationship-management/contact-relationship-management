@@ -1195,6 +1195,45 @@ pub async fn hold_live_contact(
     .is_some())
 }
 
+/// Whether account `pid` is live, holding it (`FOR KEY SHARE`) until the caller's transaction ends,
+/// as [`hold_live_contact`] does for a contact. An import's undo, which locks the accounts it may
+/// remove `FOR UPDATE`, then waits for a write naming one, sees it and keeps the account; a write
+/// that comes after the undo waits for it and gets `false` (CRM-T410).
+///
+/// # Errors
+///
+/// The query's error, when the database refuses or fails it.
+pub async fn hold_live_account(
+    conn: &mut sqlx::PgConnection,
+    pid: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT 1 AS \"one!\" FROM accounts WHERE pid = $1 AND deleted_at IS NULL FOR KEY SHARE",
+        pid,
+    )
+    .fetch_optional(conn)
+    .await?
+    .is_some())
+}
+
+/// Whether the subject a write attaches to is live, holding it: a contact or an account, through
+/// [`hold_live_contact`] or [`hold_live_account`]. Any other kind is not held, and is `true`.
+///
+/// # Errors
+///
+/// The query's error, when the database refuses or fails it.
+pub async fn hold_live_subject(
+    conn: &mut sqlx::PgConnection,
+    kind: &str,
+    pid: Uuid,
+) -> Result<bool, sqlx::Error> {
+    match kind {
+        "contact" => hold_live_contact(conn, pid).await,
+        "account" => hold_live_account(conn, pid).await,
+        _ => Ok(true),
+    }
+}
+
 /// The live contact `pid`, locked for this transaction.
 ///
 /// # Errors

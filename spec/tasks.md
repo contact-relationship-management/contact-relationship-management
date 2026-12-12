@@ -4330,7 +4330,7 @@ published crate.
       - **Not verified:** under real load with many writers on one contact, only one interleaving per write was run;
       a deadlock between two writes on one contact was reasoned about, not provoked. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
       could deadlock against another doing the same; each path needs that checked as it is changed.
-- [ ] CRM-T410 **An import's undo does not remove a contact a write is attaching to (CRM-R43).** The undo's
+- [x] CRM-T410 **An import's undo does not remove a contact a write is attaching to (CRM-R43).** The undo's
       `UPDATE contacts ... AND NOT EXISTS (...)` takes a `FOR NO KEY UPDATE` lock, which does not wait for the
       `FOR KEY SHARE` hold the writes take (CRM-T409), and its `EXISTS` checks cannot see a write not yet committed, so a
       note, deal or tag written during the undo was kept on a contact the undo removed. (S)
@@ -4339,9 +4339,19 @@ published crate.
       what it wrote; one that comes after waits for the undo and is refused as for an erased contact (`404`). The request
       test holds the contact and writes a note on a second connection: without the lock the undo never waited and the
       test gave up; with it the contact is kept (`removed 0, kept 1`).
-      - **Not done:** accounts. Nothing that names an account (a contact, deal or ticket with `account_pid`, a
-      partnership, a membership) holds it, so the account undo, and an account's deletion, can still remove one a write
-      is naming at that moment. Fixing it needs an account hold in each of those writes, as CRM-T409 did for contacts.
+      - **Done 2026-12-12:** accounts. The account undo locks the import's live accounts `FOR UPDATE` too, and
+      `rows::hold_live_account` (`FOR KEY SHARE`) is taken inside the transaction of every write that names an account:
+      contact create and update (`account_pid`), `POST /api/deals`, lead conversion's deal, partnerships, memberships,
+      and activities, tags, custom field values, files and external links on an account (`rows::hold_live_subject`).
+      The undo is the only thing that removes an account. A ticket takes its account from its contact, which it already
+      holds, and the undo keeps an account with a live contact, so the ticket needs no account hold. Lead conversion
+      also holds its contact now, and refuses an `account_pid` that does not exist (`404`; it was stored unchecked).
+      Two request tests: a partnership written during the undo keeps its account (`removed 0, kept 1`), and a contact,
+      partnership, membership, activity or tags naming an account being removed each wait and get `404`. Both failed
+      without the change (the undo, and the contact create, never waited). The whole request suite passed in strict
+      mode (360).
+      - **Not verified:** each write after the first in the second test was not run without its own hold; the deal,
+      lead conversion, custom field, file and link holds on an account have no race test of their own.
 
 ### Upkeep of 2026-12-10
 

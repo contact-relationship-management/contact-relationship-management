@@ -236,10 +236,14 @@ async fn create_contact(
     problems.cap_opt("family_name", payload.family_name.as_deref());
     problems.finish()?;
     let pool = db::pool(&ctx);
-    if let Some(account) = payload.account_pid {
-        find_account(pool, account).await?;
-    }
     let mut txn = pool.begin().await?;
+    // The account must be live, and stays so until the contact is saved: an import's undo under
+    // way waits for this contact, then sees it and keeps the account (CRM-T410).
+    if let Some(account) = payload.account_pid
+        && !rows::hold_live_account(&mut txn, account).await?
+    {
+        return Err(Error::NotFound);
+    }
     // `preferred_channel` is sealed: binding `EncryptedText` seals it (CRM-T41).
     let row = sqlx::query_as!(
         contacts::Model,
@@ -366,8 +370,10 @@ async fn update_contact(
         problems.require_token("preferred_channel", tokens::CHANNELS, channel);
     }
     problems.finish()?;
-    if let Some(&account) = change.account_pid.set() {
-        find_account(&mut *txn, account).await?;
+    if let Some(&account) = change.account_pid.set()
+        && !rows::hold_live_account(&mut txn, account).await?
+    {
+        return Err(Error::NotFound);
     }
     // The row is locked, so each column is written from it or from the change.
     let mut next = contact;
@@ -1264,9 +1270,7 @@ async fn create_activity(
     let mut txn = db::pool(&ctx).begin().await?;
     // A contact being erased or merged at this moment: wait for it, and then keep nothing on a
     // contact that is gone, since the erasure has already scrubbed its activities.
-    if payload.subject_kind == "contact"
-        && !rows::hold_live_contact(&mut txn, payload.subject_pid).await?
-    {
+    if !rows::hold_live_subject(&mut txn, &payload.subject_kind, payload.subject_pid).await? {
         return Err(Error::NotFound);
     }
     // `summary` is sealed: binding `EncryptedText` seals it (CRM-T41).

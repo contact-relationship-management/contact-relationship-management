@@ -327,3 +327,147 @@ async fn a_note_written_during_an_undo_keeps_its_contact() {
     })
     .await;
 }
+
+/// An account a write names while its import is being undone is waited for and kept: the undo
+/// locks the accounts before it decides which were used (CRM-T410).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_account_named_during_an_undo_is_kept() {
+    request::<App, _, _>(|request, ctx| async move {
+        let done: Value = request
+            .post("/api/account-imports")
+            .json(&json!({ "csv": "Company\nRace Undo Ltd\n", "mapping": { "display_name": "Company" },
+                           "source_note": "Register", "obtained_on": "2026-10-01" }))
+            .await
+            .json();
+        assert_eq!(done["created_count"], 1, "{done}");
+        let import = done["pid"].as_str().unwrap().to_string();
+        let account: String = sqlx::query("SELECT pid::text AS p FROM accounts WHERE display_name = 'Race Undo Ltd'")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap()
+            .try_get("p")
+            .unwrap();
+
+        // A writer on a second connection holds the account as the API's writes do, and opens a
+        // partnership it has not yet committed.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut write = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM accounts WHERE pid = $1::uuid AND deleted_at IS NULL FOR KEY SHARE")
+            .bind(&account)
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO partnerships (pid, account_pid, kind, stage, summary) \
+             VALUES (gen_random_uuid(), $1::uuid, 'university', 'scouting', 'Opened during the undo')",
+        )
+        .bind(&account)
+        .execute(&mut *write)
+        .await
+        .unwrap();
+
+        let undo = async { request.post(&format!("/api/account-imports/{import}/undo")).await };
+        let commit = super::commit_once_blocked(&other, write);
+        let (undone, ()) = tokio::join!(undo, commit);
+        let undone: Value = undone.json();
+        assert_eq!((undone["removed"].as_i64(), undone["kept"].as_i64()), (Some(0), Some(1)), "{undone}");
+        let live = count(
+            contact_relationship_management::db::pool(&ctx),
+            "SELECT count(*) AS n FROM accounts WHERE display_name = 'Race Undo Ltd' AND deleted_at IS NULL",
+        )
+        .await;
+        assert_eq!(live, 1, "the account with a partnership is kept");
+    })
+    .await;
+}
+
+/// A write naming an account that an import's undo is removing at that moment waits for the undo
+/// and is refused (`404`), so nothing is kept naming a removed account (CRM-T410). The undo is
+/// played on a second connection: it locks the account and removes it, then commits once the
+/// request has blocked on it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_write_naming_an_account_being_removed_is_refused() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let writes: [(&str, &str, Value); 5] = [
+            (
+                "post",
+                "/api/contacts",
+                json!({ "person_ref": super::a_person(), "display_name": "Ann" }),
+            ),
+            (
+                "post",
+                "/api/accounts/{a}/partnerships",
+                json!({ "kind": "university", "summary": "Lab" }),
+            ),
+            (
+                "put",
+                "/api/accounts/{a}/membership",
+                json!({ "joined_on": "2026-01-01" }),
+            ),
+            (
+                "post",
+                "/api/activities",
+                json!({ "subject_kind": "account", "kind": "note", "summary": "Hi" }),
+            ),
+            ("put", "/api/accounts/{a}/tags", json!({ "tags": ["vip"] })),
+        ];
+        for (method, path, mut body) in writes {
+            let created: Value = request
+                .post("/api/accounts")
+                .json(
+                    &json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                               "display_name": "Going Ltd" }),
+                )
+                .await
+                .json();
+            let account = created["pid"].as_str().unwrap().to_string();
+            if path == "/api/contacts" {
+                body["account_pid"] = json!(account);
+            }
+            if path == "/api/activities" {
+                body["subject_pid"] = json!(account);
+            }
+            let path = path.replace("{a}", &account);
+
+            let other = sqlx::PgPool::connect(&uri).await.unwrap();
+            let mut removal = other.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM accounts WHERE pid = $1::uuid FOR UPDATE")
+                .bind(&account)
+                .execute(&mut *removal)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE accounts SET deleted_at = now() WHERE pid = $1::uuid")
+                .bind(&account)
+                .execute(&mut *removal)
+                .await
+                .unwrap();
+            let write = async {
+                if method == "put" {
+                    request.put(&path).json(&body).await
+                } else {
+                    request.post(&path).json(&body).await
+                }
+            };
+            let commit = super::commit_once_blocked(&other, removal);
+            let (answer, ()) = tokio::join!(write, commit);
+            answer.assert_status(axum::http::StatusCode::NOT_FOUND);
+        }
+        let named = count(
+            contact_relationship_management::db::pool(&ctx),
+            "SELECT (SELECT count(*) FROM contacts c JOIN accounts a ON a.pid = c.account_pid \
+               WHERE a.deleted_at IS NOT NULL) \
+             + (SELECT count(*) FROM partnerships) + (SELECT count(*) FROM memberships) \
+             + (SELECT count(*) FROM activities WHERE subject_kind = 'account') \
+             + (SELECT count(*) FROM taggings) AS n",
+        )
+        .await;
+        assert_eq!(named, 0, "nothing names a removed account");
+    })
+    .await;
+}

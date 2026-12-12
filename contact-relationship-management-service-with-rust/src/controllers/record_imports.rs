@@ -821,6 +821,15 @@ async fn remove_unused(conn: &mut PgConnection, kind: Kind, all: &[Uuid]) -> Res
             .await?
         }
         Kind::Account => {
+            // Lock them first, for the same reason: a write naming an account holds it with
+            // FOR KEY SHARE (CRM-T410).
+            sqlx::query_scalar!(
+                "SELECT pid FROM accounts WHERE pid = ANY($1) AND deleted_at IS NULL \
+                 ORDER BY id FOR UPDATE",
+                all,
+            )
+            .fetch_all(&mut *conn)
+            .await?;
             sqlx::query_scalar!(
                 "UPDATE accounts SET deleted_at = now() WHERE pid = ANY($1) AND deleted_at IS NULL \
                  AND NOT (EXISTS (SELECT 1 FROM contacts c WHERE c.account_pid = accounts.pid \

@@ -189,6 +189,10 @@ async fn create_partnership(
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
     let mut txn = pool.begin().await?;
+    // Held until the partnership is saved, so an import's undo cannot remove it meanwhile (CRM-T410).
+    if !rows::hold_live_account(&mut txn, account.pid).await? {
+        return Err(Error::NotFound);
+    }
     let row = sqlx::query_as!(
         partnerships::Model,
         "INSERT INTO partnerships (pid, account_pid, kind, stage, summary, started_on) \
@@ -294,6 +298,10 @@ async fn upsert_membership(
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
     let mut txn = pool.begin().await?;
+    // Held until the membership is saved, so an import's undo cannot remove it meanwhile (CRM-T410).
+    if !rows::hold_live_account(&mut txn, account.pid).await? {
+        return Err(Error::NotFound);
+    }
     // One record per account: a deleted one is taken back into use, as before, so it is read
     // whatever its `deleted_at`.
     let existing = sqlx::query!(

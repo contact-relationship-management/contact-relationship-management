@@ -14,7 +14,10 @@ subproject keeps a detailed changelog:
 ### Fixed
 
 - Undoing a contact import at the moment someone wrote a note, deal or tag on one of its contacts could remove that
-  contact and leave the write attached to it. The undo now waits for the write and keeps the contact (CRM-T410).
+  contact and leave the write attached to it. The undo now waits for the write and keeps the contact (CRM-T410). An account import's undo does the same
+  for a contact, deal, partnership, membership, activity, tag, field, file or link naming one of its accounts, and a
+  write naming an account the undo has removed is refused (`404`). Lead conversion refuses an account that does not
+  exist.
 - A deal, ticket or nurture enrolment opened on a contact while the contact was being erased was not seen by the
   erasure's refusal, so the erasure went ahead with it open. Each now waits for the erasure and is refused (`404`);
   workflow runs lock their contact for the run. A deal naming a contact that does not exist is now refused (`404`).
