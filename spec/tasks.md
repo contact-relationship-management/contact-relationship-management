@@ -4304,7 +4304,9 @@ below is open and keeps its own detail above; this list says what to pick up and
 
 **Engineering, no decision needed:**
 
-- Done 2026-12-12: CRM-T400, `lettre` 0.11.26; `supply-chain` passes.
+- Done 2026-12-12: CRM-T400, `lettre` 0.11.26; `supply-chain` passes. A full `scripts/ci-check.sh all` on `63deccb`
+  passed every stage but `front-end`, where one ESLint-rule test ran out its five seconds at a load average near 70;
+  `front-end` alone then passed (425). That group of tests now has the same two-minute limit as the whole-project lint.
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once; race two workers
   with the recording sender. The claim token, including the consent basis, is done, and a real run that loses its
   claim before the hand-off or after the send is tested.
