@@ -528,6 +528,10 @@ async fn put_values(
     )
     .await?;
     let mut txn = db::pool(&ctx).begin().await?;
+    // A contact being erased or merged: wait for it, then keep nothing on one that is gone (CRM-T409).
+    if entity == "contact" && !crate::models::rows::hold_live_contact(&mut txn, pid).await? {
+        return Err(Error::NotFound);
+    }
     let defs = defs_to_write_against(&mut txn, entity).await?;
     if payload.values.is_empty() {
         return Err(unprocessable("nothing to change"));

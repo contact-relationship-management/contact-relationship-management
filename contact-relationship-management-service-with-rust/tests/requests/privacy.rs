@@ -799,3 +799,80 @@ async fn an_activity_logged_during_an_erasure_is_not_kept() {
     })
     .await;
 }
+
+/// Begin an erasure of `contact` on a second connection (the app's test pool has one), as the
+/// service's does: lock the contact and mark it deleted. The caller commits it.
+async fn begin_erasure(
+    uri: &str,
+    contact: &str,
+) -> (sqlx::PgPool, sqlx::Transaction<'static, sqlx::Postgres>) {
+    let other = sqlx::PgPool::connect(uri).await.unwrap();
+    let mut erasure = other.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *erasure)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+        .bind(contact)
+        .execute(&mut *erasure)
+        .await
+        .unwrap();
+    (other, erasure)
+}
+
+/// Tags and custom field values set on a contact while it is being erased wait for the erasure
+/// and are refused, so neither is kept on the erased contact (CRM-T409).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn tags_and_custom_fields_set_during_an_erasure_are_not_kept() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        request
+            .post("/api/custom-fields")
+            .json(
+                &json!({ "entity": "contact", "key": "diagnosis", "label": "Diagnosis",
+                           "kind": "text", "sensitivity": "personal", "choices": [] }),
+            )
+            .await
+            .assert_status_ok();
+        for (what, path, body, kept_sql) in [
+            (
+                "tags",
+                "tags",
+                json!({ "tags": ["Private label"] }),
+                "SELECT count(*) FROM taggings WHERE subject_pid = $1::uuid",
+            ),
+            (
+                "custom field values",
+                "custom-fields",
+                json!({ "values": { "diagnosis": "Something private" } }),
+                "SELECT count(*) FROM custom_field_values WHERE subject_pid = $1::uuid",
+            ),
+        ] {
+            let contact = seed_contact!(&request, "Erased Meanwhile").await;
+            let (other, erasure) = begin_erasure(&uri, &contact).await;
+            let write = async {
+                request
+                    .put(&format!("/api/contacts/{contact}/{path}"))
+                    .json(&body)
+                    .await
+                    .status_code()
+            };
+            let commit = async {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                erasure.commit().await.unwrap();
+            };
+            let (status, ()) = tokio::join!(write, commit);
+            assert_eq!(status, 404, "{what} were written after the erasure");
+            let kept: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(kept_sql))
+                .bind(&contact)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+            assert_eq!(kept, 0, "{what} were kept on the erased contact");
+        }
+    })
+    .await;
+}

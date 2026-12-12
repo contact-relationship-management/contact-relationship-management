@@ -319,3 +319,53 @@ async fn a_file_that_could_not_be_removed_is_retried_until_it_is_gone() {
     })
     .await;
 }
+
+/// A file uploaded to a contact while the contact is being erased waits for the erasure and is
+/// refused: no row is kept and the stored file is removed (CRM-T409).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_file_uploaded_during_an_erasure_is_not_kept() {
+    let dir = Dir::new();
+    let path = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| {
+        s.attachment_dir = Some(path);
+        s.attachment_max_bytes = 1000;
+    });
+    request::<App, _, _>(|request, ctx| async move {
+        let contact = seed_contact!(&request, "Erased Meanwhile").await;
+        // The erasure runs on a second connection (the app's test pool has one) and commits a
+        // little later.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut erasure = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid FOR UPDATE")
+            .bind(&contact)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&contact)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        let upload = async { upload!(&request, contact, "record.pdf", PDF.to_vec()).status_code() };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            erasure.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(upload, commit);
+        assert_eq!(status, 404, "the file was kept after the erasure");
+        let rows = sqlx::query("SELECT 1 FROM attachments WHERE subject_pid = $1::uuid")
+            .bind(&contact)
+            .fetch_all(&other)
+            .await
+            .unwrap();
+        assert!(
+            rows.is_empty(),
+            "an attachment row was kept on the erased contact"
+        );
+        assert_eq!(dir.files(), 0, "the stored file was removed");
+    })
+    .await;
+}

@@ -275,6 +275,10 @@ async fn put_tags(
     refuse_masked(masked)?;
     let wanted = rules::set_of(&payload.tags).map_err(|why| unprocessable(&why))?;
     let mut txn = db::pool(&ctx).begin().await?;
+    // A contact being erased or merged: wait for it, then keep nothing on one that is gone (CRM-T409).
+    if entity == "contact" && !crate::models::rows::hold_live_contact(&mut txn, pid).await? {
+        return Err(Error::NotFound);
+    }
     // Every name becomes a tag if it is not one yet.
     let mut keep = Vec::new();
     for name in &wanted {

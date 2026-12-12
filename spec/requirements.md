@@ -320,7 +320,8 @@ data, and show that data past its retention horizon does not linger.*
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).
   A write that names the contact while it is being erased waits and is refused (`404`), so nothing it writes outlives
-  the erasure; done for activities, and listed for the other writes in CRM-T409.
+  the erasure; done for activities, tags, custom field values and attachments, and listed for the other writes in
+  CRM-T409.
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the
   matching hard-delete sweep across every soft-deleting table, plus a

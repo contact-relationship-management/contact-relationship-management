@@ -4299,8 +4299,10 @@ published crate.
       - **Done 2026-12-12:** `rows::hold_live_contact` (`FOR KEY SHARE`, live rows only), used by `POST
       /api/activities` on a contact: it waits for an erasure or merge under way and answers `404`. The request test
       erases on a second connection while the activity is logged; it answered `200` and kept the activity before.
-      - **Not done:** the same hold in the other writes that name a contact: tags, custom field values, attachments,
-      external links, working-group members, consent events and preferences, deals (`primary_contact_pid`), tickets,
+      - **Done 2026-12-12:** the same hold in `PUT /api/contacts/{pid}/tags`, `PUT /api/contacts/{pid}/custom-fields` and
+      `POST /api/contacts/{pid}/attachments` (the stored file is removed when the row is refused). Two request tests
+      (tags and custom fields in one, the upload in the other) each failed (`200`, kept) without their hold.
+      - **Not done:** the same hold in the other writes that name a contact: external links, working-group members, consent events and preferences, deals (`primary_contact_pid`), tickets,
       leads made from a contact, nurture enrolments, campaign deliveries and link tokens; and the workflow and
       merge paths that write activities. A write that holds the contact and later locks it `FOR UPDATE` in the same
       transaction could deadlock against another doing the same; each path needs that checked as it is changed.
