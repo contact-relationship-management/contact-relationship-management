@@ -905,7 +905,7 @@ and undo the whole import if it was a mistake.*
 - **Consent is never inferred.** An imported lead is not a contact and has no consent of any kind; nothing is sent to it. What the
   import does record is its source and the date it was obtained, on the import record and in its audit row. Marketing to these
   people needs consent given through the web form or the consent endpoints.
-- **Undo.** `POST /api/lead-imports/{pid}/undo` removes the leads the import created that are still `new` and have no activity;
+- **Undo.** `POST /api/lead-imports/{pid}/undo` removes the leads the import created that are still `new` and have no activity (it locks them first, so a note being written on one makes it wait and keep the lead, and one written after it is refused with `404`, CRM-T411);
   leads that have since been worked stay, and the answer says how many of each. Undoing twice is `422`.
 - `GET /api/lead-imports` and `GET /api/lead-imports/{pid}` list and show import records (counts, source, who, when, undone).
 - **Audit.** `lead_import_previewed` (counts), `lead_import_committed` (counts, source note, obtained date; never a name or

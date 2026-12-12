@@ -4352,6 +4352,16 @@ published crate.
       mode (360).
       - **Not verified:** each write after the first in the second test was not run without its own hold; the deal,
       lead conversion, custom field, file and link holds on an account have no race test of their own.
+- [x] CRM-T411 **A lead import's undo does not remove a lead a note is being written on (CRM-R34).** The undo had the
+      contact undo's gap (CRM-T410): its `UPDATE leads ... AND NOT EXISTS (activity)` did not wait for a note under
+      way, and nothing held a lead while a note, tag, field, file or link was written to it. (S)
+      - **Done 2026-12-12:** the undo locks the import's live leads `FOR UPDATE` (in `id` order) before it decides, and
+      `rows::hold_live_subject` holds a lead (`FOR KEY SHARE`, live rows only), so activities, tags, custom field
+      values, files and external links on a lead wait for an undo under way and are refused (`404`) if it removed the
+      lead. The undo's `status = 'new'` check needed nothing: a status change updates the lead row itself, which the
+      undo's `UPDATE` already waits for and re-reads. The request test plays both orders; each failed without its own
+      change (the undo, then the note, never waited).
+      - **Not verified:** tags, fields, files and links on a lead have no race test of their own.
 
 ### Upkeep of 2026-12-10
 

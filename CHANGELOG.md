@@ -18,6 +18,8 @@ subproject keeps a detailed changelog:
   for a contact, deal, partnership, membership, activity, tag, field, file or link naming one of its accounts, and a
   write naming an account the undo has removed is refused (`404`). Lead conversion refuses an account that does not
   exist.
+- Undoing a lead import while someone wrote a note on one of its leads could remove the lead and keep the note. The
+  undo now waits for the note and keeps the lead; a note written after the undo is refused (`404`) (CRM-T411).
 - A deal, ticket or nurture enrolment opened on a contact while the contact was being erased was not seen by the
   erasure's refusal, so the erasure went ahead with it open. Each now waits for the erasure and is refused (`404`);
   workflow runs lock their contact for the run. A deal naming a contact that does not exist is now refused (`404`).

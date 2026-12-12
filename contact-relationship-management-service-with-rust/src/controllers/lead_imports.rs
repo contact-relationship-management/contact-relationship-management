@@ -550,6 +550,15 @@ async fn undo(
             .filter_map(|v| v.as_str().and_then(|s| s.parse().ok()))
             .collect()
     });
+    // Lock them first: a write on a lead holds it with FOR KEY SHARE, which the UPDATE's own lock
+    // does not wait for, so without this a note written during the undo is kept on a lead the undo
+    // removes (CRM-T411).
+    sqlx::query_scalar!(
+        "SELECT pid FROM leads WHERE pid = ANY($1) AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+        &all,
+    )
+    .fetch_all(&mut *txn)
+    .await?;
     let removed = sqlx::query_scalar!(
         "UPDATE leads SET deleted_at = now() WHERE pid = ANY($1) AND deleted_at IS NULL \
          AND status = 'new' AND NOT EXISTS (SELECT 1 FROM activities a \

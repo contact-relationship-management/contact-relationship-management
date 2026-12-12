@@ -363,3 +363,94 @@ async fn a_search_cut_off_by_the_pool_says_so() {
     })
     .await;
 }
+
+/// The undo and a note on one of its leads take turns (CRM-T411): a note being written makes the
+/// undo wait and keep the lead, and a note written while the undo is removing the lead waits for it
+/// and is refused (`404`).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_note_and_an_undo_on_one_lead_take_turns() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let import_one = |name: &'static str| {
+            let request = &request;
+            async move {
+                let done: Value = request
+                    .post("/api/lead-imports")
+                    .json(&json!({ "csv": format!("Full Name,E-mail,Organisation\n{name},,\n"),
+                                   "mapping": mapping(), "source_note": "Show", "obtained_on": "2026-10-01" }))
+                    .await
+                    .json();
+                assert_eq!(done["created_count"], 1, "{done}");
+                done["pid"].as_str().unwrap().to_string()
+            }
+        };
+        let lead_named = |name: &'static str| {
+            let pool = contact_relationship_management::db::pool(&ctx).clone();
+            async move {
+                sqlx::query("SELECT pid::text AS p FROM leads WHERE display_name = $1")
+                    .bind(name)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                    .try_get::<String, _>("p")
+                    .unwrap()
+            }
+        };
+
+        // A note under way on a second connection: the undo waits for it and keeps the lead.
+        let import = import_one("Race Kept").await;
+        let lead = lead_named("Race Kept").await;
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut write = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM leads WHERE pid = $1::uuid AND deleted_at IS NULL FOR KEY SHARE")
+            .bind(&lead)
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO activities (pid, subject_kind, subject_pid, kind, occurred_at, summary) \
+             VALUES (gen_random_uuid(), 'lead', $1::uuid, 'note', now(), 'Called during the undo')",
+        )
+        .bind(&lead)
+        .execute(&mut *write)
+        .await
+        .unwrap();
+        let undo = async { request.post(&format!("/api/lead-imports/{import}/undo")).await };
+        let (undone, ()) = tokio::join!(undo, super::commit_once_blocked(&other, write));
+        let undone: Value = undone.json();
+        assert_eq!(undone, json!({ "removed": 0, "kept": 1 }));
+
+        // The undo under way on a second connection: the note waits for it and is refused.
+        let _ = import_one("Race Gone").await;
+        let lead = lead_named("Race Gone").await;
+        let mut removal = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM leads WHERE pid = $1::uuid FOR UPDATE")
+            .bind(&lead)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE leads SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&lead)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let note = async {
+            request
+                .post("/api/activities")
+                .json(&json!({ "subject_kind": "lead", "subject_pid": lead, "kind": "note", "summary": "Too late" }))
+                .await
+        };
+        let (answer, ()) = tokio::join!(note, super::commit_once_blocked(&other, removal));
+        answer.assert_status(axum::http::StatusCode::NOT_FOUND);
+        let kept = count(
+            contact_relationship_management::db::pool(&ctx),
+            "SELECT count(*) AS n FROM activities WHERE summary IS NOT NULL AND subject_kind = 'lead' \
+             AND subject_pid IN (SELECT pid FROM leads WHERE deleted_at IS NOT NULL)",
+        )
+        .await;
+        assert_eq!(kept, 0, "no note on a removed lead");
+    })
+    .await;
+}

@@ -1217,7 +1217,8 @@ pub async fn hold_live_account(
 }
 
 /// Whether the subject a write attaches to is live, holding it: a contact or an account, through
-/// [`hold_live_contact`] or [`hold_live_account`]. Any other kind is not held, and is `true`.
+/// [`hold_live_contact`] or [`hold_live_account`], or a lead, which a lead import's undo may remove
+/// (CRM-T411). Any other kind is not held, and is `true`.
 ///
 /// # Errors
 ///
@@ -1230,6 +1231,13 @@ pub async fn hold_live_subject(
     match kind {
         "contact" => hold_live_contact(conn, pid).await,
         "account" => hold_live_account(conn, pid).await,
+        "lead" => Ok(sqlx::query_scalar!(
+            "SELECT 1 AS \"one!\" FROM leads WHERE pid = $1 AND deleted_at IS NULL FOR KEY SHARE",
+            pid,
+        )
+        .fetch_optional(conn)
+        .await?
+        .is_some()),
         _ => Ok(true),
     }
 }
