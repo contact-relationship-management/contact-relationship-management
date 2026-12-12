@@ -155,10 +155,8 @@ async fn remove(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let mut txn = db::pool(&ctx).begin().await?;
-    let removed = sqlx::query!("DELETE FROM taggings WHERE tag_pid = $1", pid)
-        .execute(&mut *txn)
-        .await?
-        .rows_affected();
+    // The tag first: deleting it waits for any record being tagged with it (which holds it `FOR KEY
+    // SHARE`), so the taggings deleted next include that one. `taggings.tag_pid` has no foreign key.
     let gone = sqlx::query!("DELETE FROM tags WHERE pid = $1", pid)
         .execute(&mut *txn)
         .await?
@@ -166,6 +164,10 @@ async fn remove(
     if gone == 0 {
         return Err(Error::NotFound);
     }
+    let removed = sqlx::query!("DELETE FROM taggings WHERE tag_pid = $1", pid)
+        .execute(&mut *txn)
+        .await?
+        .rows_affected();
     Audit::record_on(
         &mut txn,
         "tag",
@@ -276,8 +278,10 @@ async fn put_tags(
     // Every name becomes a tag if it is not one yet.
     let mut keep = Vec::new();
     for name in &wanted {
+        // Held until the tagging commits, so a removal of the tag waits for it (and then removes it
+        // too), or this waits for the removal and makes the tag again.
         let found = sqlx::query_scalar!(
-            "SELECT pid FROM tags WHERE lower(name) = $1",
+            "SELECT pid FROM tags WHERE lower(name) = $1 FOR KEY SHARE",
             rules::key(name),
         )
         .fetch_optional(&mut *txn)

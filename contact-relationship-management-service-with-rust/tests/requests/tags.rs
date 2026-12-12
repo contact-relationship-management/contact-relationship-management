@@ -287,3 +287,63 @@ async fn subject_access_lists_the_tags_and_erasure_removes_them() {
     })
     .await;
 }
+
+/// Tagging a record with a tag while the tag is being deleted waits for the deletion, and then
+/// makes the tag again, rather than keeping a tagging of a tag that is gone (`tag_pid` has no
+/// foreign key).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_record_tagged_while_its_tag_is_deleted_keeps_no_orphan() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made: Value = request
+            .post("/api/tags")
+            .json(&json!({ "name": "Going" }))
+            .await
+            .json();
+        let tag = made["pid"].as_str().unwrap().to_string();
+        let contact = seed_contact!(&request, "Tag Race").await;
+        // The deletion runs on a second connection (the app's test pool has one) and commits a
+        // little later.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut removal = other.begin().await.unwrap();
+        sqlx::query("DELETE FROM tags WHERE pid = $1::uuid")
+            .bind(&tag)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM taggings WHERE tag_pid = $1::uuid")
+            .bind(&tag)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let tagging = async {
+            request
+                .put(&format!("/api/contacts/{contact}/tags"))
+                .json(&json!({ "tags": ["Going"] }))
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            removal.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(tagging, commit);
+        assert_eq!(status, 200);
+        let orphans = count(
+            &other,
+            "SELECT count(*) AS n FROM taggings g WHERE NOT EXISTS \
+             (SELECT 1 FROM tags t WHERE t.pid = g.tag_pid)",
+        )
+        .await;
+        assert_eq!(orphans, 0, "a tagging of a deleted tag was kept");
+        let shown: Vec<Value> = request
+            .get(&format!("/api/contacts/{contact}/tags"))
+            .await
+            .json();
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_ne!(shown[0]["pid"], json!(tag), "the tag was made again");
+    })
+    .await;
+}

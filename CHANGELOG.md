@@ -13,6 +13,8 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- A record tagged while the tag was being deleted kept a tagging of the deleted tag. The two now take turns, and the
+  record gets the tag made again.
 - A campaign, nurture sequence or SLA policy made while the email template or business calendar it names was being
   deleted could be kept naming one that no longer existed; a policy left so counted its deadlines in plain time. The
   check now holds the template or calendar until the new record is saved.

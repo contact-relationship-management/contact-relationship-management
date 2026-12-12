@@ -2798,8 +2798,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       foreign key: a removal at the same moment found nothing using it, and the new record named something gone (a policy
       on a deleted calendar counts its deadlines in plain time without saying so). The check now runs in the
       transaction, `FOR KEY SHARE`; a request test for the template and one for the calendar each failed (200) without
-      it (fixed 2026-12-12). The merge and the nurture settle were checked and lock what they write. Not re-measured
-      after the round.
+      it (fixed 2026-12-12). The merge and the nurture settle were checked and lock what they write. Tags: a record
+      tagged while its tag was deleted kept a tagging of the deleted tag (`tag_pid` has no foreign key); the tagging now
+      holds the tag `FOR KEY SHARE` and the deletion removes the tag before its taggings (fixed 2026-12-12; the request
+      test failed without it). Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid FROM tags WHERE lower(name) = $1",
+  "query": "SELECT pid FROM tags WHERE lower(name) = $1 FOR KEY SHARE",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "eeaffe9651831b0bad4a7e785aeb0d6bd237573d834e2a383edb4acf00b4ea2a"
+  "hash": "16f81d31d98696401134288eb88b8ed5b8163b40b8a0b192ff269e98d4fc185f"
 }
