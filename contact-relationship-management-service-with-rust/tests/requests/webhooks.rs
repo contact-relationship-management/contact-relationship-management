@@ -648,6 +648,65 @@ async fn a_name_that_resolves_to_a_private_address_is_refused() {
     assert!(refused.is_err());
 }
 
+#[tokio::test]
+async fn a_public_address_is_accepted_and_a_name_that_does_not_resolve_is_refused() {
+    let found = contact_relationship_management::webhooks::public_addresses("8.8.8.8", 443)
+        .await
+        .expect("a public address");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].to_string(), "8.8.8.8:443");
+    // `.invalid` never resolves (RFC 6761).
+    let refused =
+        contact_relationship_management::webhooks::public_addresses("hooks.example.invalid", 443)
+            .await;
+    assert_eq!(refused, Err("the name did not resolve".to_string()));
+}
+
+/// A subscription whose signing secret cannot be opened (its key is gone from the ring, or the
+/// stored value is damaged) never sends an unsigned delivery: the delivery is dead, with why.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_subscription_whose_secret_cannot_be_opened_sends_nothing() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made = subscribe!(request, ["contact.*"]).await;
+        let pid = made["pid"].as_str().unwrap();
+        sqlx::query(
+            "UPDATE webhook_subscriptions SET secret = 'not a sealed value' WHERE pid = $1::uuid",
+        )
+        .bind(pid)
+        .execute(db::pool(&ctx))
+        .await
+        .unwrap();
+        emit(
+            db::pool(&ctx),
+            "contact",
+            "created",
+            Uuid::new_v4(),
+            contact_relationship_management::clock::now(),
+        )
+        .await;
+        let recorder = Recorder::answering(200);
+        let report = run(
+            db::pool(&ctx),
+            &recorder,
+            contact_relationship_management::clock::now(),
+        )
+        .await
+        .unwrap();
+        assert!(recorder.calls().is_empty(), "an unsigned delivery was sent");
+        assert_eq!((report.delivered, report.dead), (0, 1), "{report:?}");
+        let rows = log!(request, pid).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["status"], "dead", "{rows:?}");
+        assert_eq!(
+            rows[0]["last_error"], "no usable signing secret",
+            "{rows:?}"
+        );
+    })
+    .await;
+}
+
 /// A first run whose receiver is slow: while it waits, a second run, after the claim has lapsed,
 /// delivers everything; then the first gets its failure.
 struct Overtaken {

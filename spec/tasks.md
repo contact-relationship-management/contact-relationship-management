@@ -2782,6 +2782,8 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       did not exist (the subject was looked up only when enforcing). It is a `404` in every mode now. `sales.rs`
       (2026-12-12): what the sales routes refuse, each with nothing made (a deal on an unknown account, a lead on an
       unknown contact, four kinds of impossible pipeline, a reopen with no reason or of an open deal); no fault found.
+      `webhooks.rs`: a subscription whose signing secret cannot be opened sends nothing and its delivery is dead with
+      the reason; the host check accepts a public address and refuses a name that does not resolve. No fault found.
       Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
