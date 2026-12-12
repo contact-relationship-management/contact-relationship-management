@@ -257,6 +257,37 @@ async fn a_follow_up_is_rescheduled() {
             .json(&json!({ "due_on": "2030-02-01" }))
             .await;
         assert_eq!(refused.status_code(), 422);
+        // A task can be handed to someone; a note cannot; an edit that names nothing is refused.
+        let someone = super::a_user();
+        let assigned: Value = request
+            .put(&format!("/api/activities/{pid}"))
+            .json(&json!({ "assignee_ref": someone }))
+            .await
+            .json();
+        assert_eq!(assigned["assignee_ref"], someone, "{assigned}");
+        let note_assigned = request
+            .put(&format!(
+                "/api/activities/{}",
+                no_due["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "assignee_ref": super::a_user() }))
+            .await;
+        assert_eq!(note_assigned.status_code(), 422);
+        assert!(
+            note_assigned.text().contains("only a task has an assignee"),
+            "{}",
+            note_assigned.text()
+        );
+        let nothing = request
+            .put(&format!("/api/activities/{pid}"))
+            .json(&json!({}))
+            .await;
+        assert_eq!(nothing.status_code(), 422);
+        assert!(
+            nothing.text().contains("nothing to change"),
+            "{}",
+            nothing.text()
+        );
 
         request
             .put(&format!("/api/activities/{pid}/done"))

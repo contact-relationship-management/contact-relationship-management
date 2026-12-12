@@ -2784,7 +2784,8 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       unknown contact, four kinds of impossible pipeline, a reopen with no reason or of an open deal); no fault found.
       `webhooks.rs`: a subscription whose signing secret cannot be opened sends nothing and its delivery is dead with
       the reason; the host check accepts a public address and refuses a name that does not resolve. No fault found.
-      Not re-measured after the round.
+      `board.rs`: a task handed to someone, an assignee refused on a note, and an edit naming nothing refused. No fault
+      found. Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,
