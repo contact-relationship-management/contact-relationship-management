@@ -560,6 +560,7 @@ impl App {
     pub fn register_tasks(tasks: &mut Tasks) {
         tasks.register(tasks::seed::Seed);
         tasks.register(tasks::repair_erasures::RepairErasures);
+        tasks.register(tasks::orphan_files::OrphanFiles);
         tasks.register(tasks::restore_suppressions::RestoreSuppressions);
         tasks.register(tasks::rotate_field_keys::RotateFieldKeys);
         // tasks-inject (do not remove)

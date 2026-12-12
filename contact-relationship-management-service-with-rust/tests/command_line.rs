@@ -187,9 +187,56 @@ fn task_lists_what_can_be_run_and_refuses_one_it_does_not_have() {
     let listed = operate(&["task"]);
     assert!(listed.status.success(), "{}", err(&listed));
     let text = out(&listed);
-    for name in ["seed", "rotate_field_keys"] {
+    for name in ["seed", "rotate_field_keys", "orphan_files"] {
         assert!(text.contains(name), "{name} is not listed: {text}");
     }
     let unknown = operate(&["task", "no_such_task"]);
     assert!(!unknown.status.success());
+}
+
+/// `task orphan_files` lists a file nothing names, and refuses `apply:yes` when not one stored file
+/// is named by an attachment, as a directory paired with another database would look (CRM-T325).
+#[test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+fn orphan_files_lists_and_will_not_clear_a_directory_it_does_not_recognise() {
+    let dir = std::env::temp_dir().join(format!("crm-orphans-{}", uuid::Uuid::new_v4()));
+    let key = "ab34f1c2-0000-4000-8000-00000000000f";
+    let file = dir.join("ab").join(key);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"left").unwrap();
+    // Older than the hour an upload under way may take.
+    let old = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let url = std::env::var("DB_URL").expect("DB_URL names a PostgreSQL database");
+    let dir_text = dir.to_string_lossy().to_string();
+    let env = [
+        ("APP_ENV", "development"),
+        ("DB_URL", url.as_str()),
+        (
+            "CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR",
+            dir_text.as_str(),
+        ),
+    ];
+    let listed = run(&["task", "orphan_files"], &env);
+    assert!(listed.status.success(), "{}", err(&listed));
+    assert!(
+        out(&listed).contains(&format!("stored file {key}")),
+        "{}",
+        out(&listed)
+    );
+    let applied = run(&["task", "orphan_files", "apply:yes"], &env);
+    assert!(!applied.status.success(), "{}", out(&applied));
+    assert!(
+        format!("{}{}", out(&applied), err(&applied)).contains("another database"),
+        "{}",
+        err(&applied)
+    );
+    assert!(file.exists(), "nothing is removed");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

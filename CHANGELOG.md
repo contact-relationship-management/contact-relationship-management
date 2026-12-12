@@ -46,6 +46,10 @@ subproject keeps a detailed changelog:
 
 ### Added
 
+- `task orphan_files` lists attachment files that nothing names: left by an upload stopped before its row was
+  saved, or by a release before removals were queued. `task orphan_files apply:yes` removes them, which cannot be
+  undone. It refuses when no stored file is named by any attachment, as a directory paired with another database
+  would look (CRM-T325).
 - The check that a successful write leaves an audit row (CRM-T343) covers public paths too (unsubscribe,
   web forms, inbound mail, provider events, knowledge-base feedback); outside `/api` it names the matched route, so
   a token in the path is not logged.

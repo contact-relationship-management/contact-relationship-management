@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pid AS \"key!\", true AS \"named!\" FROM attachments WHERE pid = ANY($1) UNION ALL SELECT storage_key, false FROM attachment_removals WHERE storage_key = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "named!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "31727f28f1ccdc9747a92d0e2e779d83f6f37c37bad225f36795aca8e1646984"
+}

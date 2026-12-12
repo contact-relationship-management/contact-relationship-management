@@ -111,6 +111,11 @@ Commands assume the container images from the repository's `Containerfile`s.
 - **Backups:** continuous WAL archiving or daily full plus frequent
   incrementals; encrypt backups; keep at least one copy off the primary
   account or region. Test a restore at least quarterly and record the result.
+- **Attachment files:** after a restore, and from time to time, run `task orphan_files`. It lists the files older
+  than an hour that no attachment names (an upload stopped half way, or a removal an earlier release lost) and changes
+  nothing. `task orphan_files apply:yes` removes them and cannot be undone; it refuses when no stored file is named
+  by any attachment, which means the directory and the database are not a pair. A database restored from a backup
+  older than the files makes the newer files orphans: decide whether they should be kept before applying.
 - **Audit chain:** after a restore, call `GET /api/audits/verify`; a broken
   chain after restoring from backup means the backup or the live data was
   altered.

@@ -162,6 +162,124 @@ pub async fn retry_removals(pool: &sqlx::PgPool, dir: &Path) -> Result<usize, sq
     Ok(remove_queued(pool, dir, &keys).await)
 }
 
+/// Files in the attachment directory that nothing names (CRM-T325): no attachment row and no queued
+/// removal. An upload writes its file before it commits its row, so a process stopped between the two,
+/// or a removal lost before the queue existed, leaves one behind.
+#[derive(Debug, Default)]
+pub struct Orphans {
+    /// Stored files (`<dir>/<2 characters>/<key>`) no row names.
+    pub stored: Vec<Uuid>,
+    /// Files left in `incoming/`, where an upload waits for its scan.
+    pub incoming: Vec<Uuid>,
+    /// Stored files a row does name: none at all while some are orphans suggests the directory and
+    /// the database are not a pair.
+    pub named: usize,
+}
+
+/// The keys of the files directly in `dir` modified before `cutoff`; a name that is not a key is
+/// left alone.
+async fn keys_in(dir: &Path, cutoff: std::time::SystemTime) -> std::io::Result<Vec<Uuid>> {
+    let mut keys = Vec::new();
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let meta = entry.metadata().await?;
+        if !meta.is_file() || meta.modified()? >= cutoff {
+            continue;
+        }
+        if let Some(key) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| Uuid::parse_str(n).ok())
+        {
+            keys.push(key);
+        }
+    }
+    Ok(keys)
+}
+
+/// Find the files in `dir` older than `older_than` that nothing names. A younger file may belong to
+/// an upload still under way, so it is never counted.
+///
+/// # Errors
+///
+/// When the directory cannot be read or the database refuses the query.
+pub async fn find_orphans(
+    pool: &sqlx::PgPool,
+    dir: &Path,
+    older_than: Duration,
+) -> std::io::Result<Orphans> {
+    let cutoff = std::time::SystemTime::now()
+        .checked_sub(older_than)
+        .ok_or_else(|| std::io::Error::other("the age is longer than the clock reaches back"))?;
+    let mut on_disk = Vec::new();
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name();
+        let is_shard = name
+            .to_str()
+            .is_some_and(|n| n.len() == 2 && n.bytes().all(|b| b.is_ascii_hexdigit()));
+        if is_shard && entry.metadata().await?.is_dir() {
+            on_disk.extend(keys_in(&entry.path(), cutoff).await?);
+        }
+    }
+    let incoming = dir.join("incoming");
+    let staged = if tokio::fs::try_exists(&incoming).await? {
+        keys_in(&incoming, cutoff).await?
+    } else {
+        Vec::new()
+    };
+    let all: Vec<Uuid> = on_disk.iter().chain(&staged).copied().collect();
+    let rows = sqlx::query!(
+        "SELECT pid AS \"key!\", true AS \"named!\" FROM attachments WHERE pid = ANY($1) \
+         UNION ALL SELECT storage_key, false FROM attachment_removals WHERE storage_key = ANY($1)",
+        &all,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(std::io::Error::other)?;
+    let known: std::collections::HashSet<Uuid> = rows.iter().map(|r| r.key).collect();
+    let named: std::collections::HashSet<Uuid> =
+        rows.iter().filter(|r| r.named).map(|r| r.key).collect();
+    Ok(Orphans {
+        named: on_disk.iter().filter(|k| named.contains(k)).count(),
+        stored: on_disk.into_iter().filter(|k| !known.contains(k)).collect(),
+        incoming: staged.into_iter().filter(|k| !known.contains(k)).collect(),
+    })
+}
+
+/// Remove `orphans`: stored ones through the removal queue, so one the disk refuses is retried
+/// hourly, and staged ones directly. Returns how many are still on disk.
+///
+/// # Errors
+///
+/// When the queue cannot be written.
+pub async fn remove_orphans(
+    pool: &sqlx::PgPool,
+    dir: &Path,
+    orphans: &Orphans,
+) -> Result<usize, sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO attachment_removals (storage_key) SELECT unnest($1::uuid[]) \
+         ON CONFLICT (storage_key) DO NOTHING",
+        &orphans.stored,
+    )
+    .execute(pool)
+    .await?;
+    let mut left = remove_queued(pool, dir, &orphans.stored).await;
+    for key in &orphans.incoming {
+        let path = dir.join("incoming").join(key.to_string());
+        match tokio::fs::remove_file(&path).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::error!(%error, %key, "staged attachment file not removed");
+                left = left.tally(1);
+            }
+        }
+    }
+    Ok(left)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

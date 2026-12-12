@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attachment_removals (storage_key) SELECT unnest($1::uuid[]) ON CONFLICT (storage_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6777d9ad1ec11cd3c5a34104a5c43a17b8bbf812865cd18d6a956ee250763087"
+}

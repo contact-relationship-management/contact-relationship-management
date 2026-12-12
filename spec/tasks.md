@@ -3386,6 +3386,13 @@ complete the ordinary production privacy, access and operational checks.
       (`attachment_removals`); an hourly retry; a missing volume is not a removed file. A request test takes the
       directory away, erases, brings it back and retries. The hourly loop itself is untested, and files left by
       earlier failures are not queued.
+      - **Done 2026-12-12 (files nothing names):** `task orphan_files` lists the stored and staged (`incoming/`) files
+      older than an hour that no attachment row names and no removal has queued, and with `apply:yes` queues the
+      stored ones and removes them (`attachments::find_orphans`, `remove_orphans`). It changes nothing without
+      `apply:yes`, and refuses it when not one stored file is named by a row. A request test (an orphan, a staged
+      file, a named file, a queued one, a young one and a name that is not a key) and a command-line test (the
+      listing, and the refusal for a directory it does not recognise) passed. Not run on a real volume; the hourly loop
+      does not look for orphans, as it would read the whole directory every hour.
       - **Not done:** whether contact and lead events should carry a name at all (CRM-T327, the owner's decision); a
       deal name that names a customer is kept, as the deal is; legally required records under a documented hold with
       restricted access (the owner's). Follow distinct synthetic markers (contact, closed ticket title, ticket

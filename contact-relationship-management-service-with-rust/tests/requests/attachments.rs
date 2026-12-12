@@ -366,3 +366,84 @@ async fn a_file_uploaded_during_an_erasure_is_not_kept() {
     })
     .await;
 }
+
+/// CRM-T325: a file left by an upload that never committed its row, and one left in `incoming/`,
+/// are found and removed; a file a row names, one queued for removal, a file younger than the age
+/// asked for, and a name that is not a key are left alone.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn files_nothing_names_are_found_and_removed() {
+    use contact_relationship_management::attachments::{find_orphans, remove_orphans};
+    use std::time::Duration;
+    let dir = Dir::new();
+    let path = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| s.attachment_dir = Some(path));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let contact = seed_contact!(&request, "Kept File").await;
+        upload!(&request, contact, "kept.txt", b"kept".to_vec()).assert_status_ok();
+        let write = |rel: String| {
+            let file = dir.0.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"left").unwrap();
+        };
+        let key = |n: u8| format!("ab34f1c2-0000-4000-8000-00000000000{n}");
+        write(format!("ab/{}", key(1)));
+        write(format!("ab/{}", key(2)));
+        write(format!("incoming/{}", key(3)));
+        write("ab/not-a-key".to_string());
+        sqlx::query("INSERT INTO attachment_removals (storage_key) VALUES ($1::uuid)")
+            .bind(key(2))
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let young = find_orphans(pool, &dir.0, Duration::from_hours(1))
+            .await
+            .unwrap();
+        assert!(
+            young.stored.is_empty() && young.incoming.is_empty(),
+            "{young:?}"
+        );
+        let found = find_orphans(pool, &dir.0, Duration::ZERO).await.unwrap();
+        assert_eq!(
+            found
+                .stored
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [key(1)]
+        );
+        assert_eq!(
+            found
+                .incoming
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [key(3)]
+        );
+        assert_eq!(found.named, 1, "the uploaded file");
+
+        assert_eq!(remove_orphans(pool, &dir.0, &found).await.unwrap(), 0);
+        assert!(!dir.0.join(format!("ab/{}", key(1))).exists());
+        assert!(!dir.0.join(format!("incoming/{}", key(3))).exists());
+        assert!(
+            dir.0.join(format!("ab/{}", key(2))).exists(),
+            "the queued one is the retry's"
+        );
+        assert!(dir.0.join("ab/not-a-key").exists());
+        let again = find_orphans(pool, &dir.0, Duration::ZERO).await.unwrap();
+        assert!(
+            again.stored.is_empty() && again.incoming.is_empty(),
+            "{again:?}"
+        );
+        assert_eq!(again.named, 1, "the uploaded file is still there");
+        assert_eq!(
+            queued(pool).await,
+            1,
+            "only the queued one, cleared by its own retry"
+        );
+    })
+    .await;
+}
