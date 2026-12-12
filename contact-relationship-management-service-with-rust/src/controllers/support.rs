@@ -204,13 +204,13 @@ async fn create_policy(
     }
     problems.finish()?;
     let pool = db::pool(&ctx);
+    let pid = Uuid::new_v4();
+    let mut txn = pool.begin().await?;
     if let Some(calendar) = payload.calendar_pid
-        && !super::calendars::exists(pool, calendar).await?
+        && !super::calendars::hold(&mut txn, calendar).await?
     {
         return Err(unprocessable("that business calendar does not exist"));
     }
-    let pid = Uuid::new_v4();
-    let mut txn = pool.begin().await?;
     sqlx::query!(
         "INSERT INTO sla_policies (pid, priority, first_response_minutes, resolution_minutes, \
          calendar_pid, max_wait_minutes, wait_limit_action, escalate_to, auto_close_days) \
@@ -244,12 +244,12 @@ async fn set_policy_calendar(
     Json(payload): Json<PolicyCalendarPayload>,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
+    let mut txn = pool.begin().await?;
     if let Some(calendar) = payload.calendar_pid
-        && !super::calendars::exists(pool, calendar).await?
+        && !super::calendars::hold(&mut txn, calendar).await?
     {
         return Err(unprocessable("that business calendar does not exist"));
     }
-    let mut txn = pool.begin().await?;
     let row = sqlx::query_as!(
         crate::models::_entities::sla_policies::Model,
         "UPDATE sla_policies SET calendar_pid = $2 WHERE pid = $1 AND deleted_at IS NULL \

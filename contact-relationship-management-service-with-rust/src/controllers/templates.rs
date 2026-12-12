@@ -517,9 +517,18 @@ pub(crate) async fn content_for(
     Ok(Some((rendered.subject, rendered.text)))
 }
 
-/// Whether template `pid` exists.
-pub(crate) async fn exists<'e>(db: impl PgExecutor<'e>, pid: Uuid) -> Result<bool> {
-    Ok(load(db, pid).await?.is_some())
+/// Whether template `pid` exists, holding it (`FOR KEY SHARE`) until the caller's transaction
+/// ends: a campaign or step that is about to name it keeps it from being removed, and a removal
+/// under way makes this wait and then answer `false`. `template_pid` has no foreign key, so this
+/// is what keeps a campaign or step from naming a template that is gone.
+pub(crate) async fn hold(conn: &mut PgConnection, pid: Uuid) -> Result<bool> {
+    Ok(sqlx::query_scalar!(
+        "SELECT 1 AS \"one!\" FROM email_templates WHERE pid = $1 FOR KEY SHARE",
+        pid,
+    )
+    .fetch_optional(conn)
+    .await?
+    .is_some())
 }
 
 /// The email template routes.

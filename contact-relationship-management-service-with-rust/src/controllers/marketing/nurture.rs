@@ -91,17 +91,17 @@ pub(super) async fn create_sequence(
         problems.push("every step needs a body when real mail is on".to_string());
     }
     problems.finish()?;
+    let sequence = Uuid::new_v4();
+    let mut txn = db::pool(&ctx).begin().await?;
     for step in &payload.steps {
         if let Some(template) = step.template_pid
-            && !templates::exists(db::pool(&ctx), template).await?
+            && !templates::hold(&mut txn, template).await?
         {
             return Err(unprocessable(
                 "steps[].template_pid is not an email template",
             ));
         }
     }
-    let sequence = Uuid::new_v4();
-    let mut txn = db::pool(&ctx).begin().await?;
     sqlx::query!(
         "INSERT INTO nurture_sequences (pid, name, purpose) VALUES ($1, $2, $3)",
         sequence,

@@ -94,14 +94,18 @@ pub(crate) async fn load<'e>(db: impl PgExecutor<'e>, pid: Uuid) -> Result<Optio
     Ok(Calendar::build(&row.timezone, &week, &holidays).ok())
 }
 
-/// Whether the calendar exists.
-pub(crate) async fn exists<'e>(db: impl PgExecutor<'e>, pid: Uuid) -> Result<bool> {
+/// Whether the calendar exists, holding it (`FOR KEY SHARE`) until the caller's transaction ends:
+/// a policy that is about to name it keeps it from being removed, and a removal under way makes
+/// this wait and then answer `false`. `sla_policies.calendar_pid` has no foreign key, so this is
+/// what keeps a policy from naming a calendar that is gone.
+pub(crate) async fn hold(conn: &mut sqlx::PgConnection, pid: Uuid) -> Result<bool> {
     Ok(sqlx::query_scalar!(
-        "SELECT EXISTS (SELECT 1 FROM business_calendars WHERE pid = $1) AS \"exists!\"",
+        "SELECT 1 AS \"one!\" FROM business_calendars WHERE pid = $1 FOR KEY SHARE",
         pid,
     )
-    .fetch_one(db)
-    .await?)
+    .fetch_optional(conn)
+    .await?
+    .is_some())
 }
 
 fn validate(payload: &CalendarPayload) -> Result<()> {

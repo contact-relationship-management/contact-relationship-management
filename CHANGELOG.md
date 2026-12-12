@@ -13,6 +13,9 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- A campaign, nurture sequence or SLA policy made while the email template or business calendar it names was being
+  deleted could be kept naming one that no longer existed; a policy left so counted its deadlines in plain time. The
+  check now holds the template or calendar until the new record is saved.
 - A custom field value written while the field's choices were being changed could be kept with a choice the field no
   longer had. The write and the change now take turns on the field's definition.
 - A workflow with more than one `set_field` step on a contact kept only the last: each step wrote the four settable

@@ -2793,7 +2793,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       change to the choices checked the stored values, neither locking the definition, so a value could be kept with a
       choice the field no longer had. The value write now reads the definitions `FOR SHARE` and the change `FOR
       UPDATE`; the request test runs both orders on a second connection, and each failed without its lock (fixed
-      2026-12-12). Not re-measured after the round.
+      2026-12-12). The same search found that a campaign, a nurture sequence and an SLA policy checked the template or
+      calendar they name before their transaction and without a lock, while `template_pid` and `calendar_pid` have no
+      foreign key: a removal at the same moment found nothing using it, and the new record named something gone (a policy
+      on a deleted calendar counts its deadlines in plain time without saying so). The check now runs in the
+      transaction, `FOR KEY SHARE`; a request test for the template and one for the calendar each failed (200) without
+      it (fixed 2026-12-12). The merge and the nurture settle were checked and lock what they write. Not re-measured
+      after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,

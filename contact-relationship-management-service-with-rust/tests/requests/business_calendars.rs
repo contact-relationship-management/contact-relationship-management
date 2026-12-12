@@ -270,3 +270,54 @@ async fn a_calendar_is_replaced_whole_audited_and_refused_when_unknown_invalid_o
     })
     .await;
 }
+
+/// A policy that names a calendar while the calendar is being removed waits for the removal and is refused, rather than
+/// naming a calendar that is gone (`calendar_pid` has no foreign key).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_policy_cannot_name_a_calendar_being_removed() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made = request
+            .post("/api/business-calendars")
+            .json(&office("Going"))
+            .await;
+        made.assert_status_ok();
+        let pid = made.json::<Value>()["pid"].as_str().unwrap().to_string();
+        // The removal runs on a second connection (the app's test pool has one), as the service's
+        // removal does: lock the row, find nothing using it, delete it; it commits a little later.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut removal = other.begin().await.unwrap();
+        sqlx::query("DELETE FROM business_calendars WHERE pid = $1::uuid")
+            .bind(&pid)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let named = async {
+            request
+                .post("/api/sla-policies")
+                .json(&json!({ "priority": "high", "first_response_minutes": 60,
+                               "resolution_minutes": 600, "calendar_pid": pid }))
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            removal.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(named, commit);
+        assert_eq!(
+            status, 422,
+            "a record was made naming what was being removed"
+        );
+        let left: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM sla_policies WHERE calendar_pid = $1::uuid")
+                .bind(&pid)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+        assert_eq!(left, 0, "nothing names what is gone");
+    })
+    .await;
+}

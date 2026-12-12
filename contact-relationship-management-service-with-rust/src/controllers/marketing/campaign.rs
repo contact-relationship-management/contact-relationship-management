@@ -103,13 +103,13 @@ pub(super) async fn create_campaign(
     if let Some(segment) = payload.segment_pid {
         rows::segment(pool, segment).await?.ok_or(Error::NotFound)?;
     }
+    let pid = Uuid::new_v4();
+    let mut txn = pool.begin().await?;
     if let Some(template) = payload.template_pid
-        && !templates::exists(pool, template).await?
+        && !templates::hold(&mut txn, template).await?
     {
         return Err(unprocessable("template_pid is not an email template"));
     }
-    let pid = Uuid::new_v4();
-    let mut txn = pool.begin().await?;
     sqlx::query!(
         "INSERT INTO campaigns (pid, kind, purpose, name, status, cost_minor, currency, \
          segment_pid, recipients, delivered, opened, clicked, unsubscribed, subject, body, \

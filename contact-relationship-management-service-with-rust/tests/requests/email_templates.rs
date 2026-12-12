@@ -437,3 +437,53 @@ async fn fallbacks_are_in_the_template_s_language() {
     })
     .await;
 }
+
+/// A campaign that names a template while the template is being removed waits for the removal and is refused, rather
+/// than naming a template that is gone (`template_pid` has no foreign key).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_campaign_cannot_name_a_template_being_removed() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made = request
+            .post("/api/email-templates")
+            .json(&template("Going"))
+            .await;
+        made.assert_status_ok();
+        let pid = made.json::<Value>()["pid"].as_str().unwrap().to_string();
+        // The removal runs on a second connection (the app's test pool has one), as the service's
+        // removal does: lock the row, find nothing using it, delete it; it commits a little later.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut removal = other.begin().await.unwrap();
+        sqlx::query("DELETE FROM email_templates WHERE pid = $1::uuid")
+            .bind(&pid)
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let named = async {
+            request
+                .post("/api/campaigns")
+                .json(&json!({ "name": "Late", "currency": "JPY", "template_pid": pid }))
+                .await
+                .status_code()
+        };
+        let commit = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            removal.commit().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(named, commit);
+        assert_eq!(
+            status, 422,
+            "a record was made naming what was being removed"
+        );
+        let left: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM campaigns WHERE template_pid = $1::uuid")
+                .bind(&pid)
+                .fetch_one(&other)
+                .await
+                .unwrap();
+        assert_eq!(left, 0, "nothing names what is gone");
+    })
+    .await;
+}
