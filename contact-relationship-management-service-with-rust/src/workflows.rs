@@ -658,7 +658,12 @@ async fn set_field(
     field: &str,
     value: Option<&String>,
 ) -> Result<(&'static str, String)> {
-    if current(contact, field).as_ref() == value {
+    // The row as it is now, locked: the statement below writes all four fields, so starting from the
+    // run's first read would put back what an earlier step of the same run, or anyone since, changed.
+    let Some(contact) = rows::contact_for_update(&mut *txn, contact.pid).await? else {
+        return Ok(("skipped", "the contact is gone".to_string()));
+    };
+    if current(&contact, field).as_ref() == value {
         return Ok(("skipped", format!("{field} already has that value")));
     }
     let mut next = contact.clone();
@@ -679,7 +684,7 @@ async fn set_field(
                 .ok_or_else(|| axa::Error::string("the action sets status with no value"))?;
         }
     }
-    // The four fields an action may set, from the contact as the run read it; `preferred_channel`
+    // The four fields an action may set, from the row read above; `preferred_channel`
     // is sealed, and binding `EncryptedText` seals it (CRM-T41).
     let row = sqlx::query_as!(
         contacts::Model,

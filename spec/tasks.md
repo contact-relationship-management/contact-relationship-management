@@ -2785,7 +2785,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       `webhooks.rs`: a subscription whose signing secret cannot be opened sends nothing and its delivery is dead with
       the reason; the host check accepts a public address and refuses a name that does not resolve. No fault found.
       `board.rs`: a task handed to someone, an assignee refused on a note, and an edit naming nothing refused. No fault
-      found. Not re-measured after the round.
+      found. `workflows.rs`: a workflow setting a contact's `owner_ref` and changing its channel, which found that a
+      `set_field` step wrote all four settable fields from the contact as the run first read it, so a later step put
+      back what an earlier one set (status set to `inactive`, then `active` again by the owner step). Each step now
+      reads the row again, locked, before it changes it (fixed 2026-12-12). Not re-measured after the round.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,

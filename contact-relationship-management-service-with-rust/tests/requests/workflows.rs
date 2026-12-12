@@ -598,6 +598,7 @@ async fn an_action_the_record_cannot_take_is_skipped_with_the_reason() {
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn channel_and_status_are_set_a_held_value_is_left_and_an_owned_lead_keeps_its_owner() {
     request::<App, _, _>(|request, _ctx| async move {
+        let owner = a_user();
         let account: Value = request
             .post("/api/accounts")
             .json(&json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
@@ -612,6 +613,7 @@ async fn channel_and_status_are_set_a_held_value_is_left_and_an_owned_lead_keeps
                 json!([
                     { "type": "set_field", "field": "status", "value": "inactive" },
                     { "type": "set_field", "field": "preferred_channel", "value": "phone" },
+                    { "type": "set_field", "field": "owner_ref", "value": owner },
                 ])
             )
         );
@@ -626,11 +628,27 @@ async fn channel_and_status_are_set_a_held_value_is_left_and_an_owned_lead_keeps
         assert_eq!(log.len(), 1);
         let results: Vec<String> = steps(&log[0]).into_iter().map(|(r, _)| r).collect();
         // The channel was already the one asked for, so that step changes nothing.
-        assert_eq!(results, ["done", "skipped"], "{log:?}");
+        assert_eq!(results, ["done", "skipped", "done"], "{log:?}");
         assert_eq!(steps(&log[0])[1].1, "preferred_channel already has that value");
         let detail: Value = request.get(&format!("/api/contacts/{pid}")).await.json();
         assert_eq!(detail["contact"]["preferred_channel"], "phone");
         assert_eq!(detail["contact"]["status"], "inactive");
+        assert_eq!(detail["contact"]["owner_ref"], owner);
+        // A contact who prefers mail is moved to the phone: each step changes something.
+        let mailer = contact!(
+            &request,
+            json!({ "display_name": "Mail Contact", "account_pid": account["pid"], "preferred_channel": "email" })
+        );
+        let log = runs!(&request, wf);
+        let latest = log
+            .iter()
+            .find(|run| run.to_string().contains(&mailer))
+            .unwrap_or(&log[0]);
+        let results: Vec<String> = steps(latest).into_iter().map(|(r, _)| r).collect();
+        assert_eq!(results, ["done", "done", "done"], "{log:?}");
+        let detail: Value = request.get(&format!("/api/contacts/{mailer}")).await.json();
+        assert_eq!(detail["contact"]["preferred_channel"], "phone");
+        assert_eq!(detail["contact"]["owner_ref"], owner);
 
         // Two workflows give out new leads: the first gives this one an owner, and the second finds
         // it owned and leaves it.

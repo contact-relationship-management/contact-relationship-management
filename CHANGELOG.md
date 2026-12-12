@@ -13,6 +13,9 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- A workflow with more than one `set_field` step on a contact kept only the last: each step wrote the four settable
+  fields from the contact as the run first read it, undoing the steps before it (and any change made since). Each
+  step now reads the contact again, locked.
 - With sign-in off, logging an activity on a record that does not exist was accepted and kept; it is a `404` in
   every mode, as it already was with sign-in required.
 - A preference choice or confirmation link that changes nothing no longer counts as a write without an audit row.
