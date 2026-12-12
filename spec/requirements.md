@@ -320,8 +320,8 @@ data, and show that data past its retention horizon does not linger.*
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).
   A write that names the contact while it is being erased waits and is refused (`404`), so nothing it writes outlives
-  the erasure; done for activities, tags, custom field values, attachments, deals, tickets, nurture enrolments and
-  workflow runs, and listed for the other writes in CRM-T409. A deal opened during an erasure is therefore seen by its
+  the erasure; done for activities, tags, custom field values, attachments, deals, tickets, nurture enrolments,
+  external links, working-group members and workflow runs, and listed for the other writes in CRM-T409. A deal opened during an erasure is therefore seen by its
   refusal above, never missed. A deal's `primary_contact_pid` must name a live contact (`404`).
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the

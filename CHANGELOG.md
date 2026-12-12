@@ -16,7 +16,8 @@ subproject keeps a detailed changelog:
 - A deal, ticket or nurture enrolment opened on a contact while the contact was being erased was not seen by the
   erasure's refusal, so the erasure went ahead with it open. Each now waits for the erasure and is refused (`404`);
   workflow runs lock their contact for the run. A deal naming a contact that does not exist is now refused (`404`).
-- An activity, tags, custom field values or a file written to a contact while the contact was being erased could be
+- An activity, tags, custom field values, a file, an external link or a working-group membership written to a contact
+  while the contact was being erased could be
   kept after the erasure. Each now waits for the erasure and is refused (`404`). The other writes that name a
   contact are listed in CRM-T409.
 - A record tagged while the tag was being deleted kept a tagging of the deleted tag. The two now take turns, and the

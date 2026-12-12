@@ -4310,9 +4310,12 @@ published crate.
       create or update, which already hold that lock, so nothing is upgraded. The request test failed without the
       ticket's hold (`200`) and without the deal's (the missing contact accepted, `200`); the deal opened during an
       erasure and the enrolment were not run without their holds. The whole request suite passed in strict mode (353).
-      - **Not done:** the same hold in the other writes that name a contact: external links, working-group members,
-      consent events and preferences, leads made from a contact, campaign deliveries and link tokens; and the merge path
-      that writes activities. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
+      - **Done 2026-12-12:** external links on a contact and working-group members hold it too; the request test failed
+      (`200`, kept) without each hold. Consent events need none: they carry no free text and the erasure keeps the
+      consent history by design (CRM-R20).
+      - **Not done:** leads made from a contact, campaign deliveries, link tokens (the confirm and preferences links;
+      whether a token left on an erased contact can still act was not checked) and the merge path that writes
+      activities. A write that holds the contact and later locks it `FOR UPDATE` in the same transaction
       could deadlock against another doing the same; each path needs that checked as it is changed.
 
 ### Upkeep of 2026-12-10

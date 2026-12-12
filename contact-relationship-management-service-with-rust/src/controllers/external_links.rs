@@ -172,6 +172,10 @@ async fn create_for(
     .await?;
 
     let mut txn = db::pool(&ctx).begin().await?;
+    // A contact being erased or merged: wait for it, then keep nothing on one that is gone (CRM-T409).
+    if kind == "contact" && !crate::models::rows::hold_live_contact(&mut txn, pid).await? {
+        return Err(Error::NotFound);
+    }
     let existing = sqlx::query_scalar!(
         "SELECT url FROM external_links WHERE subject_kind = $1 AND subject_pid = $2",
         kind,

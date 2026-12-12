@@ -447,6 +447,10 @@ async fn add_member(
     )
     .map_err(super::record_rejection)?;
     let mut txn = pool.begin().await?;
+    // A contact being erased or merged: wait for it, then add nothing for one that is gone (CRM-T409).
+    if !rows::hold_live_contact(&mut txn, contact.pid).await? {
+        return Err(Error::NotFound);
+    }
     let already = sqlx::query_scalar!(
         "SELECT EXISTS (SELECT 1 FROM working_group_members WHERE group_pid = $1 \
          AND contact_pid = $2) AS \"found!\"",
