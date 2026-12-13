@@ -4416,8 +4416,10 @@ published crate.
       so neither is kept without the other. The request test makes the row's insert fail with a temporary trigger: the
       run answers `500` and no second job is queued; against the change before (enqueue, then audit) it found the
       extra job. In the other worker modes the job runs in this process and the row still follows it.
-      - **Not verified:** a worker taking a job added this way was not run live after this change; the insert is the
-      queue's own, which the live run above exercised through `perform_later`.
+      - **Checked live 2026-12-13 after this change:** a server and a separate worker built from `4488340`, on a
+      scratch database with the SMTP sink: the run answered `202`, the worker took the job, the sink got 10 messages
+      for 10 contacts (none twice), the campaign completed, the trail read `campaign_run_requested`, then the worker's
+      `campaign_run` batches and `campaign_completed`, and nothing was logged as a change without an audit row.
 
 ### Upkeep of 2026-12-10
 
