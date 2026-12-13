@@ -21,8 +21,9 @@ Done, each with its limits in its task:
   passes that way and reaches 128 of the 134 write routes. It found a preferences link audited as a read, now fixed.
   Open: nurture and campaign messages are in the delivery ledger, not the audit trail.
 - **Duplicate sends (CRM-T395, part).** Only the latest claim of a campaign delivery can hand it off, settle it or
-  release it, and the abandonment clock runs from the hand-off. A send longer than ten minutes, or a worker lost after
-  the provider accepted, can still mail twice until CRM-T380 is decided.
+  release it, and the abandonment clock runs from the hand-off. A delivery whose outcome is unknown (a send longer
+  than ten minutes, or a worker lost after the provider accepted) is sent again only by a campaign set to `resend`;
+  a new campaign is `do_not_resend` unless it asks (CRM-T380, decided by the owner on 2026-12-13).
 - **Operations.** Jobs waiting for review are listed for an administrator in the API and the web UI (CRM-T384);
   answers counted by the organization's days name their zone (CRM-T383); example Prometheus alert rules are shipped
   and held to the metrics that exist.
@@ -52,17 +53,16 @@ message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T
 
 | Before | Open work | What it waits on |
 |---|---|---|
-| Any real mail | One live claim per delivery (CRM-T395): two workers can still mail one person twice with no crash | The owner's decision in CRM-T380 on a delivery whose outcome is unknown |
+| Any real mail | One live claim per delivery (CRM-T395): a takeover with live workers is not tested; a `resend` campaign can mail one person twice by design when an outcome is unknown (CRM-T380) | Engineering |
 | Any real mail | `lettre` 0.11.26 for five advisories, among them SMTP command and header injection (CRM-T400) | The two-day publish-age window, which ends 2026-12-11, or the owner's override |
-| Any real mail | Jobs left `needs_review` are counted and listed but cannot be released (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | CRM-T380 for the first; the owner's decision for the second; a deployer's legal review for the third |
+| Any real mail | Jobs left `needs_review` are counted and listed but cannot be released (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | Engineering for the first (CRM-T380 is decided); the owner's decision for the second; a deployer's legal review for the third |
 | Any real mail | A real provider, a processor agreement and the lawful-basis review (CRM-T39, CRM-G2) | A vendor and legal work, not code |
 | Any real personal data | Record-level access on tickets (CRM-T321, CRM-T326) and on accounts (CRM-T403) | Tickets: engineering. Accounts: the owner's decision on the attributes |
 | Any real personal data | Federated sign-in with MFA (CRM-T277), the persona matrix over every route (CRM-T278), the remaining sealed columns and KMS keys (CRM-T279), the reader's address on audit rows and the stream to a SIEM (CRM-T281; every `GET` route now writes an audit row or is listed with why not, and the two notification reads are open) | Engineering, then a deployment's own evidence (CRM-G1) |
 | Any real personal data on a phone | Android binds server, token and session together (CRM-T387) and guards sign-in discovery (CRM-T390) | Engineering |
 | A regulated buyer | Independent penetration test and risk analysis (CRM-T42); manual accessibility audit with assistive technology (CRM-T48); intended-use statement and clinical safety pack (CRM-T338) | People outside the project |
 
-**Decisions needed from the owner:** CRM-T380 (resend, or never resend, a delivery whose outcome is unknown; nurture
-already never resends, CRM-T366); the account attributes for CRM-T403; when a running campaign admits newly eligible
+**Decisions needed from the owner:** the account attributes for CRM-T403; when a running campaign admits newly eligible
 contacts (CRM-T399); whether to take `lettre` before the window ends (CRM-T400); the review and date of
 `AI_STATEMENT.md` (CRM-T407).
 

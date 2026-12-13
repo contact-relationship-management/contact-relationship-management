@@ -31,6 +31,13 @@ pub const ABANDONED_MINUTES: i32 = 10;
 /// have been.
 pub const NOT_YET_HANDED_OFF: &str = "claimed; not yet handed to the provider";
 
+/// What a claim records once it hands the message to the provider (a campaign's [`hold`], a nurture
+/// step's hand-off). An abandoned claim that says this may have been sent: its outcome is unknown.
+pub const HANDED_OFF: &str = "handed to the provider; outcome not yet recorded";
+
+/// Why a campaign's delivery with an unknown outcome was not sent again (CRM-T380).
+pub const UNKNOWN_NOT_RESENT: &str = "permanent: outcome unknown; the run stopped during the hand-off, and the campaign does not resend";
+
 /// A claimed delivery.
 #[derive(Debug, Clone, Copy)]
 pub struct Claimed {
@@ -109,6 +116,10 @@ pub async fn pending<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<
 /// Atomically claim up to `limit` rows that still need a send, pending ones
 /// first. Concurrent callers get disjoint rows.
 ///
+/// A claim abandoned before its hand-off is taken up again. One abandoned at or after it has an
+/// unknown outcome, and is taken up again only when the campaign's `unknown_outcome` is `resend`
+/// (CRM-T380); otherwise [`give_up_unknown`] settles it.
+///
 /// # Errors
 ///
 /// When the statement fails.
@@ -120,7 +131,7 @@ pub async fn claim<'e>(
     Ok(sqlx::query_as!(
         Claimed,
         "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, \
-           updated_at = now() \
+           error = $5, updated_at = now() \
          WHERE id IN ( \
            SELECT id FROM email_deliveries \
            WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
@@ -128,7 +139,9 @@ pub async fn claim<'e>(
              OR (state = 'failed' AND attempts < $3 \
                  AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
              OR (state = 'sending' \
-                 AND updated_at < now() - make_interval(mins => $4))) \
+                 AND updated_at < now() - make_interval(mins => $4) \
+                 AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c \
+                      WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
            ORDER BY (state = 'pending') DESC, id LIMIT $2 \
            FOR UPDATE SKIP LOCKED) \
          RETURNING id, contact_pid, attempts AS attempt",
@@ -136,13 +149,40 @@ pub async fn claim<'e>(
         limit,
         MAX_ATTEMPTS,
         ABANDONED_MINUTES,
+        NOT_YET_HANDED_OFF,
     )
     .fetch_all(db)
     .await?)
 }
 
-/// Say that this claim is about to hand its message to the provider: the row's abandonment clock
-/// starts again from now, so a row late in a slow batch is not taken for abandoned while its run
+/// Settle as failed every delivery of a `do_not_resend` campaign whose claim was abandoned at or
+/// after its hand-off: the message may have gone, so it is not sent again (CRM-T380). Returns how
+/// many. A `resend` campaign's are left for [`claim`] to take up.
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<u64> {
+    let given_up = sqlx::query!(
+        "UPDATE email_deliveries d SET state = 'failed', error = $3, updated_at = now() \
+         FROM campaigns c \
+         WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'do_not_resend' \
+           AND d.campaign_pid = $1 AND d.superseded_by_merge_pid IS NULL \
+           AND d.state = 'sending' AND d.updated_at < now() - make_interval(mins => $2) \
+           AND d.error IS DISTINCT FROM $4",
+        campaign_pid,
+        ABANDONED_MINUTES,
+        UNKNOWN_NOT_RESENT,
+        NOT_YET_HANDED_OFF,
+    )
+    .execute(db)
+    .await?;
+    Ok(given_up.rows_affected())
+}
+
+/// Say that this claim is about to hand its message to the provider: the row records the hand-off
+/// ([`HANDED_OFF`]), so that if the run is lost from here its outcome is known to be unknown
+/// (CRM-T380), and its abandonment clock starts again from now, so a row late in a slow batch is not taken for abandoned while its run
 /// still holds it. `false` when the claim is no longer the live one (a later run took the row up,
 /// or it was settled or released): the message must then not be sent by this run (CRM-T395).
 ///
@@ -151,10 +191,11 @@ pub async fn claim<'e>(
 /// When the statement fails.
 pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed) -> Result<bool> {
     let held = sqlx::query!(
-        "UPDATE email_deliveries SET updated_at = now() \
+        "UPDATE email_deliveries SET error = $3, updated_at = now() \
          WHERE id = $1 AND attempts = $2 AND state = 'sending'",
         claim.id,
         claim.attempt,
+        HANDED_OFF,
     )
     .execute(db)
     .await?;
@@ -285,8 +326,9 @@ pub async fn summary<'e>(
     .collect())
 }
 
-/// How many rows a further run could still send: pending, abandoned, or failed
-/// with a transient error and attempts left.
+/// How many rows a further run could still send: pending, claimed, or failed
+/// with a transient error and attempts left. A claim abandoned after its hand-off counts only when
+/// the campaign resends an unknown outcome (CRM-T380).
 ///
 /// # Errors
 ///
@@ -295,11 +337,16 @@ pub async fn retriable<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Resul
     Ok(sqlx::query_scalar!(
         "SELECT COUNT(*) AS \"n!\" FROM email_deliveries \
          WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
-           state IN ('pending', 'sending') \
+           state = 'pending' \
+           OR (state = 'sending' AND (updated_at >= now() - make_interval(mins => $3) \
+               OR error = $4 OR EXISTS (SELECT 1 FROM campaigns c \
+                  WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend'))) \
            OR (state = 'failed' AND attempts < $2 \
                AND (error IS NULL OR error NOT LIKE 'permanent:%')))",
         campaign_pid,
         MAX_ATTEMPTS,
+        ABANDONED_MINUTES,
+        NOT_YET_HANDED_OFF,
     )
     .fetch_one(db)
     .await?)

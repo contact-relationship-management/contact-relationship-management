@@ -73,6 +73,10 @@ subproject keeps a detailed changelog:
 
 ### Changed
 
+- A campaign says what happens to a message whose outcome is unknown, because its run was lost after handing the
+  message to the provider: `unknown_outcome` is `resend` (for a message that must reach the person) or
+  `do_not_resend` (a newsletter, say). A new campaign is `do_not_resend` unless it asks; campaigns that exist keep
+  `resend`, as before. Set when the campaign is created; not yet changeable, and not yet in the web UI (CRM-T380).
 - The `supply-chain` stage also audits the site's production dependencies and writes bills of materials for the
   matcher and the site (`sbom/matcher.cdx.json`, `sbom/site.cdx.json`); the mobile apps still have none (CRM-T404).
 - Markdown relative links are checked again (rumdl `MD057`), except in the three spec pages that link to sibling

@@ -3921,9 +3921,28 @@ Assessment, 2026-12-04:
       [personal-data inventory](compliance/personal-data-inventory.md) says it is kept; `erase` in
       `src/controllers/privacy.rs` (the uncommitted work of 2026-11-30) deletes it. Seen by reading both on 2026-12-04.
       Which is right is the owner's decision. (S)
-- [ ] CRM-T380 **Decide what a campaign does with an unknown outcome.** `deliveries::claim` takes a `sending` row up
+- [x] CRM-T380 **Decide what a campaign does with an unknown outcome.** `deliveries::claim` takes a `sending` row up
       again after ten minutes whatever happened to it, so a stopped run can mail a person twice. CRM-T366 chose not to
       resend for nurture steps; make the two agree, or record why they differ. The owner's decision. (S)
+      - **Decided by the owner 2026-12-13:** per campaign, because some campaigns must reach the person (medically
+      critical) and some are newsletters.
+      - **Done 2026-12-13:** `campaigns.unknown_outcome` is `resend` or `do_not_resend` (a check constraint), given on
+      `POST /api/campaigns` and returned with the campaign. A claim records that it has not reached the provider; the
+      hand-off (`deliveries::hold`) records that it has. A run first settles a `do_not_resend` campaign's claims
+      abandoned after the hand-off as failed (`deliveries::give_up_unknown`, counted as `unknown_not_resent` in the
+      `campaign_run` audit row); `claim` takes such a claim up only for a `resend` campaign, and `retriable` counts
+      it only then. A claim abandoned before the hand-off is sent in both. A new campaign defaults to `do_not_resend`,
+      agreeing with nurture (CRM-T366); the migration keeps existing campaigns on `resend`, which was checked on a
+      database migrated in two steps. Request test `an_unknown_outcome_is_sent_again_only_when_the_campaign_resends`
+      (recording sender): three claims lost, two after the hand-off; `do_not_resend` sends one and records two as
+      failed, `resend` sends three; it failed with each of three changes made one at a time (no settling, an ungated
+      claim, a hand-off that records nothing). The 38 email-delivery tests pass. **Not built:** changing the setting on
+      an existing campaign, and the web UI's form (CRM-T413). **Not tested:** a lost run in two live worker processes.
+- [ ] CRM-T413 **Choose a campaign's unknown-outcome rule in the web UI, and change it before a campaign runs.**
+      CRM-T380 added `unknown_outcome` on create only, and the campaign form does not offer it (nor the consent
+      purpose). Offer both on the form with a plain explanation of each choice, and allow a change while the campaign
+      is a draft or scheduled, audited. Existing campaigns are `resend` and can be moved to `do_not_resend` only this
+      way. (S)
 - [x] CRM-T381 **iOS keeps nothing from an earlier session.** The Android half of CRM-T342 has no iOS counterpart yet:
       check that sign-out and a change of settings drop the records on screen, and that a sign-in or request started
       before the change cannot set the token or fill a screen afterwards. By reading only: `SignInView` calls
@@ -3995,7 +4014,7 @@ Assessment, 2026-12-04:
       `jobs_ready 1`, `jobs_oldest_ready_seconds 900`. Prometheus 3.16.0, scraping that process with the example rules,
       fired `CrmJobsWaitingForReview` and `CrmJobsNotRunning` after their delays; the other three stayed inactive.
       Run by hand, not in the gate; no alert was routed anywhere (no Alertmanager).
-      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380).
+      - **Open:** nothing releases or clears a waiting job. CRM-T380 is decided (per campaign), so releasing one is engineering now.
 
 ### Defect audit of 2026-12-07
 
@@ -4176,7 +4195,7 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       - **Open:** the takeover itself (a claim aged past ten minutes while its run lives) is still shown through the
       model functions and a trigger, not with two live workers. A batch is still claimed whole; a claim is taken up
       after ten minutes without a hand-off or a settlement, so a send that takes longer than that, or a worker lost
-      after the provider accepted, can still mail twice (CRM-T380). Since 2026-12-11 a stale run cannot overwrite the
+      after the provider accepted, mails twice only for a campaign set to `resend` (CRM-T380, done 2026-12-13). Since 2026-12-11 a stale run cannot overwrite the
       consent basis noted on the row either (`note_claim_basis`, in the same test). The simulated sender does not hold before it settles; its settlement is refused the
       same way.
 - [x] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
@@ -4466,7 +4485,9 @@ below is open and keeps its own detail above; this list says what to pick up and
   including the consent basis, is done, and a real run that loses its claim before the hand-off or after the send is
   tested. Two runs at once are tested with the recording sender (one process), and two worker processes sending one
   campaign were run by hand on 2026-12-13 against a local SMTP sink (40 messages, none twice); a takeover with live
-  workers still waits on CRM-T380.
+  workers is the rest (CRM-T380 is decided: per campaign).
+- CRM-T413: the unknown-outcome rule (and the consent purpose) on the web UI's campaign form, and a change of it
+  before a campaign runs.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
@@ -4480,15 +4501,14 @@ below is open and keeps its own detail above; this list says what to pick up and
   example alert rules are tested with promtool and were fired by a real Prometheus against a running service
   (CRM-T384); and a campaign run handed to the queue is audited with its job in one transaction (CRM-T412, found by
   running separate server and worker processes, guarded since in `scripts/image-smoke.sh`). A full
-  `scripts/ci-check.sh all` on `8a2152c` passed every stage (coverage 97.43%).
+  `scripts/ci-check.sh all` on `8a2152c` passed every stage (coverage 97.43%). CRM-T380 as the owner decided it:
+  each campaign says whether an unknown outcome is sent again; the web UI and a later change are CRM-T413.
 - Done 2026-12-11: the demo layer counts days in UTC and says so, and the zone the service names is shown on every view
   that has one (CRM-T383). A full `scripts/ci-check.sh all` on `22a8fe7` passed every stage but `supply-chain`
   (`e2e` timed out starting its server at a load average of 242 and passed when run again alone, 239 tests).
 
 **Waiting on the owner:**
 
-- CRM-T380: resend, or never resend, a campaign delivery whose outcome is unknown. CRM-T395's rest and CRM-T384's
-  release of a waiting job follow from it.
 - CRM-T281: whether a person's own notifications are audited at each read; whether and how audit rows hold the
   reader's network address and user agent (a new column or table of staff addresses: its retention, whether the
   chain covers it, who reads it).

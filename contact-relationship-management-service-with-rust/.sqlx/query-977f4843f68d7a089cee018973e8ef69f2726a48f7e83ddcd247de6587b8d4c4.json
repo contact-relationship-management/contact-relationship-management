@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE campaigns SET status = 'running' WHERE id = $1 AND status = 'scheduled' AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction",
+  "query": "UPDATE campaigns SET status = $2 WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction, unknown_outcome",
   "describe": {
     "columns": [
       {
@@ -233,11 +233,23 @@
             "name": "consent_jurisdiction"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "unknown_outcome",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "unknown_outcome"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Int4",
+        "Varchar"
       ]
     },
     "nullable": [
@@ -261,8 +273,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "43e6bc0de31847f5d16b6d7d9b45546a68ffa26142f788ff1709d8241a8326bf"
+  "hash": "977f4843f68d7a089cee018973e8ef69f2726a48f7e83ddcd247de6587b8d4c4"
 }

@@ -19505,6 +19505,11 @@ export interface components {
              * @description The email template the message is made from (CRM-R36); then `subject` and `body` are absent.
              */
             template_pid: string | null;
+            /**
+             * @description What a delivery whose outcome is unknown gets (CRM-T380): `resend` sends it again,
+             *     `do_not_resend` records it as failed.
+             */
+            unknown_outcome: string;
             /** Format: int32 */
             unsubscribed: number;
             /** Format: date-time */
@@ -19585,6 +19590,12 @@ export interface components {
              * @default null
              */
             template_pid: string | null;
+            /**
+             * @description What a delivery whose outcome is unknown gets (CRM-T380): `resend`, for a message that must
+             *     reach the person, or `do_not_resend` (when absent), for one where a second copy does more harm.
+             * @default null
+             */
+            unknown_outcome: string | null;
         };
         /** @description The first row where the hash chain breaks. */
         ChainBreak: {

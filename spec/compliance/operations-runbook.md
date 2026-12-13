@@ -179,8 +179,10 @@ table owner, so keep the owner role out of day-to-day use.
   process with no queue reports `job_queue_counts_read 0` and zeros that mean nothing. A rising
   `jobs_oldest_ready_seconds` means no worker is running jobs. `GET /api/operations/jobs/waiting`
   (admin) lists what waits and since when. To send the campaign, queue it afresh with
-  `POST /api/campaigns/{pid}/run`: contacts already marked sent are not sent again, but one whose
-  delivery was in progress when the worker was lost may be (CRM-T380, undecided). Nothing in the
+  `POST /api/campaigns/{pid}/run`: contacts already marked sent are not sent again. One whose
+  delivery was handed to the provider when the worker was lost is sent again only if the campaign's
+  `unknown_outcome` is `resend`; otherwise it is recorded as failed and counted in the run's audit row
+  as `unknown_not_resent` (CRM-T380). Nothing in the
   service clears the waiting row.
 - **Example alert rules.** `contact-relationship-management-service-with-rust/config/prometheus-alerts.example.yml`
   holds Prometheus rules for the two items above, for ready jobs not being run, failed jobs and a process

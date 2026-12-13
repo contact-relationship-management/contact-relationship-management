@@ -406,7 +406,7 @@ async fn recheck_at_hand_off(
                             row_id,
                             "sending",
                             None,
-                            Some("handed to the provider; outcome not yet recorded"),
+                            Some(deliveries::HANDED_OFF),
                         )
                         .await?;
                         txn.commit().await?;

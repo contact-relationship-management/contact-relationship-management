@@ -37,4 +37,7 @@ pub struct Model {
     pub deleted_at: Option<DateTimeWithTimeZone>,
     /// The jurisdiction code whose consent profile applies to a recipient without one of their own (CRM-D21).
     pub consent_jurisdiction: Option<String>,
+    /// What a delivery whose outcome is unknown gets (CRM-T380): `resend` sends it again,
+    /// `do_not_resend` records it as failed.
+    pub unknown_outcome: String,
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE campaigns SET status = $2 WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction",
+  "query": "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL AND pid = $1",
   "describe": {
     "columns": [
       {
@@ -233,12 +233,22 @@
             "name": "consent_jurisdiction"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "unknown_outcome",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "unknown_outcome"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int4",
-        "Varchar"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -262,8 +272,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "1bc8903fa29c18d923d863f1c6c50cf3f48a70ac75fae3ff31b038f6c7d3dcaf"
+  "hash": "6e1a3cefc9f87d827f7fb49683316c841d38c021a767f9f83bf09ce3b8e29292"
 }

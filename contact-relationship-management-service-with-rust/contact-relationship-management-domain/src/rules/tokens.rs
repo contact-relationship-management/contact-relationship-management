@@ -41,6 +41,14 @@ pub const LEAD_STATUSES: &[&str] = &["new", "contacted", "qualified", "converted
 /// Campaign statuses (lifecycle in [`crate::rules::lifecycle`]).
 pub const CAMPAIGN_STATUSES: &[&str] = &["draft", "scheduled", "running", "completed", "cancelled"];
 
+/// What a campaign does with a delivery whose outcome is unknown (CRM-T380): send it again, for a
+/// message that must reach the person, or record it as failed, for one where a second copy does more
+/// harm than none.
+pub const UNKNOWN_OUTCOMES: &[&str] = &["resend", "do_not_resend"];
+
+/// The unknown-outcome rule of a campaign that does not name one: at most once, as a nurture step.
+pub const DEFAULT_UNKNOWN_OUTCOME: &str = "do_not_resend";
+
 /// Nurture enrolment statuses.
 pub const ENROLLMENT_STATUSES: &[&str] = &["active", "completed", "exited"];
 

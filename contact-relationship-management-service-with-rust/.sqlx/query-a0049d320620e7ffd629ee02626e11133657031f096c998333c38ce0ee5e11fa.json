@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries d SET state = 'failed', error = $3, updated_at = now() FROM campaigns c WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'do_not_resend' AND d.campaign_pid = $1 AND d.superseded_by_merge_pid IS NULL AND d.state = 'sending' AND d.updated_at < now() - make_interval(mins => $2) AND d.error IS DISTINCT FROM $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Varchar",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0049d320620e7ffd629ee02626e11133657031f096c998333c38ce0ee5e11fa"
+}

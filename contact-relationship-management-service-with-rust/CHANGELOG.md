@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `campaigns.unknown_outcome` (`resend` or `do_not_resend`), given on `POST /api/campaigns` and returned with every campaign: whether a delivery handed to the provider by a run that was then lost is sent again. `do_not_resend` settles it as failed, counted as `unknown_not_resent` in the run's `campaign_run` audit row. New campaigns default to `do_not_resend`; the migration keeps existing ones on `resend` (CRM-T380).
 - `config/prometheus-alerts.example.yml`: example Prometheus alert rules for a change without an audit row, jobs waiting for a person, ready jobs not being run, failed jobs and a process not reading the queue. A unit test holds each metric they name to the registry; they were not loaded into a Prometheus.
 - `/metrics.prom` has `writes_without_audit_total`: changes under `/api` that succeeded without an audit row, on a route not listed as making none. Anything but zero is a defect; the log names the route (CRM-T343). With `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`, which is for tests, such a change is answered `500` after it has committed.
 - Twelve reads about one record write an audit row on that record, and answer `500` if it cannot be written: an account's `clv` and `partnerships`, a campaign's `deliveries` and `funnel`, a contact's `consents`, one lead, contact or account import, a deal's quota split and clawbacks, a webhook subscription's `deliveries` and a workflow's `runs` (CRM-R104, CRM-T281).

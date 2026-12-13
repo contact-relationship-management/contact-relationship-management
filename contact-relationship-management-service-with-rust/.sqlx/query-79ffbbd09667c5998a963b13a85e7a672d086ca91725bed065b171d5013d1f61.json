@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction FROM campaigns WHERE deleted_at IS NULL AND pid = $1",
+  "query": "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL AND pid = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -233,6 +233,17 @@
             "name": "consent_jurisdiction"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "unknown_outcome",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "unknown_outcome"
+          }
+        }
       }
     ],
     "parameters": {
@@ -261,8 +272,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "54b1eba854ca272d643c0faac3c008c88044815aea1c6449ad4d0f0b5e91f96b"
+  "hash": "79ffbbd09667c5998a963b13a85e7a672d086ca91725bed065b171d5013d1f61"
 }

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"n!\" FROM email_deliveries WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( state = 'pending' OR (state = 'sending' AND (updated_at >= now() - make_interval(mins => $3) OR error = $4 OR EXISTS (SELECT 1 FROM campaigns c WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend'))) OR (state = 'failed' AND attempts < $2 AND (error IS NULL OR error NOT LIKE 'permanent:%')))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6467f5c8224d5da1002282edfb0e63d817ca90af414ecae971d7d0033f7a73ea"
+}

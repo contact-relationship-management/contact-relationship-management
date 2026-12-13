@@ -436,6 +436,15 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         let campaign = Uuid::new_v4();
         let contact = Uuid::new_v4();
         let pool = contact_relationship_management::db::pool(&ctx);
+        // Only a campaign that resends an unknown outcome takes a handed-off claim up (CRM-T380).
+        sqlx::query(
+            "INSERT INTO campaigns (pid, kind, name, status, currency, unknown_outcome) \
+             VALUES ($1, 'email', 'Takeover', 'running', 'GBP', 'resend')",
+        )
+        .bind(campaign)
+        .execute(pool)
+        .await
+        .unwrap();
         deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &[contact])
             .await
             .unwrap();
@@ -2653,6 +2662,161 @@ async fn held_nurture_enrolments_do_not_starve_later_recipients() {
             recorder.sent().iter().any(|m| m.to == "c1@example.test"),
             "contact 1 must resume once address is supplied"
         );
+    })
+    .await;
+}
+
+/// CRM-T380: a delivery whose run was lost at or after the hand-off has an unknown outcome. A
+/// campaign that must reach the person (`resend`) sends it again; one where a second copy does more
+/// harm (`do_not_resend`, the default) records it as failed and sends nothing. A claim lost before
+/// the hand-off was never sent, and goes in both.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut people = Vec::new();
+        for name in ["Ada", "Grace", "Mary"] {
+            let pid = seed_contact!(&request, name).await;
+            give_address!(
+                &request,
+                pid,
+                &format!("{}@example.test", name.to_lowercase())
+            );
+            people.push(Uuid::parse_str(&pid).unwrap());
+        }
+        let segment: Value = request
+            .post("/api/segments")
+            .json(&json!({ "name": "Everyone", "filter": {} }))
+            .await
+            .json();
+
+        // The rule is checked, and a campaign that names none does not resend.
+        let refused = request
+            .post("/api/campaigns")
+            .json(&json!({ "name": "Odd", "currency": "GBP", "unknown_outcome": "sometimes" }))
+            .await;
+        refused.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+        let plain: Value = request
+            .post("/api/campaigns")
+            .json(&json!({ "name": "Plain", "currency": "GBP" }))
+            .await
+            .json();
+        let listed: Value = request.get("/api/campaigns").await.json();
+        let plain_row = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["pid"] == plain["pid"])
+            .unwrap();
+        assert_eq!(plain_row["unknown_outcome"], "do_not_resend", "{plain_row}");
+
+        for (rule, expect_sent) in [("do_not_resend", 1_usize), ("resend", 3_usize)] {
+            let made: Value = request
+                .post("/api/campaigns")
+                .json(&json!({
+                    "name": format!("Reminder {rule}"),
+                    "currency": "GBP",
+                    "segment_pid": segment["pid"],
+                    "subject": "Your appointment",
+                    "body": "Please confirm.",
+                    "unknown_outcome": rule,
+                }))
+                .await
+                .json();
+            let pid = made["pid"].as_str().unwrap().to_string();
+            let campaign = Uuid::parse_str(&pid).unwrap();
+            request
+                .post(&format!("/api/campaigns/{pid}/status"))
+                .json(&json!({ "to": "scheduled" }))
+                .await
+                .assert_status_ok();
+
+            // A run claims all three, hands Ada's and Grace's messages to the provider, and is
+            // lost before it settles any; Mary's claim is lost before its hand-off.
+            deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &people)
+                .await
+                .unwrap();
+            let claims = deliveries::claim(pool, campaign, 10).await.unwrap();
+            assert_eq!(claims.len(), 3);
+            for claim in claims.iter().filter(|c| c.contact_pid != people[2]) {
+                assert!(deliveries::hold(pool, claim).await.unwrap());
+            }
+            sqlx::query(
+                "UPDATE email_deliveries SET updated_at = now() - interval '11 minutes' \
+                 WHERE campaign_pid = $1",
+            )
+            .bind(campaign)
+            .execute(pool)
+            .await
+            .unwrap();
+            let remaining = deliveries::retriable(pool, campaign).await.unwrap();
+            assert_eq!(remaining, if rule == "resend" { 3 } else { 1 }, "{rule}");
+            if rule == "do_not_resend" {
+                // A claim takes up only the delivery lost before its hand-off; give it back.
+                let again = deliveries::claim(pool, campaign, 10).await.unwrap();
+                assert_eq!(again.len(), 1, "{again:?}");
+                assert_eq!(again[0].contact_pid, people[2]);
+                deliveries::release(pool, &again).await.unwrap();
+            }
+
+            let before = recorder.sent().len();
+            let run = request.post(&format!("/api/campaigns/{pid}/run")).await;
+            assert!(run.status_code().is_success(), "{rule}: {}", run.text());
+            let sent: Vec<String> = recorder.sent()[before..]
+                .iter()
+                .map(|m| m.to.clone())
+                .collect();
+            assert_eq!(sent.len(), expect_sent, "{rule}: {sent:?}");
+            assert!(
+                sent.contains(&"mary@example.test".to_string()),
+                "{rule}: {sent:?}"
+            );
+
+            let states: Vec<(String, Option<String>)> = sqlx::query_as(
+                "SELECT state, error FROM email_deliveries WHERE campaign_pid = $1 \
+                 AND contact_pid <> $2 ORDER BY id",
+            )
+            .bind(campaign)
+            .bind(people[2])
+            .fetch_all(pool)
+            .await
+            .unwrap();
+            let audits: Value = request.get(&format!("/api/audits/{pid}")).await.json();
+            let run_row = audits
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["action"] == "campaign_run")
+                .unwrap()
+                .clone();
+            let status: String = sqlx::query_scalar("SELECT status FROM campaigns WHERE pid = $1")
+                .bind(campaign)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            assert_eq!(status, "completed", "{rule}");
+            if rule == "resend" {
+                assert!(states.iter().all(|(s, _)| s == "sent"), "{states:?}");
+                assert_eq!(run_row["snapshot"]["unknown_not_resent"], 0, "{run_row}");
+            } else {
+                for (state, error) in &states {
+                    assert_eq!(state, "failed");
+                    assert_eq!(error.as_deref(), Some(deliveries::UNKNOWN_NOT_RESENT));
+                }
+                assert_eq!(run_row["snapshot"]["unknown_not_resent"], 2, "{run_row}");
+                // A further run finds nothing to send: the outcome stays unknown, not retried.
+                assert_eq!(deliveries::retriable(pool, campaign).await.unwrap(), 0);
+                assert!(
+                    deliveries::claim(pool, campaign, 10)
+                        .await
+                        .unwrap()
+                        .is_empty()
+                );
+            }
+        }
     })
     .await;
 }

@@ -53,6 +53,10 @@ pub(crate) struct CampaignPayload {
     /// granted *that* purpose are sent to (CRM-R29).
     #[serde(default)]
     purpose: Option<String>,
+    /// What a delivery whose outcome is unknown gets (CRM-T380): `resend`, for a message that must
+    /// reach the person, or `do_not_resend` (when absent), for one where a second copy does more harm.
+    #[serde(default)]
+    unknown_outcome: Option<String>,
 }
 
 /// Longest campaign message body accepted.
@@ -73,6 +77,11 @@ pub(super) async fn create_campaign(
     problems.require_text("name", &payload.name);
     problems.currency("currency", &payload.currency);
     problems.token_opt("purpose", tokens::PURPOSES, payload.purpose.as_deref());
+    problems.token_opt(
+        "unknown_outcome",
+        tokens::UNKNOWN_OUTCOMES,
+        payload.unknown_outcome.as_deref(),
+    );
     if payload.kind != "email" {
         problems.push("kind must be email (v1)".to_string());
     }
@@ -113,7 +122,8 @@ pub(super) async fn create_campaign(
     sqlx::query!(
         "INSERT INTO campaigns (pid, kind, purpose, name, status, cost_minor, currency, \
          segment_pid, recipients, delivered, opened, clicked, unsubscribed, subject, body, \
-         template_pid) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, 0, 0, 0, 0, 0, $8, $9, $10)",
+         template_pid, unknown_outcome) \
+         VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, 0, 0, 0, 0, 0, $8, $9, $10, $11)",
         pid,
         payload.kind,
         payload
@@ -127,6 +137,10 @@ pub(super) async fn create_campaign(
         payload.subject,
         payload.body,
         payload.template_pid,
+        payload
+            .unknown_outcome
+            .as_deref()
+            .unwrap_or(tokens::DEFAULT_UNKNOWN_OUTCOME),
     )
     .execute(&mut *txn)
     .await?;
@@ -185,7 +199,7 @@ pub(super) async fn campaign_status(
         "UPDATE campaigns SET status = $2 WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
             segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
             \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-            consent_jurisdiction",
+            consent_jurisdiction, unknown_outcome",
         campaign.id,
         payload.to,
     )
@@ -702,7 +716,7 @@ pub(super) async fn run_batch(
             AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
             segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
             \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-            consent_jurisdiction",
+            consent_jurisdiction, unknown_outcome",
             campaign.id,
         )
         .fetch_optional(pool)
@@ -722,6 +736,7 @@ pub(super) async fn run_batch(
     } else {
         i64::from(i32::MAX)
     };
+    let unknown_not_resent = settle_unknown(pool, campaign_pid).await?;
     let claimed = deliveries::claim(pool, campaign_pid, limit).await?;
     let mut outcome = RunOutcome::default();
     let run = Run {
@@ -759,7 +774,7 @@ pub(super) async fn run_batch(
             Some(serde_json::json!({
                 "sent": outcome.sent, "failed": outcome.failed,
                 "no_address": outcome.no_address, "suppressed": outcome.suppressed,
-                "remaining": remaining,
+                "remaining": remaining, "unknown_not_resent": unknown_not_resent,
             })),
         )
         .await?;
@@ -771,6 +786,20 @@ pub(super) async fn run_batch(
         && row.status == "running"
         && deliveries::pending(pool, campaign_pid).await? > 0;
     Ok((row, more))
+}
+
+/// Settle, before a batch is claimed, the deliveries whose outcome is unknown when the campaign does not
+/// resend them (CRM-T380). Returns how many; a warning names them.
+async fn settle_unknown(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<u64> {
+    let given_up = deliveries::give_up_unknown(pool, campaign_pid).await?;
+    if given_up > 0 {
+        tracing::warn!(
+            campaign = %campaign_pid,
+            deliveries = given_up,
+            "deliveries with an unknown outcome recorded as failed, not sent again"
+        );
+    }
+    Ok(given_up)
 }
 
 /// The closing update of one batch: the recipients so far and, when nothing is left to send and
@@ -811,7 +840,7 @@ async fn close_batch(
             WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
             segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
             \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-            consent_jurisdiction",
+            consent_jurisdiction, unknown_outcome",
         campaign.id,
         recipients,
         done,

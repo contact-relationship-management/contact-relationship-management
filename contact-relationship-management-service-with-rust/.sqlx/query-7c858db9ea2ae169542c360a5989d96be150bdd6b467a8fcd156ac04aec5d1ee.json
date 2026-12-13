@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, updated_at = now() WHERE id IN ( SELECT id FROM email_deliveries WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( state IN ('pending', 'no_address', 'suppressed') OR (state = 'failed' AND attempts < $3 AND (error IS NULL OR error NOT LIKE 'permanent:%')) OR (state = 'sending' AND updated_at < now() - make_interval(mins => $4))) ORDER BY (state = 'pending') DESC, id LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING id, contact_pid, attempts AS attempt",
+  "query": "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, error = $5, updated_at = now() WHERE id IN ( SELECT id FROM email_deliveries WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( state IN ('pending', 'no_address', 'suppressed') OR (state = 'failed' AND attempts < $3 AND (error IS NULL OR error NOT LIKE 'permanent:%')) OR (state = 'sending' AND updated_at < now() - make_interval(mins => $4) AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) ORDER BY (state = 'pending') DESC, id LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING id, contact_pid, attempts AS attempt",
   "describe": {
     "columns": [
       {
@@ -42,7 +42,8 @@
         "Uuid",
         "Int8",
         "Int4",
-        "Int4"
+        "Int4",
+        "Text"
       ]
     },
     "nullable": [
@@ -51,5 +52,5 @@
       false
     ]
   },
-  "hash": "067aca26812d0aadc5e322e38d61f1c7cee9a64c32da2af7a10b91d3050dec41"
+  "hash": "7c858db9ea2ae169542c360a5989d96be150bdd6b467a8fcd156ac04aec5d1ee"
 }

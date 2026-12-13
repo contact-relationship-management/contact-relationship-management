@@ -161,8 +161,17 @@ themselves.*
   before the hand-off is taken up again. One abandoned at or after the hand-off
   has an unknown outcome: it is recorded as failed, **not sent again**, and the
   enrolment moves to its next step with no touch recorded. An attempt that has
-  lost its claim sends nothing. A campaign differs: it sends an abandoned
-  delivery again (CRM-T380). Its claim is the row's attempt number: a run hands
+  lost its claim sends nothing. A campaign chooses (CRM-T380): its
+  `unknown_outcome` is `resend`, for a message that must reach the person (a
+  recall, a test result to collect), or `do_not_resend`, for one where a second
+  copy does more harm than none (a newsletter). A campaign created without one
+  is `do_not_resend`, as a nurture step is; a campaign that existed before the
+  setting keeps `resend`, the behaviour it was made under. A run settles a
+  `do_not_resend` campaign's unknown outcomes as failed (`permanent: outcome
+  unknown …`) before it claims, and counts them in its `campaign_run` audit row
+  (`unknown_not_resent`); a `resend` campaign's are claimed and sent again. A
+  claim abandoned before the hand-off is sent in both. The setting is given when
+  the campaign is created and cannot yet be changed. Its claim is the row's attempt number: a run hands
   a message to the provider, settles the row or releases it only while it holds
   the latest attempt, and the ten minutes run from the hand-off, not from when
   the batch was claimed (CRM-T395).

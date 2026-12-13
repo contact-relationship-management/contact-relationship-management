@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE campaigns SET recipients = $2, status = CASE WHEN $3 THEN 'completed' ELSE status END, delivered = CASE WHEN $4 THEN $2 ELSE delivered END, opened = CASE WHEN $4 THEN $5 ELSE opened END, clicked = CASE WHEN $4 THEN $6 ELSE clicked END WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction",
+  "query": "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -233,17 +233,21 @@
             "name": "consent_jurisdiction"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "unknown_outcome",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "unknown_outcome"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Int4",
-        "Int4",
-        "Bool",
-        "Bool",
-        "Int4",
-        "Int4"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -266,8 +270,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "1f38cea2b3fd7700c9d2bf03172c099443ec6c2fcd392928abda23f34c98ad05"
+  "hash": "191444edbf6f4727a55695d981b12d655d7067ea7069df8de697daaeb29fee37"
 }

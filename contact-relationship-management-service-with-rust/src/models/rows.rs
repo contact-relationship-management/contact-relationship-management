@@ -1034,7 +1034,7 @@ pub async fn campaign<'e>(
         "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
         segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
         \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-        consent_jurisdiction FROM campaigns WHERE deleted_at IS NULL AND pid = $1",
+        consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL AND pid = $1",
         pid,
     )
     .fetch_optional(db)
@@ -1055,7 +1055,7 @@ pub async fn campaign_for_update<'e>(
         "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
         segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
         \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-        consent_jurisdiction FROM campaigns WHERE deleted_at IS NULL AND pid = $1 FOR UPDATE",
+        consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL AND pid = $1 FOR UPDATE",
         pid,
     )
     .fetch_optional(db)
@@ -1073,7 +1073,7 @@ pub async fn campaigns<'e>(db: impl PgExecutor<'e>) -> Result<Vec<campaigns::Mod
         "SELECT created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
         segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
         \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-        consent_jurisdiction FROM campaigns WHERE deleted_at IS NULL ORDER BY id",
+        consent_jurisdiction, unknown_outcome FROM campaigns WHERE deleted_at IS NULL ORDER BY id",
     )
     .fetch_all(db)
     .await
