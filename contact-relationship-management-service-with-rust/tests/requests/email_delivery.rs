@@ -2619,3 +2619,53 @@ async fn held_nurture_enrolments_do_not_starve_later_recipients() {
     })
     .await;
 }
+
+/// CRM-T395, with two real runs at once: two requests run the same campaign together, with the
+/// recording sender. Each recipient gets one message and one touch, whichever run sent it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_runs_at_once_send_each_message_once() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut addresses = Vec::new();
+        let mut people = Vec::new();
+        for name in ["Ada", "Grace", "Mary", "Radia", "Joan", "Hedy"] {
+            let pid = seed_contact!(&request, name).await;
+            let address = format!("{}@example.test", name.to_lowercase());
+            give_address!(&request, pid, &address);
+            addresses.push(address);
+            people.push(pid);
+        }
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let path = format!("/api/campaigns/{campaign}/run");
+        let (a, b) = tokio::join!(request.post(&path), request.post(&path));
+        assert!(a.status_code().is_success(), "{}", a.text());
+        assert!(b.status_code().is_success(), "{}", b.text());
+        let mut sent: Vec<String> = recorder.sent().iter().map(|m| m.to.clone()).collect();
+        sent.sort();
+        addresses.sort();
+        assert_eq!(sent, addresses, "each recipient once, none twice");
+        for pid in &people {
+            let touches: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM activities WHERE subject_pid = $1::uuid \
+                 AND summary LIKE '%Autumn news%'",
+            )
+            .bind(pid)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(touches, 1, "one touch for {pid}");
+        }
+        let sent_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM email_deliveries WHERE campaign_pid = $1::uuid AND state = 'sent'",
+        )
+        .bind(&campaign)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(sent_rows, 6);
+    })
+    .await;
+}

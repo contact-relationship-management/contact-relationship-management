@@ -4158,8 +4158,12 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       logs it and writes nothing, no touch included. Request test `a_claim_taken_over_by_a_later_run_cannot_send_or_settle`:
       an aged claim is taken up by a second claim; the first can no longer hold, settle or release, and the second
       settles once.
-      - **Open:** the test drives the model functions, not two workers with the recording sender, so "one provider
-      call, one touch" is argued from the code, not observed. A batch is still claimed whole; a claim is taken up
+      - **2026-12-13:** `two_runs_at_once_send_each_message_once` runs one campaign twice at once with the recording
+      sender: six recipients, six messages, one touch each, six rows `sent` (passed three times in a row). The test
+      app's pool has one connection, so the two runs take turns statement by statement rather than in parallel;
+      two processes with their own pools were not run.
+      - **Open:** the takeover itself (a claim aged past ten minutes while its run lives) is still shown through the
+      model functions and a trigger, not with two live workers. A batch is still claimed whole; a claim is taken up
       after ten minutes without a hand-off or a settlement, so a send that takes longer than that, or a worker lost
       after the provider accepted, can still mail twice (CRM-T380). Since 2026-12-11 a stale run cannot overwrite the
       consent basis noted on the row either (`note_claim_basis`, in the same test). The simulated sender does not hold before it settles; its settlement is refused the
