@@ -517,3 +517,69 @@ async fn the_lead_pool_and_the_per_row_limit_say_when_they_cut_off() {
     })
     .await;
 }
+
+/// CRM-T331: the time a 500-row preview takes with every pool full (5,001 contacts, 2,001 leads), in
+/// process against PostgreSQL, for `BENCHMARKS.md`. It checks what the preview answers and prints
+/// the times; it asserts none, as a time depends on the machine. Common names: 30 given names and
+/// 30 family names, so each word is shared by about 170 contacts and 70 leads, and a row's two words
+/// together already reach the 200-candidate cap. Worst case: every row shares one word with half the
+/// contacts, so each row is compared with the cap on a single word.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_full_size_preview_is_timed() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let given = "ARRAY['Ada','Alan','Grace','Mary','Dorothy','Katherine','Edsger','Barbara','Donald','Frances',\
+            'John','Margaret','Niklaus','Radia','Tim','Vint','Whitfield','Hedy','Annie','Evelyn','Joan','Karen',\
+            'Lynn','Martha','Ruth','Sophie','Susan','Wendy','Yvonne','Zoe']";
+        let family = "ARRAY['Lovelace','Turing','Hopper','Jackson','Vaughan','Johnson','Dijkstra','Liskov','Knuth',\
+            'Allen','Backus','Hamilton','Wirth','Perlman','Lee','Cerf','Diffie','Lamarr','Easley','Boyd','Clarke',\
+            'Jones','Conway','Rogers','Teitelbaum','Wilson','Kare','Hall','Rosen','Stone']";
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+             SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+             ({given})[1 + n % 30] || ' ' || ({family})[1 + (n / 30) % 30], 'active', 'email', 'unknown' \
+             FROM generate_series(1, 5001) n"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO leads (pid, source, display_name, status) \
+             SELECT gen_random_uuid(), 'import', ({given})[1 + (n * 7) % 30] || ' ' || ({family})[1 + n % 30], 'new' \
+             FROM generate_series(1, 2001) n"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        let givens = ["Ada", "Grace", "Mary", "Radia", "Joan", "Hedy", "Alan", "Tim", "Vint", "Zoe"];
+        let families = ["Hopper", "Turing", "Lee", "Knuth", "Wirth", "Kare", "Stone", "Hall", "Boyd", "Cerf"];
+        let common: String = (0..500)
+            .map(|i| format!("{} {}\n", givens[i % 10], families[(i / 10) % 10]))
+            .collect();
+        sqlx::query("UPDATE contacts SET display_name = display_name || ' Worst' WHERE id % 2 = 0")
+            .execute(pool)
+            .await
+            .unwrap();
+        let worst: String = (0..500).map(|i| format!("Worst Case{i}\n")).collect();
+        for (label, rows) in [("common names", common), ("worst case", worst)] {
+            let csv = format!("Full Name\n{rows}");
+            let mut times = Vec::new();
+            for _ in 0..5 {
+                let started = std::time::Instant::now();
+                let answer: Value = request
+                    .post("/api/lead-imports/preview")
+                    .json(&json!({ "csv": csv, "mapping": { "display_name": "Full Name" } }))
+                    .await
+                    .json();
+                times.push(started.elapsed().as_millis());
+                assert_eq!(answer["rows"], 500, "{label}");
+                assert_eq!(answer["duplicates_partial"], true, "both pools are past their size");
+            }
+            times.sort_unstable();
+            println!("preview of 500 rows, {label}: ms {times:?} (median {})", times[2]);
+        }
+    })
+    .await;
+}

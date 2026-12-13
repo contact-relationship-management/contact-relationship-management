@@ -3498,6 +3498,9 @@ complete the ordinary production privacy, access and operational checks.
       pool is not found and both previews say partial. **2026-12-13:** the lead pool (the newest 2,000), the account pool
       (the oldest 5,000) and the per-row limit (200 candidates sharing a word) each have a request test at the limit
       (complete, the record found) and one past it (partial; for the pools, the record left out is not found).
+      A 500-row preview at full pools took a median of 68 ms (common names) and 80 ms (a word shared with half the
+      contacts), in process, release build ([BENCHMARKS.md](../BENCHMARKS.md)). Recall on labelled pairs, a
+      restricted role and a slow identity service remain unmeasured.
       **2026-12-13:** a browser test (`tests/e2e/import-partial.spec.ts`) shows the warning on the lead, contact and
       account import pages when the preview answers `duplicates_partial: true`, and no warning when it answers `false`,
       over a stubbed API; the three warning cases failed with the warning taken out of the pages. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted

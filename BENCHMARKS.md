@@ -350,6 +350,23 @@ millisecond or two here, because the demo data is in memory: with a real service
   this machine, not a phone; demo data in the UI's server, not the service; the transfer sizes are
   uncompressed, which a deployment behind a compressing proxy would cut; three cold runs a page.
 
+## Import preview at full pools (CRM-T331)
+
+`a_full_size_preview_is_timed` (`tests/requests/lead_imports.rs`) at `b16c0d6` plus that test: a 500-row lead-import
+preview with every pool past its size (5,001 contacts and 2,001 leads, synthetic), so each preview answers
+`duplicates_partial` and each row is compared with the 200-candidate cap. In process through the request-test
+harness (no HTTP socket, sign-in off), release build, against PostgreSQL 19 in the Podman VM, on an Apple M4 Max
+(16 cores, 128 GiB) with a load average of 12 to 20 from other work. Five previews each:
+
+| Names | ms, five runs | median ms |
+| --- | --- | --- |
+| common names (30 given, 30 family) | 67, 67, 68, 69, 88 | 68 |
+| one word shared with half the contacts | 78, 80, 80, 81, 82 | 80 |
+
+`cargo test --release --features keycloak --test main -- --ignored --nocapture a_full_size_preview_is_timed`
+with `DB_URL` set. Not measured: through HTTP, with sign-in on and a restricted role (whose access check runs on
+every contact in the pool), with a slow identity service, or the contact and account import previews.
+
 ## Not yet measured
 
 - Request latency against a database of realistic size (tens of thousands of contacts). The demo
