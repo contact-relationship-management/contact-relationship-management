@@ -471,3 +471,45 @@ async fn a_write_naming_an_account_being_removed_is_refused() {
     })
     .await;
 }
+
+/// CRM-T331: an account import's preview compares the oldest 5,000 accounts and says when there
+/// were more; an account past the pool is not found.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_account_pool_says_when_it_cuts_off() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let preview = |name: &'static str| {
+            request
+                .post("/api/account-imports/preview")
+                .json(&json!({ "csv": format!("Company\n{name}\n"), "mapping": { "display_name": "Company" } }))
+        };
+        let accounts = |names: &'static str, from: i32, to: i32| {
+            sqlx::query(
+                "INSERT INTO accounts (pid, organization_ref, display_name, tier) \
+                 SELECT gen_random_uuid(), 'organization:' || gen_random_uuid(), \
+                 CASE WHEN $1 = '' THEN 'Filler ' || n ELSE $1 END, 'prospect' \
+                 FROM generate_series($2, $3) n",
+            )
+            .bind(names)
+            .bind(from)
+            .bind(to)
+            .execute(pool)
+        };
+        // The oldest, then 4,999 more: exactly the pool.
+        accounts("Early Ltd", 1, 1).await.unwrap();
+        accounts("", 1, 4999).await.unwrap();
+        let within: Value = preview("Early Ltd").await.json();
+        assert_eq!(within["duplicates_partial"], false, "{within}");
+        assert_eq!(within["likely_duplicates"], 1, "{within}");
+        // One more, the newest: past the pool, so not found, and the preview says so.
+        accounts("Late Ltd", 1, 1).await.unwrap();
+        let beyond: Value = preview("Late Ltd").await.json();
+        assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
+        assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
+        let early: Value = preview("Early Ltd").await.json();
+        assert_eq!(early["likely_duplicates"], 1, "the oldest is still compared: {early}");
+    })
+    .await;
+}

@@ -3495,7 +3495,9 @@ complete the ordinary production privacy, access and operational checks.
       await speaker review. Recall and latency on a large restricted dataset remain unmeasured.
       **2026-12-05, import previews (CRM-R34, CRM-R43).** They cut their pools off without saying; each now answers
       `duplicates_partial` and the two import pages warn. A request test seeds 5,001 contacts: the contact past the
-      pool is not found and both previews say partial. Not tested: the lead, account and per-row limits.
+      pool is not found and both previews say partial. **2026-12-13:** the lead pool (the newest 2,000), the account pool
+      (the oldest 5,000) and the per-row limit (200 candidates sharing a word) each have a request test at the limit
+      (complete, the record found) and one past it (partial; for the pools, the record left out is not found).
       **2026-12-13:** a browser test (`tests/e2e/import-partial.spec.ts`) shows the warning on the lead, contact and
       account import pages when the preview answers `duplicates_partial: true`, and no warning when it answers `false`,
       over a stubbed API; the three warning cases failed with the warning taken out of the pages. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted

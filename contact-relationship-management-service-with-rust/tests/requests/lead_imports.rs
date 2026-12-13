@@ -454,3 +454,66 @@ async fn a_note_and_an_undo_on_one_lead_take_turns() {
     })
     .await;
 }
+
+/// CRM-T331: the lead pool (the newest 2,000) and the per-row limit (200 candidates sharing a word of
+/// the name) each say so when they cut the search off, and only then.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_lead_pool_and_the_per_row_limit_say_when_they_cut_off() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let preview = |name: &'static str| {
+            request
+                .post("/api/lead-imports/preview")
+                .json(&json!({ "csv": format!("Full Name\n{name}\n"), "mapping": { "display_name": "Full Name" } }))
+        };
+        let leads = |from: i32, to: i32| {
+            sqlx::query(
+                "INSERT INTO leads (pid, source, display_name, status) \
+                 SELECT gen_random_uuid(), 'import', 'Filler' || n, 'new' FROM generate_series($1, $2) n",
+            )
+            .bind(from)
+            .bind(to)
+            .execute(pool)
+        };
+        // The oldest lead, then 1,999 newer: exactly the pool, so she is compared and nothing is cut.
+        sqlx::query(
+            "INSERT INTO leads (pid, source, display_name, status) \
+             VALUES (gen_random_uuid(), 'import', 'Mary Jackson', 'new')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        leads(1, 1999).await.unwrap();
+        let within: Value = preview("Mary Jackson").await.json();
+        assert_eq!(within["duplicates_partial"], false, "{within}");
+        assert_eq!(within["likely_duplicates"], 1, "{within}");
+        // One more, newer: the oldest falls out of the pool, and the preview says it was cut off.
+        leads(2000, 2000).await.unwrap();
+        let beyond: Value = preview("Mary Jackson").await.json();
+        assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
+        assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
+
+        // The per-row limit, on contacts, well inside their pool: 200 sharing a word is complete,
+        // 201 is not.
+        sqlx::query("DELETE FROM leads").execute(pool).await.unwrap();
+        let contacts = |from: i32, to: i32| {
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+                 marketing_consent) SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+                 'Hopper ' || n, 'active', 'email', 'unknown' FROM generate_series($1, $2) n",
+            )
+            .bind(from)
+            .bind(to)
+            .execute(pool)
+        };
+        contacts(1, 200).await.unwrap();
+        let full: Value = preview("Grace Hopper").await.json();
+        assert_eq!(full["duplicates_partial"], false, "{full}");
+        contacts(201, 201).await.unwrap();
+        let cut: Value = preview("Grace Hopper").await.json();
+        assert_eq!(cut["duplicates_partial"], true, "{cut}");
+    })
+    .await;
+}
