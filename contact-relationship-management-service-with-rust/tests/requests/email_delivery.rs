@@ -1971,6 +1971,43 @@ async fn a_job_waiting_for_review_shows_on_the_metrics() {
         assert!(jobs[0].get("args").is_none());
         assert!(jobs[0]["waiting_since"].as_str().unwrap().ends_with('Z'));
 
+        // Past 200 the list stops at the 200 that have waited longest and says it was cut off.
+        sqlx::query(
+            "INSERT INTO axa_queue (id, name, args, status, error, updated_at) \
+             SELECT gen_random_uuid(), 'CampaignSendWorker', '{}', 'needs_review', 'later', \
+                    now() + make_interval(secs => n) FROM generate_series(1, 200) AS n",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        assert_eq!(listed["truncated"], true, "201 wait");
+        let jobs = listed["jobs"].as_array().unwrap();
+        assert_eq!(jobs.len(), 200);
+        assert_eq!(jobs[0]["reason"], "abandoned by its worker", "oldest first");
+        sqlx::query("DELETE FROM axa_queue WHERE error = 'later' AND updated_at = (SELECT max(updated_at) FROM axa_queue)")
+            .execute(pool)
+            .await
+            .unwrap();
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        assert_eq!(listed["truncated"], false, "exactly 200 wait");
+        assert_eq!(listed["jobs"].as_array().unwrap().len(), 200);
+
+        // A database whose queue table does not exist says the list was not read, rather than
+        // that nothing waits.
+        sqlx::query("ALTER TABLE axa_queue RENAME TO axa_queue_aside")
+            .execute(pool)
+            .await
+            .unwrap();
+        let listed = request.get("/api/operations/jobs/waiting").await;
+        sqlx::query("ALTER TABLE axa_queue_aside RENAME TO axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+        let listed: Value = listed.json();
+        assert_eq!(listed["read"], false, "{listed}");
+        assert_eq!(listed["jobs"].as_array().unwrap().len(), 0);
+
         // The test server has no queue: its scrape says the job gauges were not read.
         let scraped = request.get("/metrics.prom").await;
         scraped.assert_status_ok();

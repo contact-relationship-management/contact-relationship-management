@@ -3978,8 +3978,9 @@ Assessment, 2026-12-04:
       of the gauges, and a request test that leaves a `needs_review` row and reads 1 through a queue, and "not read"
       from the test server, which has none.
       - **Done 2026-12-10 (the list):** `GET /api/operations/jobs/waiting` (admin) lists them, oldest first, without
-      their arguments; the same request test reads the row through it. A database with no queue table (`read: false`)
-      and a list past 200 are not tested. The web UI lists them at `/jobs` since 2026-12-11 (read-only; its browser
+      their arguments; the same request test reads the row through it. Since 2026-12-13 it also reads 201 waiting
+      (200 listed, oldest first, `truncated`), exactly 200 (not truncated), and a database whose queue table is
+      renamed away (`read: false`, no jobs); `>=` for the cut-off and a hard-coded `read: true` each failed it. The web UI lists them at `/jobs` since 2026-12-11 (read-only; its browser
       tests stub the service, and its strings are machine-written in 20 languages). The read is audited since 2026-12-11
       (`waiting_jobs_read`, CRM-T281).
       - **2026-12-13 (alert rules):** `config/prometheus-alerts.example.yml` already shipped rules for these gauges;
