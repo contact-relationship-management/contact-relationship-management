@@ -4411,8 +4411,13 @@ published crate.
       sent one campaign at once (the two jobs started 0.3 ms apart
       and overlapped for about 270 ms); a local SMTP sink received 40 messages for 40 contacts, none twice, and all 40
       deliveries were `sent` (CRM-T395). Which worker ran which job was not recorded.
-      - **Not done:** if the audit write fails after the job is queued, the request answers `500` with the job
-      queued; enqueueing and auditing are not one transaction (the queue uses its own connection).
+      - **Done 2026-12-13 (one write):** with a queue the job is added on the request's own transaction
+      (`axa::queue::enqueue_on`, the statement the queue's own `enqueue_job` runs on its pool) and the row follows it,
+      so neither is kept without the other. The request test makes the row's insert fail with a temporary trigger: the
+      run answers `500` and no second job is queued; against the change before (enqueue, then audit) it found the
+      extra job. In the other worker modes the job runs in this process and the row still follows it.
+      - **Not verified:** a worker taking a job added this way was not run live after this change; the insert is the
+      queue's own, which the live run above exercised through `perform_later`.
 
 ### Upkeep of 2026-12-10
 

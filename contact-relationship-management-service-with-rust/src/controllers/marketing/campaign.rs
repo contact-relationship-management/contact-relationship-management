@@ -585,19 +585,26 @@ pub(super) async fn run_campaign(
         let (row, _) = run_batch(&ctx, campaign.pid, caller.actor()).await?;
         return format::json(mask_campaign(&caller, &row)?);
     }
-    let job = CampaignSendWorker::perform_later(
-        &ctx,
-        CampaignSendArgs {
-            campaign_pid: campaign.pid,
-            actor: caller.actor().map(ToString::to_string),
-        },
-    )
-    .await?;
+    let args = CampaignSendArgs {
+        campaign_pid: campaign.pid,
+        actor: caller.actor().map(ToString::to_string),
+    };
     // The request answers for itself (CRM-T412): a queued job runs in another process, whose
     // batches are audited there, so without this row the request that asked for the send leaves
-    // none, and a job lost before it runs leaves no trace of who asked. Run inline (the test
-    // worker mode), the batches have already audited by now and this row follows them.
-    let mut txn = pool.begin().await?;
+    // none, and a job lost before it runs leaves no trace of who asked. On the queue the job and
+    // the row are written in one transaction, so neither is kept without the other. In the other
+    // worker modes the job runs in this process (inline in the test mode, whose batches have
+    // audited by the time the row follows them).
+    // In those modes the job runs before the transaction opens: run inline it needs a connection
+    // of its own, and the test pool has only one.
+    let (mut txn, job) = if ctx.config.workers == axa::worker::WorkerMode::BackgroundQueue {
+        let mut txn = pool.begin().await?;
+        let job = axa::queue::enqueue_on::<CampaignSendWorker, _, _>(&mut *txn, &args).await?;
+        (txn, job)
+    } else {
+        let job = CampaignSendWorker::perform_later(&ctx, args).await?;
+        (pool.begin().await?, job)
+    };
     Audit::record_on(
         &mut txn,
         "campaign",

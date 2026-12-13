@@ -2759,6 +2759,39 @@ async fn a_run_queued_for_a_worker_is_audited_when_it_is_asked_for() {
             job.0.to_string(),
             "{audits}"
         );
+
+        // The job and the row are one write: when the row cannot be written, no job is queued.
+        sqlx::query(
+            "CREATE FUNCTION t412_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               IF NEW.action = 'campaign_run_requested' THEN RAISE EXCEPTION 't412'; END IF; \
+               RETURN NEW; END $$",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER t412_refuse BEFORE INSERT ON audit_logs \
+             FOR EACH ROW EXECUTE FUNCTION t412_refuse()",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let again = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await;
+        for statement in [
+            "DROP TRIGGER t412_refuse ON audit_logs",
+            "DROP FUNCTION t412_refuse()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        again.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        let queued: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM axa_queue WHERE name = 'CampaignSendWorker'")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(queued, 1, "a job was queued with no audit row");
         sqlx::query("DELETE FROM axa_queue")
             .execute(pool)
             .await
