@@ -4420,6 +4420,11 @@ published crate.
       scratch database with the SMTP sink: the run answered `202`, the worker took the job, the sink got 10 messages
       for 10 contacts (none twice), the campaign completed, the trail read `campaign_run_requested`, then the worker's
       `campaign_run` batches and `campaign_completed`, and nothing was logged as a change without an audit row.
+      - **Guard, 2026-12-13:** `scripts/image-smoke.sh` phase 2 (a queued send with a worker container) now checks
+      that the run is audited (`campaign_run_requested`) and that `writes_without_audit_total` is 0, for images at
+      0.4.0 or later; older ones print a skip naming CRM-T412. Run on an image built from this branch: 33 passed; on
+      the released v0.3.0: the skip, 31 passed; on an image built from `129f2dc` (before the fix): those two failed.
+      The smoke runs weekly from `scripts/nightly.sh`, not in `ci-check.sh`.
 
 ### Upkeep of 2026-12-10
 

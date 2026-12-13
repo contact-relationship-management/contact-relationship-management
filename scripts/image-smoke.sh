@@ -143,6 +143,15 @@ CAMP="$(body "${ADMIN}" POST /api/campaigns "{\"name\":\"Smoke send\",\"segment_
 status "${ADMIN}" POST "/api/campaigns/${CAMP}/status" '{"to":"scheduled"}' >/dev/null
 code="$(status "${ADMIN}" POST "/api/campaigns/${CAMP}/run")"
 check "running the campaign answers 202 (queued, not done)" test "${code}" = 202
+# CRM-T412: the request that queues a send audits itself. Images before 0.4.0 wrote no row for it,
+# so the check is skipped for them, and says so.
+image_version="$(podman exec "${SVC}" /app/crm-service --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+if [[ -n "${image_version}" ]] && [[ "$(printf '%s\n0.4.0\n' "${image_version}" | sort -V | head -1)" == 0.4.0 ]]; then
+  check "the queued run is audited when it is asked for (campaign_run_requested)" bash -c "curl -s -H 'authorization: Bearer ${ADMIN}' ${API}/api/audits/${CAMP} | grep -q 'campaign_run_requested'"
+  check "and no change succeeded without an audit row" bash -c "curl -s ${API}/metrics.prom | grep -qx 'writes_without_audit_total 0'"
+else
+  printf '  skip  image %s writes no audit row for a queued run (before CRM-T412)\n' "${image_version:-of unknown version}"
+fi
 mails() { curl -s "http://localhost:${MAIL_API}/api/v1/messages" | sed -n 's/.*"total":\([0-9]*\).*/\1/p'; }
 sleep 6
 check "with no worker, no mail has left" test "$(mails)" = 0
