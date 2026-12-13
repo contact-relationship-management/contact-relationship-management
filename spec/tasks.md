@@ -4368,8 +4368,9 @@ published crate.
       partnership, membership, activity or tags naming an account being removed each wait and get `404`. Both failed
       without the change (the undo, and the contact create, never waited). The whole request suite passed in strict
       mode (360).
-      - **Not verified:** each write after the first in the second test was not run without its own hold; the deal,
-      lead conversion, custom field, file and link holds on an account have no race test of their own.
+      - **2026-12-13:** the second test covers eight writes (a contact, partnership, membership, activity, tags, deal,
+      custom field value and external link naming the account), and each failed on its own with the account hold's
+      lock taken out (the request never waited). Lead conversion's and a file's account hold have no race test.
 - [x] CRM-T411 **A lead import's undo does not remove a lead a note is being written on (CRM-R34).** The undo had the
       contact undo's gap (CRM-T410): its `UPDATE leads ... AND NOT EXISTS (activity)` did not wait for a note under
       way, and nothing held a lead while a note, tag, field, file or link was written to it. (S)

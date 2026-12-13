@@ -394,7 +394,14 @@ async fn an_account_named_during_an_undo_is_kept() {
 async fn a_write_naming_an_account_being_removed_is_refused() {
     request::<App, _, _>(|request, ctx| async move {
         let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
-        let writes: [(&str, &str, Value); 5] = [
+        let (pipeline_pid, _) = super::seed_pipeline!(&request).await;
+        request
+            .post("/api/custom-fields")
+            .json(&json!({ "entity": "account", "key": "region", "label": "Region", "kind": "text",
+                           "sensitivity": "business", "choices": [] }))
+            .await
+            .assert_status_ok();
+        let writes: [(&str, &str, Value); 8] = [
             (
                 "post",
                 "/api/contacts",
@@ -416,6 +423,11 @@ async fn a_write_naming_an_account_being_removed_is_refused() {
                 json!({ "subject_kind": "account", "kind": "note", "summary": "Hi" }),
             ),
             ("put", "/api/accounts/{a}/tags", json!({ "tags": ["vip"] })),
+            ("post", "/api/deals", json!({ "name": "Renewal", "pipeline_pid": pipeline_pid,
+                                           "amount_minor": 1, "currency": "GBP" })),
+            ("put", "/api/accounts/{a}/custom-fields", json!({ "values": { "region": "North" } })),
+            ("post", "/api/accounts/{a}/external-links",
+             json!({ "system": "hubspot", "url": "https://app.hubspot.com/contacts/1/record/0-2/2" })),
         ];
         for (method, path, mut body) in writes {
             let created: Value = request
@@ -427,7 +439,7 @@ async fn a_write_naming_an_account_being_removed_is_refused() {
                 .await
                 .json();
             let account = created["pid"].as_str().unwrap().to_string();
-            if path == "/api/contacts" {
+            if path == "/api/contacts" || path == "/api/deals" {
                 body["account_pid"] = json!(account);
             }
             if path == "/api/activities" {
@@ -464,7 +476,8 @@ async fn a_write_naming_an_account_being_removed_is_refused() {
                WHERE a.deleted_at IS NOT NULL) \
              + (SELECT count(*) FROM partnerships) + (SELECT count(*) FROM memberships) \
              + (SELECT count(*) FROM activities WHERE subject_kind = 'account') \
-             + (SELECT count(*) FROM taggings) AS n",
+             + (SELECT count(*) FROM taggings) + (SELECT count(*) FROM deals) \
+             + (SELECT count(*) FROM custom_field_values) + (SELECT count(*) FROM external_links) AS n",
         )
         .await;
         assert_eq!(named, 0, "nothing names a removed account");
