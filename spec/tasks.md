@@ -3988,8 +3988,14 @@ Assessment, 2026-12-04:
       the job rules stay quiet while `job_queue_counts_read` is 0). `check rules` and `test rules` passed under
       Prometheus 3.16.0's promtool, run by hand with Podman; with the queue-read guard taken off `CrmJobsFailed` the
       test failed. The gate does not run promtool (it would need a digest-pinned image).
-      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); the scrape was not tried on
-      a running `BackgroundQueue` process, only through the function it calls.
+      - **2026-12-13 (a live process):** the built service, started on a scratch database with
+      `WORKER_MODE=BackgroundQueue`, scraped over HTTP: `job_queue_counts_read 1` and zeros when empty; with one
+      `needs_review` row, `jobs_needs_review 1`, and the HTTP list named it, without arguments, and the running worker
+      left it alone. Started without its worker (`start`, not `--all`), a ready job queued 15 minutes earlier read
+      `jobs_ready 1`, `jobs_oldest_ready_seconds 900`. Prometheus 3.16.0, scraping that process with the example rules,
+      fired `CrmJobsWaitingForReview` and `CrmJobsNotRunning` after their delays; the other three stayed inactive.
+      Run by hand, not in the gate; no alert was routed anywhere (no Alertmanager).
+      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380).
 
 ### Defect audit of 2026-12-07
 
