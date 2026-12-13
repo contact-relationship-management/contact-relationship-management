@@ -526,3 +526,94 @@ async fn the_account_pool_says_when_it_cuts_off() {
     })
     .await;
 }
+
+/// CRM-T410: a lead converted into a deal on an account, and a file uploaded to an account, while
+/// an import's undo is removing that account, each wait for the undo and are refused (`404`), and
+/// nothing is kept: no deal, the lead still qualified, no attachment row and no stored file.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_conversion_or_a_file_naming_an_account_being_removed_is_refused() {
+    let dir = std::env::temp_dir().join(format!("crm-t410-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_text = dir.to_string_lossy().to_string();
+    let _scope = scoped(|s| s.attachment_dir = Some(dir_text));
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let (pipeline_pid, _) = super::seed_pipeline!(&request).await;
+        let lead: Value = request
+            .post("/api/leads")
+            .json(&json!({ "display_name": "Prospect", "source": "referral" }))
+            .await
+            .json();
+        let lead_pid = lead["pid"].as_str().unwrap().to_string();
+        for to in ["contacted", "qualified"] {
+            request
+                .post(&format!("/api/leads/{lead_pid}/status"))
+                .json(&json!({ "to": to }))
+                .await
+                .assert_status_ok();
+        }
+        for case in ["conversion", "file"] {
+            let created: Value = request
+                .post("/api/accounts")
+                .json(
+                    &json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                               "display_name": "Going Ltd" }),
+                )
+                .await
+                .json();
+            let account = created["pid"].as_str().unwrap().to_string();
+            let mut removal = other.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM accounts WHERE pid = $1::uuid FOR UPDATE")
+                .bind(&account)
+                .execute(&mut *removal)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE accounts SET deleted_at = now() WHERE pid = $1::uuid")
+                .bind(&account)
+                .execute(&mut *removal)
+                .await
+                .unwrap();
+            let write = async {
+                if case == "conversion" {
+                    request
+                        .post(&format!("/api/leads/{lead_pid}/status"))
+                        .json(&json!({ "to": "converted", "person_ref": super::a_person(),
+                                       "deal": { "name": "Won", "pipeline_pid": pipeline_pid,
+                                                 "amount_minor": 1, "currency": "GBP",
+                                                 "account_pid": account } }))
+                        .await
+                } else {
+                    request
+                        .post(&format!(
+                            "/api/accounts/{account}/attachments?name=terms.pdf"
+                        ))
+                        .content_type("application/octet-stream")
+                        .bytes(axum::body::Bytes::from_static(b"%PDF-1.7\n%%EOF\n"))
+                        .await
+                }
+            };
+            let (answer, ()) = tokio::join!(write, super::commit_once_blocked(&other, removal));
+            answer.assert_status(axum::http::StatusCode::NOT_FOUND);
+        }
+        let still: Value = request.get(&format!("/api/leads/{lead_pid}")).await.json();
+        assert_eq!(still["lead"]["status"], "qualified", "{still}");
+        let kept = count(
+            contact_relationship_management::db::pool(&ctx),
+            "SELECT (SELECT count(*) FROM deals) + (SELECT count(*) FROM attachments) AS n",
+        )
+        .await;
+        assert_eq!(kept, 0, "no deal and no attachment row");
+    })
+    .await;
+    let stored = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name() != "incoming")
+        .flat_map(|e| std::fs::read_dir(e.path()).into_iter().flatten())
+        .count();
+    assert_eq!(stored, 0, "the stored file was removed");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

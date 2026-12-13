@@ -4370,7 +4370,9 @@ published crate.
       mode (360).
       - **2026-12-13:** the second test covers eight writes (a contact, partnership, membership, activity, tags, deal,
       custom field value and external link naming the account), and each failed on its own with the account hold's
-      lock taken out (the request never waited). Lead conversion's and a file's account hold have no race test.
+      lock taken out (the request never waited). A third test does the same for a lead converted into a deal on the
+      account and a file uploaded to it: both `404`, the lead still qualified, no deal, attachment row or stored
+      file; each failed on its own without the lock.
 - [x] CRM-T411 **A lead import's undo does not remove a lead a note is being written on (CRM-R34).** The undo had the
       contact undo's gap (CRM-T410): its `UPDATE leads ... AND NOT EXISTS (activity)` did not wait for a note under
       way, and nothing held a lead while a note, tag, field, file or link was written to it. (S)
