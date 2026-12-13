@@ -175,6 +175,9 @@ themselves.*
   waiting jobs, oldest first, at most 200: the worker, the runs so far, why it waits and since when, never
   its arguments; `read` is false when the database has no queue table. Nothing in the service releases or
   clears a waiting job. The web UI lists them at `/jobs`, read-only (CRM-T384).
+- A run handed to the queue is audited when it is asked for: `campaign_run_requested` with the actor and the
+  queued job's id, before the `202`. The worker's batches then audit `campaign_run` as an inline run does
+  (CRM-T412).
 
 ## CRM-R10 — Tickets
 

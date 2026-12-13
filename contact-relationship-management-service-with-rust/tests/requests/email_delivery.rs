@@ -2706,3 +2706,64 @@ async fn two_runs_at_once_send_each_message_once() {
     })
     .await;
 }
+
+/// CRM-T412: a run handed to the job queue answers for itself in the audit trail. The request
+/// records `campaign_run_requested` with the actor and the queued job, so under
+/// `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict` it is not refused as a change without an
+/// audit row, and a send whose job is later lost still shows who asked for it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_run_queued_for_a_worker_is_audited_when_it_is_asked_for() {
+    // SAFETY: `#[serial]` keeps every other test in this binary from reading the environment.
+    unsafe { std::env::set_var("WORKER_MODE", "BackgroundQueue") };
+    request::<App, _, _>(|request, ctx| async move {
+        unsafe { std::env::remove_var("WORKER_MODE") };
+        assert_eq!(ctx.config.workers, axa::worker::WorkerMode::BackgroundQueue);
+        let (_recorder, _restore) = recording();
+        // The test boot resets the schema after the queue made its table: connecting makes it again.
+        let _queue = axa::queue::Queue::connect(
+            &ctx.config.database.uri,
+            axa::queue::QueueOptions::default(),
+        )
+        .await
+        .unwrap();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let run = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await;
+        run.assert_status(axum::http::StatusCode::ACCEPTED);
+        let job: (uuid::Uuid,) = sqlx::query_as(
+            "SELECT id FROM axa_queue WHERE name = 'CampaignSendWorker' AND status = 'queued'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let audits: Value = request.get(&format!("/api/audits/{campaign}")).await.json();
+        let requested: Vec<&Value> = audits
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["action"] == "campaign_run_requested")
+            .collect();
+        assert_eq!(requested.len(), 1, "{audits}");
+        assert_eq!(
+            requested[0]["snapshot"]["job"],
+            job.0.to_string(),
+            "{audits}"
+        );
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+    })
+    .await;
+    unsafe { std::env::remove_var("WORKER_MODE") };
+}

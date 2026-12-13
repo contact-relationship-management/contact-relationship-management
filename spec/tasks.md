@@ -4394,6 +4394,25 @@ published crate.
       undo's `UPDATE` already waits for and re-reads. The request test plays both orders; each failed without its own
       change (the undo, then the note, never waited).
       - **Not verified:** tags, fields, files and links on a lead have no race test of their own.
+- [x] CRM-T412 **A campaign run handed to the job queue is audited when it is asked for (CRM-T343, CRM-R6).** Found
+      2026-12-13 by running the built service with two server and two worker processes on one database: `POST
+      /api/campaigns/{pid}/run` logged "a change succeeded without an audit row". With a queue (every environment but
+      the test one) the send runs in a worker, whose batches audit `campaign_run` there; the request itself wrote no
+      row, so it was counted on `writes_without_audit_total` (the shipped `CrmWriteWithoutAudit` alert pages on it),
+      refused `500` under `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`, left its idempotency key unmarked, and
+      a job lost before it ran left no record of who asked. The request suite runs jobs inline, so it never saw this. (S)
+      - **Done 2026-12-13:** after the job is queued the request audits `campaign_run_requested` with the actor and
+      the job's id. Request test `a_run_queued_for_a_worker_is_audited_when_it_is_asked_for` boots with
+      `WORKER_MODE=BackgroundQueue`: before the change the run was refused `500` (`write_audit`); after it, `202`, one
+      queued job and one `campaign_run_requested` row naming it. The full request suite passes (370, strict).
+      - **Checked again 2026-12-13 with the fix built:** a server process from this change ran a campaign through the
+      queue: `202`, no warning, `writes_without_audit_total 0`, one `campaign_run_requested` row naming the job.
+      - **Also seen in that run** (a build from the morning of 2026-12-13, the code of `438bbf7`): two worker processes
+      sent one campaign at once (the two jobs started 0.3 ms apart
+      and overlapped for about 270 ms); a local SMTP sink received 40 messages for 40 contacts, none twice, and all 40
+      deliveries were `sent` (CRM-T395). Which worker ran which job was not recorded.
+      - **Not done:** if the audit write fails after the job is queued, the request answers `500` with the job
+      queued; enqueueing and auditing are not one transaction (the queue uses its own connection).
 
 ### Upkeep of 2026-12-10
 

@@ -13,6 +13,10 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- Running a campaign on a deployment with a job queue wrote no audit row for the request: the request was counted as
+  a change without an audit row (which the example `CrmWriteWithoutAudit` alert pages on), and refused under
+  `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`. It now audits `campaign_run_requested` with the queued job
+  (CRM-T412).
 - Undoing a contact import at the moment someone wrote a note, deal or tag on one of its contacts could remove that
   contact and leave the write attached to it. The undo now waits for the write and keeps the contact (CRM-T410). An account import's undo does the same
   for a contact, deal, partnership, membership, activity, tag, field, file or link naming one of its accounts, and a

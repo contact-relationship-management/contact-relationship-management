@@ -585,7 +585,7 @@ pub(super) async fn run_campaign(
         let (row, _) = run_batch(&ctx, campaign.pid, caller.actor()).await?;
         return format::json(mask_campaign(&caller, &row)?);
     }
-    CampaignSendWorker::perform_later(
+    let job = CampaignSendWorker::perform_later(
         &ctx,
         CampaignSendArgs {
             campaign_pid: campaign.pid,
@@ -593,6 +593,21 @@ pub(super) async fn run_campaign(
         },
     )
     .await?;
+    // The request answers for itself (CRM-T412): a queued job runs in another process, whose
+    // batches are audited there, so without this row the request that asked for the send leaves
+    // none, and a job lost before it runs leaves no trace of who asked. Run inline (the test
+    // worker mode), the batches have already audited by now and this row follows them.
+    let mut txn = pool.begin().await?;
+    Audit::record_on(
+        &mut txn,
+        "campaign",
+        campaign.pid,
+        "campaign_run_requested",
+        caller.actor(),
+        Some(serde_json::json!({ "job": job })),
+    )
+    .await?;
+    txn.commit().await?;
     let row = find_campaign(pool, campaign.pid).await?;
     // Queued (still `scheduled`) or running: the work is not finished.
     let status = if row.status == "completed" {
