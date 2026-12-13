@@ -1,5 +1,5 @@
 # promtool unit tests for prometheus-alerts.example.yml (CRM-T384). Run from this directory:
-#   podman run --rm -v "$PWD":/r:ro,Z -w /r --entrypoint promtool docker.io/prom/prometheus:v3.16.0 \
+#   podman run --rm -v "$PWD":/r:ro,Z -w /r --entrypoint promtool docker.io/prom/prometheus:v3.16.0@sha256:c523006440e714e0e53405b77e9f6ee668871d9855fc1c853fd43f5b990c34d2 \
 #     test rules prometheus-alerts.test.yml
 # Each rule fires on the series it is written for, and the job rules stay quiet while the process
 # has not read the queue (job_queue_counts_read 0).
