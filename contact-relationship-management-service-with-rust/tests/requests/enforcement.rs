@@ -2840,7 +2840,7 @@ async fn a_full_size_preview_under_a_policy_is_timed() {
             'John','Margaret','Niklaus','Radia','Tim','Vint','Whitfield','Hedy','Annie','Evelyn','Joan','Karen',\
             'Lynn','Martha','Ruth','Sophie','Susan','Wendy','Yvonne','Zoe']";
         let family = "ARRAY['Lovelace','Turing','Hopper','Jackson','Vaughan','Johnson','Dijkstra','Liskov','Knuth',\
-            'Allen','Backus','Hamilton','Wirth','Perlman','Lee','Cerf','Diffie','Lamarr','Easley','Boyd','Clarke',\
+            'Allen','Backus','Hamilton','Wilkes','Perlman','Lee','Cerf','Diffie','Lamarr','Easley','Boyd','Clarke',\
             'Jones','Conway','Rogers','Teitelbaum','Wilson','Kare','Hall','Rosen','Stone']";
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
@@ -2861,7 +2861,7 @@ async fn a_full_size_preview_under_a_policy_is_timed() {
         .await
         .unwrap();
         let givens = ["Ada", "Grace", "Mary", "Radia", "Joan", "Hedy", "Alan", "Tim", "Vint", "Zoe"];
-        let families = ["Hopper", "Turing", "Lee", "Knuth", "Wirth", "Kare", "Stone", "Hall", "Boyd", "Cerf"];
+        let families = ["Hopper", "Turing", "Lee", "Knuth", "Wilkes", "Kare", "Stone", "Hall", "Boyd", "Cerf"];
         let rows: String = (0..500)
             .map(|i| format!("{} {}\n", givens[i % 10], families[(i / 10) % 10]))
             .collect();
