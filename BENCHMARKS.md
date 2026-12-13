@@ -362,10 +362,14 @@ harness (no HTTP socket, sign-in off), release build, against PostgreSQL 19 in t
 | --- | --- | --- |
 | common names (30 given, 30 family) | 67, 67, 68, 69, 88 | 68 |
 | one word shared with half the contacts | 78, 80, 80, 81, 82 | 80 |
+| common names, signed in under a policy | 65, 66, 67, 67, 73 | 67 |
 
 `cargo test --release --features keycloak --test main -- --ignored --nocapture a_full_size_preview_is_timed`
-with `DB_URL` set. Not measured: through HTTP, with sign-in on and a restricted role (whose access check runs on
-every contact in the pool), with a slow identity service, or the contact and account import previews.
+with `DB_URL` set. The third row is `a_full_size_preview_under_a_policy_is_timed` (`tests/requests/enforcement.rs`,
+the next commit, same command and filter `a_full_size_preview`): a PASETO-signed writer under the test policy, which
+hides `inactive` contacts from a reader; half the seeded contacts are inactive. Every contact in the pool goes
+through the access check, and the half it removes are not compared, so the time is about the same. Not measured:
+through HTTP, with a slow identity service, or the contact and account import previews.
 
 ## Not yet measured
 

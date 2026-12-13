@@ -2819,3 +2819,69 @@ async fn contact_and_account_details_mask_exact_deal_amounts() {
     })
     .await;
 }
+
+/// CRM-T331: as `lead_imports::a_full_size_preview_is_timed`, but signed in under the test policy,
+/// so every contact in the pool passes the access check: half are `inactive`, which the policy
+/// hides from readers. It checks what the preview answers and prints the times, for `BENCHMARKS.md`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_full_size_preview_under_a_policy_is_timed() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let writer = sign_as(&kid, "writer-user", &[("access", &["write"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let given = "ARRAY['Ada','Alan','Grace','Mary','Dorothy','Katherine','Edsger','Barbara','Donald','Frances',\
+            'John','Margaret','Niklaus','Radia','Tim','Vint','Whitfield','Hedy','Annie','Evelyn','Joan','Karen',\
+            'Lynn','Martha','Ruth','Sophie','Susan','Wendy','Yvonne','Zoe']";
+        let family = "ARRAY['Lovelace','Turing','Hopper','Jackson','Vaughan','Johnson','Dijkstra','Liskov','Knuth',\
+            'Allen','Backus','Hamilton','Wirth','Perlman','Lee','Cerf','Diffie','Lamarr','Easley','Boyd','Clarke',\
+            'Jones','Conway','Rogers','Teitelbaum','Wilson','Kare','Hall','Rosen','Stone']";
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+             SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+             ({given})[1 + n % 30] || ' ' || ({family})[1 + (n / 30) % 30], \
+             CASE WHEN n % 2 = 0 THEN 'inactive' ELSE 'active' END, 'email', 'unknown' \
+             FROM generate_series(1, 5001) n"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO leads (pid, source, display_name, status) \
+             SELECT gen_random_uuid(), 'import', ({given})[1 + (n * 7) % 30] || ' ' || ({family})[1 + n % 30], 'new' \
+             FROM generate_series(1, 2001) n"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        let givens = ["Ada", "Grace", "Mary", "Radia", "Joan", "Hedy", "Alan", "Tim", "Vint", "Zoe"];
+        let families = ["Hopper", "Turing", "Lee", "Knuth", "Wirth", "Kare", "Stone", "Hall", "Boyd", "Cerf"];
+        let rows: String = (0..500)
+            .map(|i| format!("{} {}\n", givens[i % 10], families[(i / 10) % 10]))
+            .collect();
+        let csv = format!("Full Name\n{rows}");
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let started = std::time::Instant::now();
+            let answer = request
+                .post("/api/lead-imports/preview")
+                .add_header("authorization", format!("Bearer {writer}"))
+                .json(&json!({ "csv": csv, "mapping": { "display_name": "Full Name" } }))
+                .await;
+            times.push(started.elapsed().as_millis());
+            answer.assert_status_ok();
+            let answer: Value = answer.json();
+            assert_eq!(answer["rows"], 500);
+            assert_eq!(answer["duplicates_partial"], true, "both pools are past their size");
+        }
+        times.sort_unstable();
+        println!("preview of 500 rows under the policy: ms {times:?} (median {})", times[2]);
+    })
+    .await;
+}
