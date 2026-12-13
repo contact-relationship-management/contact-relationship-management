@@ -1,0 +1,94 @@
+# promtool unit tests for prometheus-alerts.example.yml (CRM-T384). Run from this directory:
+#   podman run --rm -v "$PWD":/r:ro,Z -w /r --entrypoint promtool docker.io/prom/prometheus:v3.16.0 \
+#     test rules prometheus-alerts.test.yml
+# Each rule fires on the series it is written for, and the job rules stay quiet while the process
+# has not read the queue (job_queue_counts_read 0).
+rule_files:
+  - prometheus-alerts.example.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: writes_without_audit_total
+        values: "0 0 1 1"
+      - series: jobs_needs_review
+        values: "1x20"
+      - series: jobs_failed
+        values: "0x20"
+      - series: jobs_oldest_ready_seconds
+        values: "700x30"
+      - series: job_queue_counts_read
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CrmWriteWithoutAudit
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: A change succeeded without an audit row.
+              description: >-
+                A change under /api succeeded on a route that is not listed as making no audit row
+                (CRM-T343). It is a defect in the service; the log line "a change succeeded without
+                an audit row" names the method and route. Report it.
+      - eval_time: 4m
+        alertname: CrmJobsWaitingForReview
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: CrmJobsWaitingForReview
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: A job lost its worker and waits for a person.
+              description: >-
+                A campaign send whose worker was lost is not run again by itself (CRM-T384).
+                GET /api/operations/jobs/waiting (admin) lists what waits and since when.
+      - eval_time: 11m
+        alertname: CrmJobsNotRunning
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Ready jobs are not being run.
+              description: >-
+                The oldest ready job has waited more than ten minutes: no worker is running jobs,
+                so reminders, scheduled workflows and campaign sends are not happening.
+      - eval_time: 10m
+        alertname: CrmJobsFailed
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CrmJobCountsNotRead
+        exp_alerts: []
+
+  # A process that has not read the queue: its zeros and stale gauges fire nothing but the
+  # rule that says so.
+  - interval: 1m
+    input_series:
+      - series: jobs_needs_review
+        values: "3x20"
+      - series: jobs_failed
+        values: "2x20"
+      - series: jobs_oldest_ready_seconds
+        values: "900x20"
+      - series: job_queue_counts_read
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: CrmJobsWaitingForReview
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CrmJobsNotRunning
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CrmJobsFailed
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CrmJobCountsNotRead
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: This process is not reading the job queue's counts.
+              description: >-
+                Expected for a process with no queue; drop this rule for those targets. On a process
+                that should have one, the read is failing and the other job rules cannot fire.
+      - eval_time: 10m
+        alertname: CrmJobsFailed
+        exp_alerts: []

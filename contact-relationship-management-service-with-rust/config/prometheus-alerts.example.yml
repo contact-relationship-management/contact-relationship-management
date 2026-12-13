@@ -6,8 +6,9 @@
 # and they are zeros that mean nothing, which is why each job rule asks for it to be 1.
 #
 # Counters are per process and start at zero when it starts. Every metric named in an expression
-# here is held to the service's registry by a unit test (src/metrics.rs). The rules were not
-# loaded into a Prometheus when they were written.
+# here is held to the service's registry by a unit test (src/metrics.rs). prometheus-alerts.test.yml
+# is a promtool unit test of these rules; it passed under Prometheus 3.16.0's promtool on 2026-12-13.
+# The gate does not run it.
 groups:
   - name: contact-relationship-management
     rules:

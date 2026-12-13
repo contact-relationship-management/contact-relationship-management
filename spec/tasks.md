@@ -3982,9 +3982,13 @@ Assessment, 2026-12-04:
       and a list past 200 are not tested. The web UI lists them at `/jobs` since 2026-12-11 (read-only; its browser
       tests stub the service, and its strings are machine-written in 20 languages). The read is audited since 2026-12-11
       (`waiting_jobs_read`, CRM-T281).
-      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); no
-      alert rule is shipped; the scrape was not tried on a running `BackgroundQueue` process, only through the
-      function it calls.
+      - **2026-12-13 (alert rules):** `config/prometheus-alerts.example.yml` already shipped rules for these gauges;
+      `config/prometheus-alerts.test.yml` now tests them with `promtool test rules` (each fires on its series, and
+      the job rules stay quiet while `job_queue_counts_read` is 0). `check rules` and `test rules` passed under
+      Prometheus 3.16.0's promtool, run by hand with Podman; with the queue-read guard taken off `CrmJobsFailed` the
+      test failed. The gate does not run promtool (it would need a digest-pinned image).
+      - **Open:** nothing releases or clears a waiting job (the decision is with CRM-T380); the scrape was not tried on
+      a running `BackgroundQueue` process, only through the function it calls.
 
 ### Defect audit of 2026-12-07
 

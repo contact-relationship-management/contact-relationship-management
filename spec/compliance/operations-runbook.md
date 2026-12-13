@@ -184,9 +184,11 @@ table owner, so keep the owner role out of day-to-day use.
   service clears the waiting row.
 - **Example alert rules.** `contact-relationship-management-service-with-rust/config/prometheus-alerts.example.yml`
   holds Prometheus rules for the two items above, for ready jobs not being run, failed jobs and a process
-  that is not reading the queue. A unit test holds every metric it names to the service's registry. It was
-  not loaded into a Prometheus; check it with `promtool check rules` before use, and add your own rules for
-  the rest of the alert list above, which the service has no metric for.
+  that is not reading the queue. A unit test holds every metric it names to the service's registry, and
+  `prometheus-alerts.test.yml` beside it is a `promtool test rules` file: each rule fires on the series it is
+  written for, and the job rules stay quiet while `job_queue_counts_read` is 0. Both passed under promtool
+  from Prometheus 3.16.0 on 2026-12-13 (the command is at the top of the test file); the gate does not run
+  them. Add your own rules for the rest of the alert list above, which the service has no metric for.
 
 ## 6. Vulnerability and change management
 
