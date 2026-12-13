@@ -3495,8 +3495,10 @@ complete the ordinary production privacy, access and operational checks.
       await speaker review. Recall and latency on a large restricted dataset remain unmeasured.
       **2026-12-05, import previews (CRM-R34, CRM-R43).** They cut their pools off without saying; each now answers
       `duplicates_partial` and the two import pages warn. A request test seeds 5,001 contacts: the contact past the
-      pool is not found and both previews say partial. Not tested: the lead, account and per-row limits, and no
-      browser test shows the warning. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted
+      pool is not found and both previews say partial. Not tested: the lead, account and per-row limits.
+      **2026-12-13:** a browser test (`tests/e2e/import-partial.spec.ts`) shows the warning on the lead, contact and
+      account import pages when the preview answers `duplicates_partial: true`, and no warning when it answers `false`,
+      over a stubbed API; the three warning cases failed with the warning taken out of the pages. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted
       role, a slow identity service (up to 21 lookups in turn, 3 s each) and an indexed search remain.
 - [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
       limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
