@@ -4504,7 +4504,13 @@ old numbers.
 
 ### Remaining work, 2026-12-11
 
-Written at the end of the session of 2026-12-10 to 2026-12-11 (branch `prod-readiness-20261210`, not pushed). Each row
+Work in progress, 2026-12-14 (branch `prod-readiness-20261210`, pushed 2026-12-14 for the first time): nothing is
+uncommitted. Not yet done on the last commits: a full `scripts/ci-check.sh all` (each stage the change touches passed
+alone, and `front-end` and `e2e` passed in a worktree outside `.git/`, where Vitest will load them); CRM-T414 run
+again live; a screen reader on the campaign form's new rule and purpose controls; review of the 11 new strings in 20
+languages, which are machine-written. Next: CRM-T395 (claim one delivery at a time) and the rows below.
+
+Written at the end of the session of 2026-12-10 to 2026-12-11 (branch `prod-readiness-20261210`). Each row
 below is open and keeps its own detail above; this list says what to pick up and what it waits on. The review is in
 [plan.md](plan.md#review-2026-12-11).
 
