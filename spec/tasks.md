@@ -3947,7 +3947,9 @@ Assessment, 2026-12-04:
       other three once, recorded Ada's row `failed` with the unknown-outcome reason, and its `campaign_run` audit
       row says `unknown_not_resent: 1`. Both campaigns completed; Ada has one campaign touch, the others two. The
       ten minutes were waited out, not shortened. W1's two jobs still read `running` afterwards: the queue marks a
-      job `needs_review` only after its `stale_minutes` (60 by default) without a heartbeat.
+      job `needs_review` only after its `stale_minutes` (60 by default) without a heartbeat. Both became
+      `needs_review` ("abandoned by its worker") at 01:20:03, sixty minutes after they started, recovered by W2;
+      `/metrics.prom` then read `jobs_needs_review 2` and `GET /api/operations/jobs/waiting` listed both.
 - [x] CRM-T413 **Choose a campaign's unknown-outcome rule in the web UI, and change it before a campaign runs.**
       CRM-T380 added `unknown_outcome` on create only, and the campaign form does not offer it (nor the consent
       purpose). Offer both on the form with a plain explanation of each choice, and allow a change while the campaign
