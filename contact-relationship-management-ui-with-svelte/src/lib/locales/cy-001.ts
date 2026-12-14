@@ -580,6 +580,20 @@ export default {
   "campaign.ownMessage": "Ysgrifennu’r neges yma",
   "campaign.create": "Creu ymgyrch",
   "campaign.currency": "Arian cyfred (ISO 4217)",
+  "campaign.purpose": "Diben y caniatâd",
+  "purpose.marketing": "Marchnata",
+  "purpose.newsletter": "Cylchlythyr",
+  "purpose.events": "Digwyddiadau",
+  "purpose.product_updates": "Newyddion cynnyrch",
+  "campaign.unknownOutcome": "Os nad oes neb yn gwybod a aeth neges",
+  "campaign.unknownOutcomeHint":
+    "Gall yr anfon stopio ar ôl i neges gael ei rhoi i'r darparwr e-bost. Yna does neb yn gwybod a gyrhaeddodd hi.",
+  "campaign.resend":
+    "Ei hanfon eto (rhaid iddi gyrraedd yr unigolyn; mae ail gopi'n dderbyniol)",
+  "campaign.doNotResend":
+    "Peidio â'i hanfon eto (mae ail gopi'n gwneud mwy o niwed na dim)",
+  "campaign.saveRule": "Cadw",
+  "campaign.ruleSaved": "Wedi'i chadw",
   "contact.edit": "Golygu'r manylion",
   "contact.editSave": "Cadw",
   "contact.editCancel": "Diddymu",

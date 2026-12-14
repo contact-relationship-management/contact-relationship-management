@@ -4235,6 +4235,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{pid}/unknown-outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Audited change of what a delivery whose outcome is unknown gets: resend or do_not_resend (CRM-T380); refused once the campaign is completed or cancelled */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UnknownOutcomePayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/commission-plans": {
         parameters: {
             query?: never;
@@ -19509,7 +19583,7 @@ export interface components {
              * @description What a delivery whose outcome is unknown gets (CRM-T380): `resend` sends it again,
              *     `do_not_resend` records it as failed.
              */
-            unknown_outcome: string;
+            unknown_outcome: components["schemas"]["UnknownOutcome"];
             /** Format: int32 */
             unsubscribed: number;
             /** Format: date-time */
@@ -19595,7 +19669,7 @@ export interface components {
              *     reach the person, or `do_not_resend` (when absent), for one where a second copy does more harm.
              * @default null
              */
-            unknown_outcome: string | null;
+            unknown_outcome: components["schemas"]["UnknownOutcome"] | (null);
         };
         /** @description The first row where the hash chain breaks. */
         ChainBreak: {
@@ -23092,6 +23166,16 @@ export interface components {
              * @description When the ticket had been resolved.
              */
             resolved_at: string;
+        };
+        /**
+         * @description The values of `unknown_outcome`, for the API document only: the column holds the text, checked
+         *     by the database and by `tokens::UNKNOWN_OUTCOMES`.
+         */
+        UnknownOutcome: "resend" | "do_not_resend";
+        /** @description `PUT /api/campaigns/{pid}/unknown-outcome` body. */
+        UnknownOutcomePayload: {
+            /** @description `resend` or `do_not_resend` (CRM-T380). */
+            unknown_outcome: components["schemas"]["UnknownOutcome"];
         };
         /** @description The unmerge request. */
         UnmergePayload: {

@@ -540,6 +540,20 @@ export default {
   "campaign.ownMessage": "پیغام یہاں لکھیں",
   "campaign.create": "مہم بنائیں",
   "campaign.currency": "کرنسی (ISO 4217)",
+  "campaign.purpose": "رضامندی کا مقصد",
+  "purpose.marketing": "مارکیٹنگ",
+  "purpose.newsletter": "نیوز لیٹر",
+  "purpose.events": "تقریبات",
+  "purpose.product_updates": "پروڈکٹ کی خبریں",
+  "campaign.unknownOutcome": "اگر معلوم نہ ہو کہ پیغام گیا یا نہیں",
+  "campaign.unknownOutcomeHint":
+    "پیغام میل فراہم کنندہ کو دینے کے بعد بھیجنا رک سکتا ہے۔ پھر کسی کو معلوم نہیں ہوتا کہ وہ پہنچا یا نہیں۔",
+  "campaign.resend":
+    "دوبارہ بھیجیں (اسے فرد تک پہنچنا ضروری ہے؛ دوسری کاپی قابل قبول ہے)",
+  "campaign.doNotResend":
+    "دوبارہ نہ بھیجیں (دوسری کاپی نہ ہونے سے زیادہ نقصان دہ ہے)",
+  "campaign.saveRule": "محفوظ کریں",
+  "campaign.ruleSaved": "محفوظ ہو گیا",
   "contact.edit": "تفصیلات میں ترمیم کریں",
   "contact.editSave": "محفوظ کریں",
   "contact.editCancel": "منسوخ کریں",

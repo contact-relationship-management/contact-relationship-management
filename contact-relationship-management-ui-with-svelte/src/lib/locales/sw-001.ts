@@ -540,6 +540,20 @@ export default {
   "campaign.ownMessage": "Andika ujumbe hapa",
   "campaign.create": "Unda kampeni",
   "campaign.currency": "Sarafu (ISO 4217)",
+  "campaign.purpose": "Madhumuni ya ridhaa",
+  "purpose.marketing": "Masoko",
+  "purpose.newsletter": "Jarida",
+  "purpose.events": "Matukio",
+  "purpose.product_updates": "Habari za bidhaa",
+  "campaign.unknownOutcome": "Ikiwa haijulikani kama ujumbe ulitumwa",
+  "campaign.unknownOutcomeHint":
+    "Utumaji unaweza kusimama baada ya ujumbe kukabidhiwa kwa mtoa huduma wa barua pepe. Kisha hakuna anayejua kama ulifika.",
+  "campaign.resend":
+    "Tuma tena (lazima umfikie mtu; nakala ya pili inakubalika)",
+  "campaign.doNotResend":
+    "Usitume tena (nakala ya pili inadhuru zaidi kuliko kutokuwepo)",
+  "campaign.saveRule": "Hifadhi",
+  "campaign.ruleSaved": "Imehifadhiwa",
   "contact.edit": "Hariri maelezo",
   "contact.editSave": "Hifadhi",
   "contact.editCancel": "Ghairi",

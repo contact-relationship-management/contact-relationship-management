@@ -538,6 +538,20 @@ export default {
   "campaign.ownMessage": "বার্তা এখানে লিখুন",
   "campaign.create": "ক্যাম্পেইন তৈরি করুন",
   "campaign.currency": "মুদ্রা (ISO 4217)",
+  "campaign.purpose": "সম্মতির উদ্দেশ্য",
+  "purpose.marketing": "মার্কেটিং",
+  "purpose.newsletter": "নিউজলেটার",
+  "purpose.events": "অনুষ্ঠান",
+  "purpose.product_updates": "পণ্যের খবর",
+  "campaign.unknownOutcome": "বার্তাটি গেছে কি না জানা না গেলে",
+  "campaign.unknownOutcomeHint":
+    "মেইল প্রদানকারীকে বার্তা দেওয়ার পরে পাঠানো থেমে যেতে পারে। তখন কেউ জানে না সেটি পৌঁছেছে কি না।",
+  "campaign.resend":
+    "আবার পাঠান (এটি ব্যক্তির কাছে পৌঁছাতেই হবে; দ্বিতীয় কপি গ্রহণযোগ্য)",
+  "campaign.doNotResend":
+    "আবার পাঠাবেন না (দ্বিতীয় কপি না পাঠানোর চেয়ে বেশি ক্ষতি করে)",
+  "campaign.saveRule": "সংরক্ষণ করুন",
+  "campaign.ruleSaved": "সংরক্ষিত",
   "contact.edit": "বিবরণ সম্পাদনা করুন",
   "contact.editSave": "সংরক্ষণ",
   "contact.editCancel": "বাতিল",

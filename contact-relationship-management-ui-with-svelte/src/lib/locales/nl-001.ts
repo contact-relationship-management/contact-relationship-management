@@ -547,6 +547,20 @@ export default {
   "campaign.ownMessage": "Schrijf het bericht hier",
   "campaign.create": "Campagne aanmaken",
   "campaign.currency": "Valuta (ISO 4217)",
+  "campaign.purpose": "Doel van de toestemming",
+  "purpose.marketing": "Marketing",
+  "purpose.newsletter": "Nieuwsbrief",
+  "purpose.events": "Evenementen",
+  "purpose.product_updates": "Productnieuws",
+  "campaign.unknownOutcome": "Als onbekend is of een bericht is verstuurd",
+  "campaign.unknownOutcomeHint":
+    "Het verzenden kan stoppen nadat een bericht aan de e-mailprovider is overgedragen. Dan weet niemand of het is aangekomen.",
+  "campaign.resend":
+    "Opnieuw verzenden (het moet de persoon bereiken; een tweede kopie is aanvaardbaar)",
+  "campaign.doNotResend":
+    "Niet opnieuw verzenden (een tweede kopie doet meer kwaad dan geen)",
+  "campaign.saveRule": "Opslaan",
+  "campaign.ruleSaved": "Opgeslagen",
   "contact.edit": "Gegevens bewerken",
   "contact.editSave": "Opslaan",
   "contact.editCancel": "Annuleren",

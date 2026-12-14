@@ -549,6 +549,21 @@ export default {
   "campaign.ownMessage": "Nachricht hier schreiben",
   "campaign.create": "Kampagne anlegen",
   "campaign.currency": "Währung (ISO 4217)",
+  "campaign.purpose": "Einwilligungszweck",
+  "purpose.marketing": "Marketing",
+  "purpose.newsletter": "Newsletter",
+  "purpose.events": "Veranstaltungen",
+  "purpose.product_updates": "Produktneuigkeiten",
+  "campaign.unknownOutcome":
+    "Wenn unklar ist, ob eine Nachricht verschickt wurde",
+  "campaign.unknownOutcomeHint":
+    "Der Versand kann stoppen, nachdem eine Nachricht an den Mail-Anbieter übergeben wurde. Dann weiß niemand, ob sie angekommen ist.",
+  "campaign.resend":
+    "Erneut senden (sie muss die Person erreichen; eine zweite Kopie ist vertretbar)",
+  "campaign.doNotResend":
+    "Nicht erneut senden (eine zweite Kopie schadet mehr als keine)",
+  "campaign.saveRule": "Speichern",
+  "campaign.ruleSaved": "Gespeichert",
   "contact.edit": "Details bearbeiten",
   "contact.editSave": "Speichern",
   "contact.editCancel": "Abbrechen",

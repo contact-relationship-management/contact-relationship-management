@@ -538,6 +538,20 @@ export default {
   "campaign.ownMessage": "Tulis pesan di sini",
   "campaign.create": "Buat kampanye",
   "campaign.currency": "Mata uang (ISO 4217)",
+  "campaign.purpose": "Tujuan persetujuan",
+  "purpose.marketing": "Pemasaran",
+  "purpose.newsletter": "Buletin",
+  "purpose.events": "Acara",
+  "purpose.product_updates": "Kabar produk",
+  "campaign.unknownOutcome": "Jika tidak diketahui apakah pesan sudah terkirim",
+  "campaign.unknownOutcomeHint":
+    "Pengiriman bisa berhenti setelah pesan diserahkan ke penyedia email. Lalu tidak ada yang tahu apakah pesan itu sampai.",
+  "campaign.resend":
+    "Kirim lagi (pesan harus sampai ke orangnya; salinan kedua dapat diterima)",
+  "campaign.doNotResend":
+    "Jangan kirim lagi (salinan kedua lebih merugikan daripada tidak ada)",
+  "campaign.saveRule": "Simpan",
+  "campaign.ruleSaved": "Tersimpan",
   "contact.edit": "Ubah detail",
   "contact.editSave": "Simpan",
   "contact.editCancel": "Batal",

@@ -107,6 +107,7 @@ fn generated() -> serde_json::Map<String, Value> {
         marketing::nurture::StepPayload,
         marketing::nurture::EnrollPayload,
         marketing::campaign::CampaignPayload,
+        marketing::campaign::UnknownOutcomePayload,
     );
     document!(
         generator:
@@ -342,6 +343,7 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/deals/{pid}/reopen") => "ReopenPayload",
         ("post", "/api/segments") => "SegmentPayload",
         ("post", "/api/campaigns") => "CampaignPayload",
+        ("put", "/api/campaigns/{pid}/unknown-outcome") => "UnknownOutcomePayload",
         (
             "post",
             "/api/campaigns/{pid}/status"

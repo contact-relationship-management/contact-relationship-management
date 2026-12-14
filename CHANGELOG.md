@@ -13,6 +13,9 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
+- A campaign send kept a database connection for as long as the mail provider took to answer. In development, with a
+  pool of one, a single slow send stopped every other campaign's job; with a larger pool, enough slow sends would do
+  the same. The connection is now given back before the provider is called (CRM-T414).
 - Running a campaign on a deployment with a job queue wrote no audit row for the request: the request was counted as
   a change without an audit row (which the example `CrmWriteWithoutAudit` alert pages on), and refused under
   `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT=strict`. It now audits `campaign_run_requested` with the queued job
@@ -76,7 +79,9 @@ subproject keeps a detailed changelog:
 - A campaign says what happens to a message whose outcome is unknown, because its run was lost after handing the
   message to the provider: `unknown_outcome` is `resend` (for a message that must reach the person) or
   `do_not_resend` (a newsletter, say). A new campaign is `do_not_resend` unless it asks; campaigns that exist keep
-  `resend`, as before. Set when the campaign is created; not yet changeable, and not yet in the web UI (CRM-T380).
+  `resend`, as before. It is chosen on the web UI's campaign form, with the consent purpose, and changed with
+  `PUT /api/campaigns/{pid}/unknown-outcome` or on the campaign's page until the campaign completes or is cancelled,
+  audited (CRM-T380, CRM-T413).
 - The `supply-chain` stage also audits the site's production dependencies and writes bills of materials for the
   matcher and the site (`sbom/matcher.cdx.json`, `sbom/site.cdx.json`); the mobile apps still have none (CRM-T404).
 - Markdown relative links are checked again (rumdl `MD057`), except in the three spec pages that link to sibling

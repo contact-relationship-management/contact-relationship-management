@@ -18,6 +18,7 @@ import { longEnough, matches } from "#lib/search.js";
 import { importColumns } from "#lib/import-columns.js";
 import { MINOR_UNITS } from "#lib/money.js";
 import type {
+  UnknownOutcome,
   Account,
   Activity,
   Article,
@@ -531,6 +532,8 @@ function build(): State {
     delivered,
     opened,
     clicked,
+    purpose: "marketing",
+    unknown_outcome: "resend",
     ...span,
   });
   const campaigns: Campaign[] = [
@@ -2321,6 +2324,38 @@ function runCampaign(pid: string): DemoReply {
   return ok(c);
 }
 
+/** The service's consent purposes (`tokens::PURPOSES`). */
+const CAMPAIGN_PURPOSES = [
+  "marketing",
+  "newsletter",
+  "events",
+  "product_updates",
+];
+
+function isPurpose(value: string): boolean {
+  return CAMPAIGN_PURPOSES.includes(value);
+}
+
+function isUnknownOutcome(value: unknown): value is UnknownOutcome {
+  return value === "resend" || value === "do_not_resend";
+}
+
+/** `PUT campaigns/{pid}/unknown-outcome`, as the service: refused once the campaign stops sending. */
+function changeUnknownOutcome(pid: string, body: unknown): DemoReply {
+  const campaign = state.campaigns.find((c) => c.pid === pid);
+  if (!campaign) return problem(404, "campaign not found");
+  const rule = (body as { unknown_outcome?: unknown } | null)?.unknown_outcome;
+  if (!isUnknownOutcome(rule))
+    return problem(422, "unknown_outcome must be resend or do_not_resend");
+  if (campaign.status === "completed" || campaign.status === "cancelled")
+    return problem(
+      422,
+      `campaign is ${campaign.status}: it sends nothing more, so its rule cannot change`,
+    );
+  campaign.unknown_outcome = rule;
+  return ok(campaign);
+}
+
 function campaignFunnel(pid: string, query: URLSearchParams): DemoReply {
   const campaign = state.campaigns.find((c) => c.pid === pid);
   if (!campaign) return problem(404, "campaign not found");
@@ -2992,8 +3027,20 @@ export function demoHandle(
         template_pid?: string;
         subject?: string;
         body?: string;
+        purpose?: string;
+        unknown_outcome?: string;
       };
       if (!input.name?.trim()) return problem(422, "name is required");
+      if (input.purpose !== undefined && !isPurpose(input.purpose))
+        return problem(
+          422,
+          "purpose must be one of marketing, newsletter, events, product_updates",
+        );
+      if (
+        input.unknown_outcome !== undefined &&
+        !isUnknownOutcome(input.unknown_outcome)
+      )
+        return problem(422, "unknown_outcome must be resend or do_not_resend");
       // Required and checked, never assumed (CRM-T168).
       if (!isCurrency(input.currency))
         return problem(422, currencyProblem("currency"));
@@ -3012,6 +3059,10 @@ export function demoHandle(
         delivered: 0,
         opened: 0,
         clicked: 0,
+        purpose: input.purpose ?? "marketing",
+        unknown_outcome:
+          (input.unknown_outcome as UnknownOutcome | undefined) ??
+          "do_not_resend",
       } satisfies Campaign;
       state.campaigns.push(made);
       return ok({ pid: made.pid });
@@ -3020,6 +3071,8 @@ export function demoHandle(
     if (tail === "run" && post) return runCampaign(id!);
     if (tail === "status" && post)
       return transition(state.campaigns, id!, body, "campaign");
+    if (tail === "unknown-outcome" && method === "PUT")
+      return changeUnknownOutcome(id!, body);
   }
   if (head === "tickets") {
     if (seg.length === 1 && get) return ok(state.tickets);

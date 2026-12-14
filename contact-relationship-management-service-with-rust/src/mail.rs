@@ -139,6 +139,28 @@ pub struct Recorder {
     sent: Arc<Mutex<Vec<Message>>>,
     fail: Arc<Mutex<HashSet<String>>>,
     refuse: Arc<Mutex<HashSet<String>>>,
+    stall: Arc<Mutex<Option<(String, Stall)>>>,
+}
+
+/// One send held inside the sender, as a slow provider holds it: [`Stall::entered`] says the send
+/// has begun, and it ends when [`Stall::release`] is called. For tests of what a send holds while
+/// it waits on the provider (CRM-T414).
+#[derive(Debug, Clone, Default)]
+pub struct Stall {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+}
+
+impl Stall {
+    /// Wait until the held send has begun.
+    pub async fn entered(&self) {
+        self.entered.notified().await;
+    }
+
+    /// Let the held send finish.
+    pub fn release(&self) {
+        self.release.notify_one();
+    }
 }
 
 impl Recorder {
@@ -167,6 +189,14 @@ impl Recorder {
     /// Make every send to `address` fail permanently, as a server refusing the mailbox would.
     pub fn refuse(&self, address: &str) {
         lock(&self.refuse).insert(address.to_string());
+    }
+
+    /// Hold the next send to `address` inside the sender until the returned stall is released.
+    #[must_use]
+    pub fn stall_at(&self, address: &str) -> Stall {
+        let stall = Stall::default();
+        *lock(&self.stall) = Some((address.to_string(), stall.clone()));
+        stall
     }
 }
 
@@ -238,6 +268,18 @@ impl Sender {
                 }
                 if lock(&recorder.refuse).contains(&message.to) {
                     return Err(SendError::Permanent("simulated refusal".to_string()));
+                }
+                let stalled = {
+                    let mut slot = lock(&recorder.stall);
+                    if slot.as_ref().is_some_and(|(to, _)| *to == message.to) {
+                        slot.take().map(|(_, stall)| stall)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(stall) = stalled {
+                    stall.entered.notify_one();
+                    stall.release.notified().await;
                 }
                 lock(&recorder.sent).push(message.clone());
                 Ok(None)

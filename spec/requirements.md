@@ -156,7 +156,8 @@ themselves.*
   then decides again whether the message may go (consent, suppression,
   employment, and that the contact and enrolment are still there), immediately
   before it hands the message to the mail provider (CRM-D6, CRM-T365). A change
-  made while the provider is being called is not caught.
+  made while the provider is being called is not caught. No database connection
+  is held while the provider is called (CRM-T414).
 - A nurture step's claim is a lease of ten minutes (CRM-T366). A claim abandoned
   before the hand-off is taken up again. One abandoned at or after the hand-off
   has an unknown outcome: it is recorded as failed, **not sent again**, and the
@@ -171,7 +172,11 @@ themselves.*
   unknown …`) before it claims, and counts them in its `campaign_run` audit row
   (`unknown_not_resent`); a `resend` campaign's are claimed and sent again. A
   claim abandoned before the hand-off is sent in both. The setting is given when
-  the campaign is created and cannot yet be changed. Its claim is the row's attempt number: a run hands
+  the campaign is created, and changed with `PUT /api/campaigns/{pid}/unknown-outcome` while the
+  campaign is a draft, scheduled or running (audited `campaign_unknown_outcome_changed`, with the rule
+  before and after; a running campaign's next batch follows it). A completed or cancelled campaign
+  sends nothing more and refuses the change (`422`). The web UI offers the rule, with the consent
+  purpose, on the campaign form, and the rule on a selected campaign (CRM-T413). Its claim is the row's attempt number: a run hands
   a message to the provider, settles the row or releases it only while it holds
   the latest attempt, and the ten minutes run from the hand-off, not from when
   the batch was claimed (CRM-T395).

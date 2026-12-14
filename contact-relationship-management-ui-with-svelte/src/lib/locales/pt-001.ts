@@ -553,6 +553,20 @@ export default {
   "campaign.ownMessage": "Escreva a mensagem aqui",
   "campaign.create": "Criar campanha",
   "campaign.currency": "Moeda (ISO 4217)",
+  "campaign.purpose": "Finalidade do consentimento",
+  "purpose.marketing": "Marketing",
+  "purpose.newsletter": "Boletim informativo",
+  "purpose.events": "Eventos",
+  "purpose.product_updates": "Novidades do produto",
+  "campaign.unknownOutcome": "Se não se sabe se uma mensagem saiu",
+  "campaign.unknownOutcomeHint":
+    "O envio pode parar depois de a mensagem ser entregue ao fornecedor de correio. Então ninguém sabe se chegou.",
+  "campaign.resend":
+    "Enviar de novo (tem de chegar à pessoa; uma segunda cópia é aceitável)",
+  "campaign.doNotResend":
+    "Não enviar de novo (uma segunda cópia faz mais mal do que nenhuma)",
+  "campaign.saveRule": "Guardar",
+  "campaign.ruleSaved": "Guardado",
   "contact.edit": "Editar dados",
   "contact.editSave": "Salvar",
   "contact.editCancel": "Cancelar",

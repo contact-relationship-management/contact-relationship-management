@@ -56,6 +56,7 @@ pub(crate) struct CampaignPayload {
     /// What a delivery whose outcome is unknown gets (CRM-T380): `resend`, for a message that must
     /// reach the person, or `do_not_resend` (when absent), for one where a second copy does more harm.
     #[serde(default)]
+    #[schemars(with = "Option<campaigns::UnknownOutcome>")]
     unknown_outcome: Option<String>,
 }
 
@@ -227,6 +228,69 @@ pub(super) async fn campaign_status(
         &name,
         caller.actor(),
         None,
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(mask_campaign(&caller, &row)?)
+}
+
+/// `PUT /api/campaigns/{pid}/unknown-outcome` body.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct UnknownOutcomePayload {
+    /// `resend` or `do_not_resend` (CRM-T380).
+    #[schemars(with = "campaigns::UnknownOutcome")]
+    unknown_outcome: String,
+}
+
+/// `PUT /api/campaigns/{pid}/unknown-outcome` — change what a delivery whose outcome is unknown
+/// gets (CRM-T380, CRM-T413), while the campaign can still send: a draft, scheduled or running
+/// campaign. A running one's next batch follows the new rule. Audited with the rule before and after.
+#[debug_handler]
+pub(super) async fn campaign_unknown_outcome(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(payload): Json<UnknownOutcomePayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    problems.require_token(
+        "unknown_outcome",
+        tokens::UNKNOWN_OUTCOMES,
+        &payload.unknown_outcome,
+    );
+    problems.finish()?;
+    let mut txn = db::pool(&ctx).begin().await?;
+    let campaign = rows::campaign_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if campaign.status == "completed" || campaign.status == "cancelled" {
+        return Err(unprocessable(&format!(
+            "campaign is {}: it sends nothing more, so its rule cannot change",
+            campaign.status
+        )));
+    }
+    let row = sqlx::query_as!(
+        campaigns::Model,
+        "UPDATE campaigns SET unknown_outcome = $2 WHERE id = $1 RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
+            segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
+            \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
+            consent_jurisdiction, unknown_outcome",
+        campaign.id,
+        payload.unknown_outcome,
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "campaign",
+        row.pid,
+        "campaign_unknown_outcome_changed",
+        caller.actor(),
+        Some(serde_json::json!({
+            "from": campaign.unknown_outcome,
+            "to": row.unknown_outcome,
+        })),
     )
     .await?;
     txn.commit().await?;
@@ -432,8 +496,9 @@ pub(super) async fn deliver_one(
         if !still_running(&mut conn, campaign.id).await? {
             return Ok(false);
         }
+        // The connection goes in, and is given back before the provider is called (CRM-T414).
         match send_mail(
-            &mut conn, campaign, sender, &contact, address, &item, outcome,
+            pool, conn, campaign, sender, &contact, address, &item, outcome,
         )
         .await?
         {
@@ -444,9 +509,9 @@ pub(super) async fn deliver_one(
         if !still_running(&mut conn, campaign.id).await? {
             return Ok(false);
         }
+        drop(conn);
         (contact, sender.new_message_id(), None)
     };
-    drop(conn);
     // The delivery row and the touch activity commit together.
     let now: DateTimeWithTimeZone = crate::clock::now();
     let mut txn = pool.begin().await?;
@@ -501,8 +566,15 @@ fn lost_claim(item: &deliveries::Claimed) {
 
 /// Render and hand one message to the sender at `address`. `None` when the delivery was settled
 /// as not sent (no template, a send error); otherwise the message id and the provider's id for it.
+/// No database connection is held while the provider is called, which can take as long as the
+/// provider takes: `conn` is given back first, and a failure is settled on a fresh one (CRM-T414).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one send: the pool, its connection and the run's parts"
+)]
 async fn send_mail(
-    conn: &mut PgConnection,
+    pool: &sqlx::PgPool,
+    mut conn: sqlx::pool::PoolConnection<sqlx::Postgres>,
     campaign: &campaigns::Model,
     sender: &mail::Sender,
     contact: &contacts::Model,
@@ -514,7 +586,7 @@ async fn send_mail(
     let Some((subject, text)) =
         // On the connection this send holds: a second one from the pool would wait on it.
         campaign_content(
-            &mut *conn,
+            &mut conn,
             campaign,
             contact,
             unsubscribe_url.as_deref(),
@@ -522,7 +594,7 @@ async fn send_mail(
         .await?
     else {
         let why = "permanent: the email template is gone";
-        if settle(&mut *conn, item, "failed", Some(why)).await? {
+        if settle(&mut conn, item, "failed", Some(why)).await? {
             outcome.failed = outcome.failed.tally(1);
         }
         return Ok(None);
@@ -541,10 +613,12 @@ async fn send_mail(
         lost_claim(item);
         return Ok(None);
     }
+    drop(conn);
     match sender.send(&message).await {
         Ok(provider_id) => Ok(Some((message.message_id, provider_id))),
         Err(error) => {
-            if settle(&mut *conn, item, "failed", Some(&error.describe())).await? {
+            let mut conn = pool.acquire().await?;
+            if settle(&mut conn, item, "failed", Some(&error.describe())).await? {
                 outcome.failed = outcome.failed.tally(1);
             }
             Ok(None)

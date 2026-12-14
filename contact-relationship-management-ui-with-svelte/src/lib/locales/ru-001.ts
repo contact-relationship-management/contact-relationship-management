@@ -561,6 +561,20 @@ export default {
   "campaign.ownMessage": "Напишите сообщение здесь",
   "campaign.create": "Создать кампанию",
   "campaign.currency": "Валюта (ISO 4217)",
+  "campaign.purpose": "Цель согласия",
+  "purpose.marketing": "Маркетинг",
+  "purpose.newsletter": "Рассылка новостей",
+  "purpose.events": "Мероприятия",
+  "purpose.product_updates": "Новости продукта",
+  "campaign.unknownOutcome": "Если неизвестно, ушло ли сообщение",
+  "campaign.unknownOutcomeHint":
+    "Отправка может остановиться после передачи сообщения почтовому провайдеру. Тогда никто не знает, дошло ли оно.",
+  "campaign.resend":
+    "Отправить снова (сообщение должно дойти до человека; вторая копия допустима)",
+  "campaign.doNotResend":
+    "Не отправлять снова (вторая копия вредит больше, чем её отсутствие)",
+  "campaign.saveRule": "Сохранить",
+  "campaign.ruleSaved": "Сохранено",
   "contact.edit": "Изменить данные",
   "contact.editSave": "Сохранить",
   "contact.editCancel": "Отмена",

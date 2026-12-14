@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The campaign form asks for the consent purpose and for what happens to a message whose outcome is unknown (send it again, or not; not, unless chosen), each explained on the form. A selected campaign shows its rule and, until it completes or is cancelled, lets it be changed (CRM-T380, CRM-T413). The tour keeps both. The eleven strings are machine-written in 20 languages and not reviewed.
 - Attribution, the knowledge-base deflection counts, an account's lifetime value and a campaign funnel converted by closing day, and the quota, team and territory standings say which time zone their days are counted in, as the service names it (CRM-T383). The tour counts in UTC and says so. The sentence is machine-written in 20 languages and not reviewed.
 - `/jobs` lists the background jobs waiting for a person, oldest first: the worker, the runs so far, why it waits and since when (CRM-T384). It reads only; nothing on the page releases or clears a job. It is for an administrator, and others see a refusal. The strings are machine-written in 20 languages and not reviewed.
 

@@ -116,7 +116,26 @@ export interface Campaign {
   /** When the campaign was created and last changed (ISO timestamps). */
   created_at?: string;
   updated_at?: string;
+  /** The consent purpose it is sent under (CRM-R29). */
+  purpose?: string;
+  /** What a delivery whose outcome is unknown gets (CRM-T380). */
+  unknown_outcome?: UnknownOutcome;
 }
+
+/** The consent purposes a campaign can be sent under (the service's `tokens::PURPOSES`). */
+export const PURPOSES = [
+  "marketing",
+  "newsletter",
+  "events",
+  "product_updates",
+] as const;
+export type Purpose = (typeof PURPOSES)[number];
+
+/**
+ * What a campaign does with a message whose outcome is unknown, because sending stopped after it
+ * was handed to the mail provider (CRM-T380): send it again, or record it as failed.
+ */
+export type UnknownOutcome = "resend" | "do_not_resend";
 
 /** One ticket with live breach flags. */
 export interface Ticket {
@@ -824,6 +843,10 @@ export interface CampaignInput {
   template_pid?: string;
   subject?: string;
   body?: string;
+  /** `marketing` when absent. */
+  purpose?: Purpose;
+  /** `do_not_resend` when absent. */
+  unknown_outcome?: UnknownOutcome;
 }
 
 /** Make a campaign (a draft). */
@@ -885,6 +908,17 @@ export function ticketReference(pid: string): string {
 /** Run (simulated send). */
 export function runCampaign(pid: string): Promise<Campaign> {
   return api(`/campaigns/${pid}/run`, { method: "POST" });
+}
+
+/** Change what a campaign does with an unknown outcome; audited, refused once it stops sending. */
+export function setUnknownOutcome(
+  pid: string,
+  rule: UnknownOutcome,
+): Promise<Campaign> {
+  return api(`/campaigns/${pid}/unknown-outcome`, {
+    method: "PUT",
+    body: { unknown_outcome: rule },
+  });
 }
 
 /** Campaign status transition. */

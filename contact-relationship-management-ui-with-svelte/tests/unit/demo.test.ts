@@ -220,6 +220,66 @@ describe("the sample data hangs together", () => {
     expect(post("campaigns/camp-4/run").status).toBe(422);
   });
 
+  it("keeps a campaign's purpose and unknown-outcome rule, and changes the rule until it stops sending (CRM-T380, CRM-T413)", () => {
+    const put = (path: string, body: unknown) =>
+      demoHandle("PUT", path, new URLSearchParams(), body);
+    const made = post("campaigns", {
+      name: "Recall",
+      currency: "GBP",
+      purpose: "newsletter",
+      unknown_outcome: "resend",
+    }).body as { pid: string };
+    const list = () =>
+      get("campaigns").body as {
+        pid: string;
+        purpose?: string;
+        unknown_outcome?: string;
+      }[];
+    const row = list().find((c) => c.pid === made.pid)!;
+    expect(row.purpose).toBe("newsletter");
+    expect(row.unknown_outcome).toBe("resend");
+    const plain = post("campaigns", { name: "Plain", currency: "GBP" })
+      .body as {
+      pid: string;
+    };
+    expect(list().find((c) => c.pid === plain.pid)!.unknown_outcome).toBe(
+      "do_not_resend",
+    );
+    expect(
+      post("campaigns", {
+        name: "Odd",
+        currency: "GBP",
+        unknown_outcome: "maybe",
+      }).status,
+    ).toBe(422);
+    expect(
+      post("campaigns", { name: "Odd", currency: "GBP", purpose: "care" })
+        .status,
+    ).toBe(422);
+
+    const changed = put(`campaigns/${made.pid}/unknown-outcome`, {
+      unknown_outcome: "do_not_resend",
+    });
+    expect(changed.status).toBe(200);
+    expect(list().find((c) => c.pid === made.pid)!.unknown_outcome).toBe(
+      "do_not_resend",
+    );
+    expect(
+      put(`campaigns/${made.pid}/unknown-outcome`, { unknown_outcome: "x" })
+        .status,
+    ).toBe(422);
+    // camp-1 is completed: it sends nothing more.
+    expect(
+      put("campaigns/camp-1/unknown-outcome", {
+        unknown_outcome: "do_not_resend",
+      }).status,
+    ).toBe(422);
+    expect(
+      put("campaigns/nope/unknown-outcome", { unknown_outcome: "resend" })
+        .status,
+    ).toBe(404);
+  });
+
   it("lists one fictitious job waiting for review, and takes no change to it", () => {
     const waiting = get("operations/jobs/waiting");
     expect(waiting.status).toBe(200);

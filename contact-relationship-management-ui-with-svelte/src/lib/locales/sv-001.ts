@@ -540,6 +540,20 @@ export default {
   "campaign.ownMessage": "Skriv meddelandet här",
   "campaign.create": "Skapa kampanj",
   "campaign.currency": "Valuta (ISO 4217)",
+  "campaign.purpose": "Ändamål för samtycke",
+  "purpose.marketing": "Marknadsföring",
+  "purpose.newsletter": "Nyhetsbrev",
+  "purpose.events": "Evenemang",
+  "purpose.product_updates": "Produktnyheter",
+  "campaign.unknownOutcome": "Om det är okänt om ett meddelande skickades",
+  "campaign.unknownOutcomeHint":
+    "Utskicket kan stanna efter att meddelandet lämnats till e-postleverantören. Då vet ingen om det kom fram.",
+  "campaign.resend":
+    "Skicka igen (det måste nå personen; en andra kopia går bra)",
+  "campaign.doNotResend":
+    "Skicka inte igen (en andra kopia gör mer skada än ingen)",
+  "campaign.saveRule": "Spara",
+  "campaign.ruleSaved": "Sparat",
   "contact.edit": "Redigera uppgifter",
   "contact.editSave": "Spara",
   "contact.editCancel": "Avbryt",

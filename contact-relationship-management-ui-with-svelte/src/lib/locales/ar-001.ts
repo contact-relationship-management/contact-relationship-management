@@ -570,6 +570,20 @@ export default {
   "campaign.ownMessage": "اكتب الرسالة هنا",
   "campaign.create": "إنشاء الحملة",
   "campaign.currency": "العملة (ISO 4217)",
+  "campaign.purpose": "غرض الموافقة",
+  "purpose.marketing": "التسويق",
+  "purpose.newsletter": "النشرة الإخبارية",
+  "purpose.events": "الفعاليات",
+  "purpose.product_updates": "أخبار المنتجات",
+  "campaign.unknownOutcome": "إذا لم يُعرف هل أُرسلت الرسالة",
+  "campaign.unknownOutcomeHint":
+    "قد يتوقف الإرسال بعد تسليم الرسالة إلى مزوّد البريد، فلا يعرف أحد هل وصلت.",
+  "campaign.resend":
+    "أرسلها مرة أخرى (يجب أن تصل إلى الشخص؛ النسخة الثانية مقبولة)",
+  "campaign.doNotResend":
+    "لا ترسلها مرة أخرى (النسخة الثانية تضر أكثر من عدم وصولها)",
+  "campaign.saveRule": "حفظ",
+  "campaign.ruleSaved": "تم الحفظ",
   "contact.edit": "تعديل التفاصيل",
   "contact.editSave": "حفظ",
   "contact.editCancel": "إلغاء",

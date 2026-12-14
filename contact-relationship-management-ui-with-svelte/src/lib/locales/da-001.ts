@@ -541,6 +541,20 @@ export default {
   "campaign.ownMessage": "Skriv beskeden her",
   "campaign.create": "Opret kampagne",
   "campaign.currency": "Valuta (ISO 4217)",
+  "campaign.purpose": "Formål med samtykke",
+  "purpose.marketing": "Markedsføring",
+  "purpose.newsletter": "Nyhedsbrev",
+  "purpose.events": "Arrangementer",
+  "purpose.product_updates": "Produktnyheder",
+  "campaign.unknownOutcome": "Hvis det er uvist, om en besked er sendt",
+  "campaign.unknownOutcomeHint":
+    "Afsendelsen kan stoppe, efter at beskeden er overdraget til mailudbyderen. Så ved ingen, om den er nået frem.",
+  "campaign.resend":
+    "Send den igen (den skal nå personen; en ekstra kopi er acceptabel)",
+  "campaign.doNotResend":
+    "Send den ikke igen (en ekstra kopi gør mere skade end ingen)",
+  "campaign.saveRule": "Gem",
+  "campaign.ruleSaved": "Gemt",
   "contact.edit": "Redigér oplysninger",
   "contact.editSave": "Gem",
   "contact.editCancel": "Annullér",

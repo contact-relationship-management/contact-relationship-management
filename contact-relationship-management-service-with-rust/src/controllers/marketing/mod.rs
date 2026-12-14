@@ -77,6 +77,10 @@ pub fn routes() -> Routes {
         .add("/campaigns", post(create_campaign))
         .add("/campaigns", get(list_campaigns))
         .add("/campaigns/{pid}/status", post(campaign_status))
+        .add(
+            "/campaigns/{pid}/unknown-outcome",
+            put(campaign_unknown_outcome),
+        )
         .add("/campaigns/{pid}/run", post(run_campaign))
         .add("/campaigns/{pid}/deliveries", get(campaign_deliveries))
         .add("/campaigns/{pid}/funnel", get(campaign_funnel))

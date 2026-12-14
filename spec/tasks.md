@@ -3936,13 +3936,43 @@ Assessment, 2026-12-04:
       database migrated in two steps. Request test `an_unknown_outcome_is_sent_again_only_when_the_campaign_resends`
       (recording sender): three claims lost, two after the hand-off; `do_not_resend` sends one and records two as
       failed, `resend` sends three; it failed with each of three changes made one at a time (no settling, an ungated
-      claim, a hand-off that records nothing). The 38 email-delivery tests pass. **Not built:** changing the setting on
-      an existing campaign, and the web UI's form (CRM-T413). **Not tested:** a lost run in two live worker processes.
-- [ ] CRM-T413 **Choose a campaign's unknown-outcome rule in the web UI, and change it before a campaign runs.**
+      claim, a hand-off that records nothing). The 38 email-delivery tests pass. Changing the setting and the web UI
+      are CRM-T413 (done 2026-12-14).
+      - **Run live 2026-12-14 with two worker processes:** the built service (one server process, workers W1 and W2,
+      `WORKER_MODE=BackgroundQueue`, `DB_MAX_CONNECTIONS=10`) sent two campaigns to the same four contacts through an
+      SMTP sink that took each message and then never answered: Recall (`resend`) and News (made `resend`, then
+      changed to `do_not_resend` through the API). Each run claimed its four rows, handed Ada's message to the sink
+      and stuck there. W1 was killed with `SIGKILL`; W2 was started; after the ten minutes had passed, each campaign
+      was run again. Recall sent Ada a second copy and the other three one each, all four rows `sent`; News sent the
+      other three once, recorded Ada's row `failed` with the unknown-outcome reason, and its `campaign_run` audit
+      row says `unknown_not_resent: 1`. Both campaigns completed; Ada has one campaign touch, the others two. The
+      ten minutes were waited out, not shortened. W1's two jobs still read `running` afterwards: the queue marks a
+      job `needs_review` only after its `stale_minutes` (60 by default) without a heartbeat.
+- [x] CRM-T413 **Choose a campaign's unknown-outcome rule in the web UI, and change it before a campaign runs.**
       CRM-T380 added `unknown_outcome` on create only, and the campaign form does not offer it (nor the consent
       purpose). Offer both on the form with a plain explanation of each choice, and allow a change while the campaign
       is a draft or scheduled, audited. Existing campaigns are `resend` and can be moved to `do_not_resend` only this
       way. (S)
+      - **Done 2026-12-14:** `PUT /api/campaigns/{pid}/unknown-outcome` changes the rule on a draft, scheduled or
+      running campaign, audited `campaign_unknown_outcome_changed` (`from`, `to`); a completed or cancelled one
+      refuses it (`422`). Request test `a_campaigns_unknown_outcome_rule_changes_until_it_stops_sending` (it failed
+      with the refusal taken out). The OpenAPI document names the two values. The web UI's campaign form asks for the
+      consent purpose and the rule (radio buttons in a fieldset with a legend and an explanation, `do_not_resend`
+      chosen), and a selected campaign shows its rule and, until it stops sending, a control to change it; the tour
+      does the same. Eleven new strings, machine-written in 20 languages and **not reviewed**. Tests: two Playwright
+      tests (the form's body, a change and its "Saved" status, a completed campaign shown without the control) and a
+      unit test of the tour. A screen reader was not used on the form.
+- [x] CRM-T414 **A campaign send held a database connection while the provider had the message.** Found 2026-12-14
+      in the two-worker run of CRM-T380: in development (a pool of one connection) one SMTP send that did not answer
+      made the other campaign's job fail with "pool timed out while waiting for an open connection". `send_mail`
+      kept its pooled connection through `Sender::send`, so each slow send held a connection for as long as the
+      provider took; with a larger pool, enough slow sends would starve every other request and job the same way.
+      The address lookup already gave its connection back (CRM-T365), and nurture steps hold none (AG-13). (S)
+      - **Done 2026-12-14:** the connection is given back after the hand-off is recorded and before the provider is
+      called; a failure is settled on a fresh one. The recording sender can hold one send (`Recorder::stall_at`).
+      Request test `a_campaign_send_holds_no_connection_while_the_provider_has_the_message` runs a query on the test
+      app's single connection while the send is held; with the connection kept through the send it timed out
+      (`PoolTimedOut`). The 40 email-delivery tests pass. Not run again live.
 - [x] CRM-T381 **iOS keeps nothing from an earlier session.** The Android half of CRM-T342 has no iOS counterpart yet:
       check that sign-out and a change of settings drop the records on screen, and that a sign-in or request started
       before the change cannot set the token or fill a screen afterwards. By reading only: `SignInView` calls
@@ -4484,10 +4514,8 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once. The claim token,
   including the consent basis, is done, and a real run that loses its claim before the hand-off or after the send is
   tested. Two runs at once are tested with the recording sender (one process), and two worker processes sending one
-  campaign were run by hand on 2026-12-13 against a local SMTP sink (40 messages, none twice); a takeover with live
-  workers is the rest (CRM-T380 is decided: per campaign).
-- CRM-T413: the unknown-outcome rule (and the consent purpose) on the web UI's campaign form, and a change of it
-  before a campaign runs.
+  campaign were run by hand on 2026-12-13 against a local SMTP sink (40 messages, none twice); a takeover after a worker was
+  killed mid-send was run live on 2026-12-14 for both rules (CRM-T380). What is left: claim one delivery at a time.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
@@ -4502,7 +4530,9 @@ below is open and keeps its own detail above; this list says what to pick up and
   (CRM-T384); and a campaign run handed to the queue is audited with its job in one transaction (CRM-T412, found by
   running separate server and worker processes, guarded since in `scripts/image-smoke.sh`). A full
   `scripts/ci-check.sh all` on `8a2152c` passed every stage (coverage 97.43%). CRM-T380 as the owner decided it:
-  each campaign says whether an unknown outcome is sent again; the web UI and a later change are CRM-T413.
+  each campaign says whether an unknown outcome is sent again, and the rule is chosen and changed in the API and the
+  web UI (CRM-T413); a lost run across two worker processes was run live on 2026-12-14, which found that a send held a
+  database connection while the provider had the message (CRM-T414, fixed).
 - Done 2026-12-11: the demo layer counts days in UTC and says so, and the zone the service names is shown on every view
   that has one (CRM-T383). A full `scripts/ci-check.sh all` on `22a8fe7` passed every stage but `supply-chain`
   (`e2e` timed out starting its server at a load average of 242 and passed when run again alone, 239 tests).

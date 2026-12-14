@@ -39,5 +39,17 @@ pub struct Model {
     pub consent_jurisdiction: Option<String>,
     /// What a delivery whose outcome is unknown gets (CRM-T380): `resend` sends it again,
     /// `do_not_resend` records it as failed.
+    #[schemars(with = "UnknownOutcome")]
     pub unknown_outcome: String,
+}
+
+/// The values of `unknown_outcome`, for the API document only: the column holds the text, checked
+/// by the database and by `tokens::UNKNOWN_OUTCOMES`.
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnknownOutcome {
+    /// Send it again.
+    Resend,
+    /// Record it as failed; never send it again.
+    DoNotResend,
 }

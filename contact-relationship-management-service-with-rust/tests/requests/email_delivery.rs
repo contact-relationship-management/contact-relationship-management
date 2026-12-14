@@ -2821,6 +2821,136 @@ async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
     .await;
 }
 
+/// CRM-T413: an existing campaign's unknown-outcome rule can be changed while it can still send,
+/// audited with the rule before and after, and not once it has stopped.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_campaigns_unknown_outcome_rule_changes_until_it_stops_sending() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let made: Value = request
+            .post("/api/campaigns")
+            .json(&json!({ "name": "Recall", "currency": "GBP" }))
+            .await
+            .json();
+        let pid = made["pid"].as_str().unwrap().to_string();
+        let path = format!("/api/campaigns/{pid}/unknown-outcome");
+        let changed = request
+            .put(&path)
+            .json(&json!({ "unknown_outcome": "resend" }))
+            .await;
+        changed.assert_status_ok();
+        let changed: Value = changed.json();
+        assert_eq!(changed["unknown_outcome"], "resend", "{changed}");
+        let listed: Value = request.get("/api/campaigns").await.json();
+        let row = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["pid"] == pid.as_str())
+            .unwrap();
+        assert_eq!(row["unknown_outcome"], "resend");
+        let audits: Value = request.get(&format!("/api/audits/{pid}")).await.json();
+        let change = audits
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["action"] == "campaign_unknown_outcome_changed")
+            .unwrap_or_else(|| panic!("no change row: {audits}"));
+        assert_eq!(change["snapshot"]["from"], "do_not_resend", "{change}");
+        assert_eq!(change["snapshot"]["to"], "resend", "{change}");
+
+        request
+            .put(&path)
+            .json(&json!({ "unknown_outcome": "sometimes" }))
+            .await
+            .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+        request
+            .put(&path)
+            .json(&json!({}))
+            .await
+            .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+        request
+            .put(&format!(
+                "/api/campaigns/{}/unknown-outcome",
+                Uuid::new_v4()
+            ))
+            .json(&json!({ "unknown_outcome": "resend" }))
+            .await
+            .assert_status(StatusCode::NOT_FOUND);
+
+        // A scheduled campaign may still change; a cancelled one sends nothing more.
+        request
+            .post(&format!("/api/campaigns/{pid}/status"))
+            .json(&json!({ "to": "scheduled" }))
+            .await
+            .assert_status_ok();
+        request
+            .put(&path)
+            .json(&json!({ "unknown_outcome": "do_not_resend" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/campaigns/{pid}/status"))
+            .json(&json!({ "to": "cancelled" }))
+            .await
+            .assert_status_ok();
+        let refused = request
+            .put(&path)
+            .json(&json!({ "unknown_outcome": "resend" }))
+            .await;
+        refused.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+        let listed: Value = request.get("/api/campaigns").await.json();
+        let row = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["pid"] == pid.as_str())
+            .unwrap();
+        assert_eq!(
+            row["unknown_outcome"], "do_not_resend",
+            "unchanged once cancelled"
+        );
+    })
+    .await;
+}
+
+/// CRM-T414: a campaign send gives its database connection back before it calls the provider, so
+/// a provider that takes its time holds no connection. The test app's pool has one connection: a
+/// query made while the provider holds the message waits for nothing.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_campaign_send_holds_no_connection_while_the_provider_has_the_message() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let stall = recorder.stall_at("ada@example.test");
+        let path = format!("/api/campaigns/{campaign}/run");
+        let probe = async {
+            stall.entered().await;
+            let answer = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(pool),
+            )
+            .await;
+            stall.release();
+            answer
+        };
+        let (run, probe) = tokio::join!(request.post(&path), probe);
+        assert!(run.status_code().is_success(), "{}", run.text());
+        assert!(
+            matches!(probe, Ok(Ok(1))),
+            "the send held the only connection while the provider had the message: {probe:?}"
+        );
+        assert_eq!(recorder.sent().len(), 1);
+    })
+    .await;
+}
+
 /// CRM-T395, with two real runs at once: two requests run the same campaign together, with the
 /// recording sender. Each recipient gets one message and one touch, whichever run sent it.
 #[tokio::test]

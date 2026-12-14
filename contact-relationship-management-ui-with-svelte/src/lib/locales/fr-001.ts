@@ -556,6 +556,20 @@ export default {
   "campaign.ownMessage": "Écrire le message ici",
   "campaign.create": "Créer la campagne",
   "campaign.currency": "Devise (ISO 4217)",
+  "campaign.purpose": "Finalité du consentement",
+  "purpose.marketing": "Marketing",
+  "purpose.newsletter": "Lettre d’information",
+  "purpose.events": "Événements",
+  "purpose.product_updates": "Nouveautés produit",
+  "campaign.unknownOutcome": "Si l’on ne sait pas si un message est parti",
+  "campaign.unknownOutcomeHint":
+    "L’envoi peut s’arrêter après la remise du message au fournisseur de messagerie. Personne ne sait alors s’il est arrivé.",
+  "campaign.resend":
+    "Le renvoyer (il doit atteindre la personne ; une seconde copie est acceptable)",
+  "campaign.doNotResend":
+    "Ne pas le renvoyer (une seconde copie nuit plus qu’aucune)",
+  "campaign.saveRule": "Enregistrer",
+  "campaign.ruleSaved": "Enregistré",
   "contact.edit": "Modifier les détails",
   "contact.editSave": "Enregistrer",
   "contact.editCancel": "Annuler",

@@ -1111,6 +1111,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         Kind::Transition,
     ),
     (
+        "put",
+        "/api/campaigns/{pid}/unknown-outcome",
+        "marketing",
+        "Audited change of what a delivery whose outcome is unknown gets: resend or do_not_resend (CRM-T380); refused once the campaign is completed or cancelled",
+        Kind::Ok,
+    ),
+    (
         "get",
         "/api/contacts",
         "relationships",

@@ -11,12 +11,22 @@
     listSegments,
     listTemplates,
     runCampaign,
+    setUnknownOutcome,
+    PURPOSES,
   } from "#lib/api/crm.js";
   import { currencyCode, money } from "#lib/money.js";
   import { ratioPercent } from "#lib/format.js";
   import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import { arrow, formatDate, formatDecimalText, formatInteger } from "#lib/locale-format.js";
-  import type { Campaign, Ratio, ReportRateUsed, ReportUnconverted } from "#lib/api/crm.js";
+  import type {
+    Campaign,
+    Purpose,
+    Ratio,
+    ReportRateUsed,
+    ReportUnconverted,
+    UnknownOutcome,
+  } from "#lib/api/crm.js";
+  import type { StringKey } from "#lib/i18n.svelte.js";
 
   const list = resource(listCampaigns);
   const campaigns = $derived(list.value);
@@ -79,6 +89,34 @@
   let body = $state("");
   // The currency its cost and ROI are in: required, never assumed (CRM-T168).
   let currency = $state("");
+  let purpose = $state<Purpose>("marketing");
+  // At most once unless the campaign must reach the person (CRM-T380).
+  let unknownOutcome = $state<UnknownOutcome>("do_not_resend");
+  const purposeLabel: Record<Purpose, StringKey> = {
+    marketing: "purpose.marketing",
+    newsletter: "purpose.newsletter",
+    events: "purpose.events",
+    product_updates: "purpose.product_updates",
+  };
+  const RULES: { value: UnknownOutcome; label: StringKey }[] = [
+    { value: "resend", label: "campaign.resend" },
+    { value: "do_not_resend", label: "campaign.doNotResend" },
+  ];
+  // The rule chosen for the selected campaign, before it is saved.
+  let ruleDraft = $state<UnknownOutcome | null>(null);
+  let ruleSaved = $state(false);
+
+  async function saveRule(campaign: Campaign, rule: UnknownOutcome) {
+    actionError = null;
+    ruleSaved = false;
+    try {
+      await setUnknownOutcome(campaign.pid, rule);
+      await list.reload();
+      ruleSaved = true;
+    } catch (cause) {
+      actionError = errorMessage(cause);
+    }
+  }
 
   async function create() {
     actionError = null;
@@ -88,6 +126,8 @@
       await createCampaign({
         name,
         currency: code,
+        purpose,
+        unknown_outcome: unknownOutcome,
         ...(segmentPid ? { segment_pid: segmentPid } : {}),
         ...(templatePid
           ? { template_pid: templatePid }
@@ -95,6 +135,8 @@
       });
       creating = false;
       name = segmentPid = templatePid = subject = body = currency = "";
+      purpose = "marketing";
+      unknownOutcome = "do_not_resend";
       await list.reload();
     } catch (cause) {
       actionError = errorMessage(cause);
@@ -162,6 +204,30 @@
         {/each}
       </select>
     </label>
+    <label>
+      {t("campaign.purpose")}
+      <select data-testid="campaign-purpose" bind:value={purpose}>
+        {#each PURPOSES as option (option)}
+          <option value={option}>{t(purposeLabel[option])}</option>
+        {/each}
+      </select>
+    </label>
+    <fieldset data-testid="campaign-unknown-outcome" aria-describedby="unknown-outcome-hint">
+      <legend>{t("campaign.unknownOutcome")}</legend>
+      <p class="muted small" id="unknown-outcome-hint">{t("campaign.unknownOutcomeHint")}</p>
+      {#each RULES as rule (rule.value)}
+        <label>
+          <input
+            type="radio"
+            name="unknown-outcome"
+            value={rule.value}
+            bind:group={unknownOutcome}
+            data-testid={`campaign-rule-${rule.value}`}
+          />
+          {t(rule.label)}
+        </label>
+      {/each}
+    </fieldset>
     {#if !templatePid}
       <label>{t("tpl.subject")} <input data-testid="campaign-subject" bind:value={subject} /></label>
       <label>
@@ -188,6 +254,8 @@
     onselect={(pid) => {
       selectedPid = pid;
       funnel = null;
+      ruleDraft = null;
+      ruleSaved = false;
     }}
     testid="campaigns"
   />
@@ -198,6 +266,41 @@
         <button onclick={() => void run(selected)}>{t("campaign.run")}</button>
       {/if}
       <button onclick={() => void showFunnel(selected)}>{t("campaign.funnel")}</button>
+      {#if selected.unknown_outcome && selected.status !== "completed" && selected.status !== "cancelled"}
+        <form
+          class="inline"
+          data-testid="campaign-rule-form"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void saveRule(selected, ruleDraft ?? selected.unknown_outcome!);
+          }}
+        >
+          <label>
+            {t("campaign.unknownOutcome")}
+            <select
+              data-testid="campaign-rule"
+              value={ruleDraft ?? selected.unknown_outcome}
+              onchange={(event) => {
+                ruleDraft = event.currentTarget.value as UnknownOutcome;
+                ruleSaved = false;
+              }}
+              aria-describedby="unknown-outcome-rule-hint"
+            >
+              {#each RULES as rule (rule.value)}
+                <option value={rule.value}>{t(rule.label)}</option>
+              {/each}
+            </select>
+          </label>
+          <button type="submit" data-testid="campaign-rule-save">{t("campaign.saveRule")}</button>
+          {#if ruleSaved}<span role="status" data-testid="campaign-rule-saved">{t("campaign.ruleSaved")}</span>{/if}
+          <span class="muted small" id="unknown-outcome-rule-hint">{t("campaign.unknownOutcomeHint")}</span>
+        </form>
+      {:else if selected.unknown_outcome}
+        <span class="muted small" data-testid="campaign-rule-fixed">
+          {t("campaign.unknownOutcome")}:
+          {t(RULES.find((r) => r.value === selected.unknown_outcome)!.label)}
+        </span>
+      {/if}
       <label>
         <input
           type="checkbox"

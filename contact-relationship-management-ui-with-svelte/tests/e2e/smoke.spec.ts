@@ -1427,6 +1427,107 @@ test.describe("header pickers: pages and search", () => {
   });
 });
 
+test.describe("a campaign's unknown-outcome rule (CRM-T380, CRM-T413)", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test("the form sends the purpose and the rule, and a scheduled campaign's rule can be changed", async ({
+    page,
+  }) => {
+    const campaign = {
+      pid: "k1",
+      name: "Flu recall",
+      status: "scheduled",
+      recipients: 0,
+      delivered: 0,
+      opened: 0,
+      clicked: 0,
+      currency: "GBP",
+      cost_minor: 0,
+      purpose: "marketing",
+      unknown_outcome: "do_not_resend",
+    };
+    let created: Record<string, unknown> | null = null;
+    let changed: Record<string, unknown> | null = null;
+    await page.route("**/api/proxy/campaigns", (route) => {
+      if (route.request().method() === "POST") {
+        created = route.request().postDataJSON() as Record<string, unknown>;
+        return route.fulfill({ json: { pid: "k2" } });
+      }
+      return route.fulfill({ json: [campaign] });
+    });
+    await page.route("**/api/proxy/campaigns/k1/unknown-outcome", (route) => {
+      changed = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        json: { ...campaign, unknown_outcome: changed["unknown_outcome"] },
+      });
+    });
+    await page.goto("/campaigns");
+
+    await page.getByTestId("campaign-new").click();
+    await page.getByTestId("campaign-name").fill("Test results");
+    await page.getByTestId("campaign-currency").fill("GBP");
+    await page.getByTestId("campaign-purpose").selectOption("newsletter");
+    const rules = page.getByRole("group", {
+      name: "If a message may or may not have gone",
+    });
+    await expect(
+      rules.getByRole("radio", { name: /Do not send it again/ }),
+    ).toBeChecked();
+    await rules.getByRole("radio", { name: /^Send it again/ }).check();
+    await page.getByTestId("campaign-create").click();
+    await expect.poll(() => created).not.toBeNull();
+    expect(created).toMatchObject({
+      name: "Test results",
+      currency: "GBP",
+      purpose: "newsletter",
+      unknown_outcome: "resend",
+    });
+
+    await page.getByRole("rowheader", { name: "Flu recall" }).first().click();
+    const rule = page.getByRole("combobox", {
+      name: "If a message may or may not have gone",
+    });
+    await expect(rule).toHaveValue("do_not_resend");
+    await rule.selectOption("resend");
+    await page.getByTestId("campaign-rule-save").click();
+    await expect.poll(() => changed).toEqual({ unknown_outcome: "resend" });
+    await expect(
+      page.getByRole("status").filter({ hasText: "Saved" }),
+    ).toBeVisible();
+  });
+
+  test("a completed campaign's rule is shown, not offered for change", async ({
+    page,
+  }) => {
+    await page.route("**/api/proxy/campaigns", (route) =>
+      route.fulfill({
+        json: [
+          {
+            pid: "k3",
+            name: "Spring news",
+            status: "completed",
+            recipients: 1,
+            delivered: 1,
+            opened: 0,
+            clicked: 0,
+            currency: "GBP",
+            cost_minor: 0,
+            unknown_outcome: "resend",
+          },
+        ],
+      }),
+    );
+    await page.goto("/campaigns");
+    await page.getByRole("rowheader", { name: "Spring news" }).first().click();
+    await expect(page.getByTestId("campaign-rule-form")).toHaveCount(0);
+    await expect(page.getByTestId("campaign-rule-fixed")).toContainText(
+      "Send it again",
+    );
+  });
+});
+
 test.describe("masked amounts (CRM-T32)", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
