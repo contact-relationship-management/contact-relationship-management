@@ -22,6 +22,7 @@ mod keycloak_guard;
 mod no_built_in_principal;
 mod no_fixed_pause;
 mod outbox;
+mod process_killed;
 mod rate_limit;
 mod requests;
 mod router_order;

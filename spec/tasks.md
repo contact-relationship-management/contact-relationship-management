@@ -3624,6 +3624,15 @@ complete the ordinary production privacy, access and operational checks.
       inbound webhooks) can still repeat; a part-applied import is refused, not resumed; the web UI shows only its general conflict message for the new
       `409`. No check makes a new write
       audit itself, so one that does not is silently unprotected. Box left open until a restart test exists.
+      - **Done 2026-12-18 (a killed process):** `tests/process_killed.rs` runs the real binary, holds a contact creation at
+      one point with a lock in the database, kills the process with `SIGKILL`, starts it again and retries with the same
+      key. Killed after the commit and before the answer is stored: the contact stands, and the retry is refused `409`,
+      soon and three minutes on. Killed before the commit: nothing was made, the retry is told to wait, and after the two
+      minutes a request may take it makes the contact once and is replayed from then on. With the mark on the key taken
+      out, the first test failed. **Limits:** one route (contact creation); the test ends the dead server's
+      database statement itself, where PostgreSQL would when it finds the client gone; the three minutes are set in
+      the row, not waited for; a webhook or campaign worker was not killed by a test (a lost campaign run was tried
+      live on 2026-12-14, CRM-T414).
       - **Done 2026-12-11 (a check that a write audits itself):** a middleware notes, for each request under `/api`
       that is not a read, whether the audit write of a change ran. A `2xx` without one, on a route not listed with
       a reason in `src/middleware/write_audit.rs`, is counted (`writes_without_audit_total`) and logged, and the
@@ -4602,7 +4611,7 @@ below is open and keeps its own detail above; this list says what to pick up and
   passed every stage but `front-end`, where one ESLint-rule test ran out its five seconds at a load average near 70;
   `front-end` alone then passed (425). That group of tests now has the same two-minute limit as the whole-project lint.
 - Done 2026-12-18: CRM-T395, a campaign delivery is claimed at its turn, not a batch at once.
-- CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
+- CRM-T343, the rest: a webhook worker killed in a delivery; whether a nurture or campaign send writes an audit row (a decision). The restart test with a killed process is done since 2026-12-18. Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the two notification reads once the owner decides; syslog, if a customer needs it. The stream to a
   SIEM over HTTPS is done since 2026-12-18.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
