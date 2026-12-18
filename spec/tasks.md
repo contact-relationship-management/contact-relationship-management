@@ -4648,7 +4648,7 @@ Android `Session.kt`.
 ### Remaining work, 2026-12-11
 
 Work in progress, 2026-12-18 (branch `prod-readiness-20261210`): the commits after `e500241` are local, not pushed. A
-full `scripts/ci-check.sh all` passed on `5fbf81b`, `b1e0e75` and `7708418`; the later ones have had the stages they touch.
+full `scripts/ci-check.sh all` passed on `5fbf81b`, `b1e0e75`, `7708418`, `f2983d4` and `b565055`. On `ea1345d` every stage passed but `e2e`, where one test of 251 opened the edit form before the router had switched contacts; the test now waits for the switch (with the router's request held, the old steps failed 4 of 4 and the new passed 8 of 8). The later ones have had the stages they touch.
 Not yet done: CRM-T414 run again live; a screen reader on the campaign form's rule and purpose controls; review of the
 machine-written strings. Next: the rows below.
 

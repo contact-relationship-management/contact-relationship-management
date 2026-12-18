@@ -1275,6 +1275,8 @@ test.describe("contact detail", () => {
       .getByTestId("duplicates")
       .getByRole("link", { name: "Ada S." })
       .click();
+    // Until the router has switched, the first contact is still on screen and its form would open.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ada S.");
     await page.getByTestId("contact-edit").click();
     await page
       .getByTestId("contact-form")
