@@ -77,17 +77,11 @@ const TOTALS_WITH_DENIED_DEALS: &[(&str, &str)] = &[
 ];
 
 /// Reads this test asks but that have nothing to answer with, as it makes no such record: they are
-/// **not tested here**. An import holds personal data until it is committed.
+/// **not tested here**.
 const NOT_EXERCISED: &[&str] = &[
-    "/api/account-imports/{pid}",
     "/api/articles/{pid}/versions",
     "/api/attachments/{pid}/content",
     "/api/business-calendars/{pid}",
-    "/api/contact-imports/{pid}",
-    "/api/email-templates/{pid}",
-    "/api/lead-imports/{pid}",
-    "/api/webhook-subscriptions/{pid}/deliveries",
-    "/api/workflows/{pid}",
 ];
 
 #[tokio::test]
@@ -291,6 +285,39 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             json!({ "owner_ref": owner, "amount_minor": 319_475_628 }),
         )
         .await;
+        let mut imports = BTreeMap::new();
+        for (kind, name) in [("lead", "Ada"), ("contact", "Ben"), ("account", "Cy")] {
+            let email = if kind == "contact" { (",Email", ",ben@import.test") } else { ("", "") };
+            let mut mapping = json!({ "display_name": "Name" });
+            if kind == "contact" {
+                mapping["email"] = json!("Email");
+            }
+            let body = json!({ "csv": format!("Name{}\n{name} Imported{}\n", email.0, email.1),
+                               "mapping": mapping, "source_note": "Matrix",
+                               "obtained_on": "2026-10-01" });
+            let done = send("POST", format!("/api/{kind}-imports"), body).await;
+            assert_eq!(done["created_count"], 1, "{done}");
+            imports.insert(format!("{kind}-imports"), pid(&done));
+        }
+        let template = pid(&send(
+            "POST",
+            "/api/email-templates".into(),
+            json!({ "name": "Matrix", "subject": "Hello", "body": "Hi.\n\nStop: {{unsubscribe_url}}" }),
+        )
+        .await);
+        let subscription = pid(&send(
+            "POST",
+            "/api/webhook-subscriptions".into(),
+            json!({ "url": "https://matrix.example/hook", "events": ["*"] }),
+        )
+        .await);
+        let workflow = pid(&send(
+            "POST",
+            "/api/workflows".into(),
+            json!({ "name": "Matrix", "trigger": "contact_created", "conditions": {},
+                    "actions": [{ "type": "create_task", "summary": "Call", "due_in_days": 2 }] }),
+        )
+        .await);
         let mut reports = Vec::new();
         for spec in [
             json!({ "kind": "deal", "group_by": "state", "measure": "sum_amount" }),
@@ -320,7 +347,10 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 "campaigns" => vec![&campaign],
                 "reports" => reports.iter().collect(),
                 "audits" => vec![&contact, &deals[0], &lead, &ticket, &campaign],
-                _ => vec![&contact],
+                "email-templates" => vec![&template],
+                "webhook-subscriptions" => vec![&subscription],
+                "workflows" => vec![&workflow],
+                kind => vec![imports.get(kind).unwrap_or(&contact)],
             };
             let urls = asked.entry(path.clone()).or_default();
             if path == "/api/search" {

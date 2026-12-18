@@ -2498,9 +2498,8 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Found:** six totals include a deal the caller is denied, so its amount can be read when it is the only one:
       account CLV, attribution, the campaign funnel, the sales dashboard, the forecast and the executive pack. They are
       listed in the test and wait on the owner's decision (CRM-T321).
-      - **Not done / not verified:** nine reads had nothing to answer with and are listed as not exercised: the three
-      import details (which hold personal data), article versions, attachment content, a calendar, an email template,
-      webhook deliveries and a workflow. A read that answers with an empty list for want of a record passes without
+      - **Not done / not verified:** three reads had nothing to answer with and are listed as not exercised: article
+      versions, attachment content and a calendar. A read that answers with an empty list for want of a record passes without
       testing anything. Writes' answers, `POST` reads, MCP tools and the clients are not in the matrix, nor are a
       manager and an owner (who may see the fields). There is still no supplier support persona (CRM-T280).
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
@@ -4622,7 +4621,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the nine reads it does not exercise, `POST` reads
+- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the three reads it does not exercise, `POST` reads
   and MCP tools. CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate recall at scale); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
