@@ -300,6 +300,15 @@ async fn a_real_sender_needs_a_body_but_the_simulated_one_does_not() {
     .await;
 }
 
+/// List what is due and claim each, as a run does row by row, without sending.
+async fn claim_due(pool: &sqlx::PgPool, campaign: Uuid, limit: i64) -> Vec<deliveries::Claimed> {
+    let mut claims = Vec::new();
+    for row in deliveries::due(pool, campaign, limit).await.unwrap() {
+        claims.extend(deliveries::claim(pool, campaign, row).await.unwrap());
+    }
+    claims
+}
+
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
@@ -315,11 +324,7 @@ async fn two_runs_claim_different_rows() {
         deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &contacts)
             .await
             .unwrap();
-        let (a, b) = tokio::join!(
-            deliveries::claim(pool, campaign, 20),
-            deliveries::claim(pool, campaign, 20),
-        );
-        let (a, b) = (a.unwrap(), b.unwrap());
+        let (a, b) = tokio::join!(claim_due(pool, campaign, 20), claim_due(pool, campaign, 20),);
         let mut all: Vec<i32> = a.iter().chain(b.iter()).map(|c| c.id).collect();
         let claimed = all.len();
         all.sort_unstable();
@@ -327,12 +332,7 @@ async fn two_runs_claim_different_rows() {
         assert_eq!(all.len(), claimed, "a row was claimed twice");
         assert_eq!(claimed, 20, "every row is claimed exactly once");
         // Everything is now `sending`, so a third claim finds nothing.
-        assert!(
-            deliveries::claim(pool, campaign, 20)
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        assert!(claim_due(pool, campaign, 20).await.is_empty());
         let _ = request;
     })
     .await;
@@ -448,7 +448,7 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &[contact])
             .await
             .unwrap();
-        let first = deliveries::claim(pool, campaign, 10).await.unwrap();
+        let first = claim_due(pool, campaign, 10).await;
         assert_eq!(first.len(), 1);
         let first = first[0];
         // The live claim holds the row, and holding it again is fine.
@@ -462,7 +462,7 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         .execute(pool)
         .await
         .unwrap();
-        let second = deliveries::claim(pool, campaign, 10).await.unwrap();
+        let second = claim_due(pool, campaign, 10).await;
         assert_eq!(second.len(), 1);
         let second = second[0];
         assert_eq!(second.id, first.id);
@@ -486,7 +486,7 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
                 .await
                 .unwrap()
         );
-        deliveries::release(pool, &[first]).await.unwrap();
+        deliveries::release(pool, &first).await.unwrap();
         let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries WHERE id = $1")
             .bind(first.id)
             .fetch_one(pool)
@@ -2739,7 +2739,7 @@ async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
             deliveries::ensure_rows(&mut pool.acquire().await.unwrap(), campaign, &people)
                 .await
                 .unwrap();
-            let claims = deliveries::claim(pool, campaign, 10).await.unwrap();
+            let claims = claim_due(pool, campaign, 10).await;
             assert_eq!(claims.len(), 3);
             for claim in claims.iter().filter(|c| c.contact_pid != people[2]) {
                 assert!(deliveries::hold(pool, claim).await.unwrap());
@@ -2756,10 +2756,10 @@ async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
             assert_eq!(remaining, if rule == "resend" { 3 } else { 1 }, "{rule}");
             if rule == "do_not_resend" {
                 // A claim takes up only the delivery lost before its hand-off; give it back.
-                let again = deliveries::claim(pool, campaign, 10).await.unwrap();
+                let again = claim_due(pool, campaign, 10).await;
                 assert_eq!(again.len(), 1, "{again:?}");
                 assert_eq!(again[0].contact_pid, people[2]);
-                deliveries::release(pool, &again).await.unwrap();
+                deliveries::release(pool, &again[0]).await.unwrap();
             }
 
             let before = recorder.sent().len();
@@ -2809,12 +2809,7 @@ async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
                 assert_eq!(run_row["snapshot"]["unknown_not_resent"], 2, "{run_row}");
                 // A further run finds nothing to send: the outcome stays unknown, not retried.
                 assert_eq!(deliveries::retriable(pool, campaign).await.unwrap(), 0);
-                assert!(
-                    deliveries::claim(pool, campaign, 10)
-                        .await
-                        .unwrap()
-                        .is_empty()
-                );
+                assert!(claim_due(pool, campaign, 10).await.is_empty());
             }
         }
     })
@@ -3093,4 +3088,155 @@ async fn a_run_queued_for_a_worker_is_audited_when_it_is_asked_for() {
     })
     .await;
     unsafe { std::env::remove_var("WORKER_MODE") };
+}
+
+/// CRM-T395: a run claims a delivery at its turn, not a batch at once. While the provider has one
+/// message, only that row is claimed, and a second run sends all the others; nobody is mailed twice.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_held_send_claims_one_delivery_and_leaves_the_rest_to_another_run() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut addresses = Vec::new();
+        let mut people = Vec::new();
+        for name in ["Ada", "Grace", "Mary"] {
+            let pid = seed_contact!(&request, name).await;
+            let address = format!("{}@example.test", name.to_lowercase());
+            give_address!(&request, pid, &address);
+            addresses.push(address);
+            people.push(Uuid::parse_str(&pid).unwrap());
+        }
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let path = format!("/api/campaigns/{campaign}/run");
+        // Ada's row is made first, so hers is the first message and the rest are still to come.
+        deliveries::ensure_rows(
+            &mut pool.acquire().await.unwrap(),
+            Uuid::parse_str(&campaign).unwrap(),
+            &people[..1],
+        )
+        .await
+        .unwrap();
+        let stall = recorder.stall_at("ada@example.test");
+        let meanwhile = async {
+            stall.entered().await;
+            let states: Vec<(String, i32)> = sqlx::query_as(
+                "SELECT state, attempts FROM email_deliveries \
+                 WHERE campaign_pid = $1::uuid ORDER BY state",
+            )
+            .bind(&campaign)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+            let second = request.post(&path).await;
+            let sent_meanwhile = recorder.sent().len();
+            stall.release();
+            (states, second, sent_meanwhile)
+        };
+        let (first, (states, second, sent_meanwhile)) =
+            tokio::join!(request.post(&path), meanwhile);
+        assert!(first.status_code().is_success(), "{}", first.text());
+        assert!(second.status_code().is_success(), "{}", second.text());
+        assert_eq!(
+            states,
+            [
+                ("pending".to_string(), 0),
+                ("pending".to_string(), 0),
+                ("sending".to_string(), 1)
+            ],
+            "only the message in hand is claimed"
+        );
+        assert_eq!(sent_meanwhile, 2, "the second run sent the other two");
+        let mut sent: Vec<String> = recorder.sent().iter().map(|m| m.to.clone()).collect();
+        sent.sort();
+        assert_eq!(sent, addresses, "each recipient once, none twice");
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM campaigns WHERE pid = $1::uuid")
+                .bind(&campaign)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "completed");
+    })
+    .await;
+}
+
+/// A send that outlives the abandonment time while its run is still alive, and a second run
+/// meanwhile, under one unknown-outcome rule. The first run wakes to find its claim gone.
+async fn an_expired_claim_with_both_runs_alive(
+    rule: &'static str,
+    messages: usize,
+    touches: i64,
+    state: &'static str,
+) {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        sqlx::query("UPDATE campaigns SET unknown_outcome = $2 WHERE pid = $1::uuid")
+            .bind(&campaign)
+            .bind(rule)
+            .execute(pool)
+            .await
+            .unwrap();
+        let path = format!("/api/campaigns/{campaign}/run");
+        let stall = recorder.stall_at("ada@example.test");
+        let meanwhile = async {
+            stall.entered().await;
+            sqlx::query(
+                "UPDATE email_deliveries SET updated_at = now() - interval '11 minutes' \
+                 WHERE campaign_pid = $1::uuid",
+            )
+            .bind(&campaign)
+            .execute(pool)
+            .await
+            .unwrap();
+            let second = request.post(&path).await;
+            stall.release();
+            second
+        };
+        let (first, second) = tokio::join!(request.post(&path), meanwhile);
+        assert!(second.status_code().is_success(), "{}", second.text());
+        // The first run's send returns after the second has settled the row and closed the campaign.
+        assert!(first.status_code().is_success(), "{}", first.text());
+        assert_eq!(recorder.sent().len(), messages, "{rule}");
+        let touched: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM activities WHERE subject_pid = $1::uuid \
+             AND summary LIKE '%Autumn news%'",
+        )
+        .bind(&ada)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(touched, touches, "{rule}");
+        let row: String =
+            sqlx::query_scalar("SELECT state FROM email_deliveries WHERE campaign_pid = $1::uuid")
+                .bind(&campaign)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(row, state, "the stale run's settlement was refused: {rule}");
+    })
+    .await;
+}
+
+/// CRM-T395, CRM-T380: a campaign that does not resend makes one provider call, and the outcome
+/// the second run recorded (unknown) stands.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_expired_claim_is_not_sent_again_when_the_campaign_does_not_resend() {
+    an_expired_claim_with_both_runs_alive("do_not_resend", 1, 0, "failed").await;
+}
+
+/// CRM-T395, CRM-T380: a campaign that resends mails the person again, by its own choice, and
+/// still records one touch.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_expired_claim_is_sent_again_once_when_the_campaign_resends() {
+    an_expired_claim_with_both_runs_alive("resend", 2, 1, "sent").await;
 }

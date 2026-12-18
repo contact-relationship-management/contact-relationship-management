@@ -608,7 +608,7 @@ async fn send_mail(
         message_id: sender.new_message_id(),
     };
     // The hand-off: only the live claim sends, and the row's clock starts again here, so a slow
-    // batch does not leave its later rows looking abandoned (CRM-T395).
+    // address lookup does not leave the row looking abandoned (CRM-T395).
     if !deliveries::hold(&mut *conn, item).await? {
         lost_claim(item);
         return Ok(None);
@@ -750,11 +750,11 @@ impl BackgroundWorker<CampaignSendArgs> for CampaignSendWorker {
 }
 
 /// One batch of a campaign: list the segment (consent is structural in the
-/// evaluator, CRM-D6), record a delivery row per contact, claim a batch
-/// atomically, and for each contact re-check consent, resolve the address and
+/// evaluator, CRM-D6), record a delivery row per contact, list a batch of those
+/// due, and for each in turn claim it, re-check consent, resolve the address and
 /// send through the configured [`mail::Sender`]. Returns the campaign row and
-/// whether another batch should follow now: the campaign is still running, this batch claimed
-/// something, and deliveries not yet tried remain.
+/// whether another batch should follow now: the campaign is still running, this batch had
+/// something due, and deliveries not yet tried remain.
 pub(super) async fn run_batch(
     ctx: &AppContext,
     campaign_pid: Uuid,
@@ -811,7 +811,7 @@ pub(super) async fn run_batch(
         i64::from(i32::MAX)
     };
     let unknown_not_resent = settle_unknown(pool, campaign_pid).await?;
-    let claimed = deliveries::claim(pool, campaign_pid, limit).await?;
+    let due = deliveries::due(pool, campaign_pid, limit).await?;
     let mut outcome = RunOutcome::default();
     let run = Run {
         campaign: &campaign,
@@ -820,14 +820,17 @@ pub(super) async fn run_batch(
         as_of,
         audience: &audience_pids,
     };
-    let claimed_any = !claimed.is_empty();
-    let all_claims = claimed.clone();
+    let any_due = !due.is_empty();
     let mut stopped = false;
-    for item in claimed {
+    for row in due {
+        // Claimed at its turn, so this run holds one row at a time (CRM-T395).
+        let Some(item) = deliveries::claim(pool, campaign_pid, row).await? else {
+            continue;
+        };
         if !deliver_one(ctx, &run, item, &mut outcome).await? {
-            // The campaign stopped running: nothing more is handed off, and every claim of this
-            // batch not yet settled goes back as it was (CRM-T394).
-            deliveries::release(pool, &all_claims).await?;
+            // The campaign stopped running: nothing more is handed off, and the claim goes back
+            // as it was (CRM-T394).
+            deliveries::release(pool, &item).await?;
             stopped = true;
             break;
         }
@@ -856,13 +859,13 @@ pub(super) async fn run_batch(
     }
     let row = close_batch(pool, &campaign, recipients, remaining == 0, &sender, actor).await?;
     let more = !stopped
-        && claimed_any
+        && any_due
         && row.status == "running"
         && deliveries::pending(pool, campaign_pid).await? > 0;
     Ok((row, more))
 }
 
-/// Settle, before a batch is claimed, the deliveries whose outcome is unknown when the campaign does not
+/// Settle, before a batch is listed, the deliveries whose outcome is unknown when the campaign does not
 /// resend them (CRM-T380). Returns how many; a warning names them.
 async fn settle_unknown(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<u64> {
     let given_up = deliveries::give_up_unknown(pool, campaign_pid).await?;

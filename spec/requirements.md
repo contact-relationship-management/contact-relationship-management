@@ -178,8 +178,8 @@ themselves.*
   sends nothing more and refuses the change (`422`). The web UI offers the rule, with the consent
   purpose, on the campaign form, and the rule on a selected campaign (CRM-T413). Its claim is the row's attempt number: a run hands
   a message to the provider, settles the row or releases it only while it holds
-  the latest attempt, and the ten minutes run from the hand-off, not from when
-  the batch was claimed (CRM-T395).
+  the latest attempt, and the ten minutes run from the hand-off. A run claims
+  one delivery at a time, when it is about to send it, not a batch at once (CRM-T395).
 - A queued campaign send lost with its worker is not run again by itself: the job waits as
   `needs_review` in the queue table. `POST /api/campaigns/{pid}/run` queues a new one. A process that
   has the queue (`WORKER_MODE=BackgroundQueue`) counts the waiting jobs on `/metrics.prom`:

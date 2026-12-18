@@ -4206,7 +4206,7 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       hand-off had begun when the cancellation committed still goes; holding a lock through the call would make a
       cancellation wait on the provider. Two concurrent workers were not run (that is CRM-T395). A deleted campaign
       also stops at the next hand-off, and the job then ends with "not found"; no test covers the deletion.
-- [ ] CRM-T395 **One live claim per delivery (audit 2, high; CRM-R6).** `deliveries::claim` marks a whole batch
+- [x] CRM-T395 **One live claim per delivery (audit 2, high; CRM-R6).** `deliveries::claim` marks a whole batch
       `sending` and starts every row's ten-minute timeout at once; a row late in a slow batch can be claimed again by a
       second worker while the first still holds it, and settlement matches by row id alone, so one person gets two
       emails and two touches with no crash at all. Claim each delivery when it is about to be sent, give each attempt an
@@ -4224,12 +4224,18 @@ in CRM-T380 first. Then CRM-T396, then CRM-T398 and CRM-T399.
       sender: six recipients, six messages, one touch each, six rows `sent` (passed three times in a row). The test
       app's pool has one connection, so the two runs take turns statement by statement rather than in parallel;
       two processes with their own pools were not run.
-      - **Open:** the takeover itself (a claim aged past ten minutes while its run lives) is still shown through the
-      model functions and a trigger, not with two live workers. A batch is still claimed whole; a claim is taken up
-      after ten minutes without a hand-off or a settlement, so a send that takes longer than that, or a worker lost
-      after the provider accepted, mails twice only for a campaign set to `resend` (CRM-T380, done 2026-12-13). Since 2026-12-11 a stale run cannot overwrite the
-      consent basis noted on the row either (`note_claim_basis`, in the same test). The simulated sender does not hold before it settles; its settlement is refused the
-      same way.
+      - Since 2026-12-11 a stale run cannot overwrite the consent basis noted on the row either (`note_claim_basis`,
+      in the same test). The simulated sender does not hold before it settles; its settlement is refused the same way.
+      - **Done 2026-12-18:** a run lists the rows due (`deliveries::due`) and claims each at its turn
+      (`deliveries::claim`, one statement that checks the row again), so it holds one row at a time and a cancelled
+      campaign gives back one claim. Request tests with the recording sender: while the provider has one message, the
+      other two rows are still `pending` and a second run sends them
+      (`a_held_send_claims_one_delivery_and_leaves_the_rest_to_another_run`); and a claim aged past ten minutes with
+      both runs alive makes one provider call and no touch under `do_not_resend`, two calls and one touch under
+      `resend`, the stale settlement refused in both (`an_expired_claim_...`, two tests).
+      - **Not done:** both runs are in one process with one database connection; the one-at-a-time claim was not run
+      with two worker processes or a real provider, and the new tests were not run against the old code to see them
+      fail. Each recipient now costs one more statement than a batch claim did; the cost was not measured.
 - [x] CRM-T396 **A campaign does not stop while sendable recipients wait (audit 3, medium).** The worker counts
       successful sends as progress, so with a batch of one, a first contact with no address (settled `no_address`)
       ends the run while a deliverable second contact is still `pending` and the campaign stays `running`. Tell fresh
@@ -4532,7 +4538,7 @@ Work in progress, 2026-12-14 (branch `prod-readiness-20261210`, pushed 2026-12-1
 uncommitted. Not yet done on the last commits: a full `scripts/ci-check.sh all` (each stage the change touches passed
 alone, and `front-end` and `e2e` passed in a worktree outside `.git/`, where Vitest will load them); CRM-T414 run
 again live; a screen reader on the campaign form's new rule and purpose controls; review of the 11 new strings in 20
-languages, which are machine-written. Next: CRM-T395 (claim one delivery at a time) and the rows below.
+languages, which are machine-written. Next: the rows below.
 
 Written at the end of the session of 2026-12-10 to 2026-12-11 (branch `prod-readiness-20261210`). Each row
 below is open and keeps its own detail above; this list says what to pick up and what it waits on. The review is in
@@ -4543,17 +4549,13 @@ below is open and keeps its own detail above; this list says what to pick up and
 - Done 2026-12-12: CRM-T400, `lettre` 0.11.26; `supply-chain` passes. A full `scripts/ci-check.sh all` on `63deccb`
   passed every stage but `front-end`, where one ESLint-rule test ran out its five seconds at a load average near 70;
   `front-end` alone then passed (425). That group of tests now has the same two-minute limit as the whole-project lint.
-- CRM-T395, the rest: claim a delivery one at a time, at the hand-off, rather than a batch at once. The claim token,
-  including the consent basis, is done, and a real run that loses its claim before the hand-off or after the send is
-  tested. Two runs at once are tested with the recording sender (one process), and two worker processes sending one
-  campaign were run by hand on 2026-12-13 against a local SMTP sink (40 messages, none twice); a takeover after a worker was
-  killed mid-send was run live on 2026-12-14 for both rules (CRM-T380). What is left: claim one delivery at a time.
+- Done 2026-12-18: CRM-T395, a campaign delivery is claimed at its turn, not a batch at once.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T387 and CRM-T390 (Android); CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
+- CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
   recall at scale); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files

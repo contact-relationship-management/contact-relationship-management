@@ -27,7 +27,7 @@ moves a campaign to `running` only from `scheduled` and to `completed` only
 from `running`, with the row locked as the status endpoint locks it, and it
 reads the live status immediately before each hand-off to the sender. When the
 campaign is no longer `running` (cancelled, or deleted) nothing more is handed
-off, the claims of that batch go back to `pending`, and no completion is
+off, the one claim the run holds goes back to `pending`, and no completion is
 audited or announced. One message whose hand-off had already begun when the
 cancellation committed can still go: the status is read before the provider
 call, not held through it.
@@ -36,7 +36,9 @@ A run goes on while deliveries it has not tried remain (CRM-T396). Deliveries
 that failed, had no address or were suppressed wait for a later run, so a run
 ends when only those are left, and the campaign completes when none can be
 retried. The audience is recorded with one statement per batch, not one per
-contact (CRM-T399); it is still evaluated once per batch.
+contact (CRM-T399); it is still evaluated once per batch. Each delivery is
+claimed at its turn, so a run that is slow or lost holds one, and another run
+can send the rest (CRM-T395).
 
 ## Segments
 

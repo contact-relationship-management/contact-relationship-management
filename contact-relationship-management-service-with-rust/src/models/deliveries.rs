@@ -1,7 +1,7 @@
 //! Per-recipient delivery state for campaign email (CRM-T39).
 //!
 //! A row per `(campaign, contact)` is the idempotency key of a send: a run
-//! claims rows with one atomic statement, so two runs at once, or a retry
+//! claims each row with one atomic statement at its turn, so two runs at once, or a retry
 //! after a crash, never mail the same contact twice (a crash between the
 //! provider accepting a message and the row being marked `sent` can still
 //! produce one duplicate, which is the usual at-least-once trade-off).
@@ -74,23 +74,20 @@ pub async fn ensure_rows(
     Ok(())
 }
 
-/// Give back claims that were not handed to the provider, because the campaign stopped running
-/// (CRM-T394). Only rows still `sending` change: one already settled keeps its outcome.
+/// Give back a claim that was not handed to the provider, because the campaign stopped running
+/// (CRM-T394). Only this run's own live claim changes: a row settled, or taken up by a later run,
+/// is left alone (CRM-T395).
 ///
 /// # Errors
 ///
 /// When the statement fails.
-pub async fn release<'e>(db: impl PgExecutor<'e>, claims: &[Claimed]) -> Result<()> {
-    let ids: Vec<i32> = claims.iter().map(|claim| claim.id).collect();
-    let attempts: Vec<i32> = claims.iter().map(|claim| claim.attempt).collect();
-    // Only this run's own claims: a row a later run has taken up is that run's (CRM-T395).
+pub async fn release<'e>(db: impl PgExecutor<'e>, claim: &Claimed) -> Result<()> {
     sqlx::query!(
-        "UPDATE email_deliveries d SET state = 'pending', \
+        "UPDATE email_deliveries SET state = 'pending', \
            error = 'released: the campaign was not running at the hand-off', updated_at = now() \
-         FROM UNNEST($1::int4[], $2::int4[]) AS mine (id, attempt) \
-         WHERE d.id = mine.id AND d.attempts = mine.attempt AND d.state = 'sending'",
-        &ids,
-        &attempts,
+         WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+        claim.id,
+        claim.attempt,
     )
     .execute(db)
     .await?;
@@ -113,38 +110,39 @@ pub async fn pending<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<
     .await?)
 }
 
-/// Atomically claim up to `limit` rows that still need a send, pending ones
-/// first. Concurrent callers get disjoint rows.
+/// A delivery that still needs a send, not yet claimed.
+#[derive(Debug, Clone, Copy)]
+pub struct Due {
+    /// The `email_deliveries.id`.
+    pub id: i32,
+    /// The attempts on the row when it was listed.
+    pub attempts: i32,
+}
+
+/// List up to `limit` rows that still need a send, pending ones first. Nothing is claimed: each is
+/// claimed at its own turn with [`claim`], so a run that is lost or slow holds one row, not a batch
+/// (CRM-T395).
 ///
-/// A claim abandoned before its hand-off is taken up again. One abandoned at or after it has an
-/// unknown outcome, and is taken up again only when the campaign's `unknown_outcome` is `resend`
+/// A claim abandoned before its hand-off is listed again. One abandoned at or after it has an
+/// unknown outcome, and is listed only when the campaign's `unknown_outcome` is `resend`
 /// (CRM-T380); otherwise [`give_up_unknown`] settles it.
 ///
 /// # Errors
 ///
-/// When the statement fails.
-pub async fn claim<'e>(
-    db: impl PgExecutor<'e>,
-    campaign_pid: Uuid,
-    limit: i64,
-) -> Result<Vec<Claimed>> {
+/// When the query fails.
+pub async fn due<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid, limit: i64) -> Result<Vec<Due>> {
     Ok(sqlx::query_as!(
-        Claimed,
-        "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, \
-           error = $5, updated_at = now() \
-         WHERE id IN ( \
-           SELECT id FROM email_deliveries \
-           WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
-             state IN ('pending', 'no_address', 'suppressed') \
-             OR (state = 'failed' AND attempts < $3 \
-                 AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
-             OR (state = 'sending' \
-                 AND updated_at < now() - make_interval(mins => $4) \
-                 AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c \
-                      WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
-           ORDER BY (state = 'pending') DESC, id LIMIT $2 \
-           FOR UPDATE SKIP LOCKED) \
-         RETURNING id, contact_pid, attempts AS attempt",
+        Due,
+        "SELECT id, attempts FROM email_deliveries \
+         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
+           state IN ('pending', 'no_address', 'suppressed') \
+           OR (state = 'failed' AND attempts < $3 \
+               AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
+           OR (state = 'sending' \
+               AND updated_at < now() - make_interval(mins => $4) \
+               AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c \
+                    WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
+         ORDER BY (state = 'pending') DESC, id LIMIT $2",
         campaign_pid,
         limit,
         MAX_ATTEMPTS,
@@ -152,6 +150,44 @@ pub async fn claim<'e>(
         NOT_YET_HANDED_OFF,
     )
     .fetch_all(db)
+    .await?)
+}
+
+/// Claim one listed row, if nobody has claimed it since it was listed and it still needs a send.
+/// `None` when another run took it or it was settled: of two runs at once, one gets the row.
+///
+/// The conditions are those of [`due`], read again on the live row.
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn claim<'e>(
+    db: impl PgExecutor<'e>,
+    campaign_pid: Uuid,
+    due: Due,
+) -> Result<Option<Claimed>> {
+    Ok(sqlx::query_as!(
+        Claimed,
+        "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, \
+           error = $6, updated_at = now() \
+         WHERE id = $2 AND attempts = $3 \
+           AND campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
+             state IN ('pending', 'no_address', 'suppressed') \
+             OR (state = 'failed' AND attempts < $4 \
+                 AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
+             OR (state = 'sending' \
+                 AND updated_at < now() - make_interval(mins => $5) \
+                 AND (error = $6 OR EXISTS (SELECT 1 FROM campaigns c \
+                      WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
+         RETURNING id, contact_pid, attempts AS attempt",
+        campaign_pid,
+        due.id,
+        due.attempts,
+        MAX_ATTEMPTS,
+        ABANDONED_MINUTES,
+        NOT_YET_HANDED_OFF,
+    )
+    .fetch_optional(db)
     .await?)
 }
 
@@ -182,8 +218,8 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
 
 /// Say that this claim is about to hand its message to the provider: the row records the hand-off
 /// ([`HANDED_OFF`]), so that if the run is lost from here its outcome is known to be unknown
-/// (CRM-T380), and its abandonment clock starts again from now, so a row late in a slow batch is not taken for abandoned while its run
-/// still holds it. `false` when the claim is no longer the live one (a later run took the row up,
+/// (CRM-T380), and its abandonment clock starts again from now, so the time the address lookup took does not
+/// count against the send. `false` when the claim is no longer the live one (a later run took the row up,
 /// or it was settled or released): the message must then not be sent by this run (CRM-T395).
 ///
 /// # Errors

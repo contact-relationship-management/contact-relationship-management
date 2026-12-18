@@ -53,7 +53,7 @@ message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T
 
 | Before | Open work | What it waits on |
 |---|---|---|
-| Any real mail | One live claim per delivery (CRM-T395): a takeover with live workers is not tested; a `resend` campaign can mail one person twice by design when an outcome is unknown (CRM-T380) | Engineering |
+| Any real mail | Deliveries are claimed one at a time (CRM-T395, done 2026-12-18; not run with two worker processes or a real provider); a `resend` campaign can mail one person twice by design when an outcome is unknown (CRM-T380) | Engineering |
 | Any real mail | `lettre` 0.11.26 for five advisories, among them SMTP command and header injection (CRM-T400) | The two-day publish-age window, which ends 2026-12-11, or the owner's override |
 | Any real mail | Jobs left `needs_review` are counted and listed but cannot be released (CRM-T384); what erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | Engineering for the first (CRM-T380 is decided); the owner's decision for the second; a deployer's legal review for the third |
 | Any real mail | A real provider, a processor agreement and the lawful-basis review (CRM-T39, CRM-G2) | A vendor and legal work, not code |
