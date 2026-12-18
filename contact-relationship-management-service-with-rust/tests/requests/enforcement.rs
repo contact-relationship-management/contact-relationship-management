@@ -2844,6 +2844,70 @@ async fn contact_and_account_details_mask_exact_deal_amounts() {
     .await;
 }
 
+/// CRM-T331: a contact past the first page, or the oldest lead, is named only to a caller who may
+/// read it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_preview_names_no_denied_record_from_a_later_page() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "deny", "actions": ["read"], "when": { "resource.status": ["inactive"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.source": ["referral"] } },
+                { "effect": "allow", "actions": ["read", "write"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let writer = sign_as(&kid, "writer-user", &[("access", &["write"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        // Leads are compared newest first, so the two looked for are the oldest.
+        for sql in [
+            "INSERT INTO leads (pid, source, display_name, status) VALUES \
+             (gen_random_uuid(), 'referral', 'Hidden Leadbetter', 'new'), \
+             (gen_random_uuid(), 'import', 'Shown Ploughwright', 'new')",
+            "INSERT INTO leads (pid, source, display_name, status) \
+             SELECT gen_random_uuid(), 'import', 'Filler' || n, 'new' FROM generate_series(1, 5000) n",
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+             SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), 'Filler' || n, 'active', 'email', 'unknown' \
+             FROM generate_series(1, 5000) n",
+            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) VALUES \
+             (gen_random_uuid(), 'person:' || gen_random_uuid(), 'Denied Vaughan', 'inactive', 'email', 'unknown'), \
+             (gen_random_uuid(), 'person:' || gen_random_uuid(), 'Allowed Johnson', 'active', 'email', 'unknown')",
+        ] {
+            sqlx::query(sql).execute(pool).await.unwrap();
+        }
+        let csv = "Full Name\nHidden Leadbetter\nShown Ploughwright\nDenied Vaughan\nAllowed Johnson\n";
+        let answer = request
+            .post("/api/lead-imports/preview")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({ "csv": csv, "mapping": { "display_name": "Full Name" } }))
+            .await;
+        answer.assert_status_ok();
+        let answer: Value = answer.json();
+        let found: Vec<Vec<&str>> = answer["report"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                let likely = row["likely_duplicates"].as_array().unwrap();
+                likely.iter().map(|d| d["name"].as_str().unwrap()).collect()
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [vec![], vec!["Shown Ploughwright"], vec![], vec!["Allowed Johnson"]],
+            "{answer}"
+        );
+    })
+    .await;
+}
+
 /// CRM-T331: as `lead_imports::a_full_size_preview_is_timed`, but signed in under the test policy,
 /// so every contact in the pool passes the access check: half are `inactive`, which the policy
 /// hides from readers. It checks what the preview answers and prints the times, for `BENCHMARKS.md`.
@@ -2902,7 +2966,7 @@ async fn a_full_size_preview_under_a_policy_is_timed() {
             answer.assert_status_ok();
             let answer: Value = answer.json();
             assert_eq!(answer["rows"], 500);
-            assert_eq!(answer["duplicates_partial"], true, "both pools are past their size");
+            assert_eq!(answer["duplicates_partial"], true, "some word is shared by more than 200");
         }
         times.sort_unstable();
         println!("preview of 500 rows under the policy: ms {times:?} (median {})", times[2]);

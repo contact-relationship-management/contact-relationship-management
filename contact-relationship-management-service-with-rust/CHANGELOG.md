@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Lead and contact import previews look through 50,000 contacts and 50,000 leads for likely duplicates, not 5,000 and 2,000, and compare those sharing most words of the name first; an account import compares every account, not the oldest 5,000, so its `duplicates_partial` is now always `false` (CRM-T331).
 - `GET /api/contacts/{pid}/duplicates` also compares contacts past its first 5,000 whose name or person reference is like the one asked about; it found none of them before (CRM-T331).
 - Duplicate advice in the lead and contact imports and their previews leaves out leads the caller may not read; it named them (CRM-T278).
 - `GET /api/workflows/{pid}/runs` and the sample in `POST /api/workflows/{pid}/dry-run` leave out records the caller may not read; they named them by id to an administrator denied them (CRM-T278). The dry run's counts still include them.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL ORDER BY id LIMIT $1",
+  "query": "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL AND id > $1 ORDER BY id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -237,6 +237,7 @@
     ],
     "parameters": {
       "Left": [
+        "Int4",
         "Int8"
       ]
     },
@@ -264,5 +265,5 @@
       true
     ]
   },
-  "hash": "db10645269ca934769c9ba94aa2631894b62fc429977d1618c564b39cc91a687"
+  "hash": "4a46a8fc964aef1a4004c0dd441ea33cf3cb43c454fe3859e433da8369776fc7"
 }

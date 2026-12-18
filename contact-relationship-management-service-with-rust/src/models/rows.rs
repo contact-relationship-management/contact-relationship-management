@@ -1015,13 +1015,14 @@ pub async fn contacts_like<'e>(
     .await
 }
 
-/// The first live contacts, oldest first, at most `limit`.
+/// The live contacts after the id `after`, oldest first, at most `limit`.
 ///
 /// # Errors
 ///
 /// When the query fails.
-pub async fn first_contacts<'e>(
+pub async fn contacts_after<'e>(
     db: impl PgExecutor<'e>,
+    after: i32,
     limit: i64,
 ) -> Result<Vec<contacts::Model>, sqlx::Error> {
     sqlx::query_as!(
@@ -1030,7 +1031,32 @@ pub async fn first_contacts<'e>(
         status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
         \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
         DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, \
-        given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL ORDER BY id LIMIT $1",
+        given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL AND id > $1 \
+        ORDER BY id LIMIT $2",
+        after,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// The live leads before the id `before`, newest first, at most `limit`.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn leads_before<'e>(
+    db: impl PgExecutor<'e>,
+    before: i32,
+    limit: i64,
+) -> Result<Vec<leads::Model>, sqlx::Error> {
+    sqlx::query_as!(
+        leads::Model,
+        "SELECT created_at, updated_at, id, pid, source, campaign_pid, contact_pid, display_name, \
+        email, email_domain, score, campaign_click, unsubscribed, status, deleted_at AS \"deleted_at: \
+        DateTimeWithTimeZone\", board_position, owner_ref FROM leads WHERE deleted_at IS NULL AND id < $1 \
+        ORDER BY id DESC LIMIT $2",
+        before,
         limit,
     )
     .fetch_all(db)

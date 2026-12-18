@@ -16,7 +16,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::paging::Page;
-use super::relationships::{DUPLICATE_POOL, account_names, match_contact, matcher};
+use super::relationships::{account_names, match_contact, matcher};
 use super::sales::{NewLead, capture_lead};
 use super::{PidPath, unprocessable};
 use crate::auth::{self, MaybeAuthUser};
@@ -27,9 +27,11 @@ use crate::models::rows;
 use crate::rules::imports::{self as rules, Mapping};
 use crate::validation::Problems;
 
-/// Existing leads compared against, newest first.
-const LEAD_POOL: usize = 2000;
-/// Candidates compared per row: those sharing a word of the name, at most this many.
+/// Contacts (oldest first) and leads (newest first) read from the database at a time.
+const SCAN_PAGE: i64 = 5_000;
+/// Pages of each looked through: 50,000 contacts and 50,000 leads.
+const SCAN_PAGES: usize = 10;
+/// Candidates compared per row: those sharing most words of the name first, at most this many.
 const PER_ROW: usize = 200;
 /// Duplicates reported per row.
 const ADVICE: usize = 3;
@@ -125,29 +127,70 @@ struct Known {
     matched: MatchContact,
 }
 
-/// Everyone the rows are compared with (contacts, then leads, the caller may read), and an index
-/// of them by the words of their names. The flag says the pool was cut off.
+/// Everyone the rows are compared with, an index of them by the words of their names, and whether
+/// the search was cut off.
+type Pool = (Vec<Known>, HashMap<String, Vec<usize>>, bool);
+
+/// The contacts, then the leads, that the caller may read and whose names share one of `wanted`.
+/// Looks through `SCAN_PAGES` of each, and keeps only those (CRM-T331).
 async fn load_pool(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
-) -> Result<(Vec<Known>, HashMap<String, Vec<usize>>, bool)> {
-    // Everyone the rows are compared with: contacts, then leads, the caller may read.
+    wanted: &HashSet<String>,
+) -> Result<Pool> {
     let database = db::pool(ctx);
-    // One more than each pool holds, to know whether anyone was left out.
-    let mut contact_rows =
-        rows::first_contacts(database, crate::rules::bounds::len_i64(DUPLICATE_POOL + 1)).await?;
-    let mut partial = contact_rows.len() > DUPLICATE_POOL;
-    contact_rows.truncate(DUPLICATE_POOL);
-    contact_rows.retain(|row| {
-        auth::authorize_record(
-            caller,
-            authentication_verifier::Action::Read,
-            &auth::contact_resource_attrs(row),
-        )
-        .is_ok()
-    });
-    let accounts = account_names(database, contact_rows.iter()).await?;
-    let mut pool: Vec<Known> = contact_rows
+    if wanted.is_empty() {
+        return Ok((Vec::new(), HashMap::new(), false));
+    }
+    let readable = |attrs| {
+        auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs).is_ok()
+    };
+    let shares = |names: [Option<&str>; 3]| {
+        let mut words = names.into_iter().flatten().flat_map(tokens);
+        words.any(|word| wanted.contains(&word))
+    };
+    let mut contacts = Vec::new();
+    let mut after = 0_i32;
+    let mut contacts_cut = true;
+    for _ in 0..SCAN_PAGES {
+        let page = rows::contacts_after(database, after, SCAN_PAGE).await?;
+        let Some(last) = page.last().map(|c| c.id) else {
+            contacts_cut = false;
+            break;
+        };
+        after = last;
+        contacts.extend(page.into_iter().filter(|c| {
+            shares([
+                Some(&c.display_name),
+                c.given_name.as_deref(),
+                c.family_name.as_deref(),
+            ]) && readable(auth::contact_resource_attrs(c))
+        }));
+    }
+    if contacts_cut {
+        contacts_cut = !rows::contacts_after(database, after, 1).await?.is_empty();
+    }
+    let mut leads = Vec::new();
+    let mut before = i32::MAX;
+    let mut leads_cut = true;
+    for _ in 0..SCAN_PAGES {
+        let page = rows::leads_before(database, before, SCAN_PAGE).await?;
+        let Some(last) = page.last().map(|l| l.id) else {
+            leads_cut = false;
+            break;
+        };
+        before = last;
+        // Advice names the lead, so one the caller may not read is not compared (CRM-T278).
+        leads.extend(page.into_iter().filter(|l| {
+            shares([Some(&l.display_name), None, None]) && readable(auth::lead_resource_attrs(l))
+        }));
+    }
+    if leads_cut {
+        leads_cut = !rows::leads_before(database, before, 1).await?.is_empty();
+    }
+
+    let accounts = account_names(database, contacts.iter()).await?;
+    let known: Vec<Known> = contacts
         .iter()
         .map(|c| Known {
             kind: "contact",
@@ -156,30 +199,16 @@ async fn load_pool(
             name: c.display_name.clone(),
             matched: match_contact(c, &accounts),
         })
-        .collect();
-    let leads = rows::newest_leads(database, crate::rules::bounds::len_i64(LEAD_POOL + 1)).await?;
-    partial |= leads.len() > LEAD_POOL;
-    for lead in leads.into_iter().take(LEAD_POOL) {
-        // Advice names the lead, so one the caller may not read is not compared (CRM-T278).
-        if auth::authorize_record(
-            caller,
-            authentication_verifier::Action::Read,
-            &auth::lead_resource_attrs(&lead),
-        )
-        .is_err()
-        {
-            continue;
-        }
-        pool.push(Known {
+        .chain(leads.into_iter().map(|l| Known {
             kind: "lead",
-            pid: Some(lead.pid),
+            pid: Some(l.pid),
             row: None,
-            matched: MatchContact::new().display_name(&lead.display_name),
-            name: lead.display_name,
-        });
-    }
+            matched: MatchContact::new().display_name(&l.display_name),
+            name: l.display_name,
+        }))
+        .collect();
     let mut by_word: HashMap<String, Vec<usize>> = HashMap::new();
-    for (index, known) in pool.iter().enumerate() {
+    for (index, known) in known.iter().enumerate() {
         let words = [
             Some(known.name.as_str()),
             known.matched.given_name.as_deref(),
@@ -189,13 +218,29 @@ async fn load_pool(
         .flatten()
         .flat_map(tokens);
         for word in words {
+            if !wanted.contains(&word) {
+                continue;
+            }
             let indices = by_word.entry(word).or_default();
             if indices.last() != Some(&index) {
                 indices.push(index);
             }
         }
     }
-    Ok((pool, by_word, partial))
+    Ok((known, by_word, contacts_cut || leads_cut))
+}
+
+/// The records sharing a word with `words`: those sharing most first, then in the order read.
+fn sharing(words: &[String], by_word: &HashMap<String, Vec<usize>>) -> Vec<usize> {
+    let words: HashSet<&String> = words.iter().collect();
+    let mut shared: HashMap<usize, usize> = HashMap::new();
+    for index in words.into_iter().filter_map(|w| by_word.get(w)).flatten() {
+        let count = shared.entry(*index).or_default();
+        *count = count.tally(1);
+    }
+    let mut found: Vec<(usize, usize)> = shared.into_iter().collect();
+    found.sort_unstable_by(|(a, x), (b, y)| y.cmp(x).then(a.cmp(b)));
+    found.into_iter().map(|(index, _)| index).collect()
 }
 
 /// What the advice found: a report and the judged row for each line, and whether the search was
@@ -225,7 +270,12 @@ pub(super) async fn advise(
     caller: &MaybeAuthUser,
     rows: Vec<std::result::Result<rules::Row, String>>,
 ) -> Result<Advice> {
-    let (mut pool, mut by_word, mut partial) = load_pool(ctx, caller).await?;
+    let wanted: HashSet<String> = rows
+        .iter()
+        .flatten()
+        .flat_map(|r| tokens(&r.name))
+        .collect();
+    let (mut pool, mut by_word, mut partial) = load_pool(ctx, caller, &wanted).await?;
     let mut reports = Vec::with_capacity(rows.len());
     let mut judged = Vec::with_capacity(rows.len());
     for (offset, judgement) in rows.into_iter().enumerate() {
@@ -248,15 +298,7 @@ pub(super) async fn advise(
         if let Some(company) = &row.company {
             query = query.organization(company);
         }
-        let mut seen = HashSet::new();
-        let mut candidates: Vec<usize> = tokens(&row.name)
-            .iter()
-            .filter_map(|w| by_word.get(w))
-            .flatten()
-            .copied()
-            .filter(|i| seen.insert(*i))
-            .take(PER_ROW + 1)
-            .collect();
+        let mut candidates = sharing(&tokens(&row.name), &by_word);
         partial |= candidates.len() > PER_ROW;
         candidates.truncate(PER_ROW);
         let picked: Vec<&Known> = candidates.iter().filter_map(|i| pool.get(*i)).collect();

@@ -485,12 +485,12 @@ async fn a_write_naming_an_account_being_removed_is_refused() {
     .await;
 }
 
-/// CRM-T331: an account import's preview compares the oldest 5,000 accounts and says when there
-/// were more; an account past the pool is not found.
+/// CRM-T331: an account import's preview compares every account, read 5,000 at a time: one on the
+/// second page is found, and the search is never limited.
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
-async fn the_account_pool_says_when_it_cuts_off() {
+async fn an_account_past_the_first_page_is_found() {
     request::<App, _, _>(|request, ctx| async move {
         let pool = contact_relationship_management::db::pool(&ctx);
         let preview = |name: &'static str| {
@@ -510,17 +510,17 @@ async fn the_account_pool_says_when_it_cuts_off() {
             .bind(to)
             .execute(pool)
         };
-        // The oldest, then 4,999 more: exactly the pool.
+        // The oldest, then 4,999 more: exactly one page.
         accounts("Early Ltd", 1, 1).await.unwrap();
         accounts("", 1, 4999).await.unwrap();
         let within: Value = preview("Early Ltd").await.json();
         assert_eq!(within["duplicates_partial"], false, "{within}");
         assert_eq!(within["likely_duplicates"], 1, "{within}");
-        // One more, the newest: past the pool, so not found, and the preview says so.
+        // One more, the newest: alone on the second page.
         accounts("Late Ltd", 1, 1).await.unwrap();
         let beyond: Value = preview("Late Ltd").await.json();
-        assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
-        assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
+        assert_eq!(beyond["likely_duplicates"], 1, "{beyond}");
+        assert_eq!(beyond["duplicates_partial"], false, "{beyond}");
         let early: Value = preview("Early Ltd").await.json();
         assert_eq!(early["likely_duplicates"], 1, "the oldest is still compared: {early}");
     })

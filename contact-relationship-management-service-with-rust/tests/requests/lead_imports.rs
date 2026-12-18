@@ -303,63 +303,62 @@ async fn likely_duplicates_can_be_left_out_and_a_long_file_goes_in_batches() {
     .await;
 }
 
-/// CRM-T331: past the contact pool a known person is not found, and every preview says the search
-/// was limited; so does the contact's own duplicate search.
+/// CRM-T331: a preview looks through 50,000 contacts: the last of them is found and nothing is said to
+/// be left out; one contact past them is not found, and every preview says the search was limited.
+/// The contact's own duplicate search is complete at its pool of 5,000 others.
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn a_search_cut_off_by_the_pool_says_so() {
     request::<App, _, _>(|request, ctx| async move {
         let pool = contact_relationship_management::db::pool(&ctx);
+        let fill = |from: i32, to: i32| {
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+                 marketing_consent) SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+                 'Filler' || n, 'active', 'email', 'unknown' FROM generate_series($1, $2) n",
+            )
+            .bind(from)
+            .bind(to)
+            .execute(pool)
+        };
+        let add = |name: &'static str| {
+            request
+                .post("/api/contacts")
+                .json(&json!({ "person_ref": a_person(), "display_name": name }))
+        };
         let preview = |name: &'static str| {
             request
                 .post("/api/lead-imports/preview")
                 .json(&json!({ "csv": format!("Full Name\n{name}\n"), "mapping": { "display_name": "Full Name" } }))
         };
-        // Exactly the pool: 4999 others and the one looked for. Nothing is left out.
-        sqlx::query(
-            "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
-             marketing_consent) SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
-             'Filler' || n, 'active', 'email', 'unknown' FROM generate_series(1, 4999) n",
-        )
-        .execute(pool)
-        .await
-        .unwrap();
-        let first: Value = request
-            .post("/api/contacts")
-            .json(&json!({ "person_ref": a_person(), "display_name": "Katherine Johnson" }))
+        let first: Value = add("Katherine Johnson").await.json();
+        fill(1, 5000).await.unwrap();
+        let own: Value = request
+            .get(&format!("/api/contacts/{}/duplicates", first["pid"].as_str().unwrap()))
             .await
             .json();
-        let within: Value = preview("Katherine Johnson").await.json();
-        assert_eq!(within["duplicates_partial"], false, "{within}");
-        assert_eq!(within["likely_duplicates"], 1, "{within}");
+        assert_eq!(own["truncated"], false, "5000 others is the pool: {own}");
 
-        // One more contact than the pool holds, added last.
-        request
-            .post("/api/contacts")
-            .json(&json!({ "person_ref": a_person(), "display_name": "Dorothy Vaughan" }))
-            .await
-            .assert_status_ok();
-        let beyond: Value = preview("Dorothy Vaughan").await.json();
+        fill(5001, 49_998).await.unwrap();
+        add("Dorothy Vaughan").await.assert_status_ok();
+        let within: Value = preview("Dorothy Vaughan").await.json();
+        assert_eq!(within["likely_duplicates"], 1, "the 50,000th: {within}");
+        assert_eq!(within["duplicates_partial"], false, "{within}");
+
+        add("Mary Jackson").await.assert_status_ok();
+        let beyond: Value = preview("Mary Jackson").await.json();
         assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
         assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
         let contacts: Value = request
             .post("/api/contact-imports/preview")
             .json(&json!({
-                "csv": "Name,Email\nDorothy Vaughan,d@x.test\n",
+                "csv": "Name,Email\nMary Jackson,m@x.test\n",
                 "mapping": { "display_name": "Name", "email": "Email" }
             }))
             .await
             .json();
         assert_eq!(contacts["duplicates_partial"], true, "{contacts}");
-        let own: Value = request
-            .get(&format!(
-                "/api/contacts/{}/duplicates",
-                first["pid"].as_str().unwrap()
-            ))
-            .await
-            .json();
-        assert_eq!(own["truncated"], false, "5000 others is the pool: {own}");
     })
     .await;
 }
@@ -477,7 +476,7 @@ async fn the_lead_pool_and_the_per_row_limit_say_when_they_cut_off() {
             .bind(to)
             .execute(pool)
         };
-        // The oldest lead, then 1,999 newer: exactly the pool, so she is compared and nothing is cut.
+        // The oldest lead, then 49,999 newer: all are looked through, so she is found.
         sqlx::query(
             "INSERT INTO leads (pid, source, display_name, status) \
              VALUES (gen_random_uuid(), 'import', 'Mary Jackson', 'new')",
@@ -485,12 +484,12 @@ async fn the_lead_pool_and_the_per_row_limit_say_when_they_cut_off() {
         .execute(pool)
         .await
         .unwrap();
-        leads(1, 1999).await.unwrap();
+        leads(1, 49_999).await.unwrap();
         let within: Value = preview("Mary Jackson").await.json();
         assert_eq!(within["duplicates_partial"], false, "{within}");
         assert_eq!(within["likely_duplicates"], 1, "{within}");
-        // One more, newer: the oldest falls out of the pool, and the preview says it was cut off.
-        leads(2000, 2000).await.unwrap();
+        // One more, newer: the oldest is past the limit, and the preview says it was cut off.
+        leads(50_000, 50_000).await.unwrap();
         let beyond: Value = preview("Mary Jackson").await.json();
         assert_eq!(beyond["likely_duplicates"], 0, "the known limit: {beyond}");
         assert_eq!(beyond["duplicates_partial"], true, "{beyond}");
@@ -514,6 +513,14 @@ async fn the_lead_pool_and_the_per_row_limit_say_when_they_cut_off() {
         contacts(201, 201).await.unwrap();
         let cut: Value = preview("Grace Hopper").await.json();
         assert_eq!(cut["duplicates_partial"], true, "{cut}");
+        // Someone sharing both words is compared before the 201 sharing one, though added last.
+        request
+            .post("/api/contacts")
+            .json(&json!({ "person_ref": a_person(), "display_name": "Grace Hopper" }))
+            .await
+            .assert_status_ok();
+        let both: Value = preview("Grace Hopper").await.json();
+        assert_eq!(both["report"][0]["likely_duplicates"][0]["name"], "Grace Hopper", "{both}");
     })
     .await;
 }
@@ -563,7 +570,42 @@ async fn a_full_size_preview_is_timed() {
             .await
             .unwrap();
         let worst: String = (0..500).map(|i| format!("Worst Case{i}\n")).collect();
-        for (label, rows) in [("common names", common), ("worst case", worst)] {
+        // Every row a name of its own, so each costs a lookup past the pools.
+        let different: String = (0..500)
+            .map(|i| {
+                format!(
+                    "{}{} {}{}\n",
+                    givens[i % 10],
+                    ["", "n", "lyn", "bel", "ric"][i / 100],
+                    families[(i / 10) % 10],
+                    ["", "s", "ton", "ley", "man"][i / 100]
+                )
+            })
+            .collect();
+        for (label, rows, more) in [
+            ("common names", common, 0),
+            ("worst case", worst, 0),
+            ("500 different names, 20,000 contacts and 10,000 leads", different, 1),
+        ] {
+            if more == 1 {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+                     SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+                     ({given})[1 + n % 30] || ' ' || ({family})[1 + (n / 30) % 30], 'active', 'email', 'unknown' \
+                     FROM generate_series(1, 14999) n"
+                )))
+                .execute(pool)
+                .await
+                .unwrap();
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "INSERT INTO leads (pid, source, display_name, status) SELECT gen_random_uuid(), 'import', \
+                     ({given})[1 + (n * 7) % 30] || ' ' || ({family})[1 + n % 30], 'new' \
+                     FROM generate_series(1, 7999) n"
+                )))
+                .execute(pool)
+                .await
+                .unwrap();
+            }
             let csv = format!("Full Name\n{rows}");
             let mut times = Vec::new();
             for _ in 0..5 {
@@ -575,7 +617,7 @@ async fn a_full_size_preview_is_timed() {
                     .json();
                 times.push(started.elapsed().as_millis());
                 assert_eq!(answer["rows"], 500, "{label}");
-                assert_eq!(answer["duplicates_partial"], true, "both pools are past their size");
+                assert_eq!(answer["duplicates_partial"], true, "some word is shared by more than 200");
             }
             times.sort_unstable();
             println!("preview of 500 rows, {label}: ms {times:?} (median {})", times[2]);

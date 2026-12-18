@@ -371,6 +371,23 @@ hides `inactive` contacts from a reader; half the seeded contacts are inactive. 
 through the access check, and the half it removes are not compared, so the time is about the same. Not measured:
 through HTTP, with a slow identity service, or the contact and account import previews.
 
+## Import preview over 50,000 contacts and leads (CRM-T331)
+
+`a_full_size_preview_is_timed`, 500 rows, at `f2983d4` (before: the oldest 5,000 contacts and the newest 2,000 leads) and
+with the change that looks through 50,000 of each. Release builds, run in turn, two rounds of five previews; the median of
+each round, in ms:
+
+| Names and data | before | after |
+| --- | --- | --- |
+| common names, 5,001 contacts and 2,001 leads | 78, 73 | 88, 90 |
+| one word shared with half the contacts, same data | 83, 84 | 136, 133 |
+| 500 different names, 20,000 contacts and 10,000 leads | 28, 28 | 71, 67 |
+
+In process through the request-test harness, sign-in off, against PostgreSQL 19 in the Podman VM on the Apple M4 Max, with a
+load average of 30 to 40 from other work. A lookup by the trigram index for each name was tried first and dropped: the
+third row took 0.34 s in one round and 3.6 s in the other, and the second 1.8 s. Not measured: 50,000 of each, through HTTP,
+signed in (release build), the contact import's own preview, or an account import over many pages.
+
 ## Duplicate search past its pool (CRM-T331)
 
 `recall_on_labelled_pairs_reaches_past_the_pool` (`tests/requests/duplicates.rs`): 20,000 synthetic contacts, half of

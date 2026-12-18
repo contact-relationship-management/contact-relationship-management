@@ -719,7 +719,7 @@ async fn get_contact(
 
 /// Contacts compared against the one asked about. A larger table is cut off
 /// here and the answer says so (`truncated`).
-pub(crate) const DUPLICATE_POOL: usize = 5000;
+const DUPLICATE_POOL: usize = 5000;
 /// Contacts past the pool compared as well: the likest by name, found by the trigram index.
 const DUPLICATE_LIKE: i64 = 500;
 /// How many of the best candidates get their email address fetched and the

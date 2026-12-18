@@ -931,7 +931,7 @@ and undo the whole import if it was a mistake.*
   address), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
 - Not built: contacts and accounts import, files over 500 rows, other delimiters or encodings, a column for the lead's source or
   score, updating existing leads, and a background import.
-- **A limited search says so** (CRM-T331): an import preview (leads, and contacts and accounts, CRM-R43) answers `duplicates_partial: true`, and the page warns, when someone was left out: more than 5,000 contacts, 2,000 leads or 5,000 accounts, or a row sharing a name word with more than 200 of them. A row with no advice may then still match.
+- **A limited search says so** (CRM-T331): an import preview (leads, and contacts and accounts, CRM-R43) answers `duplicates_partial: true`, and the page warns, when not everyone was compared: more than 50,000 contacts (the oldest are looked through) or 50,000 leads (the newest), or a row sharing a name word with more than 200 of them, when those sharing most words are compared first. A row with no advice may then still match. An account import compares every account, by its exact name, so its answer is always `false`.
 
 ## CRM-R35 — Saved views of the lists
 

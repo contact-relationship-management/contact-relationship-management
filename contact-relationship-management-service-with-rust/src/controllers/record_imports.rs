@@ -8,7 +8,7 @@
 
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axa::prelude::*;
 use contact_relationship_management_matcher::Verdict;
@@ -33,8 +33,8 @@ use crate::rules::record_imports::{
 use crate::streaming;
 use crate::validation::Problems;
 
-/// Existing accounts compared against.
-const ACCOUNT_POOL: u64 = 5000;
+/// Existing accounts read at a time; every one is compared.
+const ACCOUNT_PAGE: i64 = 5000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -268,33 +268,25 @@ async fn analyse_accounts(
     ctx: &AppContext,
     table: &csv_rules::Table,
     mapping: &AccountMapping,
-) -> Result<(Vec<RowReport>, Vec<Option<AccountRow>>, bool)> {
+) -> Result<(Vec<RowReport>, Vec<Option<AccountRow>>)> {
     let columns = rules::resolve_account(mapping, &table.headers).map_err(|m| unprocessable(&m))?;
-    let mut known: HashMap<String, (Uuid, String)> = HashMap::new();
-    // One more than the pool holds, to know whether anyone was left out.
-    let pool_size = i64::try_from(ACCOUNT_POOL).unwrap_or(i64::MAX).tally(1);
-    let accounts = sqlx::query!(
-        "SELECT pid, display_name FROM accounts WHERE deleted_at IS NULL ORDER BY id LIMIT $1",
-        pool_size,
-    )
-    .fetch_all(db::pool(ctx))
-    .await?;
-    let partial = i64::try_from(accounts.len()).unwrap_or(i64::MAX) >= pool_size;
-    for account in accounts
-        .into_iter()
-        .take(usize::try_from(ACCOUNT_POOL).unwrap_or(usize::MAX))
-    {
-        known.insert(
-            rules::account_key(&account.display_name),
-            (account.pid, account.display_name),
-        );
-    }
+    let judged: Vec<std::result::Result<AccountRow, String>> = table
+        .rows
+        .iter()
+        .map(|cells| rules::judge_account(cells, &columns, table.headers.len()))
+        .collect();
+    let wanted: HashSet<String> = judged
+        .iter()
+        .flatten()
+        .map(|r| rules::account_key(&r.name))
+        .collect();
+    let known = accounts_named(db::pool(ctx), &wanted).await?;
     let mut earlier: HashMap<String, usize> = HashMap::new();
     let mut reports = Vec::with_capacity(table.rows.len());
     let mut rows = Vec::with_capacity(table.rows.len());
-    for (offset, cells) in table.rows.iter().enumerate() {
+    for (offset, judgement) in judged.into_iter().enumerate() {
         let number = offset.tally(1);
-        match rules::judge_account(cells, &columns, table.headers.len()) {
+        match judgement {
             Err(reason) => {
                 reports.push(invalid(number, reason));
                 rows.push(None);
@@ -334,7 +326,38 @@ async fn analyse_accounts(
             }
         }
     }
-    Ok((reports, rows, partial))
+    Ok((reports, rows))
+}
+
+/// The live accounts whose name is one of `wanted` (as `account_key` gives it). Every account is
+/// read, a page at a time, and only those named are kept (CRM-T331).
+async fn accounts_named(
+    pool: &PgPool,
+    wanted: &HashSet<String>,
+) -> Result<HashMap<String, (Uuid, String)>> {
+    let mut known = HashMap::new();
+    let mut after = 0_i32;
+    while !wanted.is_empty() {
+        let page = sqlx::query!(
+            "SELECT id, pid, display_name FROM accounts WHERE deleted_at IS NULL AND id > $1 \
+             ORDER BY id LIMIT $2",
+            after,
+            ACCOUNT_PAGE,
+        )
+        .fetch_all(pool)
+        .await?;
+        let Some(last) = page.last().map(|a| a.id) else {
+            break;
+        };
+        after = last;
+        for account in page {
+            let key = rules::account_key(&account.display_name);
+            if wanted.contains(&key) {
+                known.insert(key, (account.pid, account.display_name));
+            }
+        }
+    }
+    Ok(known)
 }
 
 fn counts(report: Option<&Vec<RowReport>>) -> (usize, usize, usize) {
@@ -410,12 +433,9 @@ async fn preview_accounts(
     Json(payload): Json<AccountPreviewPayload>,
 ) -> Result<Response> {
     let table = read(&payload.csv)?;
-    let (report, duplicates_partial) = match &payload.mapping {
-        Some(mapping) => {
-            let (report, _, partial) = analyse_accounts(&ctx, &table, mapping).await?;
-            (Some(report), partial)
-        }
-        None => (None, false),
+    let report = match &payload.mapping {
+        Some(mapping) => Some(analyse_accounts(&ctx, &table, mapping).await?.0),
+        None => None,
     };
     let (valid, invalid, likely) = counts(report.as_ref());
     audit_preview(
@@ -434,7 +454,8 @@ async fn preview_accounts(
         valid,
         invalid,
         likely_duplicates: likely,
-        duplicates_partial,
+        // Every account is compared, so this search is never limited.
+        duplicates_partial: false,
     })
 }
 
@@ -704,7 +725,7 @@ async fn commit_accounts(
     let today = super::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     check_commit(&payload.source_note, payload.obtained_on, today)?;
     let table = read(&payload.csv)?;
-    let (reports, judged, _) = analyse_accounts(&ctx, &table, &payload.mapping).await?;
+    let (reports, judged) = analyse_accounts(&ctx, &table, &payload.mapping).await?;
     let invalid = reports.iter().filter(|r| r.status == "invalid").count();
     let (to_save, skipped) = select_rows(&reports, judged, payload.skip_likely_duplicates);
     let import = open_import(
