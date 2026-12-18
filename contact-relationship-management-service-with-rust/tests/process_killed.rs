@@ -41,6 +41,7 @@ impl Server {
             .env("DB_URL", url)
             .env("BINDING", "127.0.0.1")
             .env("PORT", port.to_string())
+            .env("CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_TRANSPORT", "outbox")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -91,15 +92,26 @@ async fn exchange(port: u16, request: String) -> Option<Answer> {
     .unwrap()
 }
 
+/// `POST` a JSON body, with `headers` (each ending its line).
+async fn post(port: u16, path: &str, headers: &str, body: &str) -> Option<Answer> {
+    let length = body.len();
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\n\
+         {headers}content-length: {length}\r\nconnection: close\r\n\r\n{body}"
+    );
+    exchange(port, request).await
+}
+
 /// Create the contact `person` under `key`.
 async fn create(port: u16, key: String, person: String) -> Option<Answer> {
     let body = format!(r#"{{"person_ref":"{person}","display_name":"Killed"}}"#);
-    let length = body.len();
-    let request = format!(
-        "POST /api/contacts HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\n\
-         idempotency-key: {key}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
-    );
-    exchange(port, request).await
+    post(
+        port,
+        "/api/contacts",
+        &format!("idempotency-key: {key}\r\n"),
+        &body,
+    )
+    .await
 }
 
 async fn run(pool: &PgPool, statement: &'static str) {
@@ -134,13 +146,15 @@ async fn waiting(pool: &PgPool) -> Option<i32> {
 }
 
 /// Start the server, send a request that `trigger` holds, kill the server there, and start it again.
-async fn killed_at(
+async fn killed_at<F>(
     pool: &PgPool,
     url: &str,
     trigger: &'static str,
-    key: &str,
-    person: &str,
-) -> Server {
+    request: impl FnOnce(u16) -> F,
+) -> Server
+where
+    F: Future<Output = Option<Answer>> + Send + 'static,
+{
     run(
         pool,
         "CREATE OR REPLACE FUNCTION crm_t343_hold() RETURNS trigger LANGUAGE plpgsql
@@ -156,7 +170,7 @@ async fn killed_at(
         .unwrap();
 
     let mut server = Server::start(url).await;
-    let sent = tokio::spawn(create(server.port, key.to_string(), person.to_string()));
+    let sent = tokio::spawn(request(server.port));
     wait::until("the request is held", || async {
         waiting(pool).await.is_some()
     })
@@ -219,8 +233,7 @@ async fn a_server_killed_after_the_commit_does_not_make_the_change_again() {
         &url,
         "CREATE TRIGGER crm_t343_hold BEFORE UPDATE ON idempotency_keys
          FOR EACH ROW WHEN (NEW.state = 'done') EXECUTE FUNCTION crm_t343_hold()",
-        &key,
-        &person,
+        |port| create(port, key.clone(), person.clone()),
     )
     .await;
     assert_eq!(
@@ -269,8 +282,7 @@ async fn a_server_killed_before_the_commit_leaves_the_change_to_the_retry() {
         &url,
         "CREATE TRIGGER crm_t343_hold AFTER INSERT ON contacts
          FOR EACH ROW EXECUTE FUNCTION crm_t343_hold()",
-        &key,
-        &person,
+        |port| create(port, key.clone(), person.clone()),
     )
     .await;
     assert_eq!(
@@ -310,4 +322,67 @@ async fn a_server_killed_before_the_commit_leaves_the_change_to_the_retry() {
         again.head
     );
     assert_eq!(contacts(&pool, &person).await, 1);
+}
+
+/// The one delivery there is: its state, its attempts, and whether it is claimed (not yet due).
+async fn delivery(pool: &PgPool) -> (String, i32, bool) {
+    sqlx::query_as("SELECT status, attempts, next_attempt_at > now() FROM webhook_deliveries")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The relay is killed after it tried a delivery and before it wrote down what came of it: the
+/// delivery is kept, left alone while the dead run's claim stands, and tried again after that. The
+/// receiver's name does not resolve, so nothing is sent anywhere.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_relay_killed_in_a_delivery_leaves_it_to_a_later_run() {
+    const RELAY: &str = "/api/webhook-subscriptions/relay";
+    let (pool, url) = database().await;
+    run(&pool, "DELETE FROM webhook_deliveries").await;
+    run(&pool, "DELETE FROM webhook_subscriptions").await;
+    {
+        let server = Server::start(&url).await;
+        let wanted = r#"{"url":"https://crm-t343.example/hook","events":["contact.*"]}"#;
+        let made = post(server.port, "/api/webhook-subscriptions", "", wanted)
+            .await
+            .unwrap();
+        assert_eq!(made.status, 200, "{}", made.head);
+        let key = format!("killed-{}", uuid::Uuid::new_v4());
+        let person = format!("person:{}", uuid::Uuid::new_v4());
+        assert_eq!(create(server.port, key, person).await.unwrap().status, 200);
+    }
+    let server = killed_at(
+        &pool,
+        &url,
+        "CREATE TRIGGER crm_t343_hold BEFORE UPDATE ON webhook_deliveries
+         FOR EACH ROW WHEN (NEW.attempts > OLD.attempts) EXECUTE FUNCTION crm_t343_hold()",
+        |port| post(port, RELAY, "", ""),
+    )
+    .await;
+    assert_eq!(
+        delivery(&pool).await,
+        ("pending".to_string(), 0, true),
+        "kept, and claimed"
+    );
+
+    assert_eq!(post(server.port, RELAY, "", "").await.unwrap().status, 200);
+    assert_eq!(
+        delivery(&pool).await,
+        ("pending".to_string(), 0, true),
+        "left alone"
+    );
+    run(
+        &pool,
+        "UPDATE webhook_deliveries SET next_attempt_at = now() - interval '1 second'",
+    )
+    .await;
+    assert_eq!(post(server.port, RELAY, "", "").await.unwrap().status, 200);
+    assert_eq!(
+        delivery(&pool).await,
+        ("pending".to_string(), 1, true),
+        "tried once more"
+    );
 }
