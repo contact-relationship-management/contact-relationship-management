@@ -3315,6 +3315,11 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       enforcement test sends it as a writer who reads the ticket masked. The board's rename of a masked title now
       stops before sending and says why (2026-11-27, a Playwright smoke test); the board component has no per-card
       switch, so the editor still opens first.
+      - **Done 2026-12-18 (resolved tickets):** the executive pack's `tickets_resolved` was counted from the audit trail
+      with no read decision on the ticket; it now takes the ticket's, as `tickets_opened` does
+      (`ticket_counts_leave_out_what_the_caller_may_not_read`). It had shown 0 for everyone until then (CRM-T417), so
+      nothing was disclosed by it. The pack's `activities_logged` still counts activities on records the caller may
+      not read.
       - **Not done / not verified:** a page that spends its budget is still short; time is not hidden (a page that skipped
       many rows answers later); the read cost under a restrictive policy on a large table was not measured. Board columns
       as read, reports, reply, exports and the clients were not touched. **Reports need a decision:** the report builder
@@ -4531,6 +4536,20 @@ old numbers.
       word "missing" with one, and passed only while the list was loading; it failed three times out of three on
       `e500241`. The demo and the service follow CRM-R66. (S)
       - **Done 2026-12-18:** it uses a ticket that shares no word with any article and waits for the answer.
+
+### Executive pack counts, 2026-12-18
+
+- [x] CRM-T417 **The executive pack counts resolved tickets and started campaigns.** `GET /api/insights/executive`
+      looked for audit actions named `resolved` and `running`, which nothing writes (the service writes
+      `ticket_resolved` and `campaign_started`), so `tickets_resolved` and `campaigns_started` were 0 in every pack.
+      Found while reviewing ticket counts for CRM-T321. (S)
+      - **Done 2026-12-18:** the pack reads the actions that are written. A campaign started by its run, the usual way,
+      wrote no row for the start; it now writes `campaign_started` (`via`: `run`) with the move to `running`, in one
+      transaction. Request test `the_executive_pack_counts_resolved_tickets_and_started_campaigns`: on the old code it
+      failed with both figures 0.
+      - **Not done:** a campaign started by its run before this change has no such row and is still not counted; nothing
+      is written back into the audit trail. The run's start sends no `campaign_started` event, as before. A ticket
+      removed from the database is not counted, because its read decision can no longer be made.
 
 ### Remaining work, 2026-12-11
 

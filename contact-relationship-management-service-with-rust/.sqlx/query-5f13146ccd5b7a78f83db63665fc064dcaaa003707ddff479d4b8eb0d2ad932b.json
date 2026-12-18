@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.assignee_ref, t.status, t.priority, t.channel FROM audit_logs a JOIN tickets t ON t.pid = a.entity_pid /* deleted_at set or not: the resolution happened in the window either way */ WHERE a.created_at >= $1 AND a.created_at <= $2 AND a.entity = 'ticket' AND a.action = 'ticket_resolved'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "assignee_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "assignee_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "priority",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "channel",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "channel"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5f13146ccd5b7a78f83db63665fc064dcaaa003707ddff479d4b8eb0d2ad932b"
+}

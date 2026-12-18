@@ -550,10 +550,31 @@ pub(super) async fn executive(
         )
         .fetch_one(pool)
     };
-    let tickets_resolved = usize::try_from(audited("ticket", "resolved").await?)
-        .ok()
-        .or_overflow("tickets_resolved")?;
-    let campaigns_started = usize::try_from(audited("campaign", "running").await?)
+    // One per resolution, decided on the ticket as it is now, so one the caller may not read is
+    // left out (CRM-T321).
+    let resolved = sqlx::query!(
+        "SELECT t.assignee_ref, t.status, t.priority, t.channel \
+         FROM audit_logs a JOIN tickets t ON t.pid = a.entity_pid \
+         /* deleted_at set or not: the resolution happened in the window either way */ \
+         WHERE a.created_at >= $1 AND a.created_at <= $2 \
+           AND a.entity = 'ticket' AND a.action = 'ticket_resolved'",
+        from,
+        to,
+    )
+    .fetch_all(pool)
+    .await?;
+    let tickets_resolved = auth::readable_tickets(
+        &caller,
+        resolved.iter().map(|t| {
+            (
+                t.assignee_ref.as_deref(),
+                &*t.status,
+                &*t.priority,
+                &*t.channel,
+            )
+        }),
+    );
+    let campaigns_started = usize::try_from(audited("campaign", "campaign_started").await?)
         .ok()
         .or_overflow("campaigns_started")?;
     let activities_logged = count(

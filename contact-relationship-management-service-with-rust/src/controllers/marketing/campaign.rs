@@ -749,6 +749,51 @@ impl BackgroundWorker<CampaignSendArgs> for CampaignSendWorker {
     }
 }
 
+/// Move a `scheduled` campaign to `running` for its run, audited in the same transaction. When
+/// someone else moved it first the live row is returned, if it can still be run.
+async fn start(
+    pool: &sqlx::PgPool,
+    campaign: &campaigns::Model,
+    sender: &mail::Sender,
+    actor: Option<&str>,
+) -> Result<campaigns::Model> {
+    let campaign_pid = campaign.pid;
+    // Only from `scheduled`: a cancellation committed since the read above stands (CRM-T394).
+    // Audited as the status endpoint audits a start, which is what the executive pack counts
+    // (CRM-T417).
+    let mut txn = pool.begin().await?;
+    let started = sqlx::query_as!(
+        campaigns::Model,
+        "UPDATE campaigns SET status = 'running' WHERE id = $1 AND status = 'scheduled' \
+        AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
+        segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
+        \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
+        consent_jurisdiction, unknown_outcome",
+        campaign.id,
+    )
+    .fetch_optional(&mut *txn)
+    .await?;
+    if started.is_some() {
+        Audit::record_on(
+            &mut txn,
+            "campaign",
+            campaign_pid,
+            "campaign_started",
+            actor,
+            Some(serde_json::json!({ "from": "scheduled", "via": "run" })),
+        )
+        .await?;
+    }
+    txn.commit().await?;
+    if let Some(row) = started {
+        return Ok(row);
+    }
+    // Someone else moved it: another worker started it, or an operator cancelled it.
+    let live = find_campaign(pool, campaign_pid).await?;
+    check_runnable(&live, sender)?;
+    Ok(live)
+}
+
 /// One batch of a campaign: list the segment (consent is structural in the
 /// evaluator, CRM-D6), record a delivery row per contact, list a batch of those
 /// due, and for each in turn claim it, re-check consent, resolve the address and
@@ -781,29 +826,11 @@ pub(super) async fn run_batch(
     drop(profile_connection);
 
     let campaign_pid = campaign.pid;
-    let mut campaign = campaign;
-    if campaign.status == "scheduled" {
-        // Only from `scheduled`: a cancellation committed since the read above stands (CRM-T394).
-        let started = sqlx::query_as!(
-            campaigns::Model,
-            "UPDATE campaigns SET status = 'running' WHERE id = $1 AND status = 'scheduled' \
-            AND deleted_at IS NULL RETURNING created_at, updated_at, id, pid, kind, name, status, cost_minor, currency, \
-            segment_pid, recipients, delivered, opened, clicked, unsubscribed, deleted_at AS \
-            \"deleted_at: DateTimeWithTimeZone\", subject, body, purpose, template_pid, \
-            consent_jurisdiction, unknown_outcome",
-            campaign.id,
-        )
-        .fetch_optional(pool)
-        .await?;
-        campaign = if let Some(row) = started {
-            row
-        } else {
-            // Someone else moved it: another worker started it, or an operator cancelled it.
-            let live = find_campaign(pool, campaign_pid).await?;
-            check_runnable(&live, &sender)?;
-            live
-        };
-    }
+    let campaign = if campaign.status == "scheduled" {
+        start(pool, &campaign, &sender, actor).await?
+    } else {
+        campaign
+    };
 
     let limit = if sender.needs_address() {
         batch_size()

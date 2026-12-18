@@ -2667,8 +2667,32 @@ async fn ticket_counts_leave_out_what_the_caller_may_not_read() {
             ["Paged normal 0", "Paged normal 1", "Paged normal 2"],
             "{pages:?}"
         );
+        // One urgent and one normal ticket are resolved: the reader's count has the normal one only.
+        for priority in ["urgent", "normal"] {
+            let made = request
+                .post("/api/tickets")
+                .add_header("authorization", bearer(&service))
+                .json(&json!({ "title": format!("Resolved {priority}"), "priority": priority }))
+                .await
+                .json::<Value>();
+            request
+                .post(&format!(
+                    "/api/tickets/{}/status",
+                    made["pid"].as_str().unwrap()
+                ))
+                .add_header("authorization", bearer(&service))
+                .json(&json!({ "to": "resolved" }))
+                .await
+                .assert_status_ok();
+        }
         let pack_service = get("/api/insights/executive", service.clone()).await;
         let pack_reader = get("/api/insights/executive", reader.clone()).await;
+        let resolved = |pack: &Value| pack["tickets_resolved"].as_u64().unwrap();
+        assert!(resolved(&pack_reader) >= 1, "{pack_reader}");
+        assert!(
+            resolved(&pack_reader) < resolved(&pack_service),
+            "a hidden ticket's resolution is counted: {pack_reader} {pack_service}"
+        );
         assert!(
             pack_reader["tickets_opened"].as_u64().unwrap()
                 < pack_service["tickets_opened"].as_u64().unwrap(),

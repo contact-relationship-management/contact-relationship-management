@@ -773,3 +773,64 @@ async fn attainment_counts_the_deadlines_due_in_the_window() {
     })
     .await;
 }
+
+/// CRM-T417: the executive pack counts the tickets resolved and the campaigns started in its window,
+/// whether a campaign was started by its run or by a status change.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_executive_pack_counts_resolved_tickets_and_started_campaigns() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let before: Value = request.get("/api/insights/executive").await.json();
+        let ticket: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Printer", "priority": "normal" }))
+            .await
+            .json();
+        let pid = ticket["pid"].as_str().unwrap();
+        request
+            .post(&format!("/api/tickets/{pid}/status"))
+            .json(&json!({ "to": "resolved" }))
+            .await
+            .assert_status_ok();
+        let segment: Value = request
+            .post("/api/segments")
+            .json(&json!({ "name": "Everyone", "filter": {} }))
+            .await
+            .json();
+        for by_run in [true, false] {
+            let campaign: Value = request
+                .post("/api/campaigns")
+                .json(&json!({
+                    "name": format!("Started by run: {by_run}"),
+                    "currency": "GBP",
+                    "segment_pid": segment["pid"],
+                }))
+                .await
+                .json();
+            let path = format!("/api/campaigns/{}", campaign["pid"].as_str().unwrap());
+            request
+                .post(&format!("{path}/status"))
+                .json(&json!({ "to": "scheduled" }))
+                .await
+                .assert_status_ok();
+            if by_run {
+                request
+                    .post(&format!("{path}/run"))
+                    .await
+                    .assert_status_ok();
+            } else {
+                request
+                    .post(&format!("{path}/status"))
+                    .json(&json!({ "to": "running" }))
+                    .await
+                    .assert_status_ok();
+            }
+        }
+        let after: Value = request.get("/api/insights/executive").await.json();
+        let grew = |field: &str| after[field].as_u64().unwrap() - before[field].as_u64().unwrap();
+        assert_eq!(grew("tickets_resolved"), 1, "{after}");
+        assert_eq!(grew("campaigns_started"), 2, "{after}");
+    })
+    .await;
+}
