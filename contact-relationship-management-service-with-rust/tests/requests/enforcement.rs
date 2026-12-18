@@ -2909,3 +2909,141 @@ async fn a_full_size_preview_under_a_policy_is_timed() {
     })
     .await;
 }
+
+/// CRM-T321: the activity dashboard and the executive pack count the activities the caller's own
+/// feed lists: those on a contact, deal, lead or ticket the policy keeps from them are left out.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+async fn activity_counts_leave_out_records_the_caller_may_not_read() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let rule_owner = hidden.clone();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [rule_owner] } },
+                { "effect": "allow", "actions": ["read"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let reader = sign_as(&kid, "activity-reader", &[]);
+    let service = sign_as(&kid, "activity-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let post = |path: &'static str, body: Value| {
+            let (request, token) = (&request, service.clone());
+            async move {
+                let answer = request
+                    .post(path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .json(&body)
+                    .await;
+                assert_eq!(answer.status_code(), 200, "{path}: {}", answer.text());
+                answer.json::<Value>()
+            }
+        };
+        let get = |path: &'static str, token: &str| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                request
+                    .get(path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .await
+                    .json::<Value>()
+            }
+        };
+        let pipeline = post(
+            "/api/pipelines",
+            json!({ "name": "Counted", "stages": [{ "name": "Open", "probability_percent": 50 },
+                { "name": "Won", "probability_percent": 100, "is_won": true }] }),
+        )
+        .await;
+        let hidden_owner = format!("person:{hidden}");
+        // One of each kind the caller may not read, and one of each they may.
+        for owner in [Some(hidden_owner.as_str()), None] {
+            let contact = post(
+                "/api/contacts",
+                json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                        "display_name": "Counted", "owner_ref": owner }),
+            )
+            .await;
+            let deal = post(
+                "/api/deals",
+                json!({ "name": "Counted", "pipeline_pid": pipeline["pid"], "amount_minor": 1,
+                        "currency": "GBP", "owner_ref": owner }),
+            )
+            .await;
+            let ticket = post(
+                "/api/tickets",
+                json!({ "title": "Counted", "priority": "normal", "assignee_ref": owner }),
+            )
+            .await;
+            let lead = post(
+                "/api/leads",
+                json!({ "display_name": "Counted", "source": "web" }),
+            )
+            .await;
+            let lead_pid = lead["pid"]
+                .as_str()
+                .or_else(|| lead["lead"]["pid"].as_str())
+                .unwrap()
+                .to_string();
+            sqlx::query("UPDATE leads SET owner_ref = $2 WHERE pid = $1::uuid")
+                .bind(&lead_pid)
+                .bind(owner)
+                .execute(contact_relationship_management::db::pool(&ctx))
+                .await
+                .unwrap();
+            for (kind, pid) in [
+                ("contact", &contact["pid"]),
+                ("deal", &deal["pid"]),
+                ("ticket", &ticket["pid"]),
+                ("lead", &json!(lead_pid)),
+            ] {
+                post(
+                    "/api/activities",
+                    json!({ "subject_kind": kind, "subject_pid": pid, "kind": "note",
+                            "summary": "Counted" }),
+                )
+                .await;
+            }
+        }
+        // An account has no record-level attribute: its activity counts for both.
+        let account = post(
+            "/api/accounts",
+            json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Counted" }),
+        )
+        .await;
+        post(
+            "/api/activities",
+            json!({ "subject_kind": "account", "subject_pid": account["pid"], "kind": "call",
+                    "summary": "Counted" }),
+        )
+        .await;
+
+        for (who, token) in [("service", &service), ("reader", &reader)] {
+            let listed = get("/api/activities", token)
+                .await
+                .as_array()
+                .unwrap()
+                .len();
+            let dashboard = get("/api/dashboards/activity", token).await;
+            let pack = get("/api/insights/executive", token).await;
+            assert_eq!(dashboard["total"], listed, "{who}: {dashboard}");
+            assert_eq!(pack["activities_logged"], listed, "{who}: {pack}");
+            assert_eq!(dashboard["by_kind"]["call"], 1, "{who}: {dashboard}");
+            assert_eq!(
+                dashboard["by_kind"]["note"],
+                if who == "service" { 8 } else { 4 },
+                "{who}: {dashboard}"
+            );
+        }
+    })
+    .await;
+}

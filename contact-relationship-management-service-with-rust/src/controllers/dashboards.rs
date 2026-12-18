@@ -648,10 +648,12 @@ const fn default_days() -> i64 {
 }
 
 /// `GET /api/dashboards/activity?days=` — counts by kind, computed in SQL
-/// over **every** matching activity (no row cap), so the totals are exact.
+/// over **every** matching activity (no row cap), so the totals are exact. Those on a record the
+/// caller may not read are left out (CRM-T321).
 #[debug_handler]
 async fn activity_dashboard(
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     Query(params): Query<ActivityParams>,
 ) -> Result<Response> {
     let since = crate::clock::now()
@@ -660,21 +662,12 @@ async fn activity_dashboard(
                 .ok_or_else(|| crate::arith::out_of_range("days", 1, 365))?,
         )
         .or_overflow("since")?;
-    let counts: Vec<(String, i64)> = sqlx::query!(
-        "SELECT kind, COUNT(id) AS \"n!\" FROM activities \
-         WHERE deleted_at IS NULL AND occurred_at >= $1 GROUP BY kind",
-        since,
-    )
-    .fetch_all(crate::db::pool(&ctx))
-    .await?
-    .into_iter()
-    .map(|row| (row.kind, row.n))
-    .collect();
-    let total = counts
-        .iter()
-        .try_fold(0_i64, |sum, (_, n)| sum.checked_add(*n))
+    let by_kind =
+        crate::activity_counts::by_kind(crate::db::pool(&ctx), &caller, since, None).await?;
+    let total = by_kind
+        .values()
+        .try_fold(0_i64, |sum, n| sum.checked_add(*n))
         .or_overflow("activity_total")?;
-    let by_kind: std::collections::BTreeMap<String, i64> = counts.into_iter().collect();
     format::json(ActivityDashboard {
         window_days: params.days,
         total,

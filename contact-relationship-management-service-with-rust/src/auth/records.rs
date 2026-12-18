@@ -19,6 +19,22 @@ fn owner_attrs(owner_ref: Option<&str>) -> BTreeMap<String, Vec<String>> {
     attrs
 }
 
+/// Record-level attributes from columns a query loaded, for a count that does not load the records:
+/// the owner, and each named attribute that has a value.
+#[must_use]
+pub fn record_attrs_of(
+    owner_ref: Option<&str>,
+    named: &[(&str, Option<&str>)],
+) -> BTreeMap<String, Vec<String>> {
+    let mut attrs = owner_attrs(owner_ref);
+    for (name, value) in named {
+        if let Some(value) = value {
+            attrs.insert((*name).to_string(), vec![(*value).to_string()]);
+        }
+    }
+    attrs
+}
+
 /// Derive the **record-level resource attributes** of a stored deal
 /// for the ABAC decision (`authorization-attributes.md` §9). Keys a
 /// policy matches with `resource.<key>`:

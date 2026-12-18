@@ -103,6 +103,7 @@
 // under their old paths, `crate::rules` and `crate::time`.
 pub use contact_relationship_management_domain::{rules, time};
 
+pub mod activity_counts;
 pub mod app;
 pub mod arith;
 pub mod attachments;

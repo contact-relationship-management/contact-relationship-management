@@ -577,15 +577,13 @@ pub(super) async fn executive(
     let campaigns_started = usize::try_from(audited("campaign", "campaign_started").await?)
         .ok()
         .or_overflow("campaigns_started")?;
+    // As the activity feed: those on a record the caller may not read are left out (CRM-T321).
     let activities_logged = count(
-        sqlx::query_scalar!(
-            "SELECT count(*) AS \"n!\" FROM activities \
-             WHERE deleted_at IS NULL AND occurred_at >= $1 AND occurred_at <= $2",
-            from,
-            to,
-        )
-        .fetch_one(pool)
-        .await?,
+        crate::activity_counts::by_kind(pool, &caller, from, Some(to))
+            .await?
+            .values()
+            .try_fold(0_i64, |sum, n| sum.checked_add(*n))
+            .or_overflow("activities_logged")?,
     )?;
     let consent_withdrawals = count(
         sqlx::query_scalar!(

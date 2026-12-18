@@ -43,7 +43,7 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
 containing record's. A list the policy filters row by row fills each page from rows the caller may see, reading on up to ten pages' worth
 a request (CRM-T326), so a short page does not say that rows were hidden. A count of tickets (dashboards and insights, the executive pack's resolved tickets included; not yet the report builder) leaves out the tickets the caller may not read; the service's
-own `tickets_open` metric does not. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
+own `tickets_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
 
 Other records (accounts, campaigns, articles) are decided on the entity alone; no record-level attribute,

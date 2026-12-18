@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.kind, (c.pid IS NOT NULL OR d.pid IS NOT NULL OR l.pid IS NOT NULL OR t.pid IS NOT NULL OR o.pid IS NOT NULL) AS \"found!\", COALESCE(c.owner_ref, d.owner_ref, l.owner_ref, t.assignee_ref) AS owner_ref, COALESCE(c.status, l.status, t.status, CASE WHEN d.pid IS NULL THEN NULL WHEN d.closed_at IS NULL THEN 'open' WHEN d.won THEN 'won' ELSE 'lost' END) AS status, l.source AS \"source?\", t.priority AS \"priority?\", t.channel AS \"channel?\", count(*) AS \"n!\" FROM activities a LEFT JOIN contacts c ON a.subject_kind = 'contact' AND c.pid = a.subject_pid AND c.deleted_at IS NULL LEFT JOIN deals d ON a.subject_kind = 'deal' AND d.pid = a.subject_pid AND d.deleted_at IS NULL LEFT JOIN leads l ON a.subject_kind = 'lead' AND l.pid = a.subject_pid AND l.deleted_at IS NULL LEFT JOIN tickets t ON a.subject_kind = 'ticket' AND t.pid = a.subject_pid AND t.deleted_at IS NULL LEFT JOIN accounts o ON a.subject_kind = 'account' AND o.pid = a.subject_pid AND o.deleted_at IS NULL WHERE a.deleted_at IS NULL AND a.occurred_at >= $1 AND ($2::timestamptz IS NULL OR a.occurred_at <= $2) GROUP BY 1, 2, 3, 4, 5, 6, 7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "activities",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "found!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "source?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "leads",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "priority?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "channel?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "channel"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "afe198fac9851a210cec203521e4bcb875444e3080345870b776918d1788568b"
+}

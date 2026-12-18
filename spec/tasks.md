@@ -3325,8 +3325,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Done 2026-12-18 (resolved tickets):** the executive pack's `tickets_resolved` was counted from the audit trail
       with no read decision on the ticket; it now takes the ticket's, as `tickets_opened` does
       (`ticket_counts_leave_out_what_the_caller_may_not_read`). It had shown 0 for everyone until then (CRM-T417), so
-      nothing was disclosed by it. The pack's `activities_logged` still counts activities on records the caller may
-      not read.
+      nothing was disclosed by it.
+      - **Done 2026-12-18 (activity counts):** the pack's `activities_logged` and `GET /api/dashboards/activity` counted
+      every activity, so a caller could see that something was logged on a record kept from them. Both now count what
+      the caller's own feed lists, with one statement grouped by the columns the decisions read.
+      `activity_counts_leave_out_records_the_caller_may_not_read`: a contact, a deal, a lead and a ticket hidden by owner,
+      one of each not hidden, and an account; feed, dashboard and pack agree for the service and for the reader. **Not
+      measured:** the cost of the five joins on a large table. The pack's new leads, deals won and lost and consent
+      withdrawals, and the sales dashboard, still count records the caller may not read; the owner's decision was
+      made about tickets, so extending it to those is put to them.
       - **Not done / not verified:** a page that spends its budget is still short; time is not hidden (a page that skipped
       many rows answers later); the read cost under a restrictive policy on a large table was not measured. Board columns
       as read, reports, reply, exports and the clients were not touched. **Reports need a decision:** the report builder
@@ -4611,6 +4618,9 @@ below is open and keeps its own detail above; this list says what to pick up and
   chain covers it, who reads it).
 - CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
   the delivery ledger stays the record of who was mailed.
+- CRM-T321: whether counts of leads, deals and consent withdrawals (the executive pack, the sales dashboard) also leave
+  out records the caller may not read, as counts of tickets and activities do. For a manager's total this changes the
+  figure only where a policy denies, not masks, a read.
 - CRM-T383: whose day governs follow-ups, renewals and deals past their date; the day a consent rule starts on; the
   zone of an SLA policy.
 - CRM-T403 (account attributes), CRM-T399 (when a running campaign admits newly eligible contacts), CRM-T379, CRM-T316,
