@@ -4610,7 +4610,7 @@ Android `Session.kt`.
 ### Remaining work, 2026-12-11
 
 Work in progress, 2026-12-18 (branch `prod-readiness-20261210`): the commits after `e500241` are local, not pushed. A
-full `scripts/ci-check.sh all` passed on `5fbf81b`, the first of them; the later ones have had the stages they touch.
+full `scripts/ci-check.sh all` passed on `5fbf81b` and on `b1e0e75`; the later ones have had the stages they touch.
 Not yet done: CRM-T414 run again live; a screen reader on the campaign form's rule and purpose controls; review of the
 machine-written strings. Next: the rows below.
 
