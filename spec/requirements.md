@@ -1829,7 +1829,7 @@ staff each reach only the fields their work needs, so that an assessment can rel
 - There today: the `mask` obligation over deals, forecasts, campaign money and contact channels (CRM-T32), record checks on
   contacts, deals, leads and tickets; masking of ticket and activity text (CRM-T321); the matrix over every documented
   `GET` (CRM-T278), but for three it lists. Not built: record checks on accounts, campaigns and articles; the matrix over
-  writes' answers and MCP tools; a support persona for the supplier's staff.
+  writes' answers; a support persona for the supplier's staff.
 
 ## CRM-R102 — Encryption in transit, at rest and of sensitive fields
 

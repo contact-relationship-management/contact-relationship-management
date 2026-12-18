@@ -1,9 +1,10 @@
 //! The persona matrix over every documented read (CRM-R101, CRM-T278).
 //!
 //! One record of each kind is planted with a value nobody else has in each sensitive field. Every
-//! `GET` in the API document is then asked as each persona, and no answer may hold a value that
-//! persona must not see. The routes come from the document, so a new one is covered, or fails here
-//! until it is.
+//! `GET` in the API document, four reads sent as `POST` and the tools an agent reads with are then
+//! asked as each persona, and no answer may hold a value that persona must not see. The `GET`s come
+//! from the document and the tools from their table, so a new one is covered, or fails here until it
+//! is. A new read sent as `POST` has to be added by hand.
 //!
 //! `#[ignore]`d: boots the app (needs PostgreSQL via `config/test.yaml` / `DB_URL`).
 #![cfg(feature = "paseto")]
@@ -12,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axa_test::prelude::*;
 use contact_relationship_management::app::App;
+use contact_relationship_management::mcp::tools::{Kind, TOOLS};
 use serde_json::{Value, json};
 use serial_test::serial;
 
@@ -74,6 +76,8 @@ const TOTALS_WITH_DENIED_DEALS: &[(&str, &str)] = &[
     ("/api/dashboards/sales", "open deal amount"),
     ("/api/forecast", "open deal weighted amount"),
     ("/api/insights/executive", "won deal amount"),
+    ("mcp get_campaign_funnel", "won deal amount"),
+    ("mcp get_forecast", "open deal weighted amount"),
 ];
 
 /// Reads this test asks but that have nothing to answer with, as it makes no such record: they are
@@ -82,7 +86,13 @@ const NOT_EXERCISED: &[&str] = &[
     "/api/articles/{pid}/versions",
     "/api/attachments/{pid}/content",
     "/api/business-calendars/{pid}",
+    "mcp preview_unmerge_contact",
 ];
+
+/// Reads sent as `POST` that answer, but show nothing planted even to the service: the report leaves
+/// out a group this small (CRM-R78), and the dry run names records by id only, asked about below.
+const SHOWS_NOTHING_PLANTED: &[&str] =
+    &["POST /api/reports/run", "POST /api/workflows/{pid}/dry-run"];
 
 #[tokio::test]
 #[serial]
@@ -98,7 +108,11 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
     let rules = policy["rules"].as_array_mut().unwrap();
     rules.insert(
         0,
-        json!({ "effect": "allow", "actions": ["read"], "when": { "outsider": ["true"] } }),
+        json!({ "effect": "allow", "actions": ["read", "write"], "when": { "outsider": ["true"] } }),
+    );
+    rules.insert(
+        0,
+        json!({ "effect": "allow", "actions": ["destructive"], "when": { "operator": ["true"] } }),
     );
     rules.insert(
         0,
@@ -111,6 +125,11 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         s.abac_policy = Some(policy.to_string());
     });
     let service = sign_as(&kid, "matrix-svc", &[("svc", &["true"])]);
+    let operator = sign_as(
+        &kid,
+        "matrix-operator",
+        &[("outsider", &["true"]), ("operator", &["true"])],
+    );
     let personas = [
         (
             "marketing",
@@ -285,6 +304,13 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             json!({ "owner_ref": owner, "amount_minor": 319_475_628 }),
         )
         .await;
+        let other = pid(&send(
+            "POST",
+            "/api/contacts".into(),
+            json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Matrix Other" }),
+        )
+        .await);
         let mut imports = BTreeMap::new();
         for (kind, name) in [("lead", "Ada"), ("contact", "Ben"), ("account", "Cy")] {
             let email = if kind == "contact" { (",Email", ",ben@import.test") } else { ("", "") };
@@ -316,6 +342,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             "/api/workflows".into(),
             json!({ "name": "Matrix", "trigger": "contact_created", "conditions": {},
                     "actions": [{ "type": "create_task", "summary": "Call", "due_in_days": 2 }] }),
+        )
+        .await);
+        // Made after the workflow, so it has a run; denied to the outsider like the first.
+        let late = pid(&send(
+            "POST",
+            "/api/contacts".into(),
+            json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Matrix Late", "owner_ref": owner }),
         )
         .await);
         let mut reports = Vec::new();
@@ -377,37 +411,98 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 urls.push(path.clone());
             }
         }
-        let ask = |url: String, token: String| {
-            let request = &request;
+        let mut calls: BTreeMap<String, Vec<(&str, String, Value)>> = asked
+            .into_iter()
+            .map(|(path, urls)| {
+                let urls = urls.into_iter().map(|url| ("GET", url, Value::Null));
+                (path, urls.collect())
+            })
+            .collect();
+        // Reads sent as `POST`. The names in the files are near the planted ones, not the same: a
+        // preview repeats what the caller sent.
+        let preview = |name: &str| {
+            json!({ "csv": format!("Name,Email\n{name},someone@import.test\n"),
+                    "mapping": { "display_name": "Name", "email": "Email" } })
+        };
+        for (path, body) in [
+            ("/api/contact-imports/preview".to_string(), preview("Matrix Quillfeathr")),
+            ("/api/lead-imports/preview".to_string(), preview("Matrix Dunmalow")),
+            (format!("/api/workflows/{workflow}/dry-run"), json!({})),
+            (
+                "/api/reports/run".to_string(),
+                json!({ "kind": "deal", "group_by": "state", "measure": "sum_amount" }),
+            ),
+        ] {
+            let label = format!("POST {}", path.replace(&workflow, "{pid}"));
+            calls.insert(label, vec![("POST", path, body)]);
+        }
+        // Every tool an agent may read with.
+        for tool in TOOLS.iter().filter(|tool| tool.kind != Kind::Write) {
+            let arguments = match (tool.name, tool.path.split('/').nth(2).unwrap()) {
+                ("preview_merge_contacts", _) => {
+                    json!({ "merged_pid": contact, "into_pid": other, "reason": "same person" })
+                }
+                (_, _) if !tool.path.contains("{pid}") => json!({}),
+                (_, "accounts") => json!({ "pid": account }),
+                (_, "leads") => json!({ "pid": lead }),
+                (_, "tickets") => json!({ "pid": ticket }),
+                (_, "campaigns") => json!({ "pid": campaign }),
+                (_, "segments") => json!({ "pid": segment }),
+                _ => json!({ "pid": contact }),
+            };
+            let body = json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": tool.name, "arguments": arguments,
+                            "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
+            });
+            calls.insert(format!("mcp {}", tool.name), vec![("POST", "/mcp".into(), body)]);
+        }
+        let ask = |call: &(&str, String, Value), token: &str| {
+            let method = axum::http::Method::from_bytes(call.0.as_bytes()).unwrap();
+            let mut sent = request
+                .method(method, &call.1)
+                .add_header("authorization", format!("Bearer {token}"));
+            if let Some(tool) = call.2["params"]["name"].as_str() {
+                sent = sent
+                    .add_header("mcp-protocol-version", "2026-07-28")
+                    .add_header("mcp-method", "tools/call")
+                    .add_header("mcp-name", tool.to_string());
+            }
+            if !call.2.is_null() {
+                sent = sent.json(&call.2);
+            }
             async move {
-                let answer = request
-                    .get(&url)
-                    .add_header("authorization", format!("Bearer {token}"))
-                    .await;
-                (answer.status_code().as_u16(), answer.text())
+                let answer = sent.await;
+                let (status, body) = (answer.status_code().as_u16(), answer.text());
+                // A tool says it was refused in an answer that is itself `200`.
+                let refused = status == 200 && body.contains("\"isError\":true");
+                (if refused { 422 } else { status }, body)
             }
         };
 
         // The service reads everything: each value is there to be found, and each route answers.
         let mut found = BTreeSet::new();
         let mut silent = Vec::new();
-        for (path, urls) in &asked {
+        let mut bare = Vec::new();
+        for (path, calls) in &calls {
             let mut answered = false;
-            for url in urls {
-                let (status, body) = ask(url.clone(), service.clone()).await;
+            let before = found.len();
+            for call in calls {
+                let (status, body) = ask(call, &service).await;
                 answered |= status == 200;
-                for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
-                    found.insert(secret.field);
-                }
+                let shown = SECRETS.iter().filter(|s| body.contains(s.text));
+                found.extend(shown.map(|secret| (path.as_str(), secret.field)));
             }
             if !answered {
                 silent.push(path.clone());
+            } else if path.starts_with("POST ") && found.len() == before {
+                bare.push(path.clone());
             }
         }
         let unseen: Vec<&str> = SECRETS
             .iter()
             .map(|s| s.field)
-            .filter(|f| !found.contains(f))
+            .filter(|field| !found.iter().any(|(_, f)| f == field))
             .collect();
 
         assert!(
@@ -418,14 +513,32 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             silent, NOT_EXERCISED,
             "the reads the service got no answer from"
         );
+        assert_eq!(bare, SHOWS_NOTHING_PLANTED, "shows the service nothing planted, so not tested");
+
+        // A run and a dry run's sample name records by id: to the service, and not to one denied
+        // them. Workflows are for the administrator tier, so this outsider has that too.
+        let mut named = Vec::new();
+        for (label, denied) in [
+            ("/api/workflows/{pid}/runs", &late),
+            ("POST /api/workflows/{pid}/dry-run", &contact),
+        ] {
+            let call = &calls[label][0];
+            assert!(ask(call, &service).await.1.contains(denied), "{label}");
+            let (status, body) = ask(call, &operator).await;
+            assert_eq!(status, 200, "{label}: {body}");
+            if body.contains(denied) {
+                named.push(label);
+            }
+        }
+        assert!(named.is_empty(), "names a record the caller is denied: {named:?}");
 
         let mut leaks = BTreeSet::new();
         let mut totals = BTreeSet::new();
         for (persona, token) in &personas {
             let outsider = *persona == "outsider";
-            for (path, urls) in &asked {
-                for url in urls {
-                    let (status, body) = ask(url.clone(), token.clone()).await;
+            for (path, calls) in &calls {
+                for call in calls {
+                    let (status, body) = ask(call, token).await;
                     // Neither a throttled nor a failed read shows what it would have answered.
                     if (status == 429 || status >= 500) && !NOT_EXERCISED.contains(&path.as_str()) {
                         leaks.insert(format!("{persona}: {path} answered {status}"));

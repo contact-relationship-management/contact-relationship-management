@@ -316,6 +316,24 @@ async fn remove(
     })
 }
 
+/// Whether `caller` may read the record a run or a sample names by id (CRM-T278). A record that is
+/// gone cannot be decided on, so it is left out, as the activity feed does. With enforcement off
+/// every one is named.
+async fn may_read_subject(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    kind: &str,
+    pid: Uuid,
+) -> Result<bool> {
+    if !crate::auth::require_auth() {
+        return Ok(true);
+    }
+    let attrs = crate::notifications::subject_attrs(pool, kind, pid).await?;
+    Ok(attrs.is_some_and(|attrs| {
+        crate::auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs).is_ok()
+    }))
+}
+
 /// `POST /api/workflows/{pid}/dry-run` — what the workflow would do to the current data.
 /// Nothing is changed, sent or logged as a run; the dry run itself is audited.
 #[debug_handler]
@@ -333,7 +351,14 @@ async fn dry_run(
         conditions: stored.conditions,
         actions: stored.actions,
     };
-    let result: DryRun = engine::dry_run(&mut *pool.acquire().await?, &workflow).await?;
+    let mut result: DryRun = engine::dry_run(&mut *pool.acquire().await?, &workflow).await?;
+    let mut samples = Vec::with_capacity(result.samples.len());
+    for sample in result.samples {
+        if may_read_subject(pool, &caller, &sample.subject_kind, sample.subject_pid).await? {
+            samples.push(sample);
+        }
+    }
+    result.samples = samples;
     Audit::record_read_on(
         pool,
         "workflow",
@@ -350,7 +375,12 @@ async fn dry_run(
 
 /// `GET /api/workflows/{pid}/runs` — the newest runs of a workflow, even one since deleted.
 #[debug_handler]
-async fn runs(State(ctx): State<AppContext>, PidPath(pid): PidPath) -> Result<Response> {
+async fn runs(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
+    let pool = db::pool(&ctx);
     let rows = sqlx::query!(
         "SELECT pid, workflow_pid, workflow_name, trigger, subject_kind, subject_pid, depth, \
          outcome, reason, steps, created_at FROM workflow_runs WHERE workflow_pid = $1 \
@@ -358,26 +388,27 @@ async fn runs(State(ctx): State<AppContext>, PidPath(pid): PidPath) -> Result<Re
         pid,
         RUNS_PAGE,
     )
-    .fetch_all(db::pool(&ctx))
+    .fetch_all(pool)
     .await?;
-    let out: Vec<RunView> = rows
-        .into_iter()
-        .map(|row| {
-            Ok(RunView {
-                pid: row.pid.to_string(),
-                workflow_pid: row.workflow_pid.to_string(),
-                workflow_name: row.workflow_name,
-                trigger: row.trigger,
-                subject_kind: row.subject_kind,
-                subject_pid: row.subject_pid.to_string(),
-                depth: row.depth,
-                outcome: row.outcome,
-                reason: row.reason,
-                steps: crate::json::stored(row.steps, "steps")?,
-                created_at: row.created_at,
-            })
-        })
-        .collect::<Result<_>>()?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        if !may_read_subject(pool, &caller, &row.subject_kind, row.subject_pid).await? {
+            continue;
+        }
+        out.push(RunView {
+            pid: row.pid.to_string(),
+            workflow_pid: row.workflow_pid.to_string(),
+            workflow_name: row.workflow_name,
+            trigger: row.trigger,
+            subject_kind: row.subject_kind,
+            subject_pid: row.subject_pid.to_string(),
+            depth: row.depth,
+            outcome: row.outcome,
+            reason: row.reason,
+            steps: crate::json::stored(row.steps, "steps")?,
+            created_at: row.created_at,
+        });
+    }
     format::json(out)
 }
 

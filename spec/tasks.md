@@ -2500,8 +2500,17 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       listed in the test and wait on the owner's decision (CRM-T321).
       - **Not done / not verified:** three reads had nothing to answer with and are listed as not exercised: article
       versions, attachment content and a calendar. A read that answers with an empty list for want of a record passes without
-      testing anything. Writes' answers, `POST` reads, MCP tools and the clients are not in the matrix, nor are a
+      testing anything. Writes' answers and the clients are not in the matrix, nor are a
       manager and an owner (who may see the fields). There is still no supplier support persona (CRM-T280).
+      - **Done 2026-12-18 (MCP and `POST` reads):** the matrix also calls every tool an agent may read with, and four reads
+      sent as `POST`: the contact and lead import previews, a report run and a workflow dry run. No masked field was
+      shown. **Found and fixed:** a workflow's run log named the subject of each run by id, and a dry run's sample named
+      up to five records, without a decision on the record. Only the administrator tier may ask for either, so it
+      mattered to an administrator whom a rule denies a record. Both now leave out what the caller may not read.
+      **Found and fixed:** the duplicate advice of the lead and contact import previews, and of the imports themselves,
+      compared each row with leads the caller may not read and named those it matched; contacts were already left out. A dry run's counts still include them, and the run log
+      takes one read for each run it lists. The unmerge preview had no merge to undo and is not exercised; a report of so few records is left out as a small
+      group, so the report run shows nothing to anyone here; the account import preview is not asked.
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
       snapshots and the outbox; file attachments at rest; keys from a KMS; a TLS minimum on outgoing connections and the
       Redis check. (L)
@@ -4621,8 +4630,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the three reads it does not exercise, `POST` reads
-  and MCP tools. CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate recall at scale); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate recall at scale); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the

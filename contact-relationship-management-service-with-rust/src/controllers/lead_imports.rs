@@ -125,13 +125,13 @@ struct Known {
     matched: MatchContact,
 }
 
-/// Everyone the rows are compared with (contacts the caller may read, then leads), and an index
+/// Everyone the rows are compared with (contacts, then leads, the caller may read), and an index
 /// of them by the words of their names. The flag says the pool was cut off.
 async fn load_pool(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
 ) -> Result<(Vec<Known>, HashMap<String, Vec<usize>>, bool)> {
-    // Everyone the rows are compared with: contacts the caller may read, then leads.
+    // Everyone the rows are compared with: contacts, then leads, the caller may read.
     let database = db::pool(ctx);
     // One more than each pool holds, to know whether anyone was left out.
     let mut contact_rows =
@@ -160,6 +160,16 @@ async fn load_pool(
     let leads = rows::newest_leads(database, crate::rules::bounds::len_i64(LEAD_POOL + 1)).await?;
     partial |= leads.len() > LEAD_POOL;
     for lead in leads.into_iter().take(LEAD_POOL) {
+        // Advice names the lead, so one the caller may not read is not compared (CRM-T278).
+        if auth::authorize_record(
+            caller,
+            authentication_verifier::Action::Read,
+            &auth::lead_resource_attrs(&lead),
+        )
+        .is_err()
+        {
+            continue;
+        }
         pool.push(Known {
             kind: "lead",
             pid: Some(lead.pid),

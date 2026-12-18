@@ -119,7 +119,8 @@ CRM-T24, CRM-T32 and CRM-T321):
   read its amount from a total it is alone in. Ticket reports still count tickets the caller may not read. Both wait on
   the owner's decision (CRM-T321). A masked caller is shown none of these amounts.
 - **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
-  policy, but for three it lists as not exercised. Answers to writes, MCP tools and a deployment's own policy are not in it.
+  policy, but for three it lists as not exercised, with the MCP read tools and four reads sent as `POST`. Answers to
+  writes and a deployment's own policy are not in it.
 
 ## Production start-up check (CRM-T30)
 
