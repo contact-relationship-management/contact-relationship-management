@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Every grid header and every table's name and empty text comes from the catalogue (CRM-T175;
 // spec/worldwide.md code row 42, CRM-R95, CRM-D19), so the Arabic page does not show an English column. This scan
 // fails on a column `header: "…"` (or a template string) written as a literal, and on a DataTable whose

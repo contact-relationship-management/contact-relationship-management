@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The BFF's calls to the authentication service when that service is down:
 // a rejected `fetch` must become a failure the page can show, never an
 // uncaught error (which rendered a blank sign-in page).

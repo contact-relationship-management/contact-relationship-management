@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Pins the idle sign-out timer (CRM-T43).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

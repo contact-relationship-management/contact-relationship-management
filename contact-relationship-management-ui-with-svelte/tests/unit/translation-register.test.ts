@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The translation-review register (`spec/translation-register.md`) and the locales it describes:
 // every locale file has a row and the counts are true; a locale marked reviewed names who and when;
 // every locale has exactly English's keys outside the plural groups (a plural group holds its own

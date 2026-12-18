@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Plural rules (CRM-T173; spec/worldwide.md code row 36, CRM-R95, CRM-D19): a string that fills a
 // count is a plural group chosen with `Intl.PluralRules` in the page's locale, and every locale's
 // file holds exactly the CLDR categories its language uses.

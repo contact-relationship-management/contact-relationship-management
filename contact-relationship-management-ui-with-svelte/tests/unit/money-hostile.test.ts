@@ -1,3 +1,4 @@
+// @vitest-environment node
 // CRM-T373: money text typed by a person, or pasted, is read exactly or refused.
 import { describe, expect, it } from "vitest";
 import { formMinorText, minorToInput, parseDecimalInput } from "#lib/money.js";

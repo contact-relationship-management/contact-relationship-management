@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Right-to-left (CRM-T174; spec/worldwide.md code rows 38 and 39, CRM-R95, CRM-D19). The Arabic page sets
 // `<html dir="rtl">`, so a style that names a physical side (left, right) is on the wrong side there, and a literal
 // "→" between two things points backwards. This scan fails on a new physical left/right property in the UI's own

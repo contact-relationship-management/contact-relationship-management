@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { api, readerZone } from "#lib/api/client.js";
 

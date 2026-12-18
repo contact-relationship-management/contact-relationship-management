@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The accessibility gate covers every page (CRM-R77): the table in `tests/e2e/a11y-routes.ts`
 // lists exactly the pages under `src/routes`, a dynamic page has a real sample address, and a page
 // that is not scanned says why.

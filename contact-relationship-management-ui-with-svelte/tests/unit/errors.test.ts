@@ -1,3 +1,4 @@
+// @vitest-environment node
 // No page shows the service's error text (CRM-R76): a failed call becomes a fixed, translated
 // message chosen by the kind of failure, and the service's own words never reach the screen.
 

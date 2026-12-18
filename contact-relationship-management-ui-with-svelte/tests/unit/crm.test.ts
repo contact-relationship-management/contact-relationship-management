@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Unit tests: the money formatter's masked/absent honesty, the API
 // path map (contract mirror), and the seven-locale i18n parity pin.
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { createIntent, createIntents } from "#lib/intent.js";
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // CRM-R97: docs/privacy-notice.md lists everything the UI and the site keep in the browser. A census of the source:
 // every line in either project that writes a cookie or a storage item must be one of WRITES below, and every name in
 // WRITES must be in the notice's tables, and the other way round. A new write therefore fails here until it is added

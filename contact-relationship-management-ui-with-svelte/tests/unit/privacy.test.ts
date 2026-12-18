@@ -1,3 +1,4 @@
+// @vitest-environment node
 // CRM-R97: the footer links to the privacy notice on the project's site, in the UI's language where the site has it.
 import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Unit tests: honest-ratio rendering, stage labels and SLA-breach helpers.
 
 import { describe, expect, it } from "vitest";
