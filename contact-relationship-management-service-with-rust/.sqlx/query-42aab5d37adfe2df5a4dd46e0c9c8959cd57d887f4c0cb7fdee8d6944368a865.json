@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_id FROM audit_stream WHERE id = 1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit_stream",
+            "name": "last_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "42aab5d37adfe2df5a4dd46e0c9c8959cd57d887f4c0cb7fdee8d6944368a865"
+}

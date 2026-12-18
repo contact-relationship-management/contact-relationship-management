@@ -112,3 +112,31 @@ row (`*_list_read`, with the returned count). Account reads (single and list) ar
 every `GET /api/insights/*` view (`insight_read`, naming the view) are audited
 too. The trail grows with read traffic, so size
 retention for it.
+
+## Stream to a SIEM
+
+`cargo run -- task stream_audit` (CRM-R104, CRM-T281) sends every audit row the receiver has not yet accepted, then
+ends; run it on a schedule, such as every minute. It exits with an error when no address is set, a statement fails or
+the receiver does not answer `2xx`.
+
+| Setting | Meaning |
+|---|---|
+| `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` | The receiver. `https` only, no name or password in it; a private address is allowed. Checked against `CONTACT_RELATIONSHIP_MANAGEMENT_OUTBOUND_HOSTS` at the service's start and at each run |
+| `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_TOKEN` | Optional; sent as `Authorization: Bearer` |
+
+Each request is a `POST` of at most 500 lines, `application/x-ndjson`, oldest row first. A line:
+
+| Field | Meaning |
+|---|---|
+| `schema` | `crm.audit.v1` |
+| `deployment` | The deployment's name (CRM-R105), or `null` |
+| `id` | Rises with each row; not every number is used |
+| `at` | When, UTC |
+| `entity`, `entity_pid` | The record; an all-zero `entity_pid` is a list or a view |
+| `action`, `actor` | What was done, and the caller's sign-in subject or `null` |
+| `has_details` | Whether the CRM holds a snapshot for the row. It is not sent: it can hold what a person typed |
+| `prev_hash`, `hash` | The chain (above). A receiver can check that each row names the hash before it, but cannot recompute a hash, which covers the snapshot |
+
+Delivery is at least once: the place reached (`audit_stream.last_id`) moves only after a `2xx`, so keep one line per
+`id`. The first run sends the whole trail. A database restored from a backup sends again what came after the backup's
+place, and rows written after the restore can carry an `id` the receiver already has with another `hash`.

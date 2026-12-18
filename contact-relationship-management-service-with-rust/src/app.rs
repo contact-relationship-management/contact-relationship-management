@@ -563,6 +563,7 @@ impl App {
         tasks.register(tasks::orphan_files::OrphanFiles);
         tasks.register(tasks::restore_suppressions::RestoreSuppressions);
         tasks.register(tasks::rotate_field_keys::RotateFieldKeys);
+        tasks.register(tasks::stream_audit::StreamAudit);
         // tasks-inject (do not remove)
     }
 
@@ -578,7 +579,8 @@ impl App {
              record_imports, attachments, attachment_removals, custom_field_values, custom_field_defs, workflow_runs, \
              workflows, email_templates, saved_views, lead_imports, notifications, \
              form_submissions, webhook_deliveries, webhook_subscriptions, idempotency_keys, \
-             email_deliveries, email_events, email_suppressions, nurture_sweep",
+             email_deliveries, email_events, email_suppressions, nurture_sweep, \
+             audit_stream",
         )
         .execute(pool)
         .await?;

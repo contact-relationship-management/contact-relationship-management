@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cargo run -- task stream_audit` sends the audit trail to a SIEM as JSON lines over HTTPS, from where the receiver last accepted (`CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL`, `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_TOKEN`; schema `crm.audit.v1` in `spec/audit.md`). Off until it is set and run. Migration `20261218000000_audit_stream.sql` (CRM-T281).
 - `campaigns.unknown_outcome` (`resend` or `do_not_resend`), given on `POST /api/campaigns` and returned with every campaign: whether a delivery handed to the provider by a run that was then lost is sent again. `do_not_resend` settles it as failed, counted as `unknown_not_resent` in the run's `campaign_run` audit row. New campaigns default to `do_not_resend`; the migration keeps existing ones on `resend` (CRM-T380).
 - `PUT /api/campaigns/{pid}/unknown-outcome` changes that rule on a draft, scheduled or running campaign, audited as `campaign_unknown_outcome_changed` with `from` and `to`; a completed or cancelled campaign refuses it (`422`) (CRM-T413).
 - `config/prometheus-alerts.example.yml`: example Prometheus alert rules for a change without an audit row, jobs waiting for a person, ready jobs not being run, failed jobs and a process not reading the queue. A unit test holds each metric they name to the registry; they were not loaded into a Prometheus.

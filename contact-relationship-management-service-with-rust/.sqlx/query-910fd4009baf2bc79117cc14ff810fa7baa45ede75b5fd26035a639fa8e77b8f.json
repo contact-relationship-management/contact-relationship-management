@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit_stream (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "910fd4009baf2bc79117cc14ff810fa7baa45ede75b5fd26035a639fa8e77b8f"
+}

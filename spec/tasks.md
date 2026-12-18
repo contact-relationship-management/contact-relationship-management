@@ -2498,6 +2498,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)
+      - **Done 2026-12-18 (the stream, over HTTPS):** the task `stream_audit` sends the trail as JSON lines with a
+      stored cursor; schema and settings in [audit.md](audit.md#stream-to-a-siem). A request test with a recording receiver: 501
+      rows, the first batch refused with `503` and sent again unchanged, then both batches accepted in order, nothing
+      sent on the next run, and no snapshot text in what left. **Not done / not verified:** syslog; a schedule (the operator
+      runs the task); no real SIEM and no TLS connection was tried; a run holds one database connection while the
+      receiver answers (at most 30 seconds a request); nothing alerts when the stream falls behind; two runs at once
+      are kept apart by a row lock that no test exercises.
       - **Done 2026-12-11 (seven reads):** a record's file list, custom-field values, tags, outside links, a contact's
       merge history, a working group's roster and a segment preview each write an audit row, and are refused if it cannot be written.
       One request test reads each and finds its row; the attachment, custom-field, tag, link, merge and engagement
@@ -4570,7 +4577,8 @@ below is open and keeps its own detail above; this list says what to pick up and
   `front-end` alone then passed (425). That group of tests now has the same two-minute limit as the whole-project lint.
 - Done 2026-12-18: CRM-T395, a campaign delivery is claimed at its turn, not a batch at once.
 - CRM-T343, the rest: the box (a restart test with a killed process); whether a nurture or campaign send writes an audit row (a decision). Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
-- CRM-T281, the rest: the stream to a SIEM; the two notification reads once the owner decides.
+- CRM-T281, the rest: the two notification reads once the owner decides; syslog, if a customer needs it. The stream to a
+  SIEM over HTTPS is done since 2026-12-18.
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.

@@ -29,6 +29,9 @@ Commands assume the container images from the repository's `Containerfile`s.
    `GET /api/operations/residency` shows the list for the assurance pack (CRM-R106). Host the
    database, Redis, the file store, backups and logs in the region yourself: the list does not
    cover them.
+   Where the customer wants the audit trail in its SIEM, set `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL`
+   and schedule `cargo run -- task stream_audit` ([audit.md](../audit.md#stream-to-a-siem)). Alert when the task
+   fails: the service does not say that the stream has fallen behind.
 5. Mount an ABAC policy (`CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE`) derived from
    `config/abac-policy.reference.json` and run
    `cargo test --test main requests::enforcement -- --ignored` against it in staging.

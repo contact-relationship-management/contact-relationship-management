@@ -187,7 +187,7 @@ fn task_lists_what_can_be_run_and_refuses_one_it_does_not_have() {
     let listed = operate(&["task"]);
     assert!(listed.status.success(), "{}", err(&listed));
     let text = out(&listed);
-    for name in ["seed", "rotate_field_keys", "orphan_files"] {
+    for name in ["seed", "rotate_field_keys", "orphan_files", "stream_audit"] {
         assert!(text.contains(name), "{name} is not listed: {text}");
     }
     let unknown = operate(&["task", "no_such_task"]);

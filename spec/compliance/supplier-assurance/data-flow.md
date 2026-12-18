@@ -43,6 +43,7 @@ also stub-first: without `CONTACT_RELATIONSHIP_MANAGEMENT_UPSTREAM_MODE=http` th
 | Project portfolio (PPM) | `CONTACT_RELATIONSHIP_MANAGEMENT_PPM_SERVICE_URL` | out | a won deal's name, id, amount and currency | no | yes |
 | Mail | `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE` (a provider's name or `smtp`) | out | recipient address and name, subject, body, unsubscribe link | yes | yes: `simulated`, nothing is sent |
 | Outbound webhooks | addresses an admin registers | out | each matching event's envelope, signed | ids of the records an event is about | yes: none registered |
+| Audit stream | `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` | out | audit rows without their snapshots: who did what to which record, and when | the staff member's sign-in subject; ids of records | yes |
 | WPM events | `CONTACT_RELATIONSHIP_MANAGEMENT_WPM_WEBHOOK_SECRET` | in | hire and leave events for `person:` refs | references only | yes |
 | Mail-provider events | per provider | in | delivery, bounce and complaint reports | the mailbox concerned | yes |
 | Web forms | a published form | in | what a member of the public types into it | yes | yes: no form published |

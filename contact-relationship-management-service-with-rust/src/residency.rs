@@ -12,13 +12,14 @@
 use crate::rules::residency as rules;
 
 /// The settings naming an outside service by URL that the start check reads.
-pub const URL_SETTINGS: [&str; 6] = [
+pub const URL_SETTINGS: [&str; 7] = [
     "CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL",
     "CONTACT_RELATIONSHIP_MANAGEMENT_ORGANIZATION_SERVICE_URL",
     "CONTACT_RELATIONSHIP_MANAGEMENT_WORKER_SERVICE_URL",
     "CONTACT_RELATIONSHIP_MANAGEMENT_PPM_SERVICE_URL",
     "CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS_URL",
     "CONTACT_RELATIONSHIP_MANAGEMENT_KEYCLOAK_URL",
+    crate::audit_stream::URL_SETTING,
 ];
 
 fn setting(name: &str) -> Option<String> {

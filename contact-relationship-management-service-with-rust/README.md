@@ -110,6 +110,9 @@ input and is stored as `person:<id>`.
   (`api.brevo.com`, `*.amazonaws.com`); with it, a configured outside service on another host stops the
   start, and a webhook to one is refused (CRM-R106). `CONTACT_RELATIONSHIP_MANAGEMENT_DATA_REGION` names the
   region for `GET /api/operations/residency`.
+- **Audit stream:** with `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` (`https`) and, if the receiver wants one,
+  `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_TOKEN`, `cargo run -- task stream_audit` sends new audit rows to a SIEM;
+  run it on a schedule ([spec/audit.md](../spec/audit.md#stream-to-a-siem), CRM-R104).
 - **Deployment name:** `CONTACT_RELATIONSHIP_MANAGEMENT_DEPLOYMENT_ID` (1 to 64 letters, digits, `.`, `_`, `-`). The first start
   with it writes it to the database; a later start with another name, or with none, is refused
   (CRM-R105). **Production requires it.** Elsewhere, unset against a database that has no name, the start

@@ -106,6 +106,7 @@ pub use contact_relationship_management_domain::{rules, time};
 pub mod app;
 pub mod arith;
 pub mod attachments;
+pub mod audit_stream;
 pub mod auth;
 pub mod break_glass;
 pub mod clients;

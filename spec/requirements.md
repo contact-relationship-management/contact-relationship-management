@@ -1898,7 +1898,12 @@ exported which sensitive record, so that we can watch the system and investigate
   working calendar, a template, a ticket's suggested articles, a workflow's definition).
 - Not built: a read audit of a person's own notifications and their unread count, which the census lists as open
   (the count is asked for often; whether each ask is a row in the trail is undecided); the source address on
-  every row; streaming to a SIEM; anchoring by the software.
+  every row; anchoring by the software; the trail over syslog.
+- Built 2026-12-18 (CRM-T281): `cargo run -- task stream_audit`, run on a schedule, posts the audit rows not yet
+  accepted to `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` (`https` only, and on the declared host list of CRM-R106 when there is one),
+  oldest first, 500 to a request, as JSON lines in the schema `crm.audit.v1` ([audit.md](audit.md#stream-to-a-siem)).
+  The place reached moves only after a `2xx`, so nothing is lost while the receiver is down and a batch can arrive
+  twice. A row's snapshot stays in the CRM.
 
 ## CRM-R105 — One customer, one database
 

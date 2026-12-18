@@ -25,7 +25,7 @@ Evidence paths are relative to the repository root.
 | Audit of mutations, committed with the mutation | NIST AU-2, AU-12; HIPAA §164.312(b); ISO A.8.15 | Implemented | `models/audit_logs.rs` |
 | Tamper-evident, append-only audit trail | NIST AU-9, AU-10; HIPAA §164.312(c)(1) | Implemented (CRM-T31) | hash chain, `GET /api/audits/verify`, append-only trigger, `tests/requests/audit_chain.rs` |
 | External anchoring of the chain head | NIST AU-9(3) | Deployer | ship `head` to WORM/off-host storage; see runbook |
-| Audit of personal-data reads | NIST AU-2; HIPAA §164.312(b); GDPR 5(2) (the EU and UK example; [by region](#by-region)) | Partial (CRM-R104, CRM-T281) | reads of a contact, lead, ticket and account, of what hangs off one, and each list, search, report, dashboard and insight request; two tests hold every `GET` route to an audit row or a stated reason; not a person's own notifications; no source address on a row; no stream to a SIEM |
+| Audit of personal-data reads | NIST AU-2; HIPAA §164.312(b); GDPR 5(2) (the EU and UK example; [by region](#by-region)) | Partial (CRM-R104, CRM-T281) | reads of a contact, lead, ticket and account, of what hangs off one, and each list, search, report, dashboard and insight request; two tests hold every `GET` route to an audit row or a stated reason; not a person's own notifications; no source address on a row; a scheduled task sends the trail to a SIEM over HTTPS, not yet tried with a real one |
 | Audit review and protection from casual readers | NIST AU-6, AU-9(4) | Implemented (CRM-T38) | audit, event, and retention reads are admin/service tier; enforcement test |
 | Time source | NIST AU-8 | Deployer | NTP on hosts; timestamps are database time |
 
