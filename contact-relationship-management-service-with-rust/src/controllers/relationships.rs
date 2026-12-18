@@ -801,12 +801,24 @@ async fn recheck_with_email(
         return emailed;
     };
     let query = query.clone().email(target_email);
+    // Asked for together: in turn, a slow person service could take 3 s for each (CRM-T331).
+    let mut asked = tokio::task::JoinSet::new();
+    for entry in ranked.iter().take(DUPLICATE_EMAIL_CHECKS) {
+        let index = entry.index;
+        if let Some(person_ref) = rows.get(index).map(|row| row.person_ref.clone()) {
+            asked.spawn(async move { (index, crate::clients::email_address(&person_ref).await) });
+        }
+    }
+    let mut found = HashMap::new();
+    while let Some(answer) = asked.join_next().await {
+        if let Ok((index, Some(email))) = answer {
+            found.insert(index, email);
+        }
+    }
     for entry in ranked.iter_mut().take(DUPLICATE_EMAIL_CHECKS) {
-        let (Some(row), Some(candidate)) = (rows.get(entry.index), candidates.get(entry.index))
+        let (Some(candidate), Some(email)) =
+            (candidates.get(entry.index), found.remove(&entry.index))
         else {
-            continue;
-        };
-        let Some(email) = crate::clients::email_address(&row.person_ref).await else {
             continue;
         };
         entry.result = matcher().compare(&query, &candidate.clone().email(email));

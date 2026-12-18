@@ -374,3 +374,68 @@ async fn recall_on_labelled_pairs_reaches_past_the_pool() {
     })
     .await;
 }
+
+/// CRM-T331: the best 20 candidates' addresses are asked for together, so a slow person service costs
+/// one wait, not 20 in turn. The stand-in answers no candidate until all 20 have been asked for; then
+/// one that never answers for them leaves the advice standing, with no address checked.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn addresses_are_asked_for_together_and_a_silent_person_service_costs_one_wait() {
+    use axum::extract::Path;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const ASKED: usize = 20;
+    let person = a_person();
+    let target_id = person.trim_start_matches("person:").to_string();
+    let together = Arc::new(tokio::sync::Barrier::new(ASKED));
+    let silent = Arc::new(AtomicBool::new(false));
+    let stand_in = axum::Router::new().route(
+        "/api/persons/{id}",
+        axum::routing::get({
+            let silent = silent.clone();
+            move |Path(id): Path<String>| async move {
+                if id != target_id {
+                    if silent.load(Ordering::SeqCst) {
+                        std::future::pending::<()>().await;
+                    }
+                    together.wait().await;
+                }
+                axum::Json(json!({ "email": "ana@example.test" }))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, stand_in).await.unwrap() });
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, _ctx| async move {
+        let target = contact(&request, &person, "Ana Ruiz", None, None).await;
+        for _ in 0..ASKED {
+            contact(&request, &a_person(), "Ana Ruiz", None, None).await;
+        }
+        let _scope = crate::scoped_auth::scoped(|s| s.upstream_mode = clients::Mode::Http);
+        let checked = |body: &Value| {
+            let found = body["duplicates"].as_array().unwrap();
+            assert_eq!(found.len(), ASKED, "{body}");
+            found.iter().filter(|d| d["email_checked"] == true).count()
+        };
+        let path = format!("/api/contacts/{target}/duplicates?limit=100");
+        let body: Value = request.get(&path).await.json();
+        assert_eq!(checked(&body), ASKED, "{body}");
+
+        silent.store(true, Ordering::SeqCst);
+        let started = std::time::Instant::now();
+        let body: Value = request.get(&path).await.json();
+        assert_eq!(checked(&body), 0, "{body}");
+        let took = started.elapsed();
+        assert!(
+            took.as_secs() < 15,
+            "20 waits of 3 s in turn are 60 s: {took:?}"
+        );
+    })
+    .await;
+}

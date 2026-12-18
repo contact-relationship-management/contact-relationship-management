@@ -445,7 +445,8 @@ that two contact records are the same person, and why.*
 - The CRM holds no email addresses, so a first pass uses what it does hold
   (name, job title, account name, `person_ref`). The best few candidates, by
   that score, then have their addresses fetched from the person service and
-  are scored again; each says whether that happened (`email_checked`).
+  are scored again; each says whether that happened (`email_checked`). The addresses are asked for
+  together, so a person service that does not answer delays the result by about 6 s at most (CRM-T331).
 
 ## CRM-R24 — Merge two contacts into one
 

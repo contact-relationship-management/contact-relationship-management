@@ -3524,7 +3524,7 @@ complete the ordinary production privacy, access and operational checks.
       employment or bridge membership. Unknown permission stops automated dispatch and leaves a task with the responsible
       team. Test withdrawal after queuing, a revoked carer, confidential correspondence and an interpreter-assisted
       callback. (M)
-- [ ] CRM-T331 **Duplicate search completeness at scale.** The duplicate-advice handler caps its initial pool at 5,000
+- [x] CRM-T331 **Duplicate search completeness at scale.** The duplicate-advice handler caps its initial pool at 5,000
       before checking each candidate's access policy, so the final response can be empty while a genuine duplicate lies
       outside the pool. The service reports truncation; the benchmark report names signed-in latency on a realistically
       sized database as unmeasured. Seed a synthetic organisation with tens of thousands of contacts, including labelled
@@ -3569,6 +3569,12 @@ complete the ordinary production privacy, access and operational checks.
       found, and a denied contact on a later page, or a denied lead, is not named. 500 rows against 20,000 contacts and
       10,000 leads: 28 ms before, about 70 ms now ([BENCHMARKS.md](../BENCHMARKS.md)). **Limits:** a name misspelled in every
       word, or of words under three letters, is not found; 50,000 of each was tested but not timed.
+      **Done 2026-12-18 (slow person service):** the contact page asks for the best 20 candidates' addresses together, not in
+      turn, so a person service that does not answer costs two waits of 3 s at most (the contact's own address, then the 20),
+      not 21. `addresses_are_asked_for_together_and_a_silent_person_service_costs_one_wait` holds every answer until all 20
+      are asked for, then answers none: the advice still comes, with `email_checked` false. On the old code it failed after
+      59 s with 1 of 20 checked. **Limits:** each such page view now sends the person service up to 20 requests at once;
+      no real person service was used.
 - [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
       limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
       export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed
@@ -4653,7 +4659,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T331 (a slow identity service); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the
