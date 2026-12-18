@@ -10,6 +10,7 @@ unset $(git rev-parse --local-env-vars)
 
 base="$(mktemp -d)"
 trap 'rm -rf "${base}"' EXIT
+export XDG_CACHE_HOME="${base}/cache"
 failures=0
 
 pass() { echo "ok - $1"; }
@@ -106,6 +107,118 @@ else
 fi
 
 if pushes --delete site; then pass "deleting a branch is not gated"; else fail "deleting a branch is not gated"; fi
+
+
+# 4-mirror deduplication, delta runs, mode invalidation, and failure non-stamping (CRM-T408).
+for m in m1 m2 m3 m4; do
+  git init -q --bare "${base}/${m}.git"
+done
+git init -q -b main "${base}/mirror-clone"
+cd "${base}/mirror-clone"
+git config user.name test
+git config user.email test@example.invalid
+for m in m1 m2 m3 m4; do
+  git remote add "${m}" "../${m}.git"
+done
+mkdir -p scripts contact-relationship-management-matcher-with-rust/src contact-relationship-management-ui-with-svelte/src
+cp "${here}/pre-push-gate.sh" "${here}/install-pre-push.sh" "${here}/ci-changes.sh" scripts/
+run_log="${base}/mirror-runs.log"
+cat > scripts/ci-check.sh <<FIXTURE
+#!/usr/bin/env bash
+printf '%s %s\n' "\${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE:-smoke}" "\${CRM_CI_ONLY:-all}" >>"${run_log}"
+[[ "\$1" == pre-push && ! -e FAIL ]]
+FIXTURE
+chmod +x scripts/*.sh
+echo "pub fn a() {}" > contact-relationship-management-matcher-with-rust/src/lib.rs
+echo "body {}" > contact-relationship-management-ui-with-svelte/src/app.css
+git add .
+git commit -qm c0
+scripts/install-pre-push.sh >/dev/null
+
+# Seed all 4 mirrors at c0
+CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="seed" git push -q m1 main >/dev/null 2>&1
+CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="seed" git push -q m2 main >/dev/null 2>&1
+CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="seed" git push -q m3 main >/dev/null 2>&1
+CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="seed" git push -q m4 main >/dev/null 2>&1
+
+# c1 changes matcher; push to m1 and m2 only (m3 and m4 stay behind at c0)
+echo "pub fn b() {}" > contact-relationship-management-matcher-with-rust/src/lib.rs
+git add contact-relationship-management-matcher-with-rust/src/lib.rs
+git commit -qm c1
+: >"${run_log}"
+for m in m1 m2; do
+  git push -q "${m}" main >/dev/null 2>&1
+done
+c1_runs="$(wc -l <"${run_log}" | tr -d ' ')"
+if [[ "${c1_runs}" == "1" ]] && grep -q '^smoke matcher docs$' "${run_log}"; then
+  pass "2-mirror push of matcher commit runs ci-check once for matcher docs"
+else
+  fail "2-mirror push of matcher commit ran ${c1_runs} time(s): $(cat "${run_log}")"
+fi
+
+# c2 changes UI; push to m1 and m2 (runs once for ui docs), then m3 (delta matcher only), then m4 (skipped via union stamp)
+echo "body { color: black; }" > contact-relationship-management-ui-with-svelte/src/app.css
+git add contact-relationship-management-ui-with-svelte/src/app.css
+git commit -qm c2
+: >"${run_log}"
+for m in m1 m2; do
+  git push -q "${m}" main >/dev/null 2>&1
+done
+c2_runs="$(wc -l <"${run_log}" | tr -d ' ')"
+if [[ "${c2_runs}" == "1" ]] && grep -q '^smoke ui docs$' "${run_log}"; then
+  pass "mirror pushes reuse stamp for ui docs without re-running"
+else
+  fail "mirror pushes for c2 ran ${c2_runs} time(s): $(cat "${run_log}")"
+fi
+
+: >"${run_log}"
+git push -q m3 main >/dev/null 2>&1
+if [[ "$(wc -l <"${run_log}" | tr -d ' ')" == "1" ]] && grep -q '^smoke matcher$' "${run_log}"; then
+  pass "behind mirror m3 runs only missing delta slice (matcher)"
+else
+  fail "behind mirror m3 did not run delta slice: $(cat "${run_log}")"
+fi
+
+: >"${run_log}"
+git push -q m4 main >/dev/null 2>&1
+if [[ "$(wc -l <"${run_log}" | tr -d ' ')" == "0" ]]; then
+  pass "behind mirror m4 skips after union stamp covers matcher ui docs"
+else
+  fail "behind mirror m4 re-ran: $(cat "${run_log}")"
+fi
+
+# Mode change invalidates cache
+: >"${run_log}"
+CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=full git push -q m1 HEAD:refs/heads/mode-check >/dev/null 2>&1
+if [[ "$(wc -l <"${run_log}" | tr -d ' ')" == "1" ]] && grep -q '^full all$' "${run_log}"; then
+  pass "changing PRE_PUSH_MODE to full invalidates smoke stamp"
+else
+  fail "changing PRE_PUSH_MODE to full did not run: $(cat "${run_log}")"
+fi
+
+# NO_CACHE=1 bypasses stamp
+: >"${run_log}"
+CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_NO_CACHE=1 git push -q m1 HEAD:refs/heads/nocache-check >/dev/null 2>&1
+if [[ "$(wc -l <"${run_log}" | tr -d ' ')" == "1" ]]; then
+  pass "PRE_PUSH_NO_CACHE=1 bypasses stamp"
+else
+  fail "PRE_PUSH_NO_CACHE=1 did not bypass stamp"
+fi
+
+# Failed run does NOT stamp
+touch FAIL
+git add FAIL
+git commit -qm c3-fail
+: >"${run_log}"
+if git push -q m1 main >/dev/null 2>&1; then
+  fail "failed commit c3-fail should be refused on m1"
+elif git push -q m2 main >/dev/null 2>&1; then
+  fail "failed commit c3-fail should be refused on m2"
+elif [[ "$(wc -l <"${run_log}" | tr -d ' ')" == "2" ]]; then
+  pass "failed run is never stamped and re-runs on next mirror"
+else
+  fail "failed run stamping behavior unexpected: $(cat "${run_log}")"
+fi
 
 ((failures == 0)) || exit 1
 echo "pre-push gate: all tests passed"

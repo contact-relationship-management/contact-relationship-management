@@ -53,6 +53,8 @@ NOT_IN_ALL = {
     "bench": "it is a reading of the machine for BENCHMARKS.md, not a check",
     "mobile-swift": "it needs macOS with Xcode (spec/mobile-apps, CRM-T304)",
     "mobile-kotlin": "it needs the Android SDK, which the other stages do not (spec/mobile-apps, CRM-T304)",
+    "smoke": "local cheap-first smoke stage controlled by CRM_CI_ONLY (CRM-T408)",
+    "changed": "local change-classified wrapper around smoke (CRM-T408)",
 }
 
 # Stages for this machine only, which no hosted workflow calls, and why.
@@ -62,6 +64,8 @@ LOCAL_ONLY = {
     "bench": "a shared hosted runner's timings say little; clippy --all-targets builds the benchmarks",
     "mobile-swift": "no hosted job has a macOS runner with the Xcode it needs yet (CRM-T304)",
     "mobile-kotlin": "no hosted job installs the Android SDK platform it needs yet (CRM-T304)",
+    "smoke": "local cheap-first smoke gate; hosted CI runs the full matrix stages (CRM-T408)",
+    "changed": "local diff-classified gate; hosted CI runs the full matrix stages (CRM-T408)",
 }
 
 

@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# The pre-push gate (CRM-T187): `scripts/ci-check.sh pre-push` on the commit being pushed.
+# The pre-push gate (CRM-T187, CRM-T408): `scripts/ci-check.sh pre-push` on the commit being pushed.
 # Run by the hook that scripts/install-pre-push.sh installs; git passes the refs on stdin.
 #
 # It checks the commit, not the working tree, so uncommitted work neither blocks a push nor passes
-# for what was pushed. The checkout lives in <git dir>/ci-gate and keeps its build output.
+# for what was pushed. The checkout lives outside `.git/` (so Vite/Vitest can load Svelte tests)
+# and keeps its build output and node_modules.
 #
-#   CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push    # skip it; the reason goes in <git dir>/ci-gate-skips.log
+#   CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=smoke|full|off   default: smoke
+#   CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_NO_CACHE=1            bypass <git dir>/ci-gate.stamp
+#   CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push   skip it; the reason goes in <git dir>/ci-gate-skips.log
 set -euo pipefail
 
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
-checkout="${common}/ci-gate"
+repo_key="$(printf '%s' "${common}" | shasum -a 256 2>/dev/null | awk '{print substr($1,1,12)}' || printf '%s' "${common}" | cksum | awk '{print $1}')"
+checkout="${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_WORKTREE:-${XDG_CACHE_HOME:-${HOME}/.cache}/crm-ci-gate/${repo_key}}"
 lock="${common}/ci-gate.lock"
+stamp="${common}/ci-gate.stamp"
 none=0000000000000000000000000000000000000000
 
 commits=()
-while read -r _ local_sha _ _; do
+remotes=()
+while read -r _ local_sha _ remote_sha; do
   [[ -z "${local_sha}" || "${local_sha}" == "${none}" ]] && continue
   # A branch deleted above; here, a tree with no gate: `make publish-github-pages` pushes only the site.
   git cat-file -e "${local_sha}:scripts/ci-check.sh" 2>/dev/null || continue
   commits+=("${local_sha}")
+  remotes+=("${remote_sha:-${none}}")
 done
 
 ((${#commits[@]} > 0)) || exit 0
@@ -32,6 +39,19 @@ if [[ -n "${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH:-}" ]]; then
   exit 0
 fi
 
+mode="${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE:-smoke}"
+case "${mode}" in
+  off)
+    echo "pre-push gate skipped: CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=off" >&2
+    exit 0
+    ;;
+  smoke | full | all) ;;
+  *)
+    echo "pre-push gate: unknown CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE '${mode}' (use smoke, full, or off)" >&2
+    exit 2
+    ;;
+esac
+
 if ! mkdir "${lock}" 2>/dev/null; then
   echo "pre-push gate: another push is being checked; if none is, remove ${lock}" >&2
   exit 1
@@ -42,14 +62,106 @@ trap 'rmdir "${lock}"' EXIT
 # shellcheck disable=SC2046 # one variable name per word
 unset $(git rev-parse --local-env-vars)
 
+read_stamp() {
+  local target_mode="$1" target_commit="$2"
+  [[ "${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_NO_CACHE:-}" == "1" ]] && return 0
+  [[ -f "${stamp}" ]] || return 0
+  awk -v m="${target_mode}" -v c="${target_commit}" '
+    $1 == m && $2 == c {
+      out = ""
+      for (i = 3; i <= NF; i++) out = (out == "" ? $i : out " " $i)
+      print out
+      exit
+    }
+  ' "${stamp}"
+}
+
+write_stamp() {
+  local target_mode="$1" target_commit="$2" verified="$3" tmp
+  tmp="${stamp}.tmp.$$"
+  if [[ -f "${stamp}" ]]; then
+    awk -v m="${target_mode}" -v c="${target_commit}" '!($1 == m && $2 == c)' "${stamp}" >"${tmp}"
+  else
+    : >"${tmp}"
+  fi
+  printf '%s %s %s\n' "${target_mode}" "${target_commit}" "${verified}" >>"${tmp}"
+  mv "${tmp}" "${stamp}"
+}
+
 git --git-dir="${common}" worktree prune
-for commit in "${commits[@]}"; do
+for ((i = 0; i < ${#commits[@]}; i++)); do
+  commit="${commits[i]}"
+  remote_sha="${remotes[i]}"
+  stamped="$(read_stamp "${mode}" "${commit}")"
+
+  if [[ "${stamped}" == "all" ]]; then
+    echo "pre-push gate: ${commit:0:9} already verified (all); skipping duplicate mirror push" >&2
+    continue
+  fi
+
   if [[ -d "${checkout}" ]]; then
     git -C "${checkout}" checkout --quiet --force --detach "${commit}"
     git -C "${checkout}" clean -fdq
   else
+    mkdir -p "$(dirname "${checkout}")"
     git --git-dir="${common}" worktree add --quiet --detach "${checkout}" "${commit}"
   fi
-  echo "pre-push gate: checking ${commit:0:9}" >&2
-  (cd "${checkout}" && scripts/ci-check.sh pre-push </dev/null) >&2
+
+  needed=""
+  if [[ "${mode}" == "smoke" && -x "${checkout}/scripts/ci-changes.sh" ]]; then
+    base=""
+    if [[ "${remote_sha}" =~ ^0+$ ]]; then
+      base="$(git --git-dir="${common}" merge-base "${commit}" origin/main 2>/dev/null || true)"
+      if [[ -n "${base}" ]]; then
+        if [[ "${base}" == "${commit}" ]]; then
+          changed_files=""
+        else
+          changed_files="$(git --git-dir="${common}" diff --name-only "${base}" "${commit}")"
+        fi
+        classified="$(printf '%s\n' "${changed_files}" | "${checkout}/scripts/ci-changes.sh" --local-projects)"
+        needed="$(printf '%s\n' "${classified} docs" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | paste -sd' ' -)"
+      else
+        needed="all"
+      fi
+    elif git --git-dir="${common}" cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+      changed_files="$(git --git-dir="${common}" diff --name-only "${remote_sha}" "${commit}")"
+      classified="$(printf '%s\n' "${changed_files}" | "${checkout}/scripts/ci-changes.sh" --local-projects)"
+      needed="$(printf '%s\n' "${classified} docs" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | paste -sd' ' -)"
+    else
+      needed="all"
+    fi
+  else
+    needed="all"
+  fi
+
+  run_projects=""
+  merged=""
+  if [[ "${needed}" == "all" ]]; then
+    run_projects="all"
+    merged="all"
+  else
+    missing=""
+    for p in ${needed}; do
+      case " ${stamped} " in
+        *" ${p} "*) ;;
+        *) missing="${missing:+${missing} }${p}" ;;
+      esac
+    done
+    if [[ -z "${missing}" ]]; then
+      echo "pre-push gate: ${commit:0:9} already verified (${needed}); skipping duplicate mirror push" >&2
+      continue
+    fi
+    run_projects="${missing}"
+    merged="$(printf '%s\n' "${stamped} ${missing}" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | paste -sd' ' -)"
+  fi
+
+  if [[ "${run_projects}" == "all" ]]; then
+    echo "pre-push gate: checking ${commit:0:9}" >&2
+    (cd "${checkout}" && env -u CRM_CI_ONLY CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE="${mode}" scripts/ci-check.sh pre-push </dev/null) >&2
+  else
+    echo "pre-push gate: checking ${commit:0:9} (${run_projects})" >&2
+    (cd "${checkout}" && CRM_CI_ONLY="${run_projects}" CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE="${mode}" scripts/ci-check.sh pre-push </dev/null) >&2
+  fi
+
+  write_stamp "${mode}" "${commit}" "${merged}"
 done

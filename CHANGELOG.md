@@ -11,8 +11,14 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Added
+
+- Local incremental CI stages and 4-mirror pre-push deduplication (`CRM-T408`): `scripts/ci-changes.sh` classifies paths (including cross-project test reads) into `service matcher ui site swift kotlin docs scripts`; `scripts/ci-check.sh smoke` (cheap-first, `CRM_CI_ONLY`, kache sanitization, single-pass service clippy + `--lib` nextest) and `scripts/ci-check.sh changed` run only affected slices; `scripts/pre-push-gate.sh` defaults to `smoke`, checks out outside `.git/` so Vitest Svelte tests load cleanly, and caches verified slices per `(mode, commit)` in `<git common dir>/ci-gate.stamp`.
+- **Not verified in this change:** `swift` and `kotlin` mobile smoke runs (no Lily checkout in the worktree), `test-db`, `e2e`, `coverage`, `api-types`, and `supply-chain`.
+
 ### Changed
 
+- Matcher test/release profile (`opt-level = 2` on dependencies, `opt-level = 1` + `overflow-checks = true` on `[profile.test]`, `overflow-checks = true` on `[profile.release]`) and `// @vitest-environment node` opt-in on 32 pure non-DOM UI unit test suites (reducing Vitest CPU time from 36.45s to 22.67s at 99.8% line coverage).
 - PostgreSQL 19 replaces 18 everywhere it is pinned: `compose.yaml`, `compose.test.yaml`, the GitHub Actions and
   Woodpecker database services, and the chaos, image-smoke and migrate-with-data scripts, each by digest. The demo keeps
   its database in `tmpfs`, so nothing needs migrating; a deployment on 18 upgrades its server with `pg_upgrade` or a
