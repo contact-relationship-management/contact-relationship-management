@@ -76,6 +76,9 @@ subproject keeps a detailed changelog:
 
 ### Changed
 
+- Both front ends take the latest Lily Design System releases, whose theme picker adds "NHS Wales DHCW Light" and
+  "NHS Wales DHCW Dark". Editing a contact or account sends only the fields that changed, so it no longer puts back
+  what someone else changed meanwhile (CRM-T415). Lily's npm packages are exempt from the release cooldown (CRM-D30).
 - A campaign says what happens to a message whose outcome is unknown, because its run was lost after handing the
   message to the provider: `unknown_outcome` is `resend` (for a message that must reach the person) or
   `do_not_resend` (a newsletter, say). A new campaign is `do_not_resend` unless it asks; campaigns that exist keep

@@ -141,7 +141,8 @@ deployment you do not run.
 ## How the project keeps itself secure
 
 - Dependencies are pinned by lockfile (`Cargo.lock`, `pnpm-lock.yaml`), and new releases wait out a
-  cooldown before they are taken. `scripts/ci-check.sh supply-chain` checks known vulnerabilities,
+  cooldown before they are taken. The Lily Design System's npm packages (`@lilydesignsystem/*`) are exempt
+  (CRM-D30). `scripts/ci-check.sh supply-chain` checks known vulnerabilities,
   licences and sources, and writes the SBOMs to `sbom/`. The two mobile stages write one for each app
   (`scripts/mobile-sbom.py`); those two are not audited and not attached to a release.
 - GitHub Actions are pinned to a commit and images to a digest (`scripts/check-actions-pinned.py`),

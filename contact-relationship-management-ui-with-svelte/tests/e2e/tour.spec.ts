@@ -1939,7 +1939,10 @@ test.describe("export, undo and search", () => {
       "Licence seats missing from the console",
     );
     // A ticket sharing no words with any article is offered none.
-    await queue.locator("tbody tr", { hasText: "Route export" }).click();
+    // The list is also empty while it loads, so wait for the answer itself.
+    const answer = page.waitForResponse(/\/suggested-articles$/);
+    await queue.locator("tbody tr", { hasText: "Clinical feed" }).click();
+    expect(await (await answer).json()).toEqual([]);
     await expect(page.getByTestId("ticket-suggestions")).toHaveCount(0);
   });
 

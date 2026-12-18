@@ -29,6 +29,8 @@ updates:
     # A release is trusted after it has been out a week, not on the day it is published.
     cooldown:
       default-days: 7
+      # The owner exempted the Lily Design System from the cooldown (CRM-D30).
+      exclude: ["@lilydesignsystem/*"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -61,6 +63,8 @@ updates:
     # A release is trusted after it has been out a week, not on the day it is published.
     cooldown:
       default-days: 7
+      # The owner exempted the Lily Design System from the cooldown (CRM-D30).
+      exclude: ["@lilydesignsystem/*"]
     groups:
       npm-site:
         patterns: ["*"]

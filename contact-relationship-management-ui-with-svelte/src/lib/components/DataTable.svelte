@@ -233,7 +233,7 @@
   {rows}
   {rowId}
   pageSize={size}
-  {labels}
+  messages={labels}
   exportFilename={testid}
   locale={i18n.locale}
   {columnOrder}

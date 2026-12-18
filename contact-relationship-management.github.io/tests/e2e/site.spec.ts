@@ -8,11 +8,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { BRIEFS, BRIEF_LOCALES, COMPARE_PAGES, DOC_PAGES, ENDONYMS, LOCALE_HOMES, PRIVACY_LOCALES, PRODUCTION_LOCALES, TRANSLATIONS, langTag, peerIn, routesOf } from "../../src/lib/site.ts";
 import { TABLES } from "../../src/lib/i18n.ts";
 
-// The themes the site serves. The picker's own list is in a .svelte module, which Playwright cannot import; the test
-// of the picker holds its option count to this number.
+// The themes the site serves. Lily can ship a theme before its picker bar offers it.
 const THEMES = readdirSync("static/assets/themes")
   .filter((f) => f.endsWith(".css"))
   .map((f) => f.replace(/\.css$/, ""));
+
+// The themes the picker offers. The list is in a .svelte module, which Playwright cannot import, so it is read as text.
+const OFFERED = [
+  .../DEFAULT_THEMES[^=]*= \[([^\]]*)\]/
+    .exec(readFileSync("node_modules/@lilydesignsystem/svelte-picker-bar/dist/PickerBar.svelte", "utf8"))![1]!
+    .matchAll(/"([^"]+)"/g),
+].map((m) => m[1]!);
 
 const docRoutes = ["/", ...DOC_PAGES.map((d) => `/${d.slug}/`), ...COMPARE_PAGES.map((c) => `/compare/${c}/`)];
 const indexRoutes = BRIEF_LOCALES.map((l) => `/${l}/for/`);
@@ -335,16 +341,33 @@ test("the header carries the full picker bar, on a document and on a brief", asy
   }
 });
 
-test("the theme picker offers every Lily theme and applies one", async ({ page }) => {
+test("the theme picker offers every theme of Lily's picker bar, each with a stylesheet, and applies one", async ({ page }) => {
+  expect(OFFERED.filter((t) => !THEMES.includes(t))).toEqual([]);
   await open(page, "/", "light");
   await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await expect(page.locator(".theme-picker-option")).toHaveCount(THEMES.length + 1);
+  await expect(page.locator(".theme-picker-option")).toHaveCount(OFFERED.length + 1);
   const first = page.locator(".theme-picker-option").first();
   await expect(first).toHaveText(/Follow this device/);
   await expect(first).toHaveAttribute("aria-selected", "true");
   await page.locator(".theme-picker-option").filter({ hasText: /^Nord$/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
 });
+
+for (const [name, slug] of [
+  ["NHS Wales DHCW Light", "united-kingdom-national-health-service-wales-dhcw-design-system"],
+  ["NHS Wales DHCW Dark", "united-kingdom-national-health-service-wales-dhcw-design-system-dark"],
+] as const)
+  test(`the home page's theme picker offers ${name} and applies it`, async ({ page }) => {
+    await open(page, "/", "light");
+    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await page.waitForFunction(
+      (t) =>
+        document.documentElement.dataset.theme === t &&
+        [...document.styleSheets].some((s) => (s.href ?? "").endsWith(`/assets/themes/${t}.css`)),
+      slug,
+    );
+  });
 
 // docs/privacy-notice.md: nothing is kept until the reader makes a choice, and a choice keeps only what the notice
 // names for it.
@@ -482,7 +505,7 @@ test("the time-zone picker lists zones and records the choice on <html>", async 
 });
 
 // Every theme the picker offers, over the header and the running text of one document.
-for (const theme of THEMES)
+for (const theme of OFFERED)
   test(`the ${theme} theme passes axe`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("lily-theme", t), theme);
     await page.goto("/install/", { waitUntil: "load" });

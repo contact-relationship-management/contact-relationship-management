@@ -1025,7 +1025,9 @@ recipient would get before anything is sent, and be certain every message carrie
 - The change and its audit row commit together, and the audit row names the fields that changed, never their values, so an erasure leaves no
   personal data in it. A `contact` `updated` event is emitted.
 - A merge fills `given_name` on the survivor when it has none, an unmerge clears it again, and erasure clears it (CRM-R24, CRM-R26, CRM-R20).
-- The contact page shows both names and an edit form. Opening another contact discards the unsaved
+- The contact page shows both names and an edit form. It sends only the fields the person changed, so a save does not put back
+  what someone else changed meanwhile, and sends nothing when nothing changed. A refused field is marked, takes the focus and
+  keeps what was typed. Opening another contact discards the unsaved
   draft. A response to an action on the previous contact must leave the current page and its draft intact.
 
 ## CRM-R39 — Editing an account
@@ -1036,7 +1038,7 @@ recipient would get before anything is sent, and be certain every message carrie
   an optional one; a blank name, an unknown tier, an unknown member (the `organization_ref` never changes) or an empty body is refused `422`, and
   an unknown account `404`.
 - The change and its audit row commit together; the row names the fields that changed, never their values. An `account` `updated` event is emitted.
-- The account page shows an edit form for the name, tier and industry.
+- The account page shows an edit form for the name, tier and industry, which saves as the contact's does (CRM-R38).
 
 ## CRM-R40 — Explainable workflow rules
 

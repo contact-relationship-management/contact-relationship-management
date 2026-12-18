@@ -6,11 +6,11 @@
   import ClvPanel from "#lib/components/ClvPanel.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import CustomFields from "#lib/components/CustomFields.svelte";
+  import RecordForm from "#lib/components/RecordForm.svelte";
   import Tags from "#lib/components/Tags.svelte";
   import LinksPanel from "#lib/components/LinksPanel.svelte";
   import { i18n, t } from "#lib/i18n.svelte.js";
   import { backArrow } from "#lib/locale-format.js";
-  import { errorMessage, fieldErrors } from "#lib/errors.js";
 
   const pid = $derived(page.params.pid ?? "");
   const record = resource(() => getAccount(pid));
@@ -21,35 +21,31 @@
   const TIERS = ["prospect", "customer", "partner", "former"];
   let editing = $state(false);
   let saved = $state(false);
-  let editError = $state<string | null>(null);
-  let problems = $state<Record<string, string>>({});
-  let form = $state({ display_name: "", tier: "prospect", industry: "" });
+  const ACCOUNT_FIELDS = [
+    { key: "display_name", kind: "text", get label() { return t("common.name"); } },
+    {
+      key: "tier",
+      kind: "choice",
+      get label() { return t("account.tier"); },
+      options: TIERS.map((tier) => ({ value: tier, label: tier })),
+    },
+    { key: "industry", kind: "text", get label() { return t("account.industry"); } },
+  ] as const;
+  type AccountKey = (typeof ACCOUNT_FIELDS)[number]["key"];
 
   function startEdit() {
-    const a = detail?.account;
-    if (!a) return;
-    form = { display_name: a.display_name, tier: a.tier, industry: a.industry ?? "" };
     saved = false;
-    editError = null;
     editing = true;
   }
 
-  async function saveEdit() {
-    editError = null;
-    problems = {};
-    try {
-      await editAccount(pid, {
-        display_name: form.display_name,
-        tier: form.tier,
-        industry: form.industry.trim() ? form.industry.trim() : null,
-      });
-      editing = false;
-      saved = true;
-      await record.reload();
-    } catch (cause) {
-      problems = fieldErrors(cause);
-      editError = errorMessage(cause);
-    }
+  async function saveEdit({ industry, ...rest }: Partial<Record<AccountKey, string>>) {
+    await editAccount(pid, {
+      ...rest,
+      ...(industry === undefined ? {} : { industry: industry || null }),
+    });
+    editing = false;
+    saved = true;
+    await record.reload();
   }
 </script>
 
@@ -65,26 +61,19 @@
     {#if detail.account.industry}<span class="muted">{detail.account.industry}</span>{/if}
   </p>
   {#if editing}
-    <form
-      class="panel"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void saveEdit();
-      }}
-      data-testid="account-form"
-    >
-      <label>{t("common.name")} <input bind:value={form.display_name} aria-invalid={problems.display_name ? "true" : undefined} />{#if problems.display_name}<span class="error small" data-testid="problem-display_name">{problems.display_name}</span>{/if}</label>
-      <label>
-        {t("account.tier")}
-        <select bind:value={form.tier}>
-          {#each TIERS as tier (tier)}<option value={tier}>{tier}</option>{/each}
-        </select>
-      </label>
-      <label>{t("account.industry")} <input bind:value={form.industry} aria-invalid={problems.industry ? "true" : undefined} />{#if problems.industry}<span class="error small" data-testid="problem-industry">{problems.industry}</span>{/if}</label>
-      <button type="submit" data-testid="account-save">{t("contact.editSave")}</button>
-      <button type="button" onclick={() => (editing = false)}>{t("contact.editCancel")}</button>
-      {#if editError}<p class="error" data-testid="action-error">{editError}</p>{/if}
-    </form>
+    <div class="panel">
+      <RecordForm
+        name="account"
+        fields={ACCOUNT_FIELDS}
+        values={{
+          display_name: detail.account.display_name,
+          tier: detail.account.tier,
+          industry: detail.account.industry ?? "",
+        }}
+        save={saveEdit}
+        close={() => (editing = false)}
+      />
+    </div>
   {:else}
     <button onclick={startEdit} data-testid="account-edit">{t("contact.edit")}</button>
     {#if saved}<span data-testid="account-saved">{t("contact.saved")}</span>{/if}

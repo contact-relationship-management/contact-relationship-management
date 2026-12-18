@@ -48,6 +48,28 @@ test.describe("the theme (CRM-R96)", () => {
     await expect(first).toHaveAttribute("aria-selected", "true");
   });
 
+  for (const [name, slug] of [
+    [
+      "NHS Wales DHCW Light",
+      "united-kingdom-national-health-service-wales-dhcw-design-system",
+    ],
+    [
+      "NHS Wales DHCW Dark",
+      "united-kingdom-national-health-service-wales-dhcw-design-system-dark",
+    ],
+  ] as const) {
+    test(`the home page offers ${name} and applies it`, async ({ page }) => {
+      await page.goto("/");
+      await choose(page, new RegExp(`^\\s*${name}\\s*$`));
+      await expect(html(page)).toHaveAttribute("data-theme", slug);
+      await page.waitForFunction(
+        (file) =>
+          [...document.styleSheets].some((s) => (s.href ?? "").endsWith(file)),
+        `/assets/themes/${slug}.css`,
+      );
+    });
+  }
+
   test("follows a change of the device's setting while the page is open", async ({
     page,
   }) => {

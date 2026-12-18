@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The contact and account edit forms use Lily's record editor. A save sends only the fields that changed, and nothing when none did; a refused field is marked, takes the focus and keeps what was typed (CRM-T415). Not checked with a screen reader.
+- The latest Lily Design System releases, with "NHS Wales DHCW Light" and "NHS Wales DHCW Dark" in the theme picker (CRM-T415).
 - The container runs on Node 26 (`distroless/nodejs26-debian13`, by digest), the major it is built with and `engines.node` names; it ran on Node 24 (CRM-T402).
 
 ### Fixed

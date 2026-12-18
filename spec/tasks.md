@@ -4502,6 +4502,30 @@ Renumbered on 2026-12-05: tasks first written here as CRM-T347 to CRM-T374 are C
 `origin/main` had already used CRM-T347 to CRM-T355 for other work. Notes outside this repository may still use the
 old numbers.
 
+### Lily Design System, 2026-12-18
+
+- [x] CRM-T415 **Lily's latest releases, its record editor, and the DHCW themes (CRM-D30, CRM-R38, CRM-R39, CRM-R96).**
+      Asked for by the product owner on 2026-12-18. (M)
+      - **Done 2026-12-18:** every `@lilydesignsystem` package in both front ends is at its latest release
+      (`svelte-headless` 0.23.0, `svelte-data-grid` 0.12.0, `svelte-picker-bar` 0.12.0, `themes` 0.16.0 and the rest).
+      Data grid 0.12 renamed its `labels` prop to `messages`; the type check did not say so, and a unit test caught that
+      every table had lost its export, search and paging controls. The declared props of the other packages were
+      compared old to new by script, and no other one in use was removed.
+      - **Done 2026-12-18 (the record editor):** `svelte-record-editor` 0.3.0 draws the contact and account edit
+      forms, through `RecordForm.svelte`. A save sends only the fields that changed. Two browser tests: the fields sent
+      (and nothing sent when none changed), and a refused field marked, focused and kept.
+      - **Done 2026-12-18 (the themes):** the theme pickers of the app and the site offer "NHS Wales DHCW Light" and
+      "NHS Wales DHCW Dark"; a browser test picks each on both home pages and waits for its stylesheet. Lily ships
+      74 themes and its picker bar offers 67; the other seven are served but not offered until the picker bar lists them.
+      - **Not done:** the deal edit form still uses its own fields (it reads amounts in the page's number format and
+      hides a masked one). The mobile apps' Lily commit was not moved. No screen reader was used on the new forms.
+      The site's build is now 120 MB, as each theme is also published in fifteen parts that the site serves
+      and does not use.
+- [x] CRM-T416 **The ticket suggestion browser test passed by chance.** It expected no article for a ticket that shares the
+      word "missing" with one, and passed only while the list was loading; it failed three times out of three on
+      `e500241`. The demo and the service follow CRM-R66. (S)
+      - **Done 2026-12-18:** it uses a ticket that shares no word with any article and waits for the answer.
+
 ### Remaining work, 2026-12-11
 
 Work in progress, 2026-12-14 (branch `prod-readiness-20261210`, pushed 2026-12-14 for the first time): nothing is

@@ -1291,6 +1291,55 @@ test.describe("contact detail", () => {
     await expect(page).toHaveURL(/\/contacts\/c2$/);
   });
 
+  test("an edit sends only the fields that changed, and nothing when none did", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    const sent: unknown[] = [];
+    await page.route("**/api/proxy/contacts/c1", (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: CONTACT });
+    });
+    await page.goto("/contacts/c1");
+    await page.getByTestId("contact-edit").click();
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByTestId("contact-form")).toHaveCount(0);
+    expect(sent).toEqual([]);
+    await page.getByTestId("contact-edit").click();
+    await page
+      .getByTestId("contact-form")
+      .getByRole("textbox")
+      .nth(1)
+      .fill("Ada");
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByTestId("contact-saved")).toBeVisible();
+    expect(sent).toEqual([{ given_name: "Ada" }]);
+  });
+
+  test("a refused edit marks the field, moves focus to it and keeps what was typed", async ({
+    page,
+  }) => {
+    await stubContact(page);
+    await page.route("**/api/proxy/contacts/c1", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({
+            status: 422,
+            json: { errors: [{ pointer: "/given_name", detail: "too long" }] },
+          })
+        : route.fallback(),
+    );
+    await page.goto("/contacts/c1");
+    await page.getByTestId("contact-edit").click();
+    const given = page.getByTestId("contact-form").getByRole("textbox").nth(1);
+    await given.fill("Ada");
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByTestId("action-error")).toBeVisible();
+    await expect(given).toHaveAttribute("aria-invalid", "true");
+    await expect(given).toBeFocused();
+    await expect(given).toHaveValue("Ada");
+  });
+
   test("a contact the worker service says is an employee shows marketing paused", async ({
     page,
   }) => {

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { errorMessage, fieldErrors } from "#lib/errors.js";
+  import { errorMessage } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import CustomFields from "#lib/components/CustomFields.svelte";
+  import RecordForm from "#lib/components/RecordForm.svelte";
   import Tags from "#lib/components/Tags.svelte";
   import LinksPanel from "#lib/components/LinksPanel.svelte";
   import { goto } from "$app/navigation";
@@ -37,43 +38,29 @@
   // Editing the contact's own details (CRM-R38). An emptied optional box clears it.
   let editing = $state(false);
   let saved = $state(false);
-  let problems = $state<Record<string, string>>({});
-  let form = $state({ display_name: "", given_name: "", family_name: "", job_title: "" });
+  const CONTACT_FIELDS = [
+    { key: "display_name", kind: "text", get label() { return t("common.name"); } },
+    { key: "given_name", kind: "text", get label() { return t("contact.dupField.given_name"); } },
+    { key: "family_name", kind: "text", get label() { return t("contact.dupField.family_name"); } },
+    { key: "job_title", kind: "text", get label() { return t("contact.dupField.job_title"); } },
+  ] as const;
+  type ContactKey = (typeof CONTACT_FIELDS)[number]["key"];
 
   function startEdit() {
-    const c = detail?.contact;
-    if (!c) return;
-    form = {
-      display_name: c.display_name,
-      given_name: c.given_name ?? "",
-      family_name: c.family_name ?? "",
-      job_title: c.job_title ?? "",
-    };
     saved = false;
     actionError = null;
-    problems = {};
     editing = true;
   }
 
-  async function saveEdit() {
-    actionError = null;
-    problems = {};
-    const orNull = (v: string) => (v.trim() ? v.trim() : null);
-    try {
-      await editContact(pid, {
-        display_name: form.display_name,
-        given_name: orNull(form.given_name),
-        family_name: orNull(form.family_name),
-        job_title: orNull(form.job_title),
-      });
-      if (!viewing) return;
-      editing = false;
-      saved = true;
-      await record.reload();
-    } catch (cause) {
-      problems = fieldErrors(cause);
-      actionError = errorMessage(cause);
-    }
+  async function saveEdit({ display_name, ...optional }: Partial<Record<ContactKey, string>>) {
+    const cleared = Object.fromEntries(
+      Object.entries(optional).map(([key, value]) => [key, value || null]),
+    );
+    await editContact(pid, { ...(display_name === undefined ? {} : { display_name }), ...cleared });
+    if (!viewing) return;
+    editing = false;
+    saved = true;
+    await record.reload();
   }
   let erasing = $state(false);
 
@@ -333,20 +320,18 @@
 
   <div class="panel">
     {#if editing}
-      <form
-        onsubmit={(e) => {
-          e.preventDefault();
-          void saveEdit();
+      <RecordForm
+        name="contact"
+        fields={CONTACT_FIELDS}
+        values={{
+          display_name: detail.contact.display_name,
+          given_name: detail.contact.given_name ?? "",
+          family_name: detail.contact.family_name ?? "",
+          job_title: detail.contact.job_title ?? "",
         }}
-        data-testid="contact-form"
-      >
-        <label>{t("common.name")} <input bind:value={form.display_name} aria-invalid={problems.display_name ? "true" : undefined} />{#if problems.display_name}<span class="error small" data-testid="problem-display_name">{problems.display_name}</span>{/if}</label>
-        <label>{t("contact.dupField.given_name")} <input bind:value={form.given_name} aria-invalid={problems.given_name ? "true" : undefined} />{#if problems.given_name}<span class="error small" data-testid="problem-given_name">{problems.given_name}</span>{/if}</label>
-        <label>{t("contact.dupField.family_name")} <input bind:value={form.family_name} aria-invalid={problems.family_name ? "true" : undefined} />{#if problems.family_name}<span class="error small" data-testid="problem-family_name">{problems.family_name}</span>{/if}</label>
-        <label>{t("contact.dupField.job_title")} <input bind:value={form.job_title} aria-invalid={problems.job_title ? "true" : undefined} />{#if problems.job_title}<span class="error small" data-testid="problem-job_title">{problems.job_title}</span>{/if}</label>
-        <button type="submit" data-testid="contact-save">{t("contact.editSave")}</button>
-        <button type="button" onclick={() => (editing = false)}>{t("contact.editCancel")}</button>
-      </form>
+        save={saveEdit}
+        close={() => (editing = false)}
+      />
     {:else}
       <p class="muted" data-testid="contact-names">
         {t("contact.dupField.given_name")}: {detail.contact.given_name ?? "—"} ·

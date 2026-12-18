@@ -615,3 +615,15 @@ installs `aws-lc-rs` as the process default first in `main`.
   and `jsonwebtoken` 9 require it. Banning it would fail the build for a thing this repository cannot remove.
 - **The guard.** The `clippy` stage fails if any dependency puts `sqlx` back on `ring`.
 - **What would change it.** Those four dropping `ring`: then it can be banned in `deny.toml`.
+
+## CRM-D30 — The Lily Design System is exempt from the npm release cooldown
+
+*Decided by the owner, 2026-12-18.*
+
+New npm releases wait out a cooldown before they are taken. Every `@lilydesignsystem/*` package is exempt, now and for
+later releases, in `minimumReleaseAgeExclude` of both front ends and in the Dependabot cooldown.
+
+- **What it gives up.** A bad or hijacked Lily release is no longer held back by its age. The versions stay pinned
+  exactly, and the lockfile, `pnpm audit` and the front-end and browser gates still apply.
+- **What it does not cover.** Any other package, the Rust crates, and the mobile apps' Lily commit, which is pinned in
+  `lily-design-system.lock` and has no cooldown.
