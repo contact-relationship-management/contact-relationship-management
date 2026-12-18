@@ -19,7 +19,7 @@ real table with sparse records will be a little faster.
 | `compare_one_to_many`, 50,000 candidates | 73.4 ms, 74.0 ms, 74.8 ms |
 
 It scales linearly, about 1.5 µs a candidate. The service's duplicates endpoint
-compares at most 5,000 contacts (CRM-T61), which is about 7 ms; its time is
+compares at most 5,000 contacts (CRM-T61; up to 5,500 since CRM-T331), which is about 7 ms; its time is
 dominated by the person-service calls (up to 21 a request), not by the matcher.
 
 - **Commit:** `512b5f5` plus the benchmark file.
@@ -370,6 +370,24 @@ the next commit, same command and filter `a_full_size_preview`): a PASETO-signed
 hides `inactive` contacts from a reader; half the seeded contacts are inactive. Every contact in the pool goes
 through the access check, and the half it removes are not compared, so the time is about the same. Not measured:
 through HTTP, with a slow identity service, or the contact and account import previews.
+
+## Duplicate search past its pool (CRM-T331)
+
+`recall_on_labelled_pairs_reaches_past_the_pool` (`tests/requests/duplicates.rs`): 20,000 synthetic contacts, half of
+them hidden from the role that asks, and 40 labelled pairs, 20 with the partner among the oldest 5,000 contacts and 20
+past them. Each run asks `GET /api/contacts/{pid}/duplicates` 40 times. Before is `4fb595d`, after is `f9783dd`, which
+also compares up to 500 like contacts past the pool. Release builds, run in turn, five times each:
+
+| | Pairs found in the pool | Pairs found past it | median ms, five runs | middle | worst ms, five runs |
+| --- | --- | --- | --- | --- | --- |
+| before | 20 of 20 | 0 of 20 | 15, 15, 17, 17, 17 | 17 | 51, 55, 79, 82, 181 |
+| after | 20 of 20 | 20 of 20 | 23, 25, 25, 29, 32 | 25 | 41, 66, 90, 135, 190 |
+
+In process through the request-test harness (no HTTP socket), signed in, against PostgreSQL 19 in the Podman VM on the
+Apple M4 Max, with a load average of 42 to 55 from other work, so the worst times say little. The command is
+`cargo test --release --features keycloak --test main -- --ignored --nocapture recall_on_labelled` with `DB_URL` set. Not
+measured: a name that hundreds of contacts share, the person service's answers (a stub here), or a slow identity
+service.
 
 ## Not yet measured
 
