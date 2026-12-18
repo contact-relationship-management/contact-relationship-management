@@ -104,6 +104,39 @@ mod tests {
         assert_eq!(negotiated(classical()), NamedGroup::X25519);
     }
 
+    /// What a client with this service's provider makes of a `ServerHello` of this version.
+    fn answered_with(version: [u8; 2]) -> Result<(), rustls::Error> {
+        let mut client = ClientConnection::new(
+            Arc::new(
+                ClientConfig::builder_with_provider(Arc::new(provider()))
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_root_certificates(RootCertStore::empty())
+                    .with_no_client_auth(),
+            ),
+            ServerName::try_from("localhost").unwrap(),
+        )
+        .unwrap();
+        client.write_tls(&mut Vec::new()).unwrap();
+        // Version, 32 random bytes, no session id, ECDHE-RSA-AES128-GCM-SHA256, no compression.
+        let mut hello = version.to_vec();
+        hello.extend([7; 32]);
+        hello.extend([0, 0xc0, 0x2f, 0]);
+        let mut wire = vec![22, version[0], version[1], 0, 42, 2, 0, 0, 38];
+        wire.extend(hello);
+        client.read_tls(&mut wire.as_slice()).unwrap();
+        client.process_new_packets().map(|_| ())
+    }
+
+    /// CRM-R102: an outgoing connection is TLS 1.2 or 1.3. A server that answers with 1.1 is refused;
+    /// the same answer as 1.2 is taken, so it is the version that is refused.
+    #[test]
+    fn a_server_that_offers_less_than_tls_1_2_is_refused() {
+        assert!(answered_with([3, 2]).is_err(), "TLS 1.1");
+        assert!(answered_with([3, 1]).is_err(), "TLS 1.0");
+        answered_with([3, 3]).expect("TLS 1.2");
+    }
+
     /// The installation only holds if it comes before anything else can install `ring`.
     #[test]
     fn main_installs_the_provider_before_the_app_runs() {

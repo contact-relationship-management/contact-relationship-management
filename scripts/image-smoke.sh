@@ -61,10 +61,11 @@ contact() { body "${ADMIN}" POST /api/contacts "{\"person_ref\":\"$(person)\",\"
 
 # JWT_SECRET is read by nothing; images up to v0.1.5 refuse to load their
 # config without it, so it stays while those images are smoke-tested.
-# DB_ALLOW_INSECURE: Postgres here is another container on a private test network, without TLS.
+# DB_ALLOW_INSECURE and CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE: Postgres and Redis here are other containers on a
+# private test network, without TLS.
 common_env=(
   -e "DB_URL=postgres://postgres:postgres@${PG}:5432/crm" -e DB_ALLOW_INSECURE=true -e JWT_SECRET=smoke-test-secret-not-a-secret
-  -e "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL=redis://${RD}:6379" -e CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=1 -e "CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS=${KEYS_JSON}"
+  -e "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL=redis://${RD}:6379" -e CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE=true -e CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=1 -e "CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS=${KEYS_JSON}"
   -e CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE=/app/config/abac-policy.reference.json -e CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_TRANSPORT=outbox
   -e "CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS=k1:$(head -c 32 /dev/zero | tr '\0' 'a' | base64)" -e CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION=1
   -e "CONTACT_RELATIONSHIP_MANAGEMENT_CURSOR_SECRET=$(head -c 32 /dev/zero | tr '\0' 'c')"

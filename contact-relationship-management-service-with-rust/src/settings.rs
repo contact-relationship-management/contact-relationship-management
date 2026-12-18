@@ -101,6 +101,9 @@ pub struct Settings {
     pub cors_origin: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL`.
     pub redis_url: Option<String>,
+    /// `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE`: production may reach Redis without TLS, on a network
+    /// that encrypts its own traffic.
+    pub redis_allow_insecure: bool,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES`: offer the MCP write tools (off: the MCP endpoint is read-only).
     pub mcp_writes: bool,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_ALLOWED_ORIGINS`: browser origins the MCP endpoint answers (comma-separated;
@@ -409,6 +412,7 @@ impl Settings {
             field_keys_file: get("CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS_FILE"),
             cors_origin: text("CONTACT_RELATIONSHIP_MANAGEMENT_CORS_ORIGIN"),
             redis_url: text("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL"),
+            redis_allow_insecure: flag("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE"),
             mcp_writes: flag("CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES"),
             mcp_allowed_origins: text("CONTACT_RELATIONSHIP_MANAGEMENT_MCP_ALLOWED_ORIGINS")
                 .map_or_default(|v| {

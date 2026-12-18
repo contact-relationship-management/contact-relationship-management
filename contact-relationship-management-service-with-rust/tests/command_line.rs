@@ -55,6 +55,41 @@ fn production_refuses_a_database_address_that_could_go_in_the_clear() {
     );
 }
 
+/// The same for Redis (CRM-T279), from `check` and from a start, which gets no further: the database
+/// here does not exist. The password is not printed.
+#[test]
+#[serial]
+fn production_refuses_a_redis_address_that_could_go_in_the_clear() {
+    const ALLOW: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE";
+    let with = |redis: &'static str, allow: &'static str| {
+        [
+            ("APP_ENV", "production"),
+            (
+                "DB_URL",
+                "postgres://crm:crm@db.invalid:5432/crm?sslmode=require",
+            ),
+            ("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL", redis),
+            (ALLOW, allow),
+        ]
+    };
+    let clear = "redis://:hunter2@redis.example.com:6379";
+    for command in ["check", "start"] {
+        let refused = run(&[command], &with(clear, "false"));
+        let text = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{command}");
+        assert!(text.contains(ALLOW), "{command}: {text}");
+        assert!(!text.contains("hunter2"), "{command}: {text}");
+    }
+    for fine in [
+        with(clear, "true"),
+        with("rediss://redis.example.com:6379", "false"),
+    ] {
+        let checked = run(&["check"], &fine);
+        let text = String::from_utf8_lossy(&checked.stderr);
+        assert!(checked.status.success(), "{text}");
+    }
+}
+
 /// No database is reachable here, so a refusal that names the setting can only come from the
 /// check that runs before the service connects.
 #[test]

@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Upgrade note:** production refuses to start with a `redis://` address that is not on this machine. Use `rediss://` or, on a network that encrypts its own traffic, set `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE=true` (CRM-T279).
 - An account's lifetime value and a campaign funnel converted with `rate_basis=close_day` have `rate_day_zone`: the organization's zone, whose days decided each deal's rate day (CRM-R117, CRM-T383). It is `null` otherwise. No figure changes.
 - The quota, team and territory attainment answers, the attribution answer and the knowledge-base deflection answer have `time_zone`: the organization's zone, whose days decide which period a deal closed in or a day's counts belong to (CRM-R117, CRM-T383). No figure changes.
 - A `from` or `to` given as a date to `GET /api/insights/executive` and `GET /api/insights/sla-attainment` is that day for the caller: in the zone named in `CRM-Time-Zone`, else the organization's. It was the UTC day (CRM-R117, CRM-T383). An RFC 3339 instant is unchanged, and so is a date while both zones are UTC.

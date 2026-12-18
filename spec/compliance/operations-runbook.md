@@ -74,8 +74,9 @@ Commands assume the container images from the repository's `Containerfile`s.
     production config refuses to load without `DB_URL` and
     `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL`, and refuses a `DB_URL` that could go in the clear: set
     `sslmode` to `require`, `verify-ca` or `verify-full`, or `DB_ALLOW_INSECURE=true`
-    on a network that encrypts its own traffic. A loopback address or a socket is
-    exempt (images up to v0.1.5 also require `JWT_SECRET`, which
+    on a network that encrypts its own traffic. It refuses a remote `redis://` the same way: use
+    `rediss://`, or set `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE=true` on such a network.
+    A loopback address or a socket is exempt (images up to v0.1.5 also require `JWT_SECRET`, which
     nothing reads: the service has no JWT support). Checked 2026-10-19 with a locally built image on a fresh
     PostgreSQL 18 and Redis: all 17 migrations applied, the service started,
     `/_ping` answered 200 and `/api/contacts` answered 401 (authentication on).

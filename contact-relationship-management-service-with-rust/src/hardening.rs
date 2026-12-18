@@ -130,8 +130,78 @@ pub fn check_abac_policy() -> Result<(), &'static str> {
     }
 }
 
+/// Why a start was refused when the Redis connection could go in the clear.
+pub const REDIS_IN_THE_CLEAR: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL could go in the clear; use \
+    rediss:// or, on a network that encrypts its own traffic, set \
+    CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE=true";
+
+/// Whether production may use this Redis address (CRM-R102, CRM-T279), as `DB_URL` is judged: over TLS, on
+/// this machine, or `allowed` by the operator. An address that does not parse is left for the connection
+/// to name. The address is never repeated, as it can hold a password.
+///
+/// # Errors
+///
+/// [`REDIS_IN_THE_CLEAR`].
+pub fn redis_transport_check(
+    url: &str,
+    production: bool,
+    allowed: bool,
+) -> Result<(), &'static str> {
+    use redis::{ConnectionAddr, IntoConnectionInfo as _};
+    if !production || allowed {
+        return Ok(());
+    }
+    let Ok(info) = url.into_connection_info() else {
+        return Ok(());
+    };
+    let ConnectionAddr::Tcp(host, _) = info.addr() else {
+        return Ok(());
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let this_machine = host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    if this_machine {
+        Ok(())
+    } else {
+        Err(REDIS_IN_THE_CLEAR)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn production_redis_is_over_tls_or_on_this_machine_unless_allowed() {
+        use super::redis_transport_check as check;
+        for remote in [
+            "redis://redis.example.com:6379",
+            "redis://:secret@10.0.0.5:6379/1",
+            "redis://localhost.example.com",
+            "redis://[2001:db8::1]:6379",
+        ] {
+            assert_eq!(
+                check(remote, true, false),
+                Err(REDIS_IN_THE_CLEAR),
+                "{remote}"
+            );
+            assert!(check(remote, true, true).is_ok(), "allowed: {remote}");
+            assert!(
+                check(remote, false, false).is_ok(),
+                "not production: {remote}"
+            );
+        }
+        for fine in [
+            "rediss://redis.example.com:6379",
+            "redis://localhost:6379",
+            "redis://127.0.0.1",
+            "redis://[::1]:6379",
+            "unix:///run/redis.sock",
+            "not a url",
+        ] {
+            assert!(check(fine, true, false).is_ok(), "{fine}");
+        }
+    }
     #[test]
     fn unusable_abac_policy_stops_startup() {
         assert!(abac_policy_check(true).is_ok());

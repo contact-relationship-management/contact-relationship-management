@@ -35,6 +35,20 @@ fn defaults() -> Defaults {
 /// How long an entry lives unless a call says otherwise. The insight cache says.
 const CACHE_TTL: Duration = Duration::from_secs(30);
 
+/// Stop before connecting when production would reach Redis without TLS (CRM-T279).
+fn refuse_redis_in_the_clear(environment: &Environment) -> Result<()> {
+    let settings = crate::settings::current();
+    let Some(url) = settings.redis_url.as_deref() else {
+        return Ok(());
+    };
+    crate::hardening::redis_transport_check(
+        url,
+        environment.is_production_like(),
+        settings.redis_allow_insecure,
+    )
+    .map_err(Error::string)
+}
+
 /// The response cache. `url` is `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL`. Replicas must share what they cache, so
 /// production refuses to start without it, and elsewhere the cache stays in this process.
 async fn connect_cache(url: Option<&str>, production: bool) -> Result<Cache> {
@@ -336,12 +350,14 @@ impl App {
             .as_deref()
             .map_or_else(Environment::from_env, Environment::parse);
         if matches!(cli.command, Command::Check) {
-            return cli::check(&environment, &defaults());
+            cli::check(&environment, &defaults())?;
+            return refuse_redis_in_the_clear(&environment);
         }
         // `health` asks the server already running on this machine, so it connects to nothing.
         if let Command::Health { ready, port } = cli.command {
             return cli::health(&environment, &defaults(), ready, port).await;
         }
+        refuse_redis_in_the_clear(&environment)?;
         let mut config = service_config(&environment)?;
         config.apply_cli(&cli);
         let (serve, jobs) = match &cli.command {

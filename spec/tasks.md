@@ -2523,6 +2523,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
       snapshots and the outbox; file attachments at rest; keys from a KMS; a TLS minimum on outgoing connections and the
       Redis check. (L)
+      - **Done 2026-12-18 (Redis and the TLS minimum):** production refuses a `redis://` address that is not on this machine,
+      from `check` and before a start connects, unless `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is on; the message never holds the
+      address. **A deployment on plain Redis needs `rediss://` or that setting before it takes this version.** Outgoing TLS
+      comes from `rustls`, which has nothing below 1.2; a test now holds that, with a server answering 1.1 and 1.0
+      refused and 1.2 taken. **Not done / not verified:** no real TLS Redis was connected to; `rediss://…#insecure`, which skips
+      the certificate check, is not refused, as `sslmode=require` is not for the database.
+      - **Left:** the other columns (sealed ticket text cannot be searched by its index, which needs a decision), snapshots
+      and the outbox, file attachments, a KMS.
 - [ ] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
       time limit, early revoke, per-record second approval, a list and export of grants; built on break-glass (CRM-T44).
       (M)
@@ -4668,7 +4676,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, the clients, and the owner's decision on naming a record to a caller who may write but not read it. CRM-T279 (sealed columns, KMS); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, the clients, and the owner's decision on naming a record to a caller who may write but not read it. CRM-T279 (sealed columns, attachments, KMS; Redis and the TLS minimum are done); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the
