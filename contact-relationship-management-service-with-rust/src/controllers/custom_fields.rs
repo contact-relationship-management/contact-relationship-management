@@ -527,6 +527,16 @@ async fn put_values(
         authentication_verifier::Action::Write,
     )
     .await?;
+    // The answer lists every field, so it hides what the caller's own read would (CRM-T278).
+    let masked = subject(
+        db::pool(&ctx),
+        &caller,
+        entity,
+        pid,
+        authentication_verifier::Action::Read,
+    )
+    .await
+    .unwrap_or(true);
     let mut txn = db::pool(&ctx).begin().await?;
     // A contact being erased or merged, or a contact or account an import's undo is removing: wait
     // for it, then keep nothing on one that is gone (CRM-T409, CRM-T410).
@@ -593,7 +603,7 @@ async fn put_values(
         Some(serde_json::json!({ "fields": plan.iter().map(|(d, _)| d.key.clone()).collect::<Vec<_>>() })),
     )
     .await?;
-    let values = values_of(&mut txn, entity, pid, false).await?;
+    let values = values_of(&mut txn, entity, pid, masked).await?;
     txn.commit().await?;
     format::json(values)
 }

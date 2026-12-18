@@ -94,6 +94,64 @@ const NOT_EXERCISED: &[&str] = &[
 const SHOWS_NOTHING_PLANTED: &[&str] =
     &["POST /api/reports/run", "POST /api/workflows/{pid}/dry-run"];
 
+/// Writes that no persona with a masked read may make (`403`), so their answers are not tested.
+const WRITES_REFUSED: &[&str] = &[
+    "POST /api/contacts/{pid}/merge",
+    "PUT /api/quotas/splits/{pid}",
+];
+
+/// Answers of writes that name the record to a caller who may write it but is denied reading it. The
+/// reference policy has no such persona; what the answer should be is the owner's decision
+/// (CRM-T278). A write that joins or leaves this list fails the test.
+const WRITES_NAMING_A_DENIED_RECORD: &[(&str, &str)] = &[
+    ("POST /api/contacts/{pid}/repoint", "contact name"),
+    ("POST /api/deals/{pid}/stage", "open deal name"),
+    ("PUT /api/contacts/{pid}", "contact name"),
+    ("PUT /api/contacts/{pid}/stakeholder", "contact name"),
+    ("PUT /api/deals/{pid}", "open deal name"),
+    ("PUT /api/deals/{pid}/position", "open deal name"),
+    ("PUT /api/leads/{pid}", "lead name"),
+    ("PUT /api/leads/{pid}/position", "lead name"),
+];
+
+/// Documented writes on these records that the test does not ask: **not tested here**. A new one
+/// fails the test until it is asked or listed.
+const WRITES_NOT_ASKED: &[&str] = &[
+    "POST /api/accounts",
+    "POST /api/accounts/{pid}/attachments",
+    "PUT /api/accounts/{pid}/custom-fields",
+    "POST /api/accounts/{pid}/external-links",
+    "PUT /api/accounts/{pid}/membership",
+    "POST /api/accounts/{pid}/partnerships",
+    "PUT /api/accounts/{pid}/tags",
+    "POST /api/campaigns",
+    "POST /api/campaigns/{pid}/run",
+    "POST /api/contacts",
+    "POST /api/contacts/{pid}/attachments",
+    "POST /api/contacts/{pid}/consent/request",
+    "DELETE /api/contacts/{pid}/email-suppression",
+    "POST /api/contacts/{pid}/erase",
+    "POST /api/contacts/{pid}/preferences-link",
+    "POST /api/contacts/{pid}/unmerge",
+    "POST /api/deals",
+    "POST /api/deals/{pid}/attachments",
+    "PUT /api/deals/{pid}/custom-fields",
+    "POST /api/deals/{pid}/reopen",
+    "POST /api/leads",
+    "POST /api/leads/{pid}/attachments",
+    "PUT /api/leads/{pid}/custom-fields",
+    "PUT /api/quotas",
+    "PUT /api/quotas/clawbacks/{pid}",
+    "DELETE /api/quotas/clawbacks/{pid}",
+    "DELETE /api/quotas/splits/{pid}",
+    "PUT /api/quotas/teams",
+    "DELETE /api/quotas/teams/{pid}",
+    "PUT /api/quotas/territories",
+    "DELETE /api/quotas/territories/{pid}",
+    "DELETE /api/quotas/{pid}",
+    "POST /api/tickets",
+];
+
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test main persona_matrix -- --ignored`"]
@@ -272,20 +330,20 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     "contact_pid": contact, "assignee_ref": owner }),
         )
         .await);
+        let mut activities = Vec::new();
         for (kind, subject, summary) in [
             ("contact", &contact, "Wexcombe"),
             ("deal", &deals[0], "Oxenholt"),
             ("lead", &lead, "Saltersby"),
             ("ticket", &ticket, "Hollinsclough"),
         ] {
-            send(
-                "POST",
-                "/api/activities".into(),
-                json!({ "subject_kind": kind, "subject_pid": subject, "kind": "note",
-                        "summary": summary, "sentiment": "negative" }),
-            )
-            .await;
+            let body = json!({ "subject_kind": kind, "subject_pid": subject, "kind": "note",
+                               "summary": summary, "sentiment": "negative" });
+            activities.push(pid(&send("POST", "/api/activities".into(), body).await));
         }
+        let body = json!({ "subject_kind": "contact", "subject_pid": contact, "kind": "task",
+                           "summary": "Wexcombe", "due_on": "2030-01-01" });
+        let task = pid(&send("POST", "/api/activities".into(), body).await);
         let group = pid(&send(
             "POST",
             "/api/groups".into(),
@@ -565,6 +623,103 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             TOTALS_WITH_DENIED_DEALS,
             "a total no longer shows a denied deal: take it off the list"
         );
+
+        // Writes, last, as they change the records. A persona that may write a record but reads it
+        // masked is not shown, in the answer, what its read would hide. None of the bodies adds a
+        // value the persona could not know but where a title or summary is sent back as it was.
+        let link = json!({ "system": "other", "url": "https://example.org/2", "label": "Seen" });
+        let first = &pipeline["stage_pids"][0];
+        let writes = [
+            ("PUT /api/contacts/{pid}", &contact, json!({ "job_title": "Buyer" })),
+            ("PUT /api/contacts/{pid}/custom-fields", &contact, json!({ "values": { "business": "Plain" } })),
+            ("PUT /api/contacts/{pid}/stakeholder", &contact, json!({ "influence": null })),
+            ("PUT /api/contacts/{pid}/tags", &contact, json!({ "tags": [] })),
+            ("POST /api/contacts/{pid}/external-links", &contact, link.clone()),
+            ("POST /api/contacts/{pid}/consent", &contact, json!({ "action": "withdrawn", "source": "phone" })),
+            ("POST /api/contacts/{pid}/repoint", &contact,
+             json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Moved" })),
+            ("POST /api/contacts/{pid}/merge", &contact,
+             json!({ "into_pid": other, "reason": "Same person", "dry_run": true })),
+            ("PUT /api/accounts/{pid}", &account, json!({ "industry": "Toys" })),
+            ("PUT /api/accounts/{pid}/stakeholder", &account, json!({ "role": null })),
+            ("PUT /api/deals/{pid}", &deals[0], json!({ "expected_close_on": "2030-01-01" })),
+            ("PUT /api/deals/{pid}/position", &deals[0], json!({ "position": 0 })),
+            ("POST /api/deals/{pid}/stage", &deals[0], json!({ "stage_pid": first })),
+            ("PUT /api/deals/{pid}/tags", &deals[0], json!({ "tags": [] })),
+            ("POST /api/deals/{pid}/external-links", &deals[0], link.clone()),
+            ("PUT /api/leads/{pid}", &lead, json!({ "display_name": "Matrix Dunmallow" })),
+            ("PUT /api/leads/{pid}/position", &lead, json!({ "position": 0 })),
+            ("POST /api/leads/{pid}/status", &lead, json!({ "to": "contacted" })),
+            ("PUT /api/leads/{pid}/tags", &lead, json!({ "tags": [] })),
+            ("POST /api/leads/{pid}/external-links", &lead, link),
+            ("PUT /api/tickets/{pid}", &ticket, json!({ "title": "Matrix Brackenridge" })),
+            ("PUT /api/tickets/{pid}/position", &ticket, json!({ "position": 0 })),
+            ("PUT /api/tickets/{pid}/priority", &ticket, json!({ "priority": "high", "reason": "Urgent" })),
+            ("POST /api/tickets/{pid}/assign", &ticket,
+             json!({ "assignee_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Theirs" })),
+            // And back: whose ticket it is decides who may read it.
+            ("POST /api/tickets/{pid}/assign", &ticket, json!({ "assignee_ref": owner, "reason": "Back" })),
+            ("POST /api/tickets/{pid}/status", &ticket, json!({ "to": "pending" })),
+            ("POST /api/tickets/{pid}/customer-reply", &ticket, json!({})),
+            ("PUT /api/activities/{pid}", &activities[0], json!({ "summary": "Wexcombe" })),
+            ("PUT /api/activities/{pid}/done", &task, json!({})),
+            ("POST /api/activities", &contact,
+             json!({ "subject_kind": "contact", "subject_pid": contact, "kind": "note", "summary": "Rang" })),
+            ("PUT /api/campaigns/{pid}/unknown-outcome", &campaign, json!({ "unknown_outcome": "do_not_resend" })),
+            ("POST /api/campaigns/{pid}/status", &campaign, json!({ "to": "scheduled" })),
+            ("PUT /api/quotas/splits/{pid}", &deals[0],
+             json!({ "shares": [{ "owner_ref": owner, "share_bps": 10_000 }] })),
+        ];
+        let families = ["accounts", "activities", "campaigns", "contacts", "deals", "leads", "quotas", "tickets"];
+        let mut not_asked = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            if !path.starts_with("/api/") || !families.contains(&path.split('/').nth(2).unwrap()) {
+                continue;
+            }
+            for method in ["post", "put", "delete"].into_iter().filter(|m| item.get(m).is_some()) {
+                let label = format!("{} {path}", method.to_uppercase());
+                if !writes.iter().any(|(asked, _, _)| *asked == label) {
+                    not_asked.push(label);
+                }
+            }
+        }
+        let mut shown = BTreeSet::new();
+        let mut shown_to_outsider = BTreeSet::new();
+        let mut answered = BTreeSet::new();
+        for (persona, token) in &personas {
+            for (label, record, body) in &writes {
+                let (method, path) = label.split_once(' ').unwrap();
+                let call = (method, path.replace("{pid}", record), body.clone());
+                let (status, body) = ask(&call, token).await;
+                let outsider = *persona == "outsider";
+                if status == 200 && !outsider {
+                    answered.insert(*label);
+                }
+                for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
+                    if outsider && secret.denied {
+                        shown_to_outsider.insert((*label, secret.field));
+                    } else if !outsider && secret.masked {
+                        shown.insert(format!("{persona}: {label} shows the {}", secret.field));
+                    }
+                }
+            }
+        }
+        let unanswered: Vec<&str> =
+            writes.iter().map(|w| w.0).filter(|label| !answered.contains(label)).collect();
+        assert_eq!(
+            not_asked, WRITES_NOT_ASKED,
+            "documented writes this test does not ask"
+        );
+        assert_eq!(
+            unanswered, WRITES_REFUSED,
+            "no masked persona got an answer, so not tested"
+        );
+        assert_eq!(
+            shown_to_outsider.into_iter().collect::<Vec<_>>(),
+            WRITES_NAMING_A_DENIED_RECORD,
+            "answers naming a record the caller is denied"
+        );
+        assert!(shown.is_empty(), "{} leaks in writes: {shown:#?}", shown.len());
     })
     .await;
 }

@@ -2511,6 +2511,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       compared each row with leads the caller may not read and named those it matched; contacts were already left out. A dry run's counts still include them, and the run log
       takes one read for each run it lists. The unmerge preview had no merge to undo and is not exercised; a report of so few records is left out as a small
       group, so the report run shows nothing to anyone here; the account import preview is not asked.
+      - **Done 2026-12-18 (writes' answers):** the matrix makes 33 calls to 32 writes on the planted records as each persona and looks for
+      a hidden value in what comes back. **Found and fixed:** `PUT` of a record's custom fields answered with every field
+      unmasked, so marketing, support or a rep who changed one field was shown the contact's personal and sensitive ones.
+      The answer now hides what the caller's own read would. The test failed for all three before the fix.
+      - **Found, for the owner:** eight writes name the record to a caller who may write it but is denied reading it. The
+      reference policy has no such persona. They are listed in the test.
+      - **Not done / not verified (writes):** 33 documented writes on these records are listed as not asked (creates, uploads,
+      custom fields of accounts, deals and leads, which share the fixed code, erasure, quotas); merge and quota splits are
+      refused to every masked persona; writes on other records and the agents' write tool are not asked.
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
       snapshots and the outbox; file attachments at rest; keys from a KMS; a TLS minimum on outgoing connections and the
       Redis check. (L)
@@ -4659,7 +4668,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, the clients, and the owner's decision on naming a record to a caller who may write but not read it. CRM-T279 (sealed columns, KMS); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security:** `PUT /api/{contacts,accounts,leads,deals}/{pid}/custom-fields` answered with every custom field unmasked, so a caller whose reads are masked was shown personal and sensitive values by changing any field. The answer is now masked as the caller's read is (CRM-T278).
 - `GET /api/contacts/{pid}/duplicates` asks the person service for its candidates' addresses together, so a slow person service delays the answer by about 6 s at most, not about a minute (CRM-T331).
 - Lead and contact import previews look through 50,000 contacts and 50,000 leads for likely duplicates, not 5,000 and 2,000, and compare those sharing most words of the name first; an account import compares every account, not the oldest 5,000, so its `duplicates_partial` is now always `false` (CRM-T331).
 - `GET /api/contacts/{pid}/duplicates` also compares contacts past its first 5,000 whose name or person reference is like the one asked about; it found none of them before (CRM-T331).
