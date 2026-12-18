@@ -272,3 +272,104 @@ async fn unknown_contact_is_not_found_and_reads_are_audited() {
     })
     .await;
 }
+
+/// CRM-T331: how many labelled pairs the search finds in 20,000 contacts, signed in as a role whose
+/// policy hides half of them. The search compares the oldest 5,000: a partner among them is found,
+/// and one past them is not, with `truncated` true on every answer. Prints the counts and the times.
+#[cfg(feature = "paseto")]
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn recall_on_labelled_pairs_stops_at_the_pool() {
+    const PAIRS: usize = 40;
+    let (keys, kid) = super::enforcement::keys_and_kid();
+    let _scope = crate::scoped_auth::scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "deny", "actions": ["read"], "when": { "resource.status": ["inactive"] } },
+                { "effect": "allow", "actions": ["read"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let reader = super::enforcement::sign_as(&kid, "recall-reader", &[]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let filler = |count: i32| {
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+                 SELECT gen_random_uuid(), 'person:' || gen_random_uuid(), \
+                 (ARRAY['Ada','Alan','Grace','Mary','Dorothy','Edsger','Barbara','Donald','Frances','John'])[1 + n % 10] \
+                 || ' ' || (ARRAY['Lovelace','Turing','Hopper','Jackson','Vaughan','Johnson','Dijkstra','Liskov', \
+                 'Knuth','Allen'])[1 + (n / 10) % 10], \
+                 CASE WHEN n % 2 = 0 THEN 'inactive' ELSE 'active' END, 'email', 'unknown' \
+                 FROM generate_series(1, $1) n",
+            )
+            .bind(count)
+            .execute(pool)
+        };
+        let add = |name: String| async move {
+            let pid = uuid::Uuid::new_v4();
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) \
+                 VALUES ($1, 'person:' || gen_random_uuid(), $2, 'active', 'email', 'unknown')",
+            )
+            .bind(pid)
+            .bind(name)
+            .execute(pool)
+            .await
+            .unwrap();
+            pid.to_string()
+        };
+        // Forty surnames nobody else has. Every other partner has a letter left out.
+        let surname = |i: usize| {
+            let first = ["Bram", "Cold", "Dunn", "Eskd", "Farn", "Glen", "Hawk", "Kirk"][i / 5];
+            let last = ["wick", "erby", "stone", "more", "field"][i % 5];
+            format!("{first}{last}")
+        };
+        let partner = |i: usize| {
+            let mut name = surname(i);
+            if i % 2 == 1 {
+                name.remove(5);
+            }
+            format!("Rosalind {name}")
+        };
+        filler(2_000).await.unwrap();
+        let mut partners = Vec::new();
+        for i in 0..PAIRS / 2 {
+            partners.push(add(partner(i)).await);
+        }
+        filler(18_000).await.unwrap();
+        for i in PAIRS / 2..PAIRS {
+            partners.push(add(partner(i)).await);
+        }
+        let mut found = [0_usize; 2];
+        let mut compared = Vec::new();
+        let mut times = Vec::new();
+        for (i, wanted) in partners.iter().enumerate() {
+            let target = add(format!("Rosalind {}", surname(i))).await;
+            let started = std::time::Instant::now();
+            let answer = request
+                .get(&format!("/api/contacts/{target}/duplicates?limit=100"))
+                .add_header("authorization", format!("Bearer {reader}"))
+                .await;
+            times.push(started.elapsed().as_millis());
+            answer.assert_status_ok();
+            let answer: Value = answer.json();
+            assert_eq!(answer["truncated"], true, "{answer}");
+            compared.push(answer["compared"].as_u64().unwrap());
+            if answer["duplicates"].as_array().unwrap().iter().any(|d| d["contact"]["pid"] == **wanted) {
+                found[i / (PAIRS / 2)] += 1;
+            }
+        }
+        times.sort_unstable();
+        println!(
+            "recall in 20,000: {} of 20 in the pool, {} of 20 past it; compared {:?}; ms median {}, worst {}",
+            found[0], found[1], compared[0], times[PAIRS / 2], times[PAIRS - 1]
+        );
+        assert_eq!(found, [20, 0], "pairs found in the pool, and past it");
+    })
+    .await;
+}
