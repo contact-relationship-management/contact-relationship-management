@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GET /api/contacts/{pid}/duplicates` also compares contacts past its first 5,000 whose name or person reference is like the one asked about; it found none of them before (CRM-T331).
 - Duplicate advice in the lead and contact imports and their previews leaves out leads the caller may not read; it named them (CRM-T278).
 - `GET /api/workflows/{pid}/runs` and the sample in `POST /api/workflows/{pid}/dry-run` leave out records the caller may not read; they named them by id to an administrator denied them (CRM-T278). The dry run's counts still include them.
 - `GET /api/dashboards/activity` and the executive pack's `activities_logged` count only activities on records the caller may read, as the activity feed lists; before, they counted every activity (CRM-T321).

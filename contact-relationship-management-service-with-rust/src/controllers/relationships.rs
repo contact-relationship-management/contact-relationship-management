@@ -720,6 +720,8 @@ async fn get_contact(
 /// Contacts compared against the one asked about. A larger table is cut off
 /// here and the answer says so (`truncated`).
 pub(crate) const DUPLICATE_POOL: usize = 5000;
+/// Contacts past the pool compared as well: the likest by name, found by the trigram index.
+const DUPLICATE_LIKE: i64 = 500;
 /// How many of the best candidates get their email address fetched and the
 /// comparison repeated. The CRM holds no addresses (they live on the person
 /// record), so each one costs a call to the person service.
@@ -871,6 +873,19 @@ async fn contact_duplicates(
     .await?;
     let truncated = rows.len() > DUPLICATE_POOL;
     rows.truncate(DUPLICATE_POOL);
+    // Past the pool, only those the index says are like this one (CRM-T331).
+    if truncated && let Some(after) = rows.last().map(|row| row.id) {
+        let like = rows::contacts_like(
+            pool,
+            target.pid,
+            &target.person_ref,
+            &target.display_name,
+            after,
+            DUPLICATE_LIKE,
+        )
+        .await?;
+        rows.extend(like);
+    }
     rows.retain(|row| {
         auth::authorize_record(
             &caller,

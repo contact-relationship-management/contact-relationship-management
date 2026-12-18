@@ -274,13 +274,14 @@ async fn unknown_contact_is_not_found_and_reads_are_audited() {
 }
 
 /// CRM-T331: how many labelled pairs the search finds in 20,000 contacts, signed in as a role whose
-/// policy hides half of them. The search compares the oldest 5,000: a partner among them is found,
-/// and one past them is not, with `truncated` true on every answer. Prints the counts and the times.
+/// policy hides half of them. The search compares the oldest 5,000, and past them the contacts whose
+/// names are like this one's. `truncated` stays true: not everyone was compared. Prints the counts
+/// and the times.
 #[cfg(feature = "paseto")]
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
-async fn recall_on_labelled_pairs_stops_at_the_pool() {
+async fn recall_on_labelled_pairs_reaches_past_the_pool() {
     const PAIRS: usize = 40;
     let (keys, kid) = super::enforcement::keys_and_kid();
     let _scope = crate::scoped_auth::scoped(|s| {
@@ -369,7 +370,7 @@ async fn recall_on_labelled_pairs_stops_at_the_pool() {
             "recall in 20,000: {} of 20 in the pool, {} of 20 past it; compared {:?}; ms median {}, worst {}",
             found[0], found[1], compared[0], times[PAIRS / 2], times[PAIRS - 1]
         );
-        assert_eq!(found, [20, 0], "pairs found in the pool, and past it");
+        assert_eq!(found, [20, 20], "pairs found in the pool, and past it");
     })
     .await;
 }

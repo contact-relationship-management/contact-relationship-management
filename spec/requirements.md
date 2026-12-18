@@ -416,6 +416,8 @@ that two contact records are the same person, and why.*
   A field empty on either side counts for nothing, so a sparse record is not punished.
 - The same `person_ref` is a certain match. A different one is no evidence.
 - It compares one contact with many and ranks the answer, in a stable order.
+- The contact page compares the oldest 5,000 contacts and, past them, up to 500 whose name and title are like this one's
+  or whose `person_ref` is the same. It says when not everyone was compared (CRM-T331).
 - The matcher README publishes precision and recall by threshold and calibration by score band
   for the versioned synthetic fixture, with all fields and with email and phone withheld.
   The tuning test checks the published tables against the default matcher and keeps its quality floors.

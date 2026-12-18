@@ -977,6 +977,44 @@ pub async fn sequence<'e>(
     .await
 }
 
+/// Live contacts after `after` that could be the contact `pid`: those with its person reference, and
+/// those whose name and title hold words like `name`, by the trigram index the search uses. The
+/// likest first, at most `limit` (CRM-T331).
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn contacts_like<'e>(
+    db: impl PgExecutor<'e>,
+    pid: Uuid,
+    person_ref: &str,
+    name: &str,
+    after: i32,
+    limit: i64,
+) -> Result<Vec<contacts::Model>, sqlx::Error> {
+    sqlx::query_as!(
+        contacts::Model,
+        "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
+        status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
+        \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
+        DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, \
+        given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL AND pid <> $1 \
+        AND id > $4 AND id IN ( \
+          SELECT id FROM contacts WHERE person_ref = $2 AND deleted_at IS NULL \
+          UNION SELECT id FROM contacts WHERE deleted_at IS NULL AND immutable_unaccent(lower($3::text)) \
+            <% immutable_unaccent(lower(display_name || ' ' || coalesce(job_title, '')))) \
+        ORDER BY person_ref = $2 DESC, word_similarity(immutable_unaccent(lower($3::text)), \
+          immutable_unaccent(lower(display_name || ' ' || coalesce(job_title, '')))) DESC, id LIMIT $5",
+        pid,
+        person_ref,
+        name,
+        after,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
 /// The first live contacts, oldest first, at most `limit`.
 ///
 /// # Errors

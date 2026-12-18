@@ -3546,7 +3546,7 @@ complete the ordinary production privacy, access and operational checks.
       account import pages when the preview answers `duplicates_partial: true`, and no warning when it answers `false`,
       over a stubbed API; the three warning cases failed with the warning taken out of the pages. The 21 messages are machine-written and unreviewed. Recall, latency, a restricted
       role, a slow identity service (up to 21 lookups in turn, 3 s each) and an indexed search remain.
-      **2026-12-18, recall on labelled pairs.** `recall_on_labelled_pairs_stops_at_the_pool`: 20,000 contacts, half of
+      **2026-12-18, recall on labelled pairs.** A request test: 20,000 contacts, half of
       them hidden from the role that asks, and 40 pairs, every other one with a letter missing. The contact page's search
       found 20 of the 20 whose partner is among the oldest 5,000 contacts and 0 of the 20 past them; every answer said
       it was cut off. About 2,500 contacts were compared, as the cap is applied before the access policy. So past
@@ -3554,6 +3554,12 @@ complete the ordinary production privacy, access and operational checks.
       search is needed**, and is the next step here. **Limits:** made-up names, rare surnames, one kind of typing error,
       no job title, account or email; the import previews were not measured; the times it prints were taken on a busy
       machine and are not recorded. A slow identity service is still not measured.
+      **Done 2026-12-18 (indexed candidates, contact page):** when the pool is cut off, up to 500 contacts past it are
+      compared as well: those with the same person reference and those whose name and title hold like words, by the
+      trigram index the search already has (no migration). The same test now finds 20 of 20 past the pool
+      (`recall_on_labelled_pairs_reaches_past_the_pool`). The answer still says it was cut off. **Limits:** a nickname, an
+      initial or another script may share too few letters to be found past the pool, and 500 people of one name fill the
+      places; the import previews still stop at their pools; latency is not measured.
 - [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
       limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
       export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed
@@ -4638,8 +4644,8 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T331 (an indexed duplicate search:
-  recall past the 5,000 pool is 0 of 20); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the reads it does not exercise and writes' answers. CRM-T279 (sealed columns, KMS); CRM-T331 (the import previews past their
+  pools, latency, a slow identity service); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the
