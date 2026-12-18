@@ -4546,6 +4546,12 @@ old numbers.
 
 ### Executive pack counts, 2026-12-18
 
+Found in a review of the service, Android and metrics changes of 2026-12-10 to 2026-12-14 (`a0c1238` to `e500241`),
+read as diffs: no fault in the holds, the audit middlewares, the orphan-file task or the Android session. The web UI
+pages, the iOS files, the scripts and most tests of that range were not read closely. Also corrected: the limits in
+[auth.md](auth.md), which described the service before its record-level decisions, and a misplaced comment in the
+Android `Session.kt`.
+
 - [x] CRM-T417 **The executive pack counts resolved tickets and started campaigns.** `GET /api/insights/executive`
       looked for audit actions named `resolved` and `running`, which nothing writes (the service writes
       `ticket_resolved` and `campaign_started`), so `tickets_resolved` and `campaigns_started` were 0 in every pack.

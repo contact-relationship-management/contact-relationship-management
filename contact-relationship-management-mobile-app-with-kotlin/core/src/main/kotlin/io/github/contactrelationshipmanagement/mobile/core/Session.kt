@@ -1,15 +1,15 @@
 package io.github.contactrelationshipmanagement.mobile.core
 
 /**
- * The signed-in state, in memory only (MOB-2): the access token, and the one sign-in attempt in flight. Nothing here is
- * written to storage; a new process starts signed out.
- */
-/**
  * A request was made for a session that has since ended (sign-out, another sign-in, new settings). It is thrown
  * before the request is sent, so the token goes nowhere (MOB-2).
  */
 public class SessionSuperseded : RuntimeException("the session this request was made for has ended")
 
+/**
+ * The signed-in state, in memory only (MOB-2): the access token, and the one sign-in attempt in flight. Nothing here is
+ * written to storage; a new process starts signed out.
+ */
 public class Session {
     @Volatile public var accessToken: String? = null
         private set

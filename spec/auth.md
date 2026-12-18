@@ -37,6 +37,7 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 |---|---|---|
 | contact | `owner`, `owner_ref`, `status` | channel details |
 | deal | `owner`, `owner_ref`, `status` (`open`, `won`, `lost`) | amounts |
+| lead (AG-18) | `owner`, `owner_ref`, `status`, `source` | email address and its domain |
 | ticket (CRM-T321) | `owner` and `owner_ref` from the assignee, `status`, `priority`, `channel` | title, activity summaries |
 
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
@@ -45,7 +46,7 @@ a request (CRM-T326), so a short page does not say that rows were hidden. A coun
 own `tickets_open` metric does not. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
 
-Other records (accounts, leads, campaigns, articles) are decided on the entity alone; no record-level attribute,
+Other records (accounts, campaigns, articles) are decided on the entity alone; no record-level attribute,
 `resource.tier` included, is derived for them. The `mask` obligation also redacts forecast values and campaign
 costs/ROI, while leaving structure (stages, counts, statuses) visible.
 
@@ -105,43 +106,17 @@ config tweak:
    before relying on it in a real deployment — the shipped suite
    proves the mechanism, not every persona row.
 
-**Known engine limits a deployment must plan around** (stated, not
-hidden — CRM's wiring is younger than WPM's, so this list is shorter
-in the wrong direction: less is actually enforced today):
+**Limits a deployment must plan around** (rewritten 2026-12-18; the earlier text described the service before
+CRM-T24, CRM-T32 and CRM-T321):
 
-- **`resource.owner = $sub` ownership currently reaches only two
-  handlers**: `GET /api/contacts/{pid}/subject-access` and
-  `POST /api/contacts/{pid}/erase` (both new, CRM-T21). Every other
-  handler in this crate — contacts, accounts, deals, leads, campaigns,
-  tickets, articles — is gated **only** by the coarse blanket guard
-  (method + destructive-suffix ⇒ action; no record loaded, no
-  `resource.*` match). `auth::deal_resource_attrs` /
-  `auth::contact_resource_attrs` exist and are unit-tested, but until
-  more handlers call `auth::authorize_record` with them, a rep's
-  "own contacts/leads/deals" scoping (spec `auth.md` persona table) is
-  a **policy aspiration**, not yet an enforced boundary — any caller
-  who clears the coarse write/read gate can act on any record. Plan
-  deployments accordingly until that wiring lands.
-- **Update (CRM-T32, 2026-10-10): `mask` now covers** contact and deal
-  reads, the forecast, the sales dashboard, campaign cost, funnel revenue
-  and ROI, and the rows bundled into a contact read. The insights money views and
-  forecast snapshots are covered too (follow-up). The next bullet describes
-  the earlier state and is kept for history.
-- **The `mask` obligation is not yet applied by any read handler.**
-  `auth::mask_json` exists and is unit-tested (nulls named keys,
-  never fakes a zero), and `subject_access` treats *any* `mask`
-  obligation as an outright refusal — but no list/get handler in this
-  crate currently calls `mask_json` to redact deal amounts, forecast
-  values, campaign ROI, or contact channel details on an ordinary
-  read. A `marketing=true` or `support=true` caller today receives the
-  **unredacted** response from every endpoint except subject-access.
-  The obligation is real infrastructure with one real consumer so
-  far; treat the sensitivity-map masking above as a policy contract to
-  finish wiring, not a control already in force.
-- **`rep=true` is a coarse write grant**, not a scoped one (see the
-  first bullet) — a deployment relying on true per-rep ownership needs
-  the record-level wiring above before this persona means what the
-  spec table implies.
+- **Ownership rules reach contacts, deals, leads and tickets**, and what hangs off them, through the record-level
+  decisions above. Accounts, campaigns and articles are decided by the coarse guard alone (the method and the route),
+  so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
+- **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
+  `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
+- **The persona matrix over every route is not tested** (CRM-T278): what each persona sees in lists, search, exports,
+  reports and the timeline is checked route by route where a task did so, not as a whole. Ticket reports still count
+  tickets the caller may not read (CRM-T321).
 
 ## Production start-up check (CRM-T30)
 
