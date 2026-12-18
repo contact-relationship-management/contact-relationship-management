@@ -43,6 +43,7 @@ mod notifications;
 mod openapi_schemas;
 mod organization_settings;
 mod pagination;
+mod persona_matrix;
 mod policy_file;
 mod privacy;
 mod quotas;

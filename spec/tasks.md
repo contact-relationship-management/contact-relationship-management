@@ -2489,6 +2489,20 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T278 **The persona matrix over every route (CRM-R101).** Expected answers per persona and sensitive field,
       checked through reads, lists, search, exports, reports and the timeline; masking of ticket and activity text; a
       support persona with no sensitive fields. (L)
+      - **Done 2026-12-18 (the matrix over reads):** `tests/requests/persona_matrix.rs` plants a value nobody else has
+      in 19 sensitive fields, then asks every `GET` in the API document as marketing, support, a rep reading another's
+      records and a caller with no attributes, under the shipped reference policy. None is shown a field `mask` hides.
+      A fifth persona, denied the records themselves, is shown no name, text or address of them. A new read is covered
+      without a change, or fails until it is listed. With two masks broken on purpose (campaign cost, lead address) it
+      failed for all four masked personas.
+      - **Found:** six totals include a deal the caller is denied, so its amount can be read when it is the only one:
+      account CLV, attribution, the campaign funnel, the sales dashboard, the forecast and the executive pack. They are
+      listed in the test and wait on the owner's decision (CRM-T321).
+      - **Not done / not verified:** nine reads had nothing to answer with and are listed as not exercised: the three
+      import details (which hold personal data), article versions, attachment content, a calendar, an email template,
+      webhook deliveries and a workflow. A read that answers with an empty list for want of a record passes without
+      testing anything. Writes' answers, `POST` reads, MCP tools and the clients are not in the matrix, nor are a
+      manager and an owner (who may see the fields). There is still no supplier support persona (CRM-T280).
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
       snapshots and the outbox; file attachments at rest; keys from a KMS; a TLS minimum on outgoing connections and the
       Redis check. (L)
@@ -4573,11 +4587,10 @@ Android `Session.kt`.
 
 ### Remaining work, 2026-12-11
 
-Work in progress, 2026-12-14 (branch `prod-readiness-20261210`, pushed 2026-12-14 for the first time): nothing is
-uncommitted. Not yet done on the last commits: a full `scripts/ci-check.sh all` (each stage the change touches passed
-alone, and `front-end` and `e2e` passed in a worktree outside `.git/`, where Vitest will load them); CRM-T414 run
-again live; a screen reader on the campaign form's new rule and purpose controls; review of the 11 new strings in 20
-languages, which are machine-written. Next: the rows below.
+Work in progress, 2026-12-18 (branch `prod-readiness-20261210`): the commits after `e500241` are local, not pushed. A
+full `scripts/ci-check.sh all` passed on `5fbf81b`, the first of them; the later ones have had the stages they touch.
+Not yet done: CRM-T414 run again live; a screen reader on the campaign form's rule and purpose controls; review of the
+machine-written strings. Next: the rows below.
 
 Written at the end of the session of 2026-12-10 to 2026-12-11 (branch `prod-readiness-20261210`). Each row
 below is open and keeps its own detail above; this list says what to pick up and what it waits on. The review is in
@@ -4595,8 +4608,8 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278 (persona matrix); CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate
-  recall at scale); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads is done since 2026-12-18): the nine reads it does not exercise, `POST` reads
+  and MCP tools. CRM-T279 (sealed columns, KMS); CRM-T331 (duplicate recall at scale); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the
@@ -4618,8 +4631,9 @@ below is open and keeps its own detail above; this list says what to pick up and
   chain covers it, who reads it).
 - CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
   the delivery ledger stays the record of who was mailed.
-- CRM-T321: whether counts of leads, deals and consent withdrawals (the executive pack, the sales dashboard) also leave
-  out records the caller may not read, as counts of tickets and activities do. For a manager's total this changes the
+- CRM-T321: whether counts of leads, deals and consent withdrawals (the executive pack, the sales dashboard), and the six
+  money totals CRM-T278 found, also leave out records the caller may not read, as counts of tickets and activities do.
+  Today a caller denied a deal can read its amount from a total it is alone in. For a manager's total this changes the
   figure only where a policy denies, not masks, a read.
 - CRM-T383: whose day governs follow-ups, renewals and deals past their date; the day a consent rule starts on; the
   zone of an SLA policy.

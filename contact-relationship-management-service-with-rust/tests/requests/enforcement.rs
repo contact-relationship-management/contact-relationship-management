@@ -27,7 +27,7 @@ const AUDIENCE: &str = "main-x-service";
 const SEED: [u8; 32] = [5; 32];
 
 /// The published-key-set JSON + `kid` for the test key.
-fn keys_and_kid() -> (Value, String) {
+pub(super) fn keys_and_kid() -> (Value, String) {
     let public = SigningKey::from_bytes(&SEED).verifying_key().to_bytes();
     let kid = URL_SAFE_NO_PAD.encode(Sha256::digest(public));
     let keys = json!({
@@ -38,7 +38,7 @@ fn keys_and_kid() -> (Value, String) {
 }
 
 /// Mint a PASETO `v4.public` with a given `sub` and ABAC attributes.
-fn sign_as(kid: &str, sub: &str, attrs: &[(&str, &[&str])]) -> String {
+pub(super) fn sign_as(kid: &str, sub: &str, attrs: &[(&str, &[&str])]) -> String {
     let attrs_map: serde_json::Map<String, Value> = attrs
         .iter()
         .map(|(key, values)| ((*key).to_string(), json!(values)))

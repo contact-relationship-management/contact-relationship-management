@@ -114,9 +114,12 @@ CRM-T24, CRM-T32 and CRM-T321):
   so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
 - **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
   `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
-- **The persona matrix over every route is not tested** (CRM-T278): what each persona sees in lists, search, exports,
-  reports and the timeline is checked route by route where a task did so, not as a whole. Ticket reports still count
-  tickets the caller may not read (CRM-T321).
+- **Totals include records the caller is denied.** Account CLV, attribution, the campaign funnel, the sales dashboard,
+  the forecast and the executive pack add up every deal, so a caller denied a deal, rather than shown it masked, can
+  read its amount from a total it is alone in. Ticket reports still count tickets the caller may not read. Both wait on
+  the owner's decision (CRM-T321). A masked caller is shown none of these amounts.
+- **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
+  policy, but for nine it lists as not exercised. Answers to writes, MCP tools and a deployment's own policy are not in it.
 
 ## Production start-up check (CRM-T30)
 
