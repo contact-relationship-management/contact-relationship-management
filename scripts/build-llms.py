@@ -63,6 +63,7 @@ SECTIONS = [
         ("Analytics and reporting", "spec/analytics-reporting.md", "Dashboards and the honesty rules for derived numbers."),
         ("Integrations", "spec/integrations.md", "The upstream services CRM consumes (it holds EntityRef URNs and never duplicates upstream records) and how."),
         ("Testing", "spec/testing.md", "Test strategy."),
+        ("Test and local CI optimizations", "spec/tests/optimizations/index.md", "Normative test and local CI optimization rules, smoke/changed stages, profiles, Vitest splits, and 4-mirror pre-push deduplication."),
         ("Roadmap", "spec/roadmap.md", "What comes beyond the v1 task queue."),
         ("Production-readiness plan", "spec/plan.md", "Engineering assessment of what stands between this demo and use by medical or governmental organisations (not a legal opinion)."),
         ("Glossary", "spec/glossary.md", "Terms."),

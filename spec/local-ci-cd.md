@@ -136,6 +136,8 @@ CRM-D22 (proposed, 2026-11-04). Run CI locally first and record the result as an
 
 ## Incremental smoke and multi-mirror pre-push deduplication (CRM-T408, 2026-12-18)
 
+Normative rules, safety invariants, profiles, Vitest environment splits, and measured timings are specified in [tests/optimizations/index.md](tests/optimizations/index.md).
+
 `scripts/ci-changes.sh` (`--local-projects`, `--needs-script-tests`) classifies changed paths into local slices (`service`, `matcher`, `ui`, `site`, `swift`, `kotlin`, `docs`, `scripts`), including cross-project test reads (`currency.rs` to `ui`, `docs/privacy-notice.md` and `contact-relationship-management.github.io/src` to `ui`, `personal-data-inventory.md` to `service`, `matcher/README.md` to `matcher`, `sync-content.mjs` doc sources to `site`).
 
 - `scripts/ci-check.sh smoke` runs cheap-first, fail-fast checks for `CRM_CI_ONLY` (default `docs scripts site matcher ui service`), stripping `kache/shims` and wrapper variables unless `CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1`. It uses single-pass `cargo clippy --workspace --lib --bins` and `cargo nextest run --lib` for the service, and defers `test-db`, `e2e`, `coverage`, `api-types`, `supply-chain`, and full-history `secrets` to full stages and hosted CI.

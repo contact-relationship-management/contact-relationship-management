@@ -1,5 +1,7 @@
 # Testing
 
+See also [tests/optimizations/index.md](tests/optimizations/index.md) for the normative test and local CI optimization rules (`CRM-T259`, `CRM-T260`, `CRM-T306`, `CRM-T408`), `smoke`/`changed` stages, and 4-mirror pre-push deduplication.
+
 - **Pure-core unit tests** (DB-free, exhaustive): every lifecycle's
   legal/illegal transition matrix (lead, deal incl. terminal
   immutability + reasoned reopen, campaign, ticket incl. reopen,

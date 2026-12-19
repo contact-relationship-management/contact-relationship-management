@@ -13,6 +13,8 @@ subproject keeps a detailed changelog:
 
 ### Added
 
+- Specification [`spec/tests/optimizations/index.md`](spec/tests/optimizations/index.md) (`CRM-D22`, `CRM-T184`–`CRM-T191`, `CRM-T259`, `CRM-T260`, `CRM-T306`, `CRM-T408`), documenting non-weakening safety invariants, `smoke`/`changed` tiers, `kache` sanitization, matcher/domain profiles, Vitest `node` opt-ins, 4-mirror `ci-gate.stamp` deduplication, and measured timings, linked from `spec/index.md`, `spec/testing.md`, `spec/local-ci-cd.md`, `llms.txt`, and `llms.json`.
+  - **Not done / not verified:** this documentation change re-verified `lint` (`typos`, `zizmor`, `rumdl`, `check-assurance-pack.py`), `pins`, `site` content sync, and `docs site` smoke; Rust, UI, mobile, `test-db`, `e2e`, `coverage`, `api-types`, and `supply-chain` stages were not re-run.
 - Local incremental CI stages and 4-mirror pre-push deduplication (`CRM-T408`): `scripts/ci-changes.sh` classifies paths (including cross-project test reads) into `service matcher ui site swift kotlin docs scripts`; `scripts/ci-check.sh smoke` (cheap-first, `CRM_CI_ONLY`, kache sanitization, single-pass service clippy + `--lib` nextest) and `scripts/ci-check.sh changed` run only affected slices; `scripts/pre-push-gate.sh` defaults to `smoke`, checks out outside `.git/` so Vitest Svelte tests load cleanly, and caches verified slices per `(mode, commit)` in `<git common dir>/ci-gate.stamp`.
 - **Not verified in this change:** `swift` and `kotlin` mobile smoke runs (no Lily checkout in the worktree), `test-db`, `e2e`, `coverage`, `api-types`, and `supply-chain`.
 
