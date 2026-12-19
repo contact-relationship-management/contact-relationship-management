@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.name AS stage, d.currency AS currency, COUNT(*) AS \"n!\", SUM(d.amount_minor)::text AS \"total!\" FROM deals d JOIN pipeline_stages s ON s.pid = d.stage_pid WHERE d.deleted_at IS NULL AND d.closed_at IS NULL GROUP BY s.name, d.currency",
+  "query": "SELECT s.name AS stage, d.currency AS currency, d.owner_ref, COUNT(*) AS \"n!\", SUM(d.amount_minor)::text AS \"total!\" FROM deals d JOIN pipeline_stages s ON s.pid = d.stage_pid WHERE d.deleted_at IS NULL AND d.closed_at IS NULL GROUP BY s.name, d.currency, d.owner_ref",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,23 @@
       },
       {
         "ordinal": 2,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "n!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "total!",
         "type_info": "Text",
         "origin": "Expression"
@@ -44,9 +55,10 @@
     "nullable": [
       false,
       false,
+      true,
       null,
       null
     ]
   },
-  "hash": "55e519f2754653dc471e157aacf489c71ce445e030f44eaee40f7fe5b2d99c5b"
+  "hash": "887f731f2231261898f8da2938a056206ed02725831877e078da3c8e60ee7e72"
 }

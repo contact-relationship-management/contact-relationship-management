@@ -992,6 +992,33 @@ fn ticket_attrs_confine_a_ticket_to_its_assignee() {
     ));
 }
 
+/// A write's answer hides what the caller's read of the record would: nothing from a plain read, the
+/// sensitive fields from a masked one, and the name as well from a denied one (CRM-T278).
+#[test]
+fn a_writes_answer_hides_what_the_callers_read_would() {
+    let hidden = Hidden {
+        nulled: &["amount_minor"],
+        masked: &["preferred_channel"],
+        names: &["display_name", "given_name"],
+    };
+    let body = || {
+        serde_json::json!({ "pid": "p", "display_name": "Ada", "given_name": null,
+                            "amount_minor": 5, "preferred_channel": "phone" })
+    };
+    let shown = |obligations: Option<&[String]>| mask_for_read(obligations, body(), &hidden);
+    assert_eq!(shown(Some(&[])), body());
+    assert_eq!(
+        shown(Some(&["mask".to_string()])),
+        serde_json::json!({ "pid": "p", "display_name": "Ada", "given_name": null,
+                            "amount_minor": null, "preferred_channel": MASKED })
+    );
+    assert_eq!(
+        shown(None),
+        serde_json::json!({ "pid": "p", "display_name": MASKED, "given_name": MASKED,
+                            "amount_minor": null, "preferred_channel": MASKED })
+    );
+}
+
 /// The deal resource attributes map owner + open/won/lost status
 /// (`authorization-attributes.md` §9).
 #[test]

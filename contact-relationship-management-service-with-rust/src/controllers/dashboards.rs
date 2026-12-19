@@ -46,21 +46,24 @@ pub(crate) fn conditional(headers: &HeaderMap, payload: serde_json::Value) -> Re
     (StatusCode::OK, [(header::ETAG, tag)], axum::Json(body)).into_response()
 }
 
-/// Stage name to (open-deal count, currency to total in minor units), and the
-/// number of open deals. One grouped query, whatever the number of deals; a
-/// total beyond `i64` saturates, as the sum always did.
-async fn open_deals_by_stage(
-    pool: &sqlx::PgPool,
-) -> Result<(
-    std::collections::BTreeMap<String, (usize, std::collections::BTreeMap<String, i64>)>,
-    usize,
-)> {
+/// The open deals a caller may read (CRM-T321), and how many there are in all.
+struct OpenDeals {
+    /// Stage name to (open-deal count, currency to total in minor units).
+    by_stage: std::collections::BTreeMap<String, (usize, std::collections::BTreeMap<String, i64>)>,
+    readable: usize,
+    /// Every open deal, for the service's own gauge.
+    all: usize,
+}
+
+/// One grouped query and one decision per group, whatever the number of deals; a total beyond `i64`
+/// is refused.
+async fn open_deals_by_stage(pool: &sqlx::PgPool, caller: &MaybeAuthUser) -> Result<OpenDeals> {
     let rows = sqlx::query!(
-        "SELECT s.name AS stage, d.currency AS currency, COUNT(*) AS \"n!\", \
+        "SELECT s.name AS stage, d.currency AS currency, d.owner_ref, COUNT(*) AS \"n!\", \
                 SUM(d.amount_minor)::text AS \"total!\" \
          FROM deals d JOIN pipeline_stages s ON s.pid = d.stage_pid \
          WHERE d.deleted_at IS NULL AND d.closed_at IS NULL \
-         GROUP BY s.name, d.currency"
+         GROUP BY s.name, d.currency, d.owner_ref"
     )
     .fetch_all(pool)
     .await?;
@@ -68,10 +71,14 @@ async fn open_deals_by_stage(
         String,
         (usize, std::collections::BTreeMap<String, i64>),
     > = std::collections::BTreeMap::new();
-    let mut open_deals = 0usize;
+    let (mut readable, mut all) = (0usize, 0usize);
     for row in rows {
         let (stage, currency, total) = (row.stage, row.currency, row.total);
         let n = usize::try_from(row.n).ok().or_overflow("stage_count")?;
+        all = all.tally(n);
+        if !crate::auth::may_read_deal(caller, row.owner_ref.as_deref(), "open") {
+            continue;
+        }
         let total = total
             .parse::<i128>()
             .ok()
@@ -79,11 +86,15 @@ async fn open_deals_by_stage(
             .or_overflow("stage_total")?;
         let (count, by_currency) = totals.entry(stage).or_default();
         *count = count.tally(n);
-        open_deals = open_deals.tally(n);
+        readable = readable.tally(n);
         let slot = by_currency.entry(currency).or_insert(0);
         *slot = slot.checked_add(total).or_overflow("stage_total")?;
     }
-    Ok((totals, open_deals))
+    Ok(OpenDeals {
+        by_stage: totals,
+        readable,
+        all,
+    })
 }
 
 /// One stage of the sales dashboard.
@@ -230,16 +241,13 @@ async fn sales_dashboard(
     headers: HeaderMap,
 ) -> Result<Response> {
     let masked = crate::auth::aggregate_masked(&caller).map_err(super::record_rejection)?;
-    let (won, lost) = sales::closed_counts(crate::db::pool(&ctx)).await?;
-    let rate = i64::try_from(won)
-        .ok()
-        .zip(i64::try_from(lost).ok())
-        .and_then(|(won, lost)| analytics::win_rate(won, lost))
-        .ok_or_else(super::too_large)?;
+    let (won, lost) = sales::closed_counts(crate::db::pool(&ctx), &caller).await?;
+    let rate = analytics::win_rate(won, lost).ok_or_else(super::too_large)?;
     // Pipeline value by stage, per currency.
-    let (totals, open_deals) = open_deals_by_stage(crate::db::pool(&ctx)).await?;
+    let open = open_deals_by_stage(crate::db::pool(&ctx), &caller).await?;
     // Counts and structure stay visible when masked; the money is absent, never zero.
-    let by_stage: std::collections::BTreeMap<String, StageTotals> = totals
+    let by_stage: std::collections::BTreeMap<String, StageTotals> = open
+        .by_stage
         .into_iter()
         .map(|(stage, (count, by_currency))| {
             (
@@ -253,12 +261,12 @@ async fn sales_dashboard(
         .collect();
     Metrics::global()
         .deals_open
-        .set(crate::rules::bounds::len_i64(open_deals));
+        .set(crate::rules::bounds::len_i64(open.all));
     Ok(conditional(
         &headers,
         serde_json::json!(SalesDashboard {
             win_rate: rate,
-            open_deals,
+            open_deals: open.readable,
             pipeline_by_stage: by_stage,
             as_of: None,
         }),
@@ -540,6 +548,8 @@ async fn account_clv(
         .await?
         .ok_or(Error::NotFound)?;
     let won = crate::models::rows::won_deals_of_account(crate::db::pool(&ctx), account.pid).await?;
+    // A deal the caller may not read is left out (CRM-T321).
+    let won = crate::auth::readable_deal_rows(&caller, won);
     let inputs: Vec<(i64, String)> = won
         .iter()
         .map(|deal| (deal.amount_minor, deal.currency.clone()))

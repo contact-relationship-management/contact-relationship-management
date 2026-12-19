@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner_ref, won, COUNT(*) AS \"n!\" FROM deals WHERE deleted_at IS NULL AND closed_at IS NOT NULL GROUP BY owner_ref, won",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "won",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "won"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "81fe5701f0fa5bad0be8ff352f72405344258d6e0d4cd835ce14d46ef3ee26fc"
+}

@@ -43,8 +43,15 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
 containing record's. A list the policy filters row by row fills each page from rows the caller may see, reading on up to ten pages' worth
 a request (CRM-T326), so a short page does not say that rows were hidden. A count of tickets (dashboards and insights, the executive pack's resolved tickets included; not yet the report builder) leaves out the tickets the caller may not read; the service's
-own `tickets_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
+own `tickets_open` metric does not. A total of deals leaves out the deals the caller may not read, and so does the count beside it (owner's decision,
+2026-12-19): account CLV, attribution, the campaign funnel, the sales dashboard with its win rate, the live forecast, the executive pack and
+territory revenue. The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
+
+The answer to a write on a contact, deal or lead hides what the caller's own read of it would. A caller who may write the
+record but is denied reading it is not told its name either: the name fields come back as `•••` (owner's decision,
+2026-12-19; CRM-T278), and a change that sends that placeholder as a name is refused (`422`). The record's other fields
+(its status, owner reference, job title, stage and dates) are still in the answer.
 
 Other records (accounts, campaigns, articles) are decided on the entity alone; no record-level attribute,
 `resource.tier` included, is derived for them. The `mask` obligation also redacts forecast values and campaign
@@ -114,10 +121,10 @@ CRM-T24, CRM-T32 and CRM-T321):
   so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
 - **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
   `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
-- **Totals include records the caller is denied.** Account CLV, attribution, the campaign funnel, the sales dashboard,
-  the forecast and the executive pack add up every deal, so a caller denied a deal, rather than shown it masked, can
-  read its amount from a total it is alone in. Ticket reports still count tickets the caller may not read. Both wait on
-  the owner's decision (CRM-T321). A masked caller is shown none of these amounts.
+- **Some figures still include records the caller is denied** (CRM-T321): reports, which leave out small groups but not
+  denied records; stored forecast snapshots and their trend, which are the organization's; quota attainment and
+  commission, which are a worker's credit; and the counts of leads and consent withdrawals in the executive pack and of
+  leads in the campaign funnel. A masked caller is shown no amount in reports, snapshots or the trend.
 - **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
   policy, but for three it lists as not exercised, with the MCP read tools and four reads sent as `POST`. Answers to
   writes and a deployment's own policy are not in it.

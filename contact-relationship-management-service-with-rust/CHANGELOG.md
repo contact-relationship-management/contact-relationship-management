@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security:** totals of deals leave out deals the caller may not read, whose amount could be read from a total with no other deal in it: `GET /api/accounts/{pid}/clv`, `/api/attribution`, `/api/campaigns/{pid}/funnel`, `/api/dashboards/sales`, `/api/forecast`, `/api/insights/executive` and `/api/quotas/territory-attainment`, and the counts of deals beside them. Figures change only for a caller whose policy denies, not masks, a deal (CRM-T321). Reports, stored forecast snapshots and quota credit still include them.
+- **Security:** the answer to a write on a contact, deal or lead no longer names it to a caller who may write it but not read it; the name is `•••`, and that placeholder is refused as a name (`422`) (CRM-T278).
 - **Security:** `PUT /api/{contacts,accounts,leads,deals}/{pid}/custom-fields` answered with every custom field unmasked, so a caller whose reads are masked was shown personal and sensitive values by changing any field. The answer is now masked as the caller's read is (CRM-T278).
 - `GET /api/contacts/{pid}/duplicates` asks the person service for its candidates' addresses together, so a slow person service delays the answer by about 6 s at most, not about a minute (CRM-T331).
 - Lead and contact import previews look through 50,000 contacts and 50,000 leads for likely duplicates, not 5,000 and 2,000, and compare those sharing most words of the name first; an account import compares every account, not the oldest 5,000, so its `duplicates_partial` is now always `false` (CRM-T331).

@@ -2495,9 +2495,9 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       A fifth persona, denied the records themselves, is shown no name, text or address of them. A new read is covered
       without a change, or fails until it is listed. With two masks broken on purpose (campaign cost, lead address) it
       failed for all four masked personas.
-      - **Found:** six totals include a deal the caller is denied, so its amount can be read when it is the only one:
-      account CLV, attribution, the campaign funnel, the sales dashboard, the forecast and the executive pack. They are
-      listed in the test and wait on the owner's decision (CRM-T321).
+      - **Found, and fixed 2026-12-19 (owner's decision: leave them out; CRM-T321):** six totals included a deal the caller
+      is denied, so its amount could be read when it was the only one: account CLV, attribution, the campaign funnel,
+      the sales dashboard, the forecast and the executive pack.
       - **Not done / not verified:** three reads had nothing to answer with and are listed as not exercised: article
       versions, attachment content and a calendar. A read that answers with an empty list for want of a record passes without
       testing anything. Writes' answers and the clients are not in the matrix, nor are a
@@ -2515,9 +2515,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       a hidden value in what comes back. **Found and fixed:** `PUT` of a record's custom fields answered with every field
       unmasked, so marketing, support or a rep who changed one field was shown the contact's personal and sensitive ones.
       The answer now hides what the caller's own read would. The test failed for all three before the fix.
-      - **Found, for the owner:** eight writes name the record to a caller who may write it but is denied reading it. The
-      reference policy has no such persona. They are listed in the test.
-      - **Not done / not verified (writes):** 33 documented writes on these records are listed as not asked (creates, uploads,
+      - **Found, and fixed 2026-12-19 (owner's decision: hide the name):** eight writes on contacts, deals and leads named
+      the record to a caller who may write it but is denied reading it. The name now comes back as `•••`, and sending
+      that back as a name is refused (`422`). The reference policy has no such persona. **Not done:** the record's other
+      fields are still in the answer.      - **Not done / not verified (writes):** 33 documented writes on these records are listed as not asked (creates, uploads,
       custom fields of accounts, deals and leads, which share the fixed code, erasure, quotas); merge and quota splits are
       refused to every masked persona; writes on other records and the agents' write tool are not asked.
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
@@ -2529,7 +2530,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       comes from `rustls`, which has nothing below 1.2; a test now holds that, with a server answering 1.1 and 1.0
       refused and 1.2 taken. **Not done / not verified:** no real TLS Redis was connected to; `rediss://…#insecure`, which skips
       the certificate check, is not refused, as `sslmode=require` is not for the database.
-      - **Left:** the other columns (sealed ticket text cannot be searched by its index, which needs a decision), snapshots
+      - **Left:** the other columns (of a ticket's text only the title is in the clear, as activity summaries are sealed; a sealed title cannot be searched by its index, which needs a decision), snapshots
       and the outbox, file attachments, a KMS.
 - [ ] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
       time limit, early revoke, per-record second approval, a list and export of grants; built on break-glass (CRM-T44).
@@ -3308,6 +3309,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T321 **Record-level access on tickets.** The ticket handlers have no record-level check: anyone through the general
       read gate reads any ticket. Add it; the first step before any restricted or confidential concern channel, and raised in
       priority by the public-engagement decision. Also say on the web form where sensitive concerns go. (M)
+      - **Done 2026-12-19 (totals of deals; owner's decision):** account CLV, attribution, the campaign funnel, the sales
+      dashboard with its win rate, the live forecast and the executive pack leave out a deal the caller may not read, in
+      the money and in the count of deals beside it; so does territory revenue, which had the same gap. The persona matrix
+      asks each as a caller denied one owner's deals: the denied amount is absent, and the others are still added up.
+      **Not done:** reports, stored forecast snapshots and quota credit still include them, as do the counts of leads and
+      consent withdrawals. Attribution picks its newest deals before leaving any out, so a report cut at its limit may
+      hold fewer. The cost with many deals was not measured.
       - **Done 2026-11-26 (the check):** tickets carry record-level attributes (`resource.owner` and `owner_ref` from the
       assignee, `status`, `priority`, `channel`). The detail read, the list, search, status changes and priority changes
       ask the policy: a denied read is a `403` on the detail and absent from the list and search; a `mask` obligation
@@ -4676,7 +4684,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
   drops contacts. The statement count is tested since 2026-12-11.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
-- CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, the clients, and the owner's decision on naming a record to a caller who may write but not read it. CRM-T279 (sealed columns, attachments, KMS; Redis and the TLS minimum are done); CRM-T292 (coverage).
+- CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, and the clients. CRM-T279 (sealed columns, attachments, KMS; Redis and the TLS minimum are done); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
   lead holds it (CRM-T410, CRM-T411; each write has a race test that failed without its hold); unused attachment files
   are found and removed by a task (CRM-T325); the race tests wait on the lock, not a fixed time (CRM-T347); the
@@ -4698,10 +4706,12 @@ below is open and keeps its own detail above; this list says what to pick up and
   chain covers it, who reads it).
 - CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
   the delivery ledger stays the record of who was mailed.
-- CRM-T321: whether counts of leads, deals and consent withdrawals (the executive pack, the sales dashboard), and the six
-  money totals CRM-T278 found, also leave out records the caller may not read, as counts of tickets and activities do.
-  Today a caller denied a deal can read its amount from a total it is alone in. For a manager's total this changes the
-  figure only where a policy denies, not masks, a read.
+- CRM-T321: whether the counts of leads and consent withdrawals (the executive pack, the campaign funnel), reports, stored
+  forecast snapshots and quota credit also leave out records the caller may not read, as totals of deals do since
+  2026-12-19 and counts of tickets and activities before.
+- CRM-T279: whether ticket titles are sealed. The notes on a ticket are sealed already; a sealed title cannot be found by
+  the search index. Recommended to the owner 2026-12-19: leave titles in the clear, and tell staff to keep personal
+  details out of them.
 - CRM-T383: whose day governs follow-ups, renewals and deals past their date; the day a consent rule starts on; the
   zone of an SLA policy.
 - CRM-T403 (account attributes), CRM-T399 (when a running campaign admits newly eligible contacts), CRM-T379, CRM-T316,

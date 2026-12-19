@@ -140,6 +140,7 @@ pub(crate) struct Attribution {
 /// A won deal, as far as attribution needs it.
 struct Won {
     pid: Uuid,
+    owner_ref: Option<String>,
     amount_minor: i64,
     currency: String,
     source_campaign: Option<Uuid>,
@@ -308,7 +309,7 @@ async fn won_deals(ctx: &AppContext, query: &AttributionQuery) -> Result<Vec<Won
     // `closed_on` is the closing day in that zone, bound by name as `rules::periods::local_day`
     // writes it.
     let rows = sqlx::query!(
-        "SELECT pid, amount_minor, currency, source_campaign_pid, created_at, \
+        "SELECT pid, owner_ref, amount_minor, currency, source_campaign_pid, created_at, \
                 closed_at AS \"closed_at!\", \
                 (closed_at AT TIME ZONE $4)::date AS \"closed_on!\" FROM deals \
          WHERE won AND deleted_at IS NULL AND closed_at IS NOT NULL \
@@ -326,6 +327,7 @@ async fn won_deals(ctx: &AppContext, query: &AttributionQuery) -> Result<Vec<Won
         .into_iter()
         .map(|row| Won {
             pid: row.pid,
+            owner_ref: row.owner_ref,
             amount_minor: row.amount_minor,
             currency: row.currency,
             source_campaign: row.source_campaign_pid,
@@ -587,6 +589,8 @@ async fn run(
     let mut deals = won_deals(&ctx, &query).await?;
     let truncated = deals.len() > MAX_DEALS;
     deals.truncate(MAX_DEALS);
+    // A deal the caller may not read is left out (CRM-T321).
+    deals.retain(|deal| auth::may_read_deal(&caller, deal.owner_ref.as_deref(), "won"));
     let mut touches = touches_of(
         &ctx,
         &deals,

@@ -173,6 +173,7 @@ async fn edit_deal(
     let mut problems = Problems::new();
     if let Some(name) = &payload.name {
         problems.require_text("name", name);
+        problems.not_masked("name", name);
     }
     if payload.amount_minor.is_some() && payload.amount_minor_text.is_some() {
         problems.push("send amount_minor or amount_minor_text, not both");
@@ -241,17 +242,8 @@ async fn edit_deal(
     )
     .await?;
     txn.commit().await?;
-    let mut body = serde_json::to_value(ExactDeal::from(row.clone())).map_err(Error::wrap)?;
-    if auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Read,
-        &auth::deal_resource_attrs(&row),
-    )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = auth::mask_json(body, &["amount_minor", "amount_minor_text"]);
-    }
-    format::json(body)
+    let body = serde_json::to_value(ExactDeal::from(row.clone())).map_err(Error::wrap)?;
+    format::json(super::sales::mask_written_deal(&caller, &row, body))
 }
 
 /// `PUT /api/leads/{pid}` — edit a lead in place.
@@ -267,6 +259,7 @@ async fn edit_lead(
         return Err(unprocessable("nothing to change"));
     };
     problems.require_text("display_name", &name);
+    problems.not_masked("display_name", &name);
     problems.finish()?;
     let mut txn = db::pool(&ctx).begin().await?;
     let lead = rows::lead_for_update(&mut *txn, pid)
@@ -382,17 +375,8 @@ async fn deal_position(
     Audit::record_on(&mut txn, "deal", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
     let row = rows::deal(pool, pid).await?.ok_or(Error::NotFound)?;
-    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
-    if auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Read,
-        &auth::deal_resource_attrs(&row),
-    )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = auth::mask_json(body, &["amount_minor"]);
-    }
-    format::json(body)
+    let body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    format::json(super::sales::mask_written_deal(&caller, &row, body))
 }
 
 /// `PUT /api/leads/{pid}/position` — reorder a lead within its status column.

@@ -147,6 +147,65 @@ pub fn may_read_ticket(caller: &MaybeAuthUser, attrs: &BTreeMap<String, Vec<Stri
     authorize_record(caller, Action::Read, attrs).is_ok()
 }
 
+/// Whether `caller` may read a deal with this owner and status (`open`, `won` or `lost`), for a
+/// total that does not load the deals: one that added in a deal the caller is denied would show its
+/// amount when it is the only one (CRM-T321). Always true with enforcement off.
+#[must_use]
+pub fn may_read_deal(caller: &MaybeAuthUser, owner_ref: Option<&str>, status: &str) -> bool {
+    let attrs = record_attrs_of(owner_ref, &[("status", Some(status))]);
+    authorize_record(caller, Action::Read, &attrs).is_ok()
+}
+
+/// The deals of `rows` that `caller` may read: what a total of deals adds up (CRM-T321).
+#[must_use]
+pub fn readable_deal_rows(caller: &MaybeAuthUser, rows: Vec<deals::Model>) -> Vec<deals::Model> {
+    rows.into_iter()
+        .filter(|deal| authorize_record(caller, Action::Read, &deal_resource_attrs(deal)).is_ok())
+        .collect()
+}
+
+/// The fields of a record a write's answer hides, by who is asking.
+pub struct Hidden<'a> {
+    /// Set to `null` when the caller reads the record masked or not at all.
+    pub nulled: &'a [&'a str],
+    /// Set to [`MASKED`] when the caller reads the record masked or not at all.
+    pub masked: &'a [&'a str],
+    /// What names the record: set to [`MASKED`] when the caller is denied reading it. A masked read
+    /// shows it.
+    pub names: &'a [&'a str],
+}
+
+/// The answer to a write, as `caller`'s own read of the record would show it: a caller who may write
+/// a record but not read it is not told its name (owner's decision, 2026-12-19; CRM-T278).
+#[must_use]
+pub fn mask_written(
+    caller: &MaybeAuthUser,
+    resource: &BTreeMap<String, Vec<String>>,
+    body: serde_json::Value,
+    hidden: &Hidden<'_>,
+) -> serde_json::Value {
+    let read = authorize_record(caller, Action::Read, resource);
+    mask_for_read(read.ok().as_deref(), body, hidden)
+}
+
+/// [`mask_written`] given the read's obligations, `None` for a denied read.
+#[must_use]
+pub(super) fn mask_for_read(
+    obligations: Option<&[String]>,
+    body: serde_json::Value,
+    hidden: &Hidden<'_>,
+) -> serde_json::Value {
+    if obligations.is_some_and(|o| !o.iter().any(|o| o == "mask")) {
+        return body;
+    }
+    let body = mask_text_json(mask_json(body, hidden.nulled), hidden.masked);
+    if obligations.is_some() {
+        body
+    } else {
+        mask_text_json(body, hidden.names)
+    }
+}
+
 /// The placeholder shown for a redacted text field under the `mask`
 /// obligation (spec `auth.md`).
 pub const MASKED: &str = "\u{2022}\u{2022}\u{2022}";

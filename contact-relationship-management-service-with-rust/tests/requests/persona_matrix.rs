@@ -66,10 +66,9 @@ const SECRETS: &[Secret] = &[
     secret("campaign cost", "564738291", true, false),
 ];
 
-/// Totals that include a denied deal's amount, so the outsider can read it when it is the only one.
-/// Whether they should leave such deals out is the owner's decision (CRM-T321). A route that joins
-/// or leaves this list fails the test.
-const TOTALS_WITH_DENIED_DEALS: &[(&str, &str)] = &[
+/// Totals of deals: each leaves out those the caller is denied and still adds up the others (owner's
+/// decision, 2026-12-19; CRM-T321).
+const TOTALS_OF_DEALS: &[(&str, &str)] = &[
     ("/api/accounts/{pid}/clv", "won deal amount"),
     ("/api/attribution", "won deal amount"),
     ("/api/campaigns/{pid}/funnel", "won deal amount"),
@@ -98,20 +97,6 @@ const SHOWS_NOTHING_PLANTED: &[&str] =
 const WRITES_REFUSED: &[&str] = &[
     "POST /api/contacts/{pid}/merge",
     "PUT /api/quotas/splits/{pid}",
-];
-
-/// Answers of writes that name the record to a caller who may write it but is denied reading it. The
-/// reference policy has no such persona; what the answer should be is the owner's decision
-/// (CRM-T278). A write that joins or leaves this list fails the test.
-const WRITES_NAMING_A_DENIED_RECORD: &[(&str, &str)] = &[
-    ("POST /api/contacts/{pid}/repoint", "contact name"),
-    ("POST /api/deals/{pid}/stage", "open deal name"),
-    ("PUT /api/contacts/{pid}", "contact name"),
-    ("PUT /api/contacts/{pid}/stakeholder", "contact name"),
-    ("PUT /api/deals/{pid}", "open deal name"),
-    ("PUT /api/deals/{pid}/position", "open deal name"),
-    ("PUT /api/leads/{pid}", "lead name"),
-    ("PUT /api/leads/{pid}/position", "lead name"),
 ];
 
 /// Documented writes on these records that the test does not ask: **not tested here**. A new one
@@ -299,12 +284,27 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             )
             .await));
         }
-        send(
-            "POST",
-            format!("/api/deals/{}/stage", deals[1]),
-            json!({ "stage_pid": pipeline["stage_pids"][1] }),
-        )
-        .await;
+        // Two that no one owns, so the outsider reads them: in another currency, so each total
+        // shows them apart.
+        let mut unowned = Vec::new();
+        for (name, amount) in [("Matrix open", 246_813_578), ("Matrix won", 135_792_468)] {
+            unowned.push(pid(&send(
+                "POST",
+                "/api/deals".into(),
+                json!({ "name": name, "pipeline_pid": pipeline["pid"], "amount_minor": amount,
+                        "currency": "EUR", "account_pid": account,
+                        "source_campaign_pid": campaign }),
+            )
+            .await));
+        }
+        for won in [&deals[1], &unowned[1]] {
+            send(
+                "POST",
+                format!("/api/deals/{won}/stage"),
+                json!({ "stage_pid": pipeline["stage_pids"][1] }),
+            )
+            .await;
+        }
         let lead = send(
             "POST",
             "/api/leads".into(),
@@ -590,8 +590,37 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         }
         assert!(named.is_empty(), "names a record the caller is denied: {named:?}");
 
+        // Each total of deals shows the service all of them, and the outsider those it may read.
+        let outsider = &personas.last().unwrap().1;
+        for (path, field) in TOTALS_OF_DEALS {
+            assert!(found.contains(&(*path, *field)), "{path} shows the service no {field}");
+            let readable = match *field {
+                "open deal amount" => "246813578",
+                "open deal weighted amount" => "123406789",
+                _ => "135792468",
+            };
+            let (status, body) = ask(&calls[*path][0], outsider).await;
+            assert_eq!(status, 200, "{path}: {body}");
+            assert!(body.contains(readable), "{path} leaves out a deal the caller may read: {body}");
+            // The count beside the money is of the same deals.
+            let counted = match *path {
+                "/api/accounts/{pid}/clv" | "/api/campaigns/{pid}/funnel" => "won_deals",
+                "/api/attribution" => "deals",
+                "/api/insights/executive" => "deals_won",
+                "/api/dashboards/sales" | "/api/forecast" => "open_deals",
+                _ => continue,
+            };
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body[counted], 1, "{path}: {body}");
+        }
+        // Territory revenue is for the administrator tier, so it is asked as an outsider who has that.
+        let revenue = ("GET", "/api/quotas/territory-attainment".to_string(), Value::Null);
+        assert!(ask(&revenue, &service).await.1.contains("736455463"));
+        let (status, body) = ask(&revenue, &operator).await;
+        assert_eq!(status, 200, "{body}");
+        assert!(body.contains("135792468") && !body.contains("736455463"), "{body}");
+
         let mut leaks = BTreeSet::new();
-        let mut totals = BTreeSet::new();
         for (persona, token) in &personas {
             let outsider = *persona == "outsider";
             for (path, calls) in &calls {
@@ -602,15 +631,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                         leaks.insert(format!("{persona}: {path} answered {status}"));
                     }
                     for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
-                        if outsider
-                            && TOTALS_WITH_DENIED_DEALS.contains(&(path.as_str(), secret.field))
-                        {
-                            totals.insert((path.as_str(), secret.field));
-                        } else if if outsider {
-                            secret.denied
-                        } else {
-                            secret.masked
-                        } {
+                        if if outsider { secret.denied } else { secret.masked } {
                             leaks.insert(format!("{persona}: {path} shows the {}", secret.field));
                         }
                     }
@@ -618,11 +639,6 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }
         }
         assert!(leaks.is_empty(), "{} leaks: {leaks:#?}", leaks.len());
-        assert_eq!(
-            totals.into_iter().collect::<Vec<_>>(),
-            TOTALS_WITH_DENIED_DEALS,
-            "a total no longer shows a denied deal: take it off the list"
-        );
 
         // Writes, last, as they change the records. A persona that may write a record but reads it
         // masked is not shown, in the answer, what its read would hide. None of the bodies adds a
@@ -684,7 +700,6 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }
         }
         let mut shown = BTreeSet::new();
-        let mut shown_to_outsider = BTreeSet::new();
         let mut answered = BTreeSet::new();
         for (persona, token) in &personas {
             for (label, record, body) in &writes {
@@ -696,13 +711,34 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     answered.insert(*label);
                 }
                 for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
-                    if outsider && secret.denied {
-                        shown_to_outsider.insert((*label, secret.field));
-                    } else if !outsider && secret.masked {
+                    if if outsider { secret.denied } else { secret.masked } {
                         shown.insert(format!("{persona}: {label} shows the {}", secret.field));
                     }
                 }
             }
+        }
+        // A name is hidden from the outsider in an answer it does get, and what it is shown instead
+        // is not taken back as a name.
+        for (path, field) in [
+            (format!("/api/contacts/{contact}"), "display_name"),
+            (format!("/api/contacts/{contact}"), "given_name"),
+            (format!("/api/deals/{}", deals[0]), "name"),
+            (format!("/api/leads/{lead}"), "display_name"),
+        ] {
+            let change = if path.contains("contacts") {
+                json!({ "job_title": "Seller" })
+            } else if path.contains("deals") {
+                json!({ "expected_close_on": "2030-01-02" })
+            } else {
+                json!({ "display_name": "Matrix Dunmallow" })
+            };
+            let (status, body) = ask(&("PUT", path.clone(), change), outsider).await;
+            assert_eq!(status, 200, "{path}: {body}");
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body[field], "\u{2022}\u{2022}\u{2022}", "{path} {field}");
+            let back = json!({ field: "\u{2022}\u{2022}\u{2022}" });
+            let (status, body) = ask(&("PUT", path.clone(), back), outsider).await;
+            assert_eq!(status, 422, "{path} {field}: {body}");
         }
         let unanswered: Vec<&str> =
             writes.iter().map(|w| w.0).filter(|label| !answered.contains(label)).collect();
@@ -713,11 +749,6 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         assert_eq!(
             unanswered, WRITES_REFUSED,
             "no masked persona got an answer, so not tested"
-        );
-        assert_eq!(
-            shown_to_outsider.into_iter().collect::<Vec<_>>(),
-            WRITES_NAMING_A_DENIED_RECORD,
-            "answers naming a record the caller is denied"
         );
         assert!(shown.is_empty(), "{} leaks in writes: {shown:#?}", shown.len());
     })

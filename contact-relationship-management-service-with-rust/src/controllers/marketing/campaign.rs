@@ -1162,7 +1162,11 @@ pub(super) async fn campaign_funnel(
     )
     .fetch_one(pool)
     .await?;
-    let attributed_deals = rows::won_deals_of_campaign(pool, campaign.pid).await?;
+    // A deal the caller may not read is left out (CRM-T321).
+    let attributed_deals = crate::auth::readable_deal_rows(
+        &caller,
+        rows::won_deals_of_campaign(pool, campaign.pid).await?,
+    );
     // Won revenue in the campaign's currency only (per-currency
     // honesty: other currencies are listed, never summed in).
     let mut same_currency_revenue: i64 = 0;

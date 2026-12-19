@@ -104,17 +104,10 @@ async fn declare_contact_stakeholder(
     )
     .await?;
     txn.commit().await?;
-    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
-    if crate::auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Read,
-        &crate::auth::contact_resource_attrs(&row),
-    )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = crate::auth::mask_text_json(body, &["preferred_channel"]);
-    }
-    format::json(body)
+    let body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    format::json(super::relationships::mask_written_contact(
+        &caller, &row, body,
+    ))
 }
 
 /// `PUT /api/accounts/{pid}/stakeholder` body.

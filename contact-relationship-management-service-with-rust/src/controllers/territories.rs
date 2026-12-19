@@ -301,7 +301,7 @@ async fn territory_attainment(
     let all = territories(&mut conn).await?;
     let deals = sqlx::query!(
         r#"SELECT a.territory_pid AS "territory_pid?", trim(d.currency) AS "currency!",
-             d.amount_minor
+             d.amount_minor, d.owner_ref
            FROM deals d
            LEFT JOIN accounts c ON c.pid = d.account_pid
            LEFT JOIN territory_accounts a ON a.organization_ref = c.organization_ref
@@ -317,6 +317,10 @@ async fn territory_attainment(
     // (territory, currency) -> (minor units, deals); the territory is `None` when unassigned.
     let mut sums: BTreeMap<(Option<Uuid>, String), (i64, i64)> = BTreeMap::new();
     for deal in deals {
+        // A deal the caller may not read is left out (CRM-T321).
+        if !crate::auth::may_read_deal(&caller, deal.owner_ref.as_deref(), "won") {
+            continue;
+        }
         let slot = sums.entry((deal.territory_pid, deal.currency)).or_default();
         slot.0 = slot
             .0

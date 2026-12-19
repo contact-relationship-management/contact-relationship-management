@@ -475,7 +475,11 @@ pub(super) async fn executive(
     let in_window = |at: crate::time::Timestamp| at >= from && at <= to;
 
     // Only the deals closed in the window.
-    let deal_rows: Vec<deals::Model> = rows::deals_closed_between(db::pool(&ctx), from, to).await?;
+    // One the caller may not read is left out (CRM-T321).
+    let deal_rows: Vec<deals::Model> = auth::readable_deal_rows(
+        &caller,
+        rows::deals_closed_between(db::pool(&ctx), from, to).await?,
+    );
     let mut won = 0usize;
     let mut lost = 0usize;
     let mut won_value: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();

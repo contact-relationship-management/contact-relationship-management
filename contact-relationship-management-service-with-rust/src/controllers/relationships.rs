@@ -356,6 +356,7 @@ async fn update_contact(
     let mut problems = Problems::new();
     if let Some(name) = &change.display_name {
         problems.require_text("display_name", name);
+        problems.not_masked("display_name", name);
     }
     for (field, value) in [
         ("given_name", &change.given_name),
@@ -363,6 +364,9 @@ async fn update_contact(
         ("job_title", &change.job_title),
     ] {
         problems.cap_opt(field, value.set().map(String::as_str));
+        if let Some(text) = value.set() {
+            problems.not_masked(field, text);
+        }
     }
     change.owner_ref.normalise_user();
     problems.user_opt("owner_ref", change.owner_ref.set().map(String::as_str));
@@ -429,17 +433,8 @@ async fn update_contact(
     )
     .await?;
     txn.commit().await?;
-    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
-    if auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Read,
-        &auth::contact_resource_attrs(&row),
-    )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = auth::mask_text_json(body, &["preferred_channel"]);
-    }
-    format::json(body)
+    let body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    format::json(mask_written_contact(&caller, &row, body))
 }
 
 /// `GET /api/contacts` — active contacts.
@@ -477,6 +472,24 @@ async fn list_contacts(
     )
     .await?;
     page.respond_filled(filled)
+}
+
+/// A changed contact as the answer to the write shows it: see [`auth::mask_written`].
+pub(super) fn mask_written_contact(
+    caller: &MaybeAuthUser,
+    row: &contacts::Model,
+    body: serde_json::Value,
+) -> serde_json::Value {
+    auth::mask_written(
+        caller,
+        &auth::contact_resource_attrs(row),
+        body,
+        &auth::Hidden {
+            nulled: &[],
+            masked: &["preferred_channel"],
+            names: &["display_name", "given_name", "family_name"],
+        },
+    )
 }
 
 /// One contact as `caller`'s record-level ABAC policy allows it to be read,
@@ -1021,17 +1034,8 @@ async fn repoint_contact(
     )
     .await?;
     txn.commit().await?;
-    let mut body = serde_json::to_value(&row).map_err(Error::wrap)?;
-    if auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Read,
-        &auth::contact_resource_attrs(&row),
-    )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = auth::mask_text_json(body, &["preferred_channel"]);
-    }
-    format::json(body)
+    let body = serde_json::to_value(&row).map_err(Error::wrap)?;
+    format::json(mask_written_contact(&caller, &row, body))
 }
 
 /// `POST /api/accounts`.

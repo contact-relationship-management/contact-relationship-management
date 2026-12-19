@@ -284,20 +284,18 @@ pub(super) fn readable_lead(
     Some(value)
 }
 
-/// Mask a lead JSON response when the caller reads it masked (or has no read grant).
+/// A changed lead as the answer to the write shows it: see [`auth::mask_written`].
 pub(super) fn mask_lead_if_needed(caller: &MaybeAuthUser, row: &leads::Model) -> serde_json::Value {
-    let value = serde_json::json!(row);
-    if auth::authorize_record(
+    auth::mask_written(
         caller,
-        authentication_verifier::Action::Read,
         &auth::lead_resource_attrs(row),
+        serde_json::json!(row),
+        &auth::Hidden {
+            nulled: &["email", "email_domain"],
+            masked: &[],
+            names: &["display_name"],
+        },
     )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        auth::mask_json(value, &["email", "email_domain"])
-    } else {
-        value
-    }
 }
 
 /// `GET /api/leads` — the queue, score-sorted (CRM-R3).
@@ -1002,19 +1000,28 @@ async fn deal_stage(
     deal_response(&caller, &row)
 }
 
-/// Serialise a deal for a mutation response, masking `amount_minor` if the caller's read is masked.
-fn deal_response(caller: &MaybeAuthUser, row: &deals::Model) -> Result<Response> {
-    let mut body = serde_json::to_value(row).map_err(Error::wrap)?;
-    if auth::authorize_record(
+/// A changed deal as the answer to the write shows it: see [`auth::mask_written`].
+pub(super) fn mask_written_deal(
+    caller: &MaybeAuthUser,
+    row: &deals::Model,
+    body: serde_json::Value,
+) -> serde_json::Value {
+    auth::mask_written(
         caller,
-        authentication_verifier::Action::Read,
         &auth::deal_resource_attrs(row),
+        body,
+        &auth::Hidden {
+            nulled: &["amount_minor", "amount_minor_text"],
+            masked: &[],
+            names: &["name"],
+        },
     )
-    .map_or(true, |obligations| obligations.iter().any(|o| o == "mask"))
-    {
-        body = auth::mask_json(body, &["amount_minor"]);
-    }
-    format::json(body)
+}
+
+/// Serialise a deal for a mutation response, without what the caller's read would hide.
+fn deal_response(caller: &MaybeAuthUser, row: &deals::Model) -> Result<Response> {
+    let body = serde_json::to_value(row).map_err(Error::wrap)?;
+    format::json(mask_written_deal(caller, row, body))
 }
 
 /// `POST /api/deals/{pid}/reopen` — reasoned reopen to the prior
@@ -1111,11 +1118,14 @@ async fn forecast(
     let masked = auth::aggregate_masked(&caller).map_err(record_rejection)?;
     let pool = db::pool(&ctx);
     let open = rows::open_deals(pool).await?;
-    let inputs = forecast_inputs(pool, &open).await?;
-    let totals = analytics::forecast_by_currency(&inputs).map_err(|e| unprocessable(&e))?;
+    // The gauge is the service's own measure, every open deal.
     Metrics::global()
         .deals_open
         .set(crate::rules::bounds::len_i64(open.len()));
+    // The totals leave out a deal the caller may not read (CRM-T321).
+    let open = auth::readable_deal_rows(&caller, open);
+    let inputs = forecast_inputs(pool, &open).await?;
+    let totals = analytics::forecast_by_currency(&inputs).map_err(|e| unprocessable(&e))?;
     // With `convert_to`, each currency's total is converted once and the results added.
     let mut conversion = None;
     if let (Some(target), false) = (&query.convert_to, masked) {
@@ -1196,20 +1206,27 @@ async fn forecast_snapshot(
     format::json(row)
 }
 
-/// Count helper for the win-rate dashboard (exposed here so sales
-/// owns the deal queries).
-pub(crate) async fn closed_counts(pool: &PgPool) -> Result<(u64, u64)> {
-    let counts = sqlx::query!(
-        "SELECT COUNT(*) FILTER (WHERE won) AS \"won!\", \
-         COUNT(*) FILTER (WHERE closed_at IS NOT NULL AND NOT won) AS \"lost!\" \
-         FROM deals WHERE deleted_at IS NULL",
+/// The won and the lost deals `caller` may read, for the win rate (exposed here so sales
+/// owns the deal queries). One row and one decision per owner and outcome (CRM-T321).
+pub(crate) async fn closed_counts(pool: &PgPool, caller: &MaybeAuthUser) -> Result<(i64, i64)> {
+    let groups = sqlx::query!(
+        "SELECT owner_ref, won, COUNT(*) AS \"n!\" FROM deals \
+         WHERE deleted_at IS NULL AND closed_at IS NOT NULL GROUP BY owner_ref, won",
     )
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await?;
-    Ok((
-        u64::try_from(counts.won).ok().or_overflow("won_deals")?,
-        u64::try_from(counts.lost).ok().or_overflow("lost_deals")?,
-    ))
+    let (mut won, mut lost) = (0_i64, 0_i64);
+    for group in groups {
+        let (count, status) = if group.won {
+            (&mut won, "won")
+        } else {
+            (&mut lost, "lost")
+        };
+        if auth::may_read_deal(caller, group.owner_ref.as_deref(), status) {
+            *count = count.checked_add(group.n).or_overflow("closed_deals")?;
+        }
+    }
+    Ok((won, lost))
 }
 
 /// The sales routes.
