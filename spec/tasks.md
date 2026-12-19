@@ -2518,7 +2518,8 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Found, and fixed 2026-12-19 (owner's decision: hide the name):** eight writes on contacts, deals and leads named
       the record to a caller who may write it but is denied reading it. The name now comes back as `•••`, and sending
       that back as a name is refused (`422`). The reference policy has no such persona. **Not done:** the record's other
-      fields are still in the answer.      - **Not done / not verified (writes):** 33 documented writes on these records are listed as not asked (creates, uploads,
+      fields are still in the answer.
+      - **Not done / not verified (writes):** 33 documented writes on these records are listed as not asked (creates, uploads,
       custom fields of accounts, deals and leads, which share the fixed code, erasure, quotas); merge and quota splits are
       refused to every masked persona; writes on other records and the agents' write tool are not asked.
 - [ ] CRM-T279 **Seal the remaining sensitive columns; KMS keys (CRM-R102).** Ticket text, employment marks, audit
