@@ -67,6 +67,7 @@ them.
 | [architecture.md](architecture.md)                 | Editions, layering, pure-core rules, persistence                        |
 | [post-quantum-cryptography/inventory.md](post-quantum-cryptography/inventory.md) | What cryptography the project uses, and what is not covered (CRM-R112 to R114) |
 | [testing.md](testing.md)                           | Test strategy per edition                                               |
+| [tests/optimizations/index.md](tests/optimizations/index.md) | Test and local CI optimization rules, `smoke`/`changed`, pre-push deduplication |
 | [regulatory.md](regulatory.md)                     | Demo status; data-protection and e-privacy (marketing consent) posture  |
 | [worldwide.md](worldwide.md)                       | Worldwide equity: CRM-R95 (confirmed), CRM-D19 (confirmed), audit, tasks; CRM-D21 (confirmed, in design.md) |
 | [github-pages-site.md](github-pages-site.md)       | The documentation site for GitHub Pages: pages, locales, tests, publish |

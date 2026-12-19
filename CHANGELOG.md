@@ -53,6 +53,10 @@ subproject keeps a detailed changelog:
 
 ### Added
 
+- Specification [`spec/tests/optimizations/index.md`](spec/tests/optimizations/index.md) (`CRM-D22`, `CRM-T184`–`CRM-T191`, `CRM-T259`, `CRM-T260`, `CRM-T306`, `CRM-T418`), documenting non-weakening safety invariants, `smoke`/`changed` tiers, `kache` sanitization, matcher/domain profiles, Vitest `node` opt-ins, 4-mirror `ci-gate.stamp` deduplication, and measured timings, linked from `spec/index.md`, `spec/testing.md`, `spec/local-ci-cd.md`, `llms.txt`, and `llms.json`.
+  - **Not done / not verified:** this documentation change re-verified `lint` (`typos`, `zizmor`, `rumdl`, `check-assurance-pack.py`), `pins`, `site` content sync, and `docs site` smoke; Rust, UI, mobile, `test-db`, `e2e`, `coverage`, `api-types`, and `supply-chain` stages were not re-run.
+- Local incremental CI stages and 4-mirror pre-push deduplication (`CRM-T418`): `scripts/ci-changes.sh` classifies paths (including cross-project test reads) into `service matcher ui site swift kotlin docs scripts`; `scripts/ci-check.sh smoke` (cheap-first, `CRM_CI_ONLY`, kache sanitization, single-pass service clippy + `--lib` nextest) and `scripts/ci-check.sh changed` run only affected slices; `scripts/pre-push-gate.sh` defaults to `smoke`, checks out outside `.git/` so Vitest Svelte tests load cleanly, and caches verified slices per `(mode, commit)` in `<git common dir>/ci-gate.stamp`.
+  - **Not verified in this change:** `swift` and `kotlin` mobile smoke runs (no Lily checkout in the worktree), `test-db`, `e2e`, `coverage`, `api-types`, and `supply-chain`.
 - `task orphan_files` lists attachment files that nothing names: left by an upload stopped before its row was
   saved, or by a release before removals were queued. `task orphan_files apply:yes` removes them, which cannot be
   undone. It refuses when no stored file is named by any attachment, as a directory paired with another database
@@ -76,6 +80,7 @@ subproject keeps a detailed changelog:
 
 ### Changed
 
+- Matcher test/release profile (`opt-level = 2` on dependencies, `opt-level = 1` + `overflow-checks = true` on `[profile.test]`, `overflow-checks = true` on `[profile.release]`) and `// @vitest-environment node` opt-in on 32 pure non-DOM UI unit test suites (reducing Vitest CPU time from 36.45s to 22.67s at 99.8% line coverage, `CRM-T418`).
 - Both front ends take the latest Lily Design System releases, whose theme picker adds "NHS Wales DHCW Light" and
   "NHS Wales DHCW Dark". Editing a contact or account sends only the fields that changed, so it no longer puts back
   what someone else changed meanwhile (CRM-T415). Lily's npm packages are exempt from the release cooldown (CRM-D30).

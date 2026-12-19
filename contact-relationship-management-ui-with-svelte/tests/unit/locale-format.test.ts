@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Numbers, percentages and dates in the page's locale (CRM-T172; spec/worldwide.md code rows 31 to 35,
 // CRM-R95, CRM-D19), and a scan of `src/` that fails on new hand-rolled formatting: `toFixed`,
 // `toLocale*`, a percent sign glued to a number, a timestamp sliced to a date, an ISO date field put

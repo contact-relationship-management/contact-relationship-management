@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { demoTourEnabled } from "../../src/lib/server/demo-config";
 

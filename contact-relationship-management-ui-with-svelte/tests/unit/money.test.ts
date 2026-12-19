@@ -1,3 +1,4 @@
+// @vitest-environment node
 // CRM-T167 and CRM-T168: one money formatter and parser. No currency is built in, the minor unit is
 // the currency's own (JPY 0, EUR 2, KWD 3, CLF 4) from the same ISO 4217 table as the service, and an
 // amount is read in the reader's own number format. The cases follow the sibling apps'

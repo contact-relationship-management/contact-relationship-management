@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Pins the security header set every UI response carries (CRM-T33).
 
 import { describe, expect, it } from "vitest";

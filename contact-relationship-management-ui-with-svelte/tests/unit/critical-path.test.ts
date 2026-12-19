@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { criticalPath, type ScheduledTask } from "../../src/lib/critical-path";
 

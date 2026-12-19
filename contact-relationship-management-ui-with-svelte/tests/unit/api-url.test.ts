@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Pins the BFF proxy's upstream URL: the default `CONTACT_RELATIONSHIP_MANAGEMENT_API_URL` reaches the
 // service's `/api` routes, and a trailing slash does not double up.
 

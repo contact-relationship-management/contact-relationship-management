@@ -1,6 +1,6 @@
 # Local-first CI/CD (CRM, proposed 2026-11-04)
 
-> **Status: proposed; CRM-T184 to CRM-T187 and CRM-T191 are done, the rest is not built.** This file is an assessment and a plan. Nothing in it changes how the build runs today, and every decision it lists is the owner's (CRM-D22). The owner's reason: GitHub-hosted CI is unreliable and costs money, so do more of it locally.
+> **Status: proposed; CRM-T184 to CRM-T187, CRM-T191 and CRM-T418 are done, the rest is not built.** This file is an assessment and a plan. Nothing in it changes how the build runs today, and every decision it lists is the owner's (CRM-D22). The owner's reason: GitHub-hosted CI is unreliable and costs money, so do more of it locally.
 
 ## Advice, in one paragraph
 
@@ -133,3 +133,13 @@ Read on 2026-11-04. These are search results and vendor pages, not trials: the c
 ## Decision
 
 CRM-D22 (proposed, 2026-11-04). Run CI locally first and record the result as an attestation and a commit status; narrow hosted CI to a weekly clean room, tags and manual dispatch.
+
+## Incremental smoke and multi-mirror pre-push deduplication (CRM-T418, 2026-12-18)
+
+Normative rules, safety invariants, profiles, Vitest environment splits, and measured timings are specified in [tests/optimizations/index.md](tests/optimizations/index.md).
+
+`scripts/ci-changes.sh` (`--local-projects`, `--needs-script-tests`) classifies changed paths into local slices (`service`, `matcher`, `ui`, `site`, `swift`, `kotlin`, `docs`, `scripts`), including cross-project test reads (`currency.rs` to `ui`, `docs/privacy-notice.md` and `contact-relationship-management.github.io/src` to `ui`, `personal-data-inventory.md` to `service`, `matcher/README.md` to `matcher`, `sync-content.mjs` doc sources to `site`).
+
+- `scripts/ci-check.sh smoke` runs cheap-first, fail-fast checks for `CRM_CI_ONLY` (default `docs scripts site matcher ui service`), stripping `kache/shims` and wrapper variables unless `CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1`. It uses single-pass `cargo clippy --workspace --lib --bins` and `cargo nextest run --lib` for the service, and defers `test-db`, `e2e`, `coverage`, `api-types`, `supply-chain`, and full-history `secrets` to full stages and hosted CI.
+- `scripts/ci-check.sh changed [base] [--include-untracked]` classifies working tree changes (ignoring untracked `docs/audits/` unless `--include-untracked` is passed, or falling back to `HEAD~1..HEAD` when clean) and invokes `smoke` for affected slices only.
+- `scripts/pre-push-gate.sh` defaults `CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE` to `smoke` (with `full` and `off` supported), checks out the pushed commit outside `.git/` so Vite/Vitest can load Svelte tests, classifies `remote_sha..local_sha` via `scripts/ci-changes.sh` (adding `docs` for pushed commits), and caches verified slices per `(mode, commit)` in `<git common dir>/ci-gate.stamp` so mirrored pushes skip already-verified slices and behind mirrors run only the missing delta.

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { fold, longEnough, matches, words } from "#lib/search.js";
 

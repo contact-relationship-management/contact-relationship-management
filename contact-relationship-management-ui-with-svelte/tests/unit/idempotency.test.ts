@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { api, newIdempotencyKey, readerZone } from "#lib/api/client.js";
 

@@ -216,6 +216,12 @@
           "description": "Test strategy."
         },
         {
+          "title": "Test and local CI optimizations",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/tests/optimizations/index.md",
+          "path": "spec/tests/optimizations/index.md",
+          "description": "Normative test and local CI optimization rules, smoke/changed stages, profiles, Vitest splits, and 4-mirror pre-push deduplication."
+        },
+        {
           "title": "Roadmap",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/roadmap.md",
           "path": "spec/roadmap.md",

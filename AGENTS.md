@@ -40,11 +40,11 @@ that makes a sibling required is a bug.
 
 `scripts/ci-check.sh <stage>` is the one entry point for every CI check, so GitHub Actions and Woodpecker run the same
 commands. The stages are `fmt`, `clippy`, `test`, `test-db`, `front-end`, `e2e`, `site`, `scripts`, `lint`, `pins`,
-`secrets`, `mutants`, `mutants-diff`, `bench`, `supply-chain`, `semver`, `api-types`, `coverage`, `mobile-swift` and `mobile-kotlin`; `all` runs every
-stage but `mutants`, `mutants-diff`, `bench` and the two mobile stages, and
-`pre-push` the fast ones. A pass of `all` on a clean tree is recorded by `scripts/attest.sh`. A CI step that checks anything outside the script fails `pins`
+`secrets`, `mutants`, `mutants-diff`, `bench`, `supply-chain`, `semver`, `api-types`, `coverage`, `mobile-swift` and `mobile-kotlin`; `smoke` runs cheap-first local checks (respecting `CRM_CI_ONLY` over `docs scripts site matcher ui service swift kotlin`), `changed` classifies the diff via `scripts/ci-changes.sh --local-projects` and runs `smoke` for affected slices, `all` runs every
+stage but `mutants`, `mutants-diff`, `bench`, `smoke`, `changed` and the two mobile stages, and
+`pre-push` runs `smoke` by default (set `CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=full` for the full pre-push set). A pass of `all` on a clean tree is recorded by `scripts/attest.sh`. A CI step that checks anything outside the script fails `pins`
 (`scripts/check-ci-entry-point.py`). `scripts/install-pre-push.sh` installs a hook that runs `pre-push` on the commit
-being pushed; `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push` skips it and records the reason. `scripts/nightly.sh` runs the slow jobs on
+being pushed and deduplicates verified slices across mirrored remotes via `<git common dir>/ci-gate.stamp`; `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push` skips it and records the reason. `scripts/nightly.sh` runs the slow jobs on
 `origin/main`, and `scripts/install-nightly.sh` schedules them with launchd.
 
 ```bash

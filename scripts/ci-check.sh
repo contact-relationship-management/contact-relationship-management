@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One entry point for every CI check, so GitHub Actions and Woodpecker run
 # byte-identical commands.   Usage: scripts/ci-check.sh <stage>
-#   fmt | clippy | test | test-db | front-end | e2e | site | scripts | lint | pins | secrets | mutants | mutants-diff | bench | supply-chain | semver | api-types | coverage | mobile-swift | mobile-kotlin | all | pre-push
+#   fmt | clippy | test | test-db | front-end | e2e | site | scripts | lint | pins | secrets | mutants | mutants-diff | bench | supply-chain | semver | api-types | coverage | mobile-swift | mobile-kotlin | smoke | changed | all | pre-push
 # scripts/check-ci-entry-point.py fails the build if a CI step checks anything outside this file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,7 +32,28 @@ need_nextest() {
   }
 }
 
-stage="${1:?usage: $0 <fmt|clippy|test|test-db|front-end|e2e|site|scripts|lint|pins|secrets|mutants|mutants-diff|bench|supply-chain|semver|api-types|coverage|mobile-swift|mobile-kotlin|all|pre-push>}"
+# Strip kache shims and wrapper variables unless CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1 (CRM-T418).
+sanitize_kache() {
+  if [[ "${CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE:-}" == "1" ]]; then
+    return 0
+  fi
+  local -a entries=() kept=()
+  local entry joined var
+  IFS=: read -ra entries <<<"${PATH}"
+  for entry in "${entries[@]}"; do
+    [[ "${entry}" == *kache/shims* ]] || kept+=("${entry}")
+  done
+  joined="$(IFS=:; echo "${kept[*]}")"
+  export PATH="${joined}"
+  unset RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CC_KNOWN_WRAPPER_CUSTOM
+  for var in CC CXX HOST_CC HOST_CXX CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER; do
+    case "${!var:-}" in
+      *kache*) unset "${var}" ;;
+    esac
+  done
+}
+
+stage="${1:?usage: $0 <fmt|clippy|test|test-db|front-end|e2e|site|scripts|lint|pins|secrets|mutants|mutants-diff|bench|supply-chain|semver|api-types|coverage|mobile-swift|mobile-kotlin|smoke|changed|all|pre-push>}"
 
 case "${stage}" in
   fmt)
@@ -226,6 +247,8 @@ case "${stage}" in
     scripts/test-pre-push.sh
     scripts/test-machine-idle.sh
     scripts/test-attest.sh
+    scripts/test-ci-changes.sh
+    scripts/test-ci-check-smoke.sh
     ;;
   lint)
     # Spelling (`_typos.toml` lists what is not a typo and leaves the translations out), and the
@@ -360,18 +383,168 @@ case "${stage}" in
     python3 scripts/mobile-sbom.py android < sbom/android-dependencies.txt > sbom/android.cdx.json
     rm sbom/android-dependencies.txt
     ;;
-  pre-push)
-    # What scripts/pre-push-gate.sh runs on the commit being pushed. These stages, and Prettier and
-    # ESLint from `front-end`, caught most of the failed jobs in CRM-T184; a minute or so when warm.
-    for each in fmt lint scripts pins secrets clippy; do
-      "${PWD}/scripts/ci-check.sh" "${each}"
+  smoke)
+    # Cheap-first, fail-fast local smoke stage (CRM-T418). Respects CRM_CI_ONLY (space-separated
+    # subset of: docs scripts site matcher ui service swift kotlin).
+    sanitize_kache
+    slices="${CRM_CI_ONLY:-docs scripts site matcher ui service}"
+    for slice in ${slices}; do
+      case "${slice}" in
+        docs | scripts | site | matcher | ui | service | swift | kotlin) ;;
+        *)
+          echo "smoke: unknown slice '${slice}' in CRM_CI_ONLY" >&2
+          exit 2
+          ;;
+      esac
     done
-    need_nextest
-    (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
-    (cd "${MATCHER}" && cargo nextest run --lib)
-    (cd "${FE}" && pnpm install --frozen-lockfile && pnpm run lint)
-    # The site's copy of the documents: a spec edit without a sync failed `site` in CI (CRM-T354).
-    (cd "${SITE}" && node scripts/sync-content.mjs --check)
+    for slice in docs scripts site matcher ui service swift kotlin; do
+      [[ " ${slices} " == *" ${slice} "* ]] || continue
+      case "${slice}" in
+        docs)
+          "${PWD}/scripts/ci-check.sh" lint
+          ;;
+        scripts)
+          "${PWD}/scripts/ci-check.sh" scripts
+          "${PWD}/scripts/ci-check.sh" pins
+          ;;
+        site)
+          (cd "${SITE}" && node scripts/sync-content.mjs --check)
+          ;;
+        matcher)
+          (cd "${MATCHER}" && cargo fmt --check && cargo clippy --lib --tests -- -D warnings)
+          need_nextest
+          (cd "${MATCHER}" && cargo nextest run --lib)
+          ;;
+        ui)
+          (cd "${FE}"             && { [[ -d node_modules && ! pnpm-lock.yaml -nt node_modules ]] || { { pnpm install --frozen-lockfile --offline || pnpm install --frozen-lockfile; } && touch node_modules; }; }             && pnpm run lint             && pnpm run check             && pnpm exec vitest run)
+          ;;
+        service)
+          (cd "${SVC}" && cargo fmt --all --check)
+          python3 scripts/check-checked-arithmetic.py
+          (cd "${SVC}" && cargo clippy --workspace --lib --bins "${FEATURES[@]}" -- -D warnings)
+          need_nextest
+          (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
+          ;;
+        swift)
+          if command -v swift >/dev/null 2>&1              && xcodebuild -version >/dev/null 2>&1              && [[ -d vendor/lily-design-system/lily-design-system-swift ]]; then
+            (cd "${IOS}" && swift test)
+          elif [[ "${CRM_CI_ALLOW_SKIP:-}" == "1" ]]; then
+            echo "smoke: swift skipped (missing Xcode, swift, or vendor/lily-design-system; run scripts/fetch-lily.sh)"
+          else
+            echo "smoke: swift cannot run (missing Xcode, swift, or vendor/lily-design-system; run scripts/fetch-lily.sh or set CRM_CI_ALLOW_SKIP=1)" >&2
+            exit 2
+          fi
+          ;;
+        kotlin)
+          if command -v java >/dev/null 2>&1              && [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]              && [[ -d vendor/lily-design-system/lily-design-system-kotlin ]]; then
+            (cd "${ANDROID}" && ./gradlew --no-daemon :core:test :app:testDebugUnitTest)
+          elif [[ "${CRM_CI_ALLOW_SKIP:-}" == "1" ]]; then
+            echo "smoke: kotlin skipped (missing JDK, ANDROID_HOME, or vendor/lily-design-system; run scripts/fetch-lily.sh)"
+          else
+            echo "smoke: kotlin cannot run (missing JDK, ANDROID_HOME, or vendor/lily-design-system; run scripts/fetch-lily.sh or set CRM_CI_ALLOW_SKIP=1)" >&2
+            exit 2
+          fi
+          ;;
+      esac
+    done
+    ;;
+  changed)
+    # Classify changed files and run `smoke` only for affected local slices (CRM-T418).
+    sanitize_kache
+    include_untracked=0
+    base_rev=""
+    shift
+    while (($# > 0)); do
+      case "$1" in
+        --include-untracked)
+          include_untracked=1
+          ;;
+        -*)
+          echo "changed: unknown option: $1" >&2
+          exit 2
+          ;;
+        *)
+          if [[ -n "${base_rev}" ]]; then
+            echo "usage: $0 changed [base] [--include-untracked]" >&2
+            exit 2
+          fi
+          base_rev="$1"
+          ;;
+      esac
+      shift
+    done
+    changed_wt="$({
+      git diff --name-only HEAD 2>/dev/null || true
+      git diff --cached --name-only 2>/dev/null || true
+      if ((include_untracked == 1)); then
+        git ls-files --others --exclude-standard 2>/dev/null || true
+      else
+        git ls-files --others --exclude-standard 2>/dev/null | grep -v '^docs/audits/' || true
+      fi
+    } | awk 'NF && !seen[$0]++')"
+    if [[ -n "${base_rev}" ]]; then
+      git rev-parse --verify --quiet "${base_rev}^{commit}" >/dev/null || {
+        echo "changed: unknown base revision '${base_rev}'" >&2
+        exit 2
+      }
+      changed_files="$({
+        git diff --name-only "${base_rev}" HEAD 2>/dev/null || true
+        printf '%s
+' "${changed_wt}"
+      } | awk 'NF && !seen[$0]++')"
+      changed_scope="${base_rev}..HEAD + working tree"
+    elif [[ -n "${changed_wt}" ]]; then
+      changed_files="${changed_wt}"
+      changed_scope="working tree"
+    elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+      changed_files="$(git diff --name-only HEAD~1 HEAD | awk 'NF && !seen[$0]++')"
+      changed_scope="HEAD~1..HEAD"
+    else
+      echo "changed: clean working tree and no parent commit (HEAD~1); nothing to run"
+      exit 0
+    fi
+    if [[ -z "${changed_files}" ]]; then
+      echo "changed (${changed_scope}): no changed files; nothing to run"
+      exit 0
+    fi
+    projects="$(printf '%s
+' "${changed_files}" | "${PWD}/scripts/ci-changes.sh" --local-projects)"
+    if [[ -z "${projects}" ]]; then
+      echo "changed (${changed_scope}): no local CI projects affected; nothing to run"
+      exit 0
+    fi
+    echo "changed (${changed_scope}): running smoke for ${projects}"
+    CRM_CI_ONLY="${projects}" "${PWD}/scripts/ci-check.sh" smoke
+    ;;
+  pre-push)
+    # What scripts/pre-push-gate.sh runs on the commit being pushed (CRM-T187, CRM-T418).
+    # Defaults to `smoke` (respecting CRM_CI_ONLY); set CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=full
+    # for the full pre-push sequence.
+    mode="${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE:-smoke}"
+    case "${mode}" in
+      smoke)
+        if [[ -n "${CRM_CI_ONLY:-}" ]]; then
+          CRM_CI_ONLY="${CRM_CI_ONLY}" "${PWD}/scripts/ci-check.sh" smoke
+        else
+          "${PWD}/scripts/ci-check.sh" smoke
+        fi
+        ;;
+      full | all)
+        for each in fmt lint scripts pins secrets clippy; do
+          "${PWD}/scripts/ci-check.sh" "${each}"
+        done
+        need_nextest
+        (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
+        (cd "${MATCHER}" && cargo nextest run --lib)
+        (cd "${FE}" && pnpm install --frozen-lockfile && pnpm run lint)
+        # The site's copy of the documents: a spec edit without a sync failed `site` in CI (CRM-T354).
+        (cd "${SITE}" && node scripts/sync-content.mjs --check)
+        ;;
+      *)
+        echo "pre-push: unknown CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE '${mode}' (use smoke or full)" >&2
+        exit 2
+        ;;
+    esac
     ;;
   all)
     # Every stage, in one process each, on after a failure so one run shows every problem. test-db

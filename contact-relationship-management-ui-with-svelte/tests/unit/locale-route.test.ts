@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { ROUTE_LOCALES, localeOf, splitLocale } from "../../src/params";
 

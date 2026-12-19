@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Tests for `scripts/ci-check.sh smoke` and `changed` in a throwaway git repository (CRM-T418).
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars) 2>/dev/null || true
+
+base="$(mktemp -d)"
+trap 'rm -rf "${base}"' EXIT
+failures=0
+
+pass() { echo "ok - $1"; }
+fail() {
+  echo "not ok - $1" >&2
+  failures=$((failures + 1))
+}
+
+repo="${base}/repo"
+mkdir -p "${repo}/scripts" "${repo}/docs" "${repo}/.github/workflows" \
+  "${repo}/contact-relationship-management-service-with-rust/src" \
+  "${repo}/contact-relationship-management-matcher-with-rust/src" \
+  "${repo}/contact-relationship-management-ui-with-svelte/node_modules" \
+  "${repo}/contact-relationship-management.github.io" \
+  "${repo}/contact-relationship-management-mobile-app-with-swift" \
+  "${repo}/contact-relationship-management-mobile-app-with-kotlin"
+
+cp "${here}/ci-check.sh" "${here}/ci-changes.sh" "${repo}/scripts/"
+chmod +x "${repo}/scripts/"*.sh
+
+stubs="${base}/stubs"
+kache_shims="${base}/kache/shims"
+mkdir -p "${stubs}" "${kache_shims}"
+log="${base}/calls.log"
+: >"${log}"
+
+for tool in typos zizmor rumdl cargo cargo-nextest pnpm node; do
+  cat >"${stubs}/${tool}" <<STUB
+#!/usr/bin/env bash
+printf '%s %s\n' "${tool}" "\$*" >>"${log}"
+exit 0
+STUB
+  chmod +x "${stubs}/${tool}"
+done
+cat >"${stubs}/python3" <<STUB
+#!/usr/bin/env bash
+printf 'python3 %s\n' "\$*" >>"${log}"
+exit 0
+STUB
+chmod +x "${stubs}/python3"
+cat >"${kache_shims}/cc" <<'STUB'
+#!/usr/bin/env bash
+exit 99
+STUB
+chmod +x "${kache_shims}/cc"
+
+git -C "${repo}" init -q -b main
+git -C "${repo}" config user.name test
+git -C "${repo}" config user.email test@example.invalid
+echo "# CRM" >"${repo}/docs/note.md"
+git -C "${repo}" add .
+git -C "${repo}" commit -qm init
+
+echo "update" >>"${repo}/docs/note.md"
+git -C "${repo}" add docs/note.md
+git -C "${repo}" commit -qm docs-only
+
+# 1. Clean working tree falls back to HEAD~1..HEAD (docs-only -> typos/zizmor/rumdl, no cargo/pnpm)
+: >"${log}"
+if PATH="${kache_shims}:${stubs}:${PATH}" \
+   RUSTC_WRAPPER=kache CARGO_BUILD_RUSTC_WRAPPER=kache CC_KNOWN_WRAPPER_CUSTOM=kache \
+   CC="${kache_shims}/cc" CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="kache test-runner" \
+   "${repo}/scripts/ci-check.sh" changed >/dev/null 2>&1; then
+  if grep -q '^typos ' "${log}" && ! grep -q '^cargo ' "${log}" && ! grep -q '^pnpm ' "${log}"; then
+    pass "changed on HEAD~1 docs commit runs docs smoke only"
+  else
+    fail "changed on HEAD~1 docs commit ran wrong tools: $(cat "${log}")"
+  fi
+else
+  fail "changed on HEAD~1 docs commit exited non-zero"
+fi
+
+# 2. Untracked docs/audits/ does not trigger dirty worktree by default, while --include-untracked does
+mkdir -p "${repo}/docs/audits"
+echo "audit" >"${repo}/docs/audits/report.md"
+echo "pub fn f() {}" >"${repo}/contact-relationship-management-matcher-with-rust/src/lib.rs"
+git -C "${repo}" add contact-relationship-management-matcher-with-rust/src/lib.rs
+git -C "${repo}" commit -qm matcher-only
+
+: >"${log}"
+if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed >/dev/null 2>&1; then
+  if grep -q '^cargo nextest run --lib' "${log}" && ! grep -q '^typos ' "${log}"; then
+    pass "untracked docs/audits is ignored by default in changed"
+  else
+    fail "untracked docs/audits triggered docs or missed matcher: $(cat "${log}")"
+  fi
+else
+  fail "changed with untracked docs/audits failed"
+fi
+
+: >"${log}"
+if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed HEAD~1 --include-untracked >/dev/null 2>&1; then
+  if grep -q '^typos ' "${log}" && grep -q '^cargo nextest run --lib' "${log}"; then
+    pass "changed --include-untracked includes untracked docs/audits"
+  else
+    fail "changed --include-untracked missed docs or matcher: $(cat "${log}")"
+  fi
+else
+  fail "changed --include-untracked failed"
+fi
+rm -rf "${repo}/docs/audits"
+
+# 3. Kache sanitization strips kache/shims and unsets kache vars inside smoke unless KEEP_CACHE=1
+cat >"${stubs}/python3" <<'STUB'
+#!/usr/bin/env bash
+printf 'PATH=%s\nRUSTC_WRAPPER=%s\nCC=%s\nRUNNER=%s\n' \
+  "${PATH}" "${RUSTC_WRAPPER:-}" "${CC:-}" "${CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER:-}"
+STUB
+chmod +x "${stubs}/python3"
+sanitized="$(
+  PATH="${kache_shims}:${stubs}:${PATH}" \
+  RUSTC_WRAPPER=kache CARGO_BUILD_RUSTC_WRAPPER=kache CC_KNOWN_WRAPPER_CUSTOM=kache \
+  CC="${kache_shims}/cc" CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="kache test-runner" \
+  CRM_CI_ONLY=docs "${repo}/scripts/ci-check.sh" smoke 2>&1
+)"
+if [[ "${sanitized}" != *"kache/shims"* ]] \
+   && grep -q '^RUSTC_WRAPPER=$' <<<"${sanitized}" \
+   && grep -q '^CC=$' <<<"${sanitized}" \
+   && grep -q '^RUNNER=$' <<<"${sanitized}"; then
+  pass "smoke sanitizes kache shims and wrapper variables by default"
+else
+  fail "smoke did not sanitize kache: ${sanitized}"
+fi
+
+kept="$(
+  CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1 \
+  PATH="${kache_shims}:${stubs}:${PATH}" \
+  RUSTC_WRAPPER=kache CC="${kache_shims}/cc" \
+  CRM_CI_ONLY=docs "${repo}/scripts/ci-check.sh" smoke 2>&1
+)"
+if grep -q '^RUSTC_WRAPPER=kache$' <<<"${kept}"; then
+  pass "CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1 keeps compiler cache"
+else
+  fail "KEEP_CACHE=1 did not keep RUSTC_WRAPPER: ${kept}"
+fi
+
+# 4. Missing mobile prerequisites fail with exit 2 unless CRM_CI_ALLOW_SKIP=1
+if PATH="${stubs}:${PATH}" CRM_CI_ONLY=kotlin ANDROID_HOME="${base}/missing-sdk" \
+   "${repo}/scripts/ci-check.sh" smoke >/dev/null 2>&1; then
+  fail "smoke kotlin fails when Android SDK/Lily missing"
+else
+  pass "smoke kotlin fails when Android SDK/Lily missing"
+fi
+if grep -q 'skipped' <<<"$(PATH="${stubs}:${PATH}" CRM_CI_ONLY=kotlin CRM_CI_ALLOW_SKIP=1 ANDROID_HOME="${base}/missing-sdk" \
+   "${repo}/scripts/ci-check.sh" smoke 2>&1)"; then
+  pass "smoke kotlin skips cleanly with CRM_CI_ALLOW_SKIP=1"
+else
+  fail "smoke kotlin skips cleanly with CRM_CI_ALLOW_SKIP=1"
+fi
+
+# 5. Unknown base revision fails changed
+if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed nonexistent-rev >/dev/null 2>&1; then
+  fail "changed rejects unknown base revision"
+else
+  pass "changed rejects unknown base revision"
+fi
+
+if ((failures > 0)); then
+  echo "test-ci-check-smoke: ${failures} failed" >&2
+  exit 1
+fi
+echo "test-ci-check-smoke: all passed"

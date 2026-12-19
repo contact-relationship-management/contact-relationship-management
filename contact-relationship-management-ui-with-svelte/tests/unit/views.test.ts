@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { applyFilter, applyShape, KINDS } from "../../src/lib/views";
 
