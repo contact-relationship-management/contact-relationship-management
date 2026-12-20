@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+## 0.2.3 — 2026-12-20
+
 - With default calling code `1`, an eleven-digit number starting with `1` is read as carrying the code, so
   `1 415 555 0100` agrees in full with `415 555 0100` and `+1 415 555 0100` instead of only by suffix
   (CRM-T370).
 - The tuning test checks the README's precision, recall and calibration tables against the labelled
   fixture, with all fields and with email and phone withheld (CRM-T328).
+- Optimized `[profile.dev.package."*"]`, `[profile.test]`, and `[profile.release]` overflow-check settings (CRM-T418).
+- Updated `Cargo.lock` dependencies (`serde` 1.0.230, `cc` 1.14.0, `autocfg` 1.5.2, `find-msvc-tools` 0.1.18).
 
 ## 0.2.2
 
