@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-20
+
 ### Added
 
 - `cargo run -- task stream_audit` sends the audit trail to a SIEM as JSON lines over HTTPS, from where the receiver last accepted (`CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL`, `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_TOKEN`; schema `crm.audit.v1` in `spec/audit.md`). Off until it is set and run. Migration `20261218000000_audit_stream.sql` (CRM-T281).
@@ -40,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A real send stopped at the first batch that sent nothing, so with contacts that had no address at the front of the queue it left deliverable contacts unsent and the campaign `running`. It now goes on while contacts it has not tried remain (CRM-T396).
 - A campaign batch records its audience with one statement in place of one per contact (CRM-T399).
 - The erasure statement that clears a contact's declared preference and role fields is now a checked query, read by the query-cache check and the soft-delete census like the others (CRM-T406).
+- `GET /api/attribution?model=time_decay` now has a request test covering won deals of `134_217_728` and
+  `9_007_199_254_740_993` minor units (`time_decay_attribution_handles_deals_above_the_128_bit_weight_product_limit`),
+  closing the remaining verification gap of `CRM-T397`.
 - `GET /api/attribution?model=time_decay` no longer fails with `422` for the whole report when one won deal holds 134,217,728 minor units or more (USD 1,342,177.28): the amount times a touch's weight passed `i128`. Shares are now exact for every amount (CRM-T397).
 - `GET /api/contacts/{pid}` and `GET /api/accounts/{pid}` now serialize and mask `amount_minor_text` alongside `amount_minor` via `ExactDeal` so masked deals and amounts above `2^53 - 1` minor units remain exact on contact and account detail views (CRM-T392).
 - Public unsubscribe, confirmation, preference, and email-webhook handlers now resolve a merged contact through to the surviving live record instead of reporting success without changing consent or failing lookup (CRM-T385).
@@ -66,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated dependencies: `axa` 0.27.0, `authentication-verifier` 0.10.0, `axa-test` 0.18.0, `jsonschema` 0.66.1,
+  `jiff` 1.1.1, `rustls` 0.23.49, `redis` 1.8.5, `aws-lc-rs` 1.20.0, `serde` 1.0.230, and
+  `contact-relationship-management-matcher` 0.2.3 (`CRM-T419`). Removed two unfulfilled
+  `#[expect(clippy::result_large_err)]` attributes in `src/mcp/mod.rs` after `http` 1.6.0.
 - **Upgrade note:** production refuses to start with a `redis://` address that is not on this machine. Use `rediss://` or, on a network that encrypts its own traffic, set `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE=true` (CRM-T279).
 - An account's lifetime value and a campaign funnel converted with `rate_basis=close_day` have `rate_day_zone`: the organization's zone, whose days decided each deal's rate day (CRM-R117, CRM-T383). It is `null` otherwise. No figure changes.
 - The quota, team and territory attainment answers, the attribution answer and the knowledge-base deflection answer have `time_zone`: the organization's zone, whose days decide which period a deal closed in or a day's counts belong to (CRM-R117, CRM-T383). No figure changes.

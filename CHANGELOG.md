@@ -11,8 +11,13 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-20
+
 ### Fixed
 
+- Added an API request test for time-decay attribution at and above the former 128-bit weight-product overflow limit
+  (`134_217_728` and `9_007_199_254_740_993` minor units), closing the remaining verification gap of `CRM-T397` and
+  re-assessing/removing `docs/audits/codex-2026-12-03.md`.
 - A campaign send kept a database connection for as long as the mail provider took to answer. In development, with a
   pool of one, a single slow send stopped every other campaign's job; with a larger pool, enough slow sends would do
   the same. The connection is now given back before the provider is called (CRM-T414).
@@ -104,11 +109,17 @@ subproject keeps a detailed changelog:
   `@vitest/coverage-v8` 5.1.2, `marked` 18.4. The site stays on TypeScript 6: `svelte-check` fails to load 7.
 - Actions: `cosign-installer` 4.1.4, `codeql-action` 4.39.5, `install-action` 2.90.12, `setup-node` 7.2.0, by commit SHA.
 - `serde_json` 1.0.157 in the service, for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
-- **Not yet fixed:** `lettre` 0.11.25 has five advisories (RUSTSEC-2026-0665 to RUSTSEC-2026-0669, among them SMTP
-  command and header injection); 0.11.26 fixes them but is inside the two-day publish-age window until 2026-12-11
-  (CRM-T400). The `supply-chain` stage fails until then.
-- `serde` 1.0.230 is inside the two-day publish-age window, so the service's lock still holds the yanked 1.0.229
-  (`axum-test` 21.1 asks for it); `cargo update` across the whole lock is refused until then.
+- Added `/faq/` to the GitHub Pages documentation site, Schema.org JSON-LD entity/FAQ/page markup (`SoftwareApplication`,
+  `SoftwareSourceCode`, `WebSite`, `FAQPage`, `WebPage`), and per-locale `/<locale>/search-index.json` +
+  `/<locale>/search/` (reducing root `/search-index.json` from 3.0 MB to 90 KB; `CRM-T420`). The 21 non-English
+  `nav.faq` labels are unreviewed machine drafts.
+- Bumped `AI_STATEMENT.md` to 1.1.0 (`CRM-T407`), harmonized `AGENTS.md`, `CONTRIBUTING.md`, `README.md`,
+  `skills/*/SKILL.md`, `scripts/build-llms.py`, `llms.txt`, and `llms.json` (`CRM-T421`).
+- Updated dependencies, GitHub Actions pins (`taiki-e/install-action` v2.91.0, `github/codeql-action/*` v4.39.6),
+  container digests (`distroless/nodejs26-debian13`, `stalwartlabs/stalwart:v1.2`), `lily-design-system.lock`,
+  `axa` 0.27.0, `authentication-verifier` 0.10.0, `axa-test` 0.18.0, `jsonschema` 0.66.1, `jiff` 1.1.1,
+  `rustls` 0.23.49, `redis` 1.8.5, `aws-lc-rs` 1.20.0, `serde` 1.0.230, and `contact-relationship-management-matcher`
+  0.2.3 (`CRM-T419`). `ring` is no longer pulled in by `rustls`, `sqlx-core`, `reqwest`, `lettre`, or `redis`.
 
 ## [0.4.0] — 2026-11-30
 

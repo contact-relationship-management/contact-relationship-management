@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-20
+
 ### Added
 
 - The campaign form asks for the consent purpose and for what happens to a message whose outcome is unknown (send it again, or not; not, unless chosen), each explained on the form. A selected campaign shows its rule and, until it completes or is cancelled, lets it be changed (CRM-T380, CRM-T413). The tour keeps both. The eleven strings are machine-written in 20 languages and not reviewed.
