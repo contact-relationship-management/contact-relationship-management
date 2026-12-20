@@ -54,6 +54,7 @@
     const here = locale && role ? briefAt(locale, role) : undefined;
     const there = here ? peerIn(code, here.peer) : undefined;
     if (there) void goto(href(`/${code}/for/${there.slug}/`));
+    else if (/\/search\/$/.test(page.url.pathname)) void goto(`${href(`/${code}/search/`)}${page.url.search}`);
     else if (/\/privacy\/$/.test(page.url.pathname)) void goto(href(privacyRoute(code)));
     else if (page.url.pathname.endsWith("/for/") || !hasHome(code)) void goto(href(`/${code}/for/`));
     else void goto(href(`/${code}/`));
@@ -155,7 +156,7 @@
       links={pageLinks}
       linkProps={{ navigate: (to: string) => void goto(to) }}
       searchProps={{
-        action: href("/search/"),
+        action: href(locale ? `/${locale}/search/` : "/search/"),
         placeholder: t(locale, "search.placeholder"),
         navigate: (to: string) => void goto(to),
       }}

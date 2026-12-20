@@ -28,17 +28,25 @@ sibling repository, published by `make publish-github-pages`.
   and time-zone pickers write their starting value too, so the site gives them no `storageKey` and keeps a value
   itself once it changes (`src/lib/kept-choice.ts`). The language is in the address, so nothing is kept for it. No
   program reads the cookie: the pages are static, and the browser sends it to the host.
-- **Search.** `/search-index.json` is written at build time with the text of every page, fetched on the first search,
-  and searched in the browser; `/search/?words` is the page the search button opens. It is in English, whichever page
-  the search began on.
+- **Search.** `/search-index.json` holds the unlocalized English pages and `/<locale>/search-index.json` holds each
+  locale's own pages, written at build time and fetched on demand when a reader searches. `/search/?words` handles
+  general searches (loading script-matched locale indexes automatically for non-Latin queries, or `en-001` for Latin
+  queries), and `/<locale>/search/?words` searches that locale and the English documentation in the locale's own UI
+  chrome.
+- **Structured data (Schema.org JSON-LD).** Home pages (`/` and `/<locale>/`) emit `SoftwareApplication` /
+  `SoftwareSourceCode` and `WebSite` entity markup with a `SearchAction`; `/faq/` emits `FAQPage` markup parsed
+  directly from `docs/faq/index.md` `###` headings; all other document, comparison, brief, path-to-production, privacy,
+  and evaluate pages emit `WebPage` markup linking `#website` and `#software`. JSON-LD is serialized with `<`, `>`, and
+  `&` escaped.
 - **Pages.** The landing page `/` and `/<locale>/` (`locales/<locale>/index.md`: the hero is what comes before the
   first `##`, the rest are the sections, and a list renders as cards); `docs/tutorial-first-tour.md` (`/tutorial/`),
   `COMPARISONS.md` (`/compare/`), every `docs/compare/<product>.md` (`/compare/<product>/`), `INSTALL.md`
-  (`/install/`), `README.md` (`/overview/`), `docs/tutorial-first-api-calls.md` (`/api-tutorial/`), `docs/tutorial-family-bridges.md` (`/family-bridges/`), `spec/index.md`
+  (`/install/`), `README.md` (`/overview/`), `docs/tutorial-first-api-calls.md` (`/api-tutorial/`),
+  `docs/tutorial-family-bridges.md` (`/family-bridges/`), `docs/faq/index.md` (`/faq/`), `spec/index.md`
   (`/spec/`), the locale status `spec/locale/index.md` (`/locales/`), `docs/privacy-notice.md` (`/privacy/`) and `locales/<locale>/privacy/index.md` (`/<locale>/privacy/`), linked from the footer in the page's locale (the language button on a notice opens the notice in the other locale), and every role brief
   `locales/<locale>/for/<slug>/index.md` at `/<locale>/for/<slug>/`, with a list per locale at `/<locale>/for/`
-  (16 locales, 11 roles each), and `locales/<locale>/path-to-production/index.md` at `/<locale>/path-to-production/`
-  where a locale has one (all 16 today; English the source, the others machine-written and unreviewed).
+  (54 locales, 11 roles each), and `locales/<locale>/path-to-production/index.md` at `/<locale>/path-to-production/`
+  where a locale has one (all 54 today; English the source, the others machine-written and unreviewed).
 - **Path to production.** What production means, then a readiness section: the first `##` section, under a heading in
   the page's language, whose list items read `- **Name** (NN%): evidence`. The page shows each percentage as a
   disabled Lily `Slider` (0 to 100), labelled in the page's language, with the number beside it. An item in another
@@ -80,7 +88,7 @@ script and in `src/lib/site.ts`.
 - **The site's own words** follow the CRM UI's locale approach (`src/lib/i18n.svelte.ts` there): one table of strings
   per language in `src/lib/i18n.ts`, English the source, every table the same keys (the type enforces it), and a
   locale read by its language, so `cy-gb` and `cy-001` both show Welsh and `zh-001` and `zh-cn` both Chinese. The
-  tables are English, Arabic, Welsh, Hindi and Chinese, the languages of the briefs; the four that are not English are
+  tables cover 22 language variants (the 21 UI languages plus Traditional Chinese `zh-tw`); the ones that are not English are
   machine drafts. A page that is not a brief or a locale home (the README and the other documents) is English, because its document is.
 
 ## Colour and accessibility
@@ -133,6 +141,6 @@ The deploy workflow's actions are pinned by commit SHA and not watched by Depend
 runs against `vite preview`, not the live site, and axe on the live site covered ten pages in light and dark, once,
 by hand; there is no hosted demo, so the tutorial needs Node.js and pnpm; the tutorial was run once from a fresh clone
 (2026-11-04, macOS, Node 26.8, pnpm 12, the six tour screens), and no test keeps it so;
-the comparison pages are English only and will age; the search page is English; the theme and text-size picker
-options are English on every page; the documents other than the briefs and the locale homes are English only, and the site's words in four languages are unreviewed drafts; axe runs on 11 of the 121 briefs, and on themes other than `light` and `dark` on one page; the first paint (or a visit with JavaScript off) uses the light
+the comparison pages are English only and will age; the root search page is English; the theme and text-size picker
+options are English on every page; the documents other than the briefs and the locale homes are English only, and the site's words in non-English languages are unreviewed drafts; axe runs on 54 of the 594 briefs, and on themes other than `light` and `dark` on one page; the first paint (or a visit with JavaScript off) uses the light
 fallback tokens whatever the system preference.

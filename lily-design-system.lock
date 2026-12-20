@@ -1,4 +1,4 @@
 # The Lily Design System commit the mobile apps build against (spec/mobile-apps, CRM-D28).
 # scripts/fetch-lily.sh fetches exactly this commit into vendor/lily-design-system/. Change both lines together.
 remote=https://github.com/LilyDesignSystem/lily-design-system.git
-commit=d91c60916cf9419818939c9880c2deceae11c4e0
+commit=91880e7f9f1ab74df81b912725e3b24d136fb35f

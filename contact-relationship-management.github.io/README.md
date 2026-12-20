@@ -15,17 +15,21 @@ here; never work in the exported repository. The specification is
 
 | Route | Document |
 | --- | --- |
-| `/`, `/<locale>/` | the landing page, [`locales/<locale>/index.md`](../locales/) in English, Arabic, Welsh, Hindi and Mandarin |
+| `/`, `/<locale>/` | the landing page, [`locales/<locale>/index.md`](../locales/) in 21 languages |
 | `/tutorial/` | [`docs/tutorial-first-tour.md`](../docs/tutorial-first-tour.md) |
+| `/api-tutorial/` | [`docs/tutorial-first-api-calls.md`](../docs/tutorial-first-api-calls.md) |
 | `/compare/` | [`COMPARISONS.md`](../COMPARISONS.md) |
 | `/compare/<product>/` | [`docs/compare/<product>.md`](../docs/compare/) |
 | `/overview/` | [`README.md`](../README.md) |
-| `/search/` | search in the browser, from `/search-index.json` |
+| `/faq/` | [`docs/faq/index.md`](../docs/faq/index.md) (with `FAQPage` Schema.org JSON-LD) |
+| `/search/`, `/<locale>/search/` | search in the browser, from `/search-index.json` and per-locale `/<locale>/search-index.json` |
 | `/install/` | [`INSTALL.md`](../INSTALL.md) |
 | `/family-bridges/` | [`docs/tutorial-family-bridges.md`](../docs/tutorial-family-bridges.md) |
 | `/spec/` | [`spec/index.md`](../spec/index.md) |
 | `/locales/` | [`spec/locale/index.md`](../spec/locale/index.md), the locale status |
-| `/<locale>/for/` and `/<locale>/for/<slug>/` | the role briefs, [`locales/<locale>/for/<slug>/index.md`](../locales/) (16 locales, 11 roles) |
+| `/privacy/`, `/<locale>/privacy/` | [`docs/privacy-notice.md`](../docs/privacy-notice.md) and localized privacy notices |
+| `/<locale>/path-to-production/` | [`locales/<locale>/path-to-production/index.md`](../locales/) |
+| `/<locale>/for/` and `/<locale>/for/<slug>/` | the role briefs, [`locales/<locale>/for/<slug>/index.md`](../locales/) (54 locales, 11 roles) |
 
 A link between two of these documents stays on the site; a link to any other file in the repository goes to that
 file on GitHub. Raw HTML in the Markdown is shown as text. A brief's slug is in its locale's own script (Arabic,
@@ -93,9 +97,9 @@ git remote add github-pages git@github.com:contact-relationship-management/conta
   workflows are, but Dependabot does not watch it (the `github-actions` entry covers the root `.github` only).
 - The Playwright and axe suite runs against `vite preview`, not the live site. The live site had every page requested
   and seven pages loaded in Chromium; axe has not been run against it.
-- The documents other than the briefs are English only. The site's own words in Arabic, Welsh, Hindi and Chinese
-  have not been read by a native speaker, and there are none for a language without briefs.
-- Axe runs on one brief per locale (11 of 121), and on themes other than `light` and `dark` on one page.
+- The documents other than the briefs and locale homes are English only. The site's own words outside English
+  have not been read by a native speaker.
+- Axe runs on one brief per locale (54 of 594), and on themes other than `light` and `dark` on one page.
 - The time-zone picker has no effect here: nothing on the site shows a time.
 - There is no hosted demo. The tutorial was run once from a fresh clone (macOS, 2026-11-04); no test keeps it so. The comparison pages are English, and their sources were checked on 2026-11-04.
 - Before the theme stylesheet loads (the first paint, or with JavaScript off) the page uses the light fallbacks of the

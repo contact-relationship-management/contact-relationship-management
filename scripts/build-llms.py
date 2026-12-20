@@ -16,15 +16,17 @@ TITLE = "Contact Relationship Management"
 SUMMARY = (
     "A contact relationship management (CRM) system: sales automation, marketing "
     "automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx, "
-    "PostgreSQL) and a Svelte 5 / SvelteKit 3 browser client built on the Lily Design "
-    "System, specified in spec/. Not ready for production: synthetic data only, no real email is "
-    "sent by default, no accreditation or certification is claimed."
+    "PostgreSQL 19, Redis 8), a pure Rust domain crate and contact matcher library, "
+    "a Svelte 5 / SvelteKit 3 browser client built on the Lily Design System, and "
+    "iOS (SwiftUI) and Android (Jetpack Compose) mobile apps, specified in spec/. "
+    "Not ready for production: synthetic data only, no real email is sent by "
+    "default, no accreditation or certification is claimed."
 )
 NOTES = [
     "The specification in spec/ is the single source of truth; code and docs follow it.",
-    "Requirements are CRM-R<n> (spec/requirements.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.",
+    "Requirements are CRM-R<n> (spec/requirements.md); design decisions are CRM-D<n> (spec/design.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.",
     "Be honest about limits: tasks.md records what was verified and what was not. Do not claim more than it does.",
-    "Translations (eight UI locales, role briefs in locales/) are machine drafts that no native speaker has reviewed.",
+    "Translations (21 UI locales, 54 documentation-site locales, and role briefs in locales/) are machine drafts that no native speaker has reviewed.",
     "Never put real personal data in examples, tests or fixtures; use synthetic data.",
 ]
 
@@ -33,7 +35,7 @@ SECTIONS = [
     ("Start here", [
         ("README", "README.md", "What the project is and how the folders fit together."),
         ("Install and use", "INSTALL.md", "Prerequisites, running the service and the UI, sending email, the guided tour, the whole-repo check."),
-        ("Root agent guide", "AGENTS.md", "Where to start: the three projects, how work is done here, the gates, easy mistakes."),
+        ("Root agent guide", "AGENTS.md", "Where to start: the five projects, how work is done here, the gates, easy mistakes."),
         ("Demo stack", "compose.yaml", "One command from a fresh clone: PostgreSQL, Redis and the API, sign-in off, synthetic data only."),
         ("Tutorial: run the guided tour", "docs/tutorial-first-tour.md", "Start the web UI on fictional data with no database: sign in, the six tour screens, the display settings."),
         ("Tutorial: first calls to the API", "docs/tutorial-first-api-calls.md", "Start the demo service and use curl to record a contact, record and withdraw consent, run a simulated campaign and verify the audit trail."),
@@ -51,14 +53,17 @@ SECTIONS = [
         ("GitHub Pages site", "spec/github-pages-site.md", "The static documentation site built from these documents and the role briefs: pages, locales and direction, tests, and how it is published."),
     ]),
     ("Specification", [
-        ("Requirements", "spec/requirements.md", "Numbered requirements (CRM-R1 to CRM-R94) with acceptance criteria."),
-        ("Tasks", "spec/tasks.md", "The delivery checklist (CRM-T0 to CRM-T178) with resolutions, verification and stated limits."),
+        ("Requirements", "spec/requirements.md", "Numbered requirements (CRM-R1 to CRM-R116) with acceptance criteria."),
+        ("Tasks", "spec/tasks.md", "The delivery checklist (CRM-T0 to CRM-T421) with resolutions, verification and stated limits."),
         ("Architecture", "spec/architecture.md", "Components and data flow."),
         ("Domain model", "spec/domain-model.md", "Entities and relationships, held as relationship wrappers over upstream URNs."),
-        ("Design decisions", "spec/design.md", "Numbered design decisions (CRM-D1 to CRM-D18)."),
+        ("Design decisions", "spec/design.md", "Numbered design decisions (CRM-D1 to CRM-D30)."),
         ("Authentication and authorisation", "spec/auth.md", "Personas, masking and record-level access."),
         ("Audit", "spec/audit.md", "The audit trail and events."),
-        ("Local-first CI/CD", "spec/local-ci-cd.md", "Proposed: run CI locally first and record the result; options assessed, risks, order."),
+        ("Local-first CI/CD", "spec/local-ci-cd.md", "Run CI locally first and record the result; options assessed, risks, order."),
+        ("Arithmetic specification", "spec/arithmetic/index.md", "Checked arithmetic rules and money/time safety invariants."),
+        ("Rust checked arithmetic", "spec/rust-checked-arithmetic/index.md", "Enforcement rules and repository guard for checked arithmetic in Rust."),
+        ("Licences", "spec/licenses/index.md", "Multi-license SPDX expression (`CC-BY-SA-4.0` and compatible code licences)."),
         ("Sales automation", "spec/sales-automation.md", "Leads, scoring, pipelines, deals, forecasting."),
         ("Marketing automation", "spec/marketing-automation.md", "Consent, segments, campaigns, nurture."),
         ("Service and support", "spec/service-support.md", "Tickets, SLAs, knowledge base."),
@@ -104,6 +109,8 @@ SECTIONS = [
     ]),
     ("Security and compliance", [
         ("Security policy", "SECURITY.md", "Scope, reporting, response targets, severity, disclosure, safe harbour."),
+        ("Post-quantum cryptography", "spec/post-quantum-cryptography/index.md", "Post-quantum cryptography guidance, standards, and language recommendations."),
+        ("Cryptography inventory", "spec/post-quantum-cryptography/inventory.md", "Every TLS hop, cryptographic primitive, and dependency in this repository (CRM-R114)."),
         ("Compliance evidence pack", "spec/compliance/index.md", "Control mapping, DPIA template, runbook; not a certification."),
         ("Operations runbook", "spec/compliance/operations-runbook.md", "Hardening, backup, keys, logging, release verification."),
         ("Penetration test scope", "spec/compliance/penetration-test-scope.md", "Brief for an independent tester (no test has been done)."),
@@ -125,11 +132,13 @@ SECTIONS = [
     ]),
     ("Contributing", [
         ("Contributing", "CONTRIBUTING.md", "How to build, test and propose changes."),
+        ("Code of conduct", "CODE_OF_CONDUCT.md", "Expected conduct for contributors and community spaces."),
         ("Governance", "GOVERNANCE.md", "A single maintainer; how decisions are made."),
         ("Changelog", "CHANGELOG.md", "Repository-level changes."),
         ("News", "NEWS.md", "Dated project updates."),
         ("RFC", "RFC.md", "Questions the project wants answered by people who build or run CRM systems."),
         ("Maintainers", "MAINTAINERS.md", "Who maintains the project."),
+        ("Citation", "CITATION.cff", "Machine-readable citation metadata."),
         ("Licence", "LICENSE.md", "Licence terms."),
     ]),
 ]
@@ -137,11 +146,12 @@ SECTIONS = [
 OPTIONAL = [
     ("Role briefs and translations", "spec/locale/index.md", "Briefs for executives, security, legal and testers, in many locales (unreviewed)."),
     ("Comparisons", "COMPARISONS.md", "How this project relates to other CRM software (a demonstration, not a competitor)."),
-    ("Benchmarks", "BENCHMARKS.md", "No formal benchmarks have been published yet."),
+    ("Benchmarks", "BENCHMARKS.md", "Criterion micro-benchmark and demo stack measurements with recorded conditions."),
 ]
 
 COMMANDS = {
-    "full check": "scripts/ci-check.sh",
+    "full check": "scripts/ci-check.sh all",
+    "fast local smoke check": "scripts/ci-check.sh smoke",
     "service tests (the --ignored ones need DB_URL)": "cd contact-relationship-management-service-with-rust && cargo test --features keycloak && cargo test --features keycloak -- --ignored --test-threads=1",
     "ios app tests (macOS with Xcode)": "scripts/ci-check.sh mobile-swift",
     "android app tests (needs the Android SDK)": "scripts/ci-check.sh mobile-kotlin",
@@ -178,8 +188,12 @@ def data() -> dict:
         "repository": "https://github.com/contact-relationship-management/contact-relationship-management",
         "status": "not ready for production; synthetic data only",
         "stack": {
-            "service": "Rust, Axum, axa, sqlx, PostgreSQL",
+            "service": "Rust, Axum, axa, sqlx, PostgreSQL 19, Redis 8",
+            "matcher": "Pure Rust contact deduplication and record-linkage library",
             "client": "Svelte 5 runes, SvelteKit 3 (SPA mode), Lily Design System",
+            "site": "Static SvelteKit 3, Lily Design System, Schema.org JSON-LD, per-locale search indexes",
+            "mobile_ios": "Swift 6, SwiftUI, Lily Design System for Swift",
+            "mobile_android": "Kotlin, Jetpack Compose, Lily Design System for Kotlin",
         },
         "notes": NOTES,
         "sections": [{"name": n, "links": sec(i)} for n, i in SECTIONS],

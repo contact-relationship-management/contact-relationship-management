@@ -1,6 +1,7 @@
 import { error } from "@sveltejs/kit";
 import type { EntryGenerator, PageServerLoad } from "./$types";
 import { renderMarkdown, source } from "#lib/server/content.js";
+import { pageSchema } from "#lib/server/schema.js";
 import { href } from "#lib/href.js";
 import { PRODUCTION_LOCALES, hasProductionPage } from "#lib/site.js";
 import { readiness, type Readiness } from "#lib/server/readiness.js";
@@ -23,5 +24,6 @@ export const load: PageServerLoad = ({ params }) => {
     items: list,
     after: renderMarkdown(path, after, href).html,
     locale: params.locale,
+    jsonLd: pageSchema({ title: head.title, route: `/${params.locale}/path-to-production/`, locale: params.locale }),
   };
 };

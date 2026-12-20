@@ -1,6 +1,6 @@
 # AI Statement
 
-Version 1.0.0, status is active.
+Version 1.1.0, status is active.
 
 Canonical location is `AI_STATEMENT.md` at the repository root.
 
@@ -52,10 +52,10 @@ change in this repository, whatever tool produced the bytes.
 
 ## 5. Where AI is used, and at what level
 
-The tooling is agentic AI coding assistance (currently Claude Code, by
-Anthropic), operated in sessions the maintainer directs, reviews, and merges.
-No percentage appears in this document: no defensible method exists for
-measuring one.
+The tooling is agentic AI coding assistance (Claude Code by Anthropic, Codex
+by OpenAI, and Antigravity by Google DeepMind), operated in sessions the
+maintainer directs, reviews, and merges. No percentage appears in this
+document: no defensible method exists for measuring one.
 
 | Activity                                              | Level        | Notes                                                                 |
 | ----------------------------------------------------- | ------------ | --------------------------------------------------------------------- |
@@ -77,10 +77,13 @@ inside a tool session is not a decision this project made.
 - Specification authority. The [specification](spec/index.md) is the
   conformance oracle; decisions cite file and section.
 - Automated tests. Unit, request, and database-backed tests in the Rust
-  service; unit and Playwright tests in the Svelte front end.
+  service; unit and criterion/calibration tests in the matcher; unit and
+  Playwright tests (plus axe-core) in the Svelte front end and documentation
+  site; Swift Testing and Kotlin/JVM unit tests in the mobile apps.
 - Static and supply-chain gates. Clippy (pedantic) for Rust, lockfiles for
-  dependencies, and CI on GitHub Actions and Woodpecker
-  (`scripts/ci-check.sh`).
+  dependencies, SHA-pinned GitHub Actions and digest-pinned container images,
+  cryptography inventory checks, secret scanning, and CI on GitHub Actions and
+  Woodpecker (`scripts/ci-check.sh`).
 
 ## 8. Licensing and provenance of AI output
 
@@ -142,6 +145,7 @@ security-sensitive, use the private route in [SECURITY.md](SECURITY.md).
 | Version | Date       | Change       |
 | ------- | ---------- | ------------ |
 | 1.0.0   | 2026-10-10 | First issue. |
+| 1.1.0   | 2026-12-20 | List agentic tools used through 0.4.x (`Claude Code`, `Codex`, `Antigravity`) and note matcher, site, mobile, and supply-chain gates (CRM-T407). |
 
 ## Annex B. Machine-readable summary
 
@@ -149,13 +153,17 @@ The prose above is authoritative where the two could disagree.
 
 ```yaml
 ai-statement:
-  version: 1.0.0
-  last-updated: 2026-10-10
+  version: 1.1.0
+  last-updated: 2026-12-20
   vocabulary: w3c-ai-content-disclosure
   disclosure-default: ai-generated
   tools:
     - name: Claude Code
       provider: Anthropic
+    - name: Codex
+      provider: OpenAI
+    - name: Antigravity
+      provider: Google DeepMind
   processes:
     design: ai-assisted
     implementation: ai-generated

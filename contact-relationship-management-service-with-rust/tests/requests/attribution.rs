@@ -861,3 +861,56 @@ async fn a_deleted_campaign_keeps_its_credit_and_loses_its_name() {
     })
     .await;
 }
+
+/// CRM-T397 (audit finding 4): a touch at close weighs `2^100`, which overflowed `i128` at
+/// `134_217_728` minor units before `apportion` moved to 256-bit arithmetic. Verify the API
+/// returns 200 and exact credit for deals at and well above that threshold.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn time_decay_attribution_handles_deals_above_the_128_bit_weight_product_limit() {
+    request::<App, _, _>(|request, ctx| async move {
+        let segment = request
+            .post("/api/segments")
+            .json(&json!({ "name": "Everyone", "filter": {} }))
+            .await
+            .json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let alpha = campaign!(&request, segment, "Alpha");
+        let buyer_threshold = seed_contact!(&request, "Threshold Buyer").await;
+        let buyer_large = seed_contact!(&request, "Large Deal Buyer").await;
+        let db = contact_relationship_management::db::pool(&ctx);
+        sent(db, &alpha, &buyer_threshold, "sent", 0).await;
+        sent(db, &alpha, &buyer_large, "sent", 0).await;
+
+        let (pipeline, stages) = seed_pipeline!(&request).await;
+        let threshold_minor: i64 = 134_217_728;
+        let large_minor: i64 = 9_007_199_254_740_993;
+        won_deal!(
+            &request,
+            pipeline,
+            stages,
+            json!({ "name": "Threshold", "amount_minor": threshold_minor, "currency": "USD",
+                    "primary_contact_pid": buyer_threshold })
+        );
+        won_deal!(
+            &request,
+            pipeline,
+            stages,
+            json!({ "name": "Large", "amount_minor": large_minor, "currency": "GBP",
+                    "primary_contact_pid": buyer_large })
+        );
+
+        let response = request
+            .get("/api/attribution?model=time_decay&touches=sent")
+            .await;
+        response.assert_status_ok();
+        let report: Value = response.json();
+        assert_eq!(report["model"], "time_decay", "{report}");
+        assert_eq!(earned(&report, "Alpha", "USD"), threshold_minor, "{report}");
+        assert_eq!(earned(&report, "Alpha", "GBP"), large_minor, "{report}");
+    })
+    .await;
+}

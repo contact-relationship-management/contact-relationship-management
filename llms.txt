@@ -1,18 +1,18 @@
 # Contact Relationship Management
 
-> A contact relationship management (CRM) system: sales automation, marketing automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx, PostgreSQL) and a Svelte 5 / SvelteKit 3 browser client built on the Lily Design System, specified in spec/. Not ready for production: synthetic data only, no real email is sent by default, no accreditation or certification is claimed.
+> A contact relationship management (CRM) system: sales automation, marketing automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx, PostgreSQL 19, Redis 8), a pure Rust domain crate and contact matcher library, a Svelte 5 / SvelteKit 3 browser client built on the Lily Design System, and iOS (SwiftUI) and Android (Jetpack Compose) mobile apps, specified in spec/. Not ready for production: synthetic data only, no real email is sent by default, no accreditation or certification is claimed.
 
 - The specification in spec/ is the single source of truth; code and docs follow it.
-- Requirements are CRM-R<n> (spec/requirements.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.
+- Requirements are CRM-R<n> (spec/requirements.md); design decisions are CRM-D<n> (spec/design.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.
 - Be honest about limits: tasks.md records what was verified and what was not. Do not claim more than it does.
-- Translations (eight UI locales, role briefs in locales/) are machine drafts that no native speaker has reviewed.
+- Translations (21 UI locales, 54 documentation-site locales, and role briefs in locales/) are machine drafts that no native speaker has reviewed.
 - Never put real personal data in examples, tests or fixtures; use synthetic data.
 
 ## Start here
 
 - [README](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/README.md): What the project is and how the folders fit together.
 - [Install and use](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/INSTALL.md): Prerequisites, running the service and the UI, sending email, the guided tour, the whole-repo check.
-- [Root agent guide](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/AGENTS.md): Where to start: the three projects, how work is done here, the gates, easy mistakes.
+- [Root agent guide](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/AGENTS.md): Where to start: the five projects, how work is done here, the gates, easy mistakes.
 - [Demo stack](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/compose.yaml): One command from a fresh clone: PostgreSQL, Redis and the API, sign-in off, synthetic data only.
 - [Tutorial: run the guided tour](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/tutorial-first-tour.md): Start the web UI on fictional data with no database: sign in, the six tour screens, the display settings.
 - [Tutorial: first calls to the API](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/docs/tutorial-first-api-calls.md): Start the demo service and use curl to record a contact, record and withdraw consent, run a simulated campaign and verify the audit trail.
@@ -31,14 +31,17 @@
 
 ## Specification
 
-- [Requirements](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/requirements.md): Numbered requirements (CRM-R1 to CRM-R94) with acceptance criteria.
-- [Tasks](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/tasks.md): The delivery checklist (CRM-T0 to CRM-T178) with resolutions, verification and stated limits.
+- [Requirements](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/requirements.md): Numbered requirements (CRM-R1 to CRM-R116) with acceptance criteria.
+- [Tasks](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/tasks.md): The delivery checklist (CRM-T0 to CRM-T421) with resolutions, verification and stated limits.
 - [Architecture](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/architecture.md): Components and data flow.
 - [Domain model](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/domain-model.md): Entities and relationships, held as relationship wrappers over upstream URNs.
-- [Design decisions](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/design.md): Numbered design decisions (CRM-D1 to CRM-D18).
+- [Design decisions](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/design.md): Numbered design decisions (CRM-D1 to CRM-D30).
 - [Authentication and authorisation](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/auth.md): Personas, masking and record-level access.
 - [Audit](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/audit.md): The audit trail and events.
-- [Local-first CI/CD](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/local-ci-cd.md): Proposed: run CI locally first and record the result; options assessed, risks, order.
+- [Local-first CI/CD](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/local-ci-cd.md): Run CI locally first and record the result; options assessed, risks, order.
+- [Arithmetic specification](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/arithmetic/index.md): Checked arithmetic rules and money/time safety invariants.
+- [Rust checked arithmetic](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/rust-checked-arithmetic/index.md): Enforcement rules and repository guard for checked arithmetic in Rust.
+- [Licences](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/licenses/index.md): Multi-license SPDX expression (`CC-BY-SA-4.0` and compatible code licences).
 - [Sales automation](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/sales-automation.md): Leads, scoring, pipelines, deals, forecasting.
 - [Marketing automation](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/marketing-automation.md): Consent, segments, campaigns, nurture.
 - [Service and support](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/service-support.md): Tickets, SLAs, knowledge base.
@@ -89,6 +92,8 @@
 ## Security and compliance
 
 - [Security policy](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/SECURITY.md): Scope, reporting, response targets, severity, disclosure, safe harbour.
+- [Post-quantum cryptography](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/post-quantum-cryptography/index.md): Post-quantum cryptography guidance, standards, and language recommendations.
+- [Cryptography inventory](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/post-quantum-cryptography/inventory.md): Every TLS hop, cryptographic primitive, and dependency in this repository (CRM-R114).
 - [Compliance evidence pack](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/compliance/index.md): Control mapping, DPIA template, runbook; not a certification.
 - [Operations runbook](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/compliance/operations-runbook.md): Hardening, backup, keys, logging, release verification.
 - [Penetration test scope](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/compliance/penetration-test-scope.md): Brief for an independent tester (no test has been done).
@@ -111,22 +116,25 @@
 ## Contributing
 
 - [Contributing](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CONTRIBUTING.md): How to build, test and propose changes.
+- [Code of conduct](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CODE_OF_CONDUCT.md): Expected conduct for contributors and community spaces.
 - [Governance](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/GOVERNANCE.md): A single maintainer; how decisions are made.
 - [Changelog](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CHANGELOG.md): Repository-level changes.
 - [News](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/NEWS.md): Dated project updates.
 - [RFC](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/RFC.md): Questions the project wants answered by people who build or run CRM systems.
 - [Maintainers](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/MAINTAINERS.md): Who maintains the project.
+- [Citation](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CITATION.cff): Machine-readable citation metadata.
 - [Licence](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/LICENSE.md): Licence terms.
 
 ## Optional
 
 - [Role briefs and translations](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/locale/index.md): Briefs for executives, security, legal and testers, in many locales (unreviewed).
 - [Comparisons](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/COMPARISONS.md): How this project relates to other CRM software (a demonstration, not a competitor).
-- [Benchmarks](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/BENCHMARKS.md): No formal benchmarks have been published yet.
+- [Benchmarks](https://github.com/contact-relationship-management/contact-relationship-management/blob/main/BENCHMARKS.md): Criterion micro-benchmark and demo stack measurements with recorded conditions.
 
 ## Commands
 
-- full check: `scripts/ci-check.sh`
+- full check: `scripts/ci-check.sh all`
+- fast local smoke check: `scripts/ci-check.sh smoke`
 - service tests (the --ignored ones need DB_URL): `cd contact-relationship-management-service-with-rust && cargo test --features keycloak && cargo test --features keycloak -- --ignored --test-threads=1`
 - ios app tests (macOS with Xcode): `scripts/ci-check.sh mobile-swift`
 - android app tests (needs the Android SDK): `scripts/ci-check.sh mobile-kotlin`

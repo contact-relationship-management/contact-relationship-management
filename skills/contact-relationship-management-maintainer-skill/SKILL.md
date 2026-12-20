@@ -37,9 +37,11 @@ The kache wrapper can fail clippy under load, so push with `RUSTC_WRAPPER` unset
 ## Gates
 
 `scripts/ci-check.sh <stage>` is the single entry point (GitHub Actions and Woodpecker run the same commands).
-Stages: `fmt clippy test test-db front-end e2e site scripts lint pins secrets mutants bench supply-chain semver api-types
-coverage mobile-swift mobile-kotlin`. `all` skips `mutants`, `bench` and the mobile stages; `pre-push` is the fast set
-(it includes the site content check). A CI step that checks anything outside the script fails `pins`.
+Stages: `fmt clippy test test-db front-end e2e site scripts lint pins secrets mutants mutants-diff bench supply-chain
+semver api-types coverage mobile-swift mobile-kotlin smoke changed`. `all` skips `mutants`, `mutants-diff`, `bench`,
+`smoke`, `changed` and the mobile stages; `pre-push` defaults to `smoke` (set
+`CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=smoke|full` and deduplicates verified slices per commit in
+`<git common dir>/ci-gate.stamp`). A CI step that checks anything outside the script fails `pins`.
 
 ```bash
 scripts/ci-check.sh fmt && scripts/ci-check.sh clippy && scripts/ci-check.sh test

@@ -13,8 +13,8 @@ apps. The specification in `spec/` is the source of truth.
 
 - **Not ready for production.** Use synthetic data only. No accreditation or certification is claimed (`spec/regulatory.md`).
 - Do not put real personal data in examples, tests or fixtures.
-- Translations (eight UI locales, the role briefs in `locales/`) are machine drafts that no native speaker has reviewed.
-  Never describe them as reviewed.
+- Translations (21 UI locales, 54 documentation-site locales, and role briefs in `locales/`) are machine drafts that no
+  native speaker has reviewed. Never describe them as reviewed.
 - A contact is a person-service record: the CRM stores a `person:<uuid>` reference, never a copy of a name or address.
 - Consent comes first: nothing is sent to a contact without recorded consent, and a bridge never grants it.
 

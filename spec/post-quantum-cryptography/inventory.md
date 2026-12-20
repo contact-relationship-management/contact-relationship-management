@@ -10,7 +10,7 @@ repository, or the **deployer**.
 | Hop | Library | Hybrid `X25519MLKEM768` | At risk | Owner |
 | --- | --- | --- | --- | --- |
 | Browser or app to the UI or API | the deployer's TLS proxy; the service and UI listen in plain HTTP | not set by this repository | until the proxy offers it | deployer |
-| UI server to the API and identity provider | Node.js 24.14.0 with OpenSSL 3.5.5 in the UI image; no curve is set in code | agreed by the UI image's Node `fetch` with a local server (2026-12-05) | no, over TLS to a peer that has it | maintainer (image), deployer (TLS) |
+| UI server to the API and identity provider | Node.js 26 (`distroless/nodejs26-debian13`, CRM-T402; previously Node.js 24.14.0 / OpenSSL 3.5.5); no curve is set in code | agreed by the earlier UI image's Node `fetch` with a local server (2026-12-05); not re-captured on Node 26 | no, over TLS to a peer that has it | maintainer (image), deployer (TLS) |
 | Service to HTTP peers: person, organization and worker services, bridges, webhooks, mail provider APIs, token key set, Keycloak | `reqwest` on `rustls` and `aws-lc-rs` (CRM-R112) | offered first | only if the peer lacks it | maintainer, peer |
 | Service to SMTP | `lettre` on the same provider | offered first | only if the peer lacks it or has no TLS 1.3 | maintainer, peer |
 | Service to Redis (`rediss://`) | `redis` on the same provider | offered first | only if the peer lacks it | maintainer, deployer |
@@ -18,14 +18,15 @@ repository, or the **deployer**.
 | iOS and Android apps to the service | `URLSession`, `HttpURLConnection`; nothing is pinned | whatever the operating system does; not established | depends on the device | platform, deployer |
 | Administration: SSH, VPN, backups in transit | the deployer's | not set by this repository | possibly | deployer |
 
-**The database hop.** Since `axa` 0.25 (2026-12-06) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
+**The database hop.** Since `axa` 0.25 (2026-12-06; now `axa` 0.27.0) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
 `DB_URL`, and the server needs `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 or later (19 here) with OpenSSL 3.5
 or later; its default does not offer the hybrid. The compose files here run the database without TLS and are for
 synthetic data.
 
-`ring` stays in the dependency tree (through `authentication-verifier`, `axum-keycloak-auth`, `rusty_paseto` and
-`jsonwebtoken` 9), so it is not banned in `deny.toml`. The binary installs `aws-lc-rs` before any of them can install
-`ring`.
+`ring` stays in the dependency tree only through `jsonwebtoken` 9.3.1 (`authentication-verifier`, `axum-keycloak-auth`)
+and `rusty_paseto` 0.10.1 (`authentication-verifier`); `rustls`, `sqlx-core`, `reqwest`, `lettre` and `redis` no longer
+pull it in (verified 2026-12-20). Because `ring` remains in the lockfile, it is not banned in `deny.toml`. The binary
+installs `aws-lc-rs` explicitly before any other crate can install `ring`.
 
 ## Data at rest, signatures and tokens
 
@@ -115,4 +116,4 @@ manifests, development dependencies or transitive dependencies.
   was seen once from the built binary to a local `openssl s_server` 4.1.0 (the token key-set fetch, 2026-12-04). SMTP and
   Redis over TLS were not captured.
 - No CycloneDX CBOM. No data-protection assessment. The dates that bind a deployer's country or sector were not checked.
-- Nothing was measured from an iOS or Android device, and the UI image was only asked for its Node and OpenSSL versions.
+- Nothing was measured from an iOS or Android device. The UI image handshake was captured on the earlier Node.js 24.14.0 image (2026-12-05), not yet re-captured on the Node.js 26 image.

@@ -158,7 +158,7 @@ for path in ${paths[@]+"${paths[@]}"}; do
       ;;
     locales/* | README.md | COMPARISONS.md | INSTALL.md | \
     docs/tutorial-first-tour.md | docs/tutorial-family-bridges.md | docs/tutorial-first-api-calls.md | \
-    spec/index.md | spec/locale/index.md | docs/compare/*)
+    docs/faq/index.md | spec/index.md | spec/locale/index.md | docs/compare/*)
       l_site=true
       l_docs=true
       ;;

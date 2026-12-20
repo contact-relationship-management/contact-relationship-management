@@ -6,8 +6,8 @@ subproject. Read this **before** opening a PR.
 ## What this project is
 
 A **back-end JSON API**, written in Rust on [Axum](https://docs.rs/axum) and
-[axa](https://crates.io/crates/axa) (PostgreSQL through sqlx and SeaORM, moving to
-sqlx under CRM-D24), for contact relationship management:
+[axa](https://crates.io/crates/axa) (PostgreSQL through sqlx, CRM-D24; SeaORM
+was removed in CRM-T232), for contact relationship management:
 contacts and accounts with relationship timelines, leads with
 rule-based scoring, deal pipelines (Kanban) and stage-weighted
 forecasting, email campaigns / segments / nurture sequences with
@@ -64,8 +64,10 @@ cross-cutting spec's [scope boundary](../spec/scope.md).
 5. **Money discipline.** Minor units (`i64`) + ISO-4217; overflow
    refused; mixed currencies report per-currency lines, never a
    silent sum. No floats.
-6. **Known family gotchas.** `axa::schema::create_table` pluralizes table
-   names (use already-plural names / explicit SQL);
+6. **Known family gotchas.** Checked `sqlx::query!` statements validate
+   against `.sqlx/` offline (`cargo sqlx prepare` regenerates the cache from
+   a migrated PostgreSQL 19 database, and dynamic SQL requires
+   `sqlx::AssertSqlSafe`);
    `ModelError::EntityNotFound` is NOT mapped to 404 (return
    `Error::NotFound` at `find_by_pid` call sites); the integration
    tests are one binary, `tests/main.rs` (CRM-T263), so a test that

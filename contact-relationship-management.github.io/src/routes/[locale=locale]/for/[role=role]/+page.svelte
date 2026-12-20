@@ -13,6 +13,8 @@
   {#each data.alternates as a (a.locale)}
     <link rel="alternate" hreflang={langTag(a.locale)} href={href(`/${a.locale}/for/${a.slug}/`)} />
   {/each}
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+  {@html data.jsonLd}
 </svelte:head>
 
 <p class="up"><a href={href(`/${data.locale}/for/`)}>{t(data.locale, "allBriefs")}</a></p>

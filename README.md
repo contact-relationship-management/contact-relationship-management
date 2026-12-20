@@ -29,7 +29,8 @@ support, and analytics.
   <https://contact-relationship-management.github.io/>.
 - [docs](docs/) — tutorials and reference material:
   [the family bridges](docs/tutorial-family-bridges.md) (the project portfolio
-  and worker services, signed WPM events, the employment check), and the NHS
+  and worker services, signed WPM events, the employment check),
+  [frequently asked questions](docs/faq/index.md), and the NHS
   [DTAC 2.0](docs/united-kingdom/national-health-service/digital-technology-assessment-criteria/2.0/index.md)
   notes.
 
@@ -50,9 +51,10 @@ there with `curl`.
 ## GitHub Pages site
 
 [contact-relationship-management.github.io/](contact-relationship-management.github.io/README.md)
-is a static site of this README, INSTALL, the family-bridges tutorial, the
+is a static site of this README, INSTALL, the FAQ, the family-bridges tutorial, the
 specification index, the locale status and the role briefs in all 54 locales
-(Arabic right to left), with a landing page, a tutorial and comparison pages,
+(Arabic and Urdu right to left), with a landing page, tutorials, Schema.org
+JSON-LD entity/FAQ markup, per-locale search indexes, and comparison pages,
 published at <https://contact-relationship-management.github.io/>. It is built and tested here
 (`scripts/ci-check.sh site`) and exported to the read-only repository
 `contact-relationship-management/contact-relationship-management.github.io`,
@@ -87,7 +89,7 @@ Walk-through: [docs/tutorial-family-bridges.md](docs/tutorial-family-bridges.md)
 [INSTALL](INSTALL.md) · [CONTRIBUTING](CONTRIBUTING.md) · [RFC](RFC.md) ·
 [NEWS](NEWS.md) · [CHANGELOG](CHANGELOG.md) · [COMPARISONS](COMPARISONS.md) ·
 [BENCHMARKS](BENCHMARKS.md) · [GOVERNANCE](GOVERNANCE.md) ·
-[MAINTAINERS](MAINTAINERS.md) · [SECURITY](SECURITY.md) ·
+[MAINTAINERS](MAINTAINERS.md) · [SECURITY](SECURITY.md) · [post-quantum cryptography](spec/post-quantum-cryptography/index.md) ·
 [AI_STATEMENT](AI_STATEMENT.md) · [CITATION.cff](CITATION.cff) ·
 [LICENSE](LICENSE.md)
 

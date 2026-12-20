@@ -1,17 +1,21 @@
 {
   "name": "Contact Relationship Management",
-  "summary": "A contact relationship management (CRM) system: sales automation, marketing automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx, PostgreSQL) and a Svelte 5 / SvelteKit 3 browser client built on the Lily Design System, specified in spec/. Not ready for production: synthetic data only, no real email is sent by default, no accreditation or certification is claimed.",
+  "summary": "A contact relationship management (CRM) system: sales automation, marketing automation, customer support and analytics. A Rust JSON API (Axum, axa, sqlx, PostgreSQL 19, Redis 8), a pure Rust domain crate and contact matcher library, a Svelte 5 / SvelteKit 3 browser client built on the Lily Design System, and iOS (SwiftUI) and Android (Jetpack Compose) mobile apps, specified in spec/. Not ready for production: synthetic data only, no real email is sent by default, no accreditation or certification is claimed.",
   "repository": "https://github.com/contact-relationship-management/contact-relationship-management",
   "status": "not ready for production; synthetic data only",
   "stack": {
-    "service": "Rust, Axum, axa, sqlx, PostgreSQL",
-    "client": "Svelte 5 runes, SvelteKit 3 (SPA mode), Lily Design System"
+    "service": "Rust, Axum, axa, sqlx, PostgreSQL 19, Redis 8",
+    "matcher": "Pure Rust contact deduplication and record-linkage library",
+    "client": "Svelte 5 runes, SvelteKit 3 (SPA mode), Lily Design System",
+    "site": "Static SvelteKit 3, Lily Design System, Schema.org JSON-LD, per-locale search indexes",
+    "mobile_ios": "Swift 6, SwiftUI, Lily Design System for Swift",
+    "mobile_android": "Kotlin, Jetpack Compose, Lily Design System for Kotlin"
   },
   "notes": [
     "The specification in spec/ is the single source of truth; code and docs follow it.",
-    "Requirements are CRM-R<n> (spec/requirements.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.",
+    "Requirements are CRM-R<n> (spec/requirements.md); design decisions are CRM-D<n> (spec/design.md); tasks are CRM-T<n> (spec/tasks.md). Every task traces to a requirement.",
     "Be honest about limits: tasks.md records what was verified and what was not. Do not claim more than it does.",
-    "Translations (eight UI locales, role briefs in locales/) are machine drafts that no native speaker has reviewed.",
+    "Translations (21 UI locales, 54 documentation-site locales, and role briefs in locales/) are machine drafts that no native speaker has reviewed.",
     "Never put real personal data in examples, tests or fixtures; use synthetic data."
   ],
   "sections": [
@@ -34,7 +38,7 @@
           "title": "Root agent guide",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/AGENTS.md",
           "path": "AGENTS.md",
-          "description": "Where to start: the three projects, how work is done here, the gates, easy mistakes."
+          "description": "Where to start: the five projects, how work is done here, the gates, easy mistakes."
         },
         {
           "title": "Demo stack",
@@ -135,13 +139,13 @@
           "title": "Requirements",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/requirements.md",
           "path": "spec/requirements.md",
-          "description": "Numbered requirements (CRM-R1 to CRM-R94) with acceptance criteria."
+          "description": "Numbered requirements (CRM-R1 to CRM-R116) with acceptance criteria."
         },
         {
           "title": "Tasks",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/tasks.md",
           "path": "spec/tasks.md",
-          "description": "The delivery checklist (CRM-T0 to CRM-T178) with resolutions, verification and stated limits."
+          "description": "The delivery checklist (CRM-T0 to CRM-T421) with resolutions, verification and stated limits."
         },
         {
           "title": "Architecture",
@@ -159,7 +163,7 @@
           "title": "Design decisions",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/design.md",
           "path": "spec/design.md",
-          "description": "Numbered design decisions (CRM-D1 to CRM-D18)."
+          "description": "Numbered design decisions (CRM-D1 to CRM-D30)."
         },
         {
           "title": "Authentication and authorisation",
@@ -177,7 +181,25 @@
           "title": "Local-first CI/CD",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/local-ci-cd.md",
           "path": "spec/local-ci-cd.md",
-          "description": "Proposed: run CI locally first and record the result; options assessed, risks, order."
+          "description": "Run CI locally first and record the result; options assessed, risks, order."
+        },
+        {
+          "title": "Arithmetic specification",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/arithmetic/index.md",
+          "path": "spec/arithmetic/index.md",
+          "description": "Checked arithmetic rules and money/time safety invariants."
+        },
+        {
+          "title": "Rust checked arithmetic",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/rust-checked-arithmetic/index.md",
+          "path": "spec/rust-checked-arithmetic/index.md",
+          "description": "Enforcement rules and repository guard for checked arithmetic in Rust."
+        },
+        {
+          "title": "Licences",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/licenses/index.md",
+          "path": "spec/licenses/index.md",
+          "description": "Multi-license SPDX expression (`CC-BY-SA-4.0` and compatible code licences)."
         },
         {
           "title": "Sales automation",
@@ -415,6 +437,18 @@
           "description": "Scope, reporting, response targets, severity, disclosure, safe harbour."
         },
         {
+          "title": "Post-quantum cryptography",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/post-quantum-cryptography/index.md",
+          "path": "spec/post-quantum-cryptography/index.md",
+          "description": "Post-quantum cryptography guidance, standards, and language recommendations."
+        },
+        {
+          "title": "Cryptography inventory",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/post-quantum-cryptography/inventory.md",
+          "path": "spec/post-quantum-cryptography/inventory.md",
+          "description": "Every TLS hop, cryptographic primitive, and dependency in this repository (CRM-R114)."
+        },
+        {
           "title": "Compliance evidence pack",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/compliance/index.md",
           "path": "spec/compliance/index.md",
@@ -534,6 +568,12 @@
           "description": "How to build, test and propose changes."
         },
         {
+          "title": "Code of conduct",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CODE_OF_CONDUCT.md",
+          "path": "CODE_OF_CONDUCT.md",
+          "description": "Expected conduct for contributors and community spaces."
+        },
+        {
           "title": "Governance",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/GOVERNANCE.md",
           "path": "GOVERNANCE.md",
@@ -564,6 +604,12 @@
           "description": "Who maintains the project."
         },
         {
+          "title": "Citation",
+          "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/CITATION.cff",
+          "path": "CITATION.cff",
+          "description": "Machine-readable citation metadata."
+        },
+        {
           "title": "Licence",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/LICENSE.md",
           "path": "LICENSE.md",
@@ -589,11 +635,12 @@
       "title": "Benchmarks",
       "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/BENCHMARKS.md",
       "path": "BENCHMARKS.md",
-      "description": "No formal benchmarks have been published yet."
+      "description": "Criterion micro-benchmark and demo stack measurements with recorded conditions."
     }
   ],
   "commands": {
-    "full check": "scripts/ci-check.sh",
+    "full check": "scripts/ci-check.sh all",
+    "fast local smoke check": "scripts/ci-check.sh smoke",
     "service tests (the --ignored ones need DB_URL)": "cd contact-relationship-management-service-with-rust && cargo test --features keycloak && cargo test --features keycloak -- --ignored --test-threads=1",
     "ios app tests (macOS with Xcode)": "scripts/ci-check.sh mobile-swift",
     "android app tests (needs the Android SDK)": "scripts/ci-check.sh mobile-kotlin",

@@ -16,7 +16,11 @@
   });
 </script>
 
-<svelte:head><title>{t(data.locale, "nav.briefs")} ({data.locale}) · {t(data.locale, "brand")}</title></svelte:head>
+<svelte:head>
+  <title>{t(data.locale, "nav.briefs")} ({data.locale}) · {t(data.locale, "brand")}</title>
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+  {@html data.jsonLd}
+</svelte:head>
 
 <h1>{t(data.locale, "nav.briefs")}</h1>
 <p class="lede">{t(data.locale, "locale")} {endonym} (<code>{data.locale}</code>)</p>

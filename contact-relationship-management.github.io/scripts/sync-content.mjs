@@ -29,6 +29,7 @@ const DOCS = [
   "docs/tutorial-first-tour.md",
   "docs/tutorial-first-api-calls.md",
   "docs/tutorial-family-bridges.md",
+  "docs/faq/index.md",
   "spec/index.md",
   "spec/locale/index.md",
   "docs/privacy-notice.md",

@@ -2,6 +2,7 @@ import { error } from "@sveltejs/kit";
 import type { EntryGenerator, PageServerLoad } from "./$types";
 import { BRIEFS, BRIEF_LOCALES, briefAt, peerIn } from "#lib/site.js";
 import { render } from "#lib/server/content.js";
+import { pageSchema } from "#lib/server/schema.js";
 import { href } from "#lib/href.js";
 
 export const entries: EntryGenerator = () => BRIEFS.map((b) => ({ locale: b.locale, role: b.slug }));
@@ -17,5 +18,13 @@ export const load: PageServerLoad = ({ params }) => {
     const peer = peerIn(l, brief.peer);
     return peer ? [{ locale: l, slug: peer.slug }] : [];
   });
-  return { title, html, path, locale: brief.locale, role: brief.slug, alternates };
+  return {
+    title,
+    html,
+    path,
+    locale: brief.locale,
+    role: brief.slug,
+    alternates,
+    jsonLd: pageSchema({ title, route: `/${brief.locale}/for/${brief.slug}/`, locale: brief.locale }),
+  };
 };

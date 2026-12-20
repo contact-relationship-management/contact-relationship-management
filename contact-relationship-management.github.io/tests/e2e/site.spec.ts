@@ -584,3 +584,75 @@ test("a locale's footer links to the notice in that locale, and the language but
   await expect(page).toHaveURL(/\/ar-001\/privacy\/$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 });
+
+test("home pages and /faq/ emit valid Schema.org JSON-LD with zero CSP violations", async ({ page }) => {
+  const csp: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) csp.push(m.text());
+  });
+
+  for (const route of ["/", "/ar-001/"]) {
+    await open(page, route, "light");
+    const raw = await page.locator('head script[type="application/ld+json"]').textContent();
+    expect(raw, route).toBeTruthy();
+    const ld = JSON.parse(raw!) as { "@context": string; "@graph": Array<Record<string, unknown>> };
+    expect(ld["@context"]).toBe("https://schema.org");
+    const types = ld["@graph"].flatMap((node) =>
+      Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]],
+    );
+    expect(types).toContain("SoftwareApplication");
+    expect(types).toContain("WebSite");
+  }
+
+  await open(page, "/faq/", "light");
+  const faqRaw = await page.locator('head script[type="application/ld+json"]').textContent();
+  expect(faqRaw).toBeTruthy();
+  const faq = JSON.parse(faqRaw!) as {
+    "@context": string;
+    "@type": string;
+    mainEntity: Array<{ "@type": string; name: string; acceptedAnswer: { "@type": string; text: string } }>;
+  };
+  expect(faq["@context"]).toBe("https://schema.org");
+  expect(faq["@type"]).toBe("FAQPage");
+  const headings = (await page.locator("article h3").allTextContents()).map((s) => s.trim());
+  expect(faq.mainEntity.length).toBeGreaterThan(5);
+  expect(faq.mainEntity.map((q) => q.name)).toEqual(headings);
+  for (const q of faq.mainEntity) {
+    expect(q["@type"]).toBe("Question");
+    expect(q.acceptedAnswer["@type"]).toBe("Answer");
+    expect(q.acceptedAnswer.text.length).toBeGreaterThan(10);
+  }
+  expect(csp).toEqual([]);
+});
+
+test("search indexes are split per locale and locale search uses the locale's own UI chrome", async ({
+  request,
+  page,
+}) => {
+  const rootRes = await request.get("/search-index.json");
+  expect(rootRes.status()).toBe(200);
+  const rootBuf = await rootRes.body();
+  expect(rootBuf.byteLength, "root search index stays small").toBeLessThan(400 * 1024);
+  const rootEntries = JSON.parse(rootBuf.toString("utf8")) as Array<{ locale: string | null; route: string }>;
+  expect(rootEntries.length).toBeGreaterThan(5);
+  expect(rootEntries.every((e) => e.locale === null)).toBe(true);
+  expect(rootEntries.some((e) => e.route === "/faq/")).toBe(true);
+
+  for (const locale of ["ar-001", "cy-gb"]) {
+    const res = await request.get(`/${locale}/search-index.json`);
+    expect(res.status(), locale).toBe(200);
+    const buf = await res.body();
+    expect(buf.byteLength, `${locale} search index stays small`).toBeLessThan(150 * 1024);
+    const entries = JSON.parse(buf.toString("utf8")) as Array<{ locale: string | null }>;
+    expect(entries.length).toBeGreaterThan(10);
+    expect(entries.every((e) => e.locale === locale)).toBe(true);
+  }
+
+  await open(page, "/cy-gb/for/", "light");
+  await page.getByRole("button", { name: TABLES.cy!.search, exact: true }).first().click();
+  await page.getByRole("searchbox", { name: TABLES.cy!["search.input"] }).fill("risg");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/cy-gb\/search\/\?risg$/);
+  await expect(page.locator("h1")).toContainText(TABLES.cy!.search);
+  await expect(page.locator(".results a").first()).toHaveAttribute("href", /\/cy-gb\/for\//);
+});
