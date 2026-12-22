@@ -45,6 +45,15 @@ class MessagesTest {
         assertEquals(Message(R.string.error_unauthorized, listOf("expired")), Messages.error(ApiException.Unauthorized("expired"), signInConfigured = true))
     }
 
+    /** The user lands on the Server tab, so that is where the reason has to be. */
+    @Test fun aRefusalSaysWhyOnTheServerTab() {
+        val expired = ApiException.Unauthorized("expired")
+        assertEquals(Message(R.string.error_unauthorized, listOf("expired")), Messages.backToSignIn(expired, signInConfigured = true))
+        assertEquals(Message(R.string.error_sign_in_not_set), Messages.backToSignIn(expired, signInConfigured = false))
+        assertNull(Messages.backToSignIn(ApiException.Http(403, "not your contact"), signInConfigured = true))
+        assertNull(Messages.backToSignIn(ApiException.Network(IOException("refused")), signInConfigured = true))
+    }
+
     @Test fun theServiceWordsAreKept() {
         assertEquals(Message(R.string.error_http, listOf("not your contact")), Messages.error(ApiException.Http(403, "not your contact")))
         assertEquals(R.string.error_unauthorized, Messages.error(ApiException.Unauthorized("expired")).id)

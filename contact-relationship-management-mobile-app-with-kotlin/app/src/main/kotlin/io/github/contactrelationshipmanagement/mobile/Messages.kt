@@ -62,6 +62,10 @@ object Messages {
         is ApiException.Unreadable -> Message(R.string.error_unreadable)
     }
 
+    /** What the Server tab says when a request sent the user back to it to sign in (MOB-9); null for any other failure. */
+    fun backToSignIn(error: ApiException, signInConfigured: Boolean): Message? =
+        if (error is ApiException.Unauthorized) error(error, signInConfigured) else null
+
     @StringRes fun kind(kind: String): Int? = when (kind) {
         "call" -> R.string.kind_call
         "email" -> R.string.kind_email

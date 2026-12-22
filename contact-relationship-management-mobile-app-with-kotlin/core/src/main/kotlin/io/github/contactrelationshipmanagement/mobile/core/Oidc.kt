@@ -53,6 +53,9 @@ public data class OidcSettings(val issuer: ServerUrl, val clientId: String) {
 public data class AuthorizationRequest(val url: String, val state: String, val verifier: String)
 
 public object Oidc {
+    /** By name: the `Charset` forms of `URLEncoder` and `URLDecoder` came with API 33, and are missing before it. */
+    private const val UTF_8 = "UTF-8"
+
     public const val REDIRECT_URI: String = "io.github.contactrelationshipmanagement.mobile:/oauth/callback"
     public const val SCOPE: String = "openid"
 
@@ -143,7 +146,7 @@ public object Oidc {
     internal fun form(vararg pairs: Pair<String, String>): String =
         pairs.joinToString("&") { (k, v) -> "${encode(k)}=${encode(v)}" }
 
-    private fun encode(text: String): String = URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20")
+    private fun encode(text: String): String = URLEncoder.encode(text, UTF_8).replace("+", "%20")
 
     private fun parseQuery(query: String?): Map<String, String> {
         if (query.isNullOrEmpty()) return emptyMap()
@@ -151,7 +154,7 @@ public object Oidc {
             query.split("&").filter { it.isNotEmpty() }.associate { part ->
                 val key = part.substringBefore("=")
                 val value = if ('=' in part) part.substringAfter("=") else ""
-                URLDecoder.decode(key, StandardCharsets.UTF_8) to URLDecoder.decode(value, StandardCharsets.UTF_8)
+                URLDecoder.decode(key, UTF_8) to URLDecoder.decode(value, UTF_8)
             }
         } catch (_: IllegalArgumentException) {
             emptyMap()
