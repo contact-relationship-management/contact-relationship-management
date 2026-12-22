@@ -601,11 +601,10 @@ async fn the_confirmation_mail_is_in_the_language_of_the_request_that_asked_for_
         let sent = recorder.sent();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].subject, "Veuillez confirmer votre abonnement");
-        assert!(
-            sent[0].text.starts_with("Bonjour Marie Curie,"),
-            "{}",
-            sent[0].text
-        );
+        // Nothing the visitor typed is in it but the address it goes to (CRM-R31).
+        assert!(sent[0].text.starts_with("Bonjour,\n"), "{}", sent[0].text);
+        assert!(!sent[0].text.contains("Curie"), "{}", sent[0].text);
+        assert_eq!(sent[0].to_name, "");
         assert!(sent[0].text.contains("La lettre d"), "{}", sent[0].text);
         let confirm = path_of(&sent[0].text);
         assert!(confirm.ends_with("?lang=fr"), "{confirm}");

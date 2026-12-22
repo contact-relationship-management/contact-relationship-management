@@ -323,7 +323,7 @@ async fn accept(
         && !confirmation_sent_lately(&mut txn, contact.pid, &form.purpose).await?;
     let submission = record_submission(&mut txn, form, contact.pid, lead_pid, ask).await?;
     txn.commit().await?;
-    if ask && !send_confirmation(pool, form, &contact, (name, email), text).await {
+    if ask && !send_confirmation(pool, form, &contact, email, text).await {
         clear_sent_mark(pool, submission).await;
     }
     Ok(())
@@ -468,13 +468,13 @@ async fn clear_sent_mark(pool: &PgPool, submission: Uuid) {
 
 /// Send the confirmation to the address in the request, in `text`'s language, with a link that
 /// opens the confirmation page in the same language (`?lang=`; CRM-T180). It is not marketing
-/// and carries no unsubscribe link. Returns whether it went out; a failure is logged and not
-/// shown.
+/// and carries no unsubscribe link, nor the name on the form: whoever filled it in may not be the
+/// person at that address (CRM-R31). Returns whether it went out; a failure is logged and not shown.
 async fn send_confirmation(
     pool: &PgPool,
     form: &WebForm,
     contact: &contacts::Model,
-    (name, email): (&str, &str),
+    email: &str,
     text: &Text,
 ) -> bool {
     let Some(signer) = crate::unsubscribe::current() else {
@@ -515,12 +515,11 @@ async fn send_confirmation(
         }
     };
     let link = format!("{}?lang={}", signer.link("confirm", &token), text.lang);
-    let (subject, body) =
-        public_text::confirmation_mail(text, name, &form.purpose, &link, CONFIRM_DAYS);
+    let (subject, body) = public_text::confirmation_mail(text, &form.purpose, &link, CONFIRM_DAYS);
     let sender = mail::current();
     let message = mail::Message {
         to: email.to_string(),
-        to_name: name.to_string(),
+        to_name: String::new(),
         subject,
         text: body,
         message_id: sender.new_message_id(),

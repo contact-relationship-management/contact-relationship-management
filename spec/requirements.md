@@ -782,7 +782,7 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   the form and purpose, never the name or address.
 - **Double opt-in.** The confirmation mail, which is the only mail sent, goes to the address
   in the request with the CRM-R29 confirmation link; it is not marketing and carries no
-  unsubscribe link. At most one is sent per contact and purpose per hour, so a stranger's
+  unsubscribe link. It does not repeat the name on the form, in its text or its `To` header (CRM-T425). At most one is sent per contact and purpose per hour, so a stranger's
   address cannot be flooded by repeat submissions. A failed send is logged and is not shown
   to the visitor. Until the visitor confirms, the purpose is `pending`, which allows no
   send.
