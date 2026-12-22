@@ -24,7 +24,7 @@ or later; its default does not offer the hybrid. The compose files here run the 
 synthetic data.
 
 `ring` stays in the dependency tree only through `jsonwebtoken` 9.3.1 (`authentication-verifier`, `axum-keycloak-auth`)
-and `rusty_paseto` 0.10.1 (`authentication-verifier`); `rustls`, `sqlx-core`, `reqwest`, `lettre` and `redis` no longer
+and `rusty_paseto` 0.10.2 (`authentication-verifier`); `rustls`, `sqlx-core`, `reqwest`, `lettre` and `redis` no longer
 pull it in (verified 2026-12-20). Because `ring` remains in the lockfile, it is not banned in `deny.toml`. The binary
 installs `aws-lc-rs` explicitly before any other crate can install `ring`.
 
