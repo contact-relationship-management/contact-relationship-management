@@ -1,18 +1,22 @@
 <!--
-  Verify page (BFF, PF-T18). The magic-link exchange happens entirely
-  in the server `load`, which sets the httpOnly session cookie and
-  redirects home on success — so this renders ONLY on a
-  missing/invalid link.
+  Verify page (BFF, PF-T18). Opening the emailed link only shows this
+  page; the Sign in button posts the token to the server action, which
+  exchanges it, sets the httpOnly session cookie and redirects home
+  (CRM-T424). The button stays after a failure to reach the sign-in
+  service, since the link is not used up.
 -->
 <script lang="ts">
-  import type { PageData } from "./$types";
+  import type { ActionData, PageData } from "./$types";
+  import { enhance } from "$app/forms";
+  import { t } from "#lib/i18n.svelte.js";
 
-  let { data }: { data: PageData } = $props();
+  let { data, form }: { data: PageData; form: ActionData } = $props();
 
+  const error = $derived(form?.error ?? data.error);
   const message = $derived(
-    data.error === "missingToken"
+    error === "missingToken"
       ? "This sign-in link is missing its token."
-      : data.error === "serviceUnavailable"
+      : error === "serviceUnavailable"
         ? "We could not reach the sign-in service. Please try again in a moment."
         : "This sign-in link is invalid or has expired.",
   );
@@ -22,6 +26,15 @@
 
 <h1>Sign-in link</h1>
 <div class="panel">
-  <p class="error" role="alert">{message}</p>
-  <p><a href="/signin">Request a new link</a></p>
+  {#if error}
+    <p class="error" role="alert">{message}</p>
+  {/if}
+  {#if data.token && (!error || error === "serviceUnavailable")}
+    <form method="POST" action="/verify" use:enhance data-testid="verify-form">
+      <input type="hidden" name="token" value={data.token} />
+      <button class="primary" type="submit">{t("auth.signin")}</button>
+    </form>
+  {:else}
+    <p><a href="/signin">Request a new link</a></p>
+  {/if}
 </div>
