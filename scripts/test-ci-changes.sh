@@ -48,7 +48,7 @@ assert_projects "subproject changelog routes to docs only" "docs" "contact-relat
 assert_projects "scripts route to docs and scripts" "docs scripts" "scripts/ci-check.sh"
 
 # Cross-project and test-read doc routing
-assert_projects "currency.rs routes to service and ui" "service ui" \
+assert_projects "currency.rs routes to service, ui and kotlin" "service ui kotlin" \
   "contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/currency.rs"
 assert_projects "privacy-notice.md routes to ui, site, docs" "ui site docs" "docs/privacy-notice.md"
 assert_projects "site src routes to ui and site" "ui site" "contact-relationship-management.github.io/src/routes/+layout.svelte"
@@ -58,6 +58,23 @@ assert_projects "UI translation register routes to ui and docs" "ui docs" "conta
 assert_projects "README.md routes to site and docs" "site docs" "README.md"
 assert_projects "locales privacy routes to ui, site, docs" "ui site docs" "locales/ar-001/privacy/index.md"
 assert_projects "unknown top-level file routes to all slices" "service matcher ui site swift kotlin docs scripts" "unknown-top-level.xyz"
+
+# Paths no mobile app reads must not ask for Xcode or the Android SDK (CRM-T423).
+assert_projects "compose.yaml routes to docs and scripts" "docs scripts" "compose.yaml"
+assert_projects "tests/load routes to docs and scripts" "docs scripts" "tests/load/scripts/contacts.test.js"
+assert_projects "tests/long-running routes to docs and scripts" "docs scripts" "tests/long-running/Makefile"
+assert_projects "tools route to site, docs and scripts" "site docs scripts" "tools/gen_sitemap.py"
+assert_projects "the database container's init script routes to service, docs and scripts" "service docs scripts" "ci/postgres-init/10-extensions.sh"
+unmapped=""
+while IFS= read -r tracked; do
+  [[ "$(scripts/ci-changes.sh --local-projects "${tracked}")" == "service matcher ui site swift kotlin docs scripts" ]] \
+    && unmapped="${unmapped} ${tracked}"
+done < <(git -c core.quotePath=false ls-files | sed -E 's,^([^/]+/[^/]+/).*,\1x,' | sort -u)
+if [[ -z "${unmapped}" ]]; then
+  pass "no tracked path is unmapped"
+else
+  fail "tracked paths that select every slice:${unmapped}"
+fi
 
 # Positional args and --stdin
 got_args="$(scripts/ci-changes.sh --local-projects spec/purpose.md contact-relationship-management-matcher-with-rust/src/lib.rs)"

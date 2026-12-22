@@ -116,7 +116,7 @@ for ((i = 0; i < ${#commits[@]}; i++)); do
         if [[ "${base}" == "${commit}" ]]; then
           changed_files=""
         else
-          changed_files="$(git --git-dir="${common}" diff --name-only "${base}" "${commit}")"
+          changed_files="$(git --git-dir="${common}" -c core.quotePath=false diff --no-renames --name-only "${base}" "${commit}")"
         fi
         classified="$(printf '%s\n' "${changed_files}" | "${checkout}/scripts/ci-changes.sh" --local-projects)"
         needed="$(printf '%s\n' "${classified} docs" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | paste -sd' ' -)"
@@ -124,7 +124,7 @@ for ((i = 0; i < ${#commits[@]}; i++)); do
         needed="all"
       fi
     elif git --git-dir="${common}" cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
-      changed_files="$(git --git-dir="${common}" diff --name-only "${remote_sha}" "${commit}")"
+      changed_files="$(git --git-dir="${common}" -c core.quotePath=false diff --no-renames --name-only "${remote_sha}" "${commit}")"
       classified="$(printf '%s\n' "${changed_files}" | "${checkout}/scripts/ci-changes.sh" --local-projects)"
       needed="$(printf '%s\n' "${classified} docs" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | paste -sd' ' -)"
     else

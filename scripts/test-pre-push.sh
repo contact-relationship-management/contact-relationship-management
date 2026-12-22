@@ -187,6 +187,22 @@ else
   fail "behind mirror m4 re-ran: $(cat "${run_log}")"
 fi
 
+# A rename checks the slice the file left as well as the one it joined (CRM-T423)
+seq 1 40 > contact-relationship-management-matcher-with-rust/src/moved.txt
+git add contact-relationship-management-matcher-with-rust/src/moved.txt
+git commit -qm add-file
+git push -q m1 main >/dev/null 2>&1
+git mv contact-relationship-management-matcher-with-rust/src/moved.txt contact-relationship-management-ui-with-svelte/src/moved.txt
+git commit -qm move-file
+: >"${run_log}"
+git push -q m1 main >/dev/null 2>&1
+git push -q m1 HEAD:refs/heads/new-branch >/dev/null 2>&1
+if grep -q '^smoke matcher ui docs$' "${run_log}"; then
+  pass "a rename across projects checks both"
+else
+  fail "a rename across projects checked only: $(cat "${run_log}")"
+fi
+
 # Mode change invalidates cache
 : >"${run_log}"
 CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=full git push -q m1 HEAD:refs/heads/mode-check >/dev/null 2>&1

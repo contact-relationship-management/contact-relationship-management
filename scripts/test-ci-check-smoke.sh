@@ -34,7 +34,7 @@ mkdir -p "${stubs}" "${kache_shims}"
 log="${base}/calls.log"
 : >"${log}"
 
-for tool in typos zizmor rumdl cargo cargo-nextest pnpm node; do
+for tool in typos zizmor rumdl gitleaks cargo cargo-nextest pnpm node; do
   cat >"${stubs}/${tool}" <<STUB
 #!/usr/bin/env bash
 printf '%s %s\n' "${tool}" "\$*" >>"${log}"
@@ -164,6 +164,102 @@ if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed nonexistent-rev
 else
   pass "changed rejects unknown base revision"
 fi
+
+# 6. A rename selects the slice the file left as well as the one it joined (CRM-T423)
+matcher_src=contact-relationship-management-matcher-with-rust/src
+seq 1 40 >"${repo}/${matcher_src}/moved.rs"
+git -C "${repo}" add "${matcher_src}/moved.rs"
+git -C "${repo}" commit -qm add-file
+git -C "${repo}" mv "${matcher_src}/moved.rs" docs/moved.md
+for how in "working tree" "last commit" "named base"; do
+  args=()
+  [[ "${how}" == "named base" ]] && args=(HEAD~1)
+  : >"${log}"
+  if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed ${args[@]+"${args[@]}"} >/dev/null 2>&1 \
+     && grep -q '^cargo nextest run --lib' "${log}" && grep -q '^typos ' "${log}"; then
+    pass "a rename out of the matcher still tests the matcher (${how})"
+  else
+    fail "a rename out of the matcher skipped a slice (${how}): $(cat "${log}")"
+  fi
+  [[ "${how}" == "working tree" ]] && git -C "${repo}" commit -qm moved
+done
+
+# git quotes a path that is not ASCII unless told not to, and the quote matched no rule, so every slice ran.
+echo "précis" >"${repo}/docs/précis.md"
+git -C "${repo}" add "docs/précis.md"
+git -C "${repo}" commit -qm not-ascii
+: >"${log}"
+if PATH="${stubs}:${PATH}" "${repo}/scripts/ci-check.sh" changed >/dev/null 2>&1 \
+   && grep -q '^typos ' "${log}" && ! grep -q '^cargo ' "${log}"; then
+  pass "a document whose name is not ASCII runs docs smoke only"
+else
+  fail "a document whose name is not ASCII ran: $(cat "${log}")"
+fi
+
+# 7. Smoke scans for secrets whatever the slice, and does not pass quietly without the scanner (CRM-T423)
+: >"${log}"
+if PATH="${stubs}:${PATH}" CRM_CI_ONLY=matcher "${repo}/scripts/ci-check.sh" smoke >/dev/null 2>&1 \
+   && grep -q '^gitleaks detect ' "${log}"; then
+  pass "smoke scans for secrets"
+else
+  fail "smoke did not scan for secrets: $(cat "${log}")"
+fi
+bare="${base}/bare"
+mkdir -p "${bare}"
+for tool in "${stubs}"/*; do
+  [[ "${tool}" == */gitleaks ]] || ln -s "${tool}" "${bare}/"
+done
+if PATH="${bare}:/usr/bin:/bin" CRM_CI_ONLY=matcher "${repo}/scripts/ci-check.sh" smoke >/dev/null 2>&1; then
+  fail "smoke without gitleaks passes"
+else
+  pass "smoke without gitleaks fails"
+fi
+
+# 8. The mobile slices fetch Lily themselves, so a fresh checkout such as the pre-push gate's can run them (CRM-T423)
+cat >"${repo}/scripts/fetch-lily.sh" <<STUB
+#!/usr/bin/env bash
+echo fetch-lily >>"${log}"
+STUB
+cat >"${repo}/contact-relationship-management-mobile-app-with-kotlin/gradlew" <<STUB
+#!/usr/bin/env bash
+echo "gradlew \$*" >>"${log}"
+STUB
+chmod +x "${repo}/scripts/fetch-lily.sh" "${repo}/contact-relationship-management-mobile-app-with-kotlin/gradlew"
+for tool in java swift xcodebuild; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "${tool}" "${log}" >"${stubs}/${tool}"
+  chmod +x "${stubs}/${tool}"
+done
+mkdir -p "${base}/sdk"
+: >"${log}"
+if PATH="${stubs}:${PATH}" CRM_CI_ONLY="swift kotlin" ANDROID_HOME="${base}/sdk" \
+   "${repo}/scripts/ci-check.sh" smoke >/dev/null 2>&1 \
+   && [[ "$(grep -c '^fetch-lily$' "${log}")" == 2 ]] \
+   && grep -q '^swift test' "${log}" && grep -q '^gradlew .*:core:test' "${log}"; then
+  pass "smoke fetches Lily for the mobile slices"
+else
+  fail "smoke did not fetch Lily and test both apps: $(cat "${log}")"
+fi
+
+# 9. A missed matcher mutant does not stop the domain rules' mutants, and the stage still fails (CRM-T423)
+domain="${repo}/contact-relationship-management-service-with-rust/contact-relationship-management-domain"
+mkdir -p "${domain}"
+cat >"${stubs}/cargo" <<STUB
+#!/usr/bin/env bash
+echo "\$(basename "\${PWD}") \$*" >>"${log}"
+case "\${PWD}" in *matcher*) exit "\${MATCHER_EXIT}" ;; *) exit "\${DOMAIN_EXIT}" ;; esac
+STUB
+for codes in "2 0 2" "0 3 3" "4 2 4" "2 4 4" "0 0 0"; do
+  read -r matcher_exit domain_exit want <<<"${codes}"
+  : >"${log}"
+  got=0
+  MATCHER_EXIT="${matcher_exit}" DOMAIN_EXIT="${domain_exit}" PATH="${stubs}:${PATH}" \
+    "${repo}/scripts/ci-check.sh" mutants >/dev/null 2>&1 || got=$?
+  if [[ "${got}" == "${want}" ]] && grep -q '^contact-relationship-management-domain mutants' "${log}"; then
+    pass "mutants: matcher ${matcher_exit}, domain ${domain_exit} exits ${want} with both run"
+  else
+    fail "mutants: matcher ${matcher_exit}, domain ${domain_exit} exited ${got}, want ${want}: $(cat "${log}")"
+  fi
+done
 
 if ((failures > 0)); then
   echo "test-ci-check-smoke: ${failures} failed" >&2
