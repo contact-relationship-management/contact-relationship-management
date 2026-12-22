@@ -610,7 +610,7 @@ change, so another system can react without polling.*
   the header carries both signatures.
 - **The address cannot reach inside the network**: `https` only, no user name or
   password, no IP literal in a private, loopback, link-local, multicast or unspecified
-  range, and the name is resolved at each send, refused if any answer is private, and
+  range (an IPv6 address must be global unicast, and one that carries an IPv4 address is judged by it), and the name is resolved at each send, refused if any answer is private, and
   connected to by the address that was checked. Redirects are not followed.
 - **Delivery is at least once.** A delivery that does not get a `2xx` is retried with
   growing delays (30 s, 2 min, 10 min, 1 h, 6 h, 12 h, 24 h) and then marked dead; the
