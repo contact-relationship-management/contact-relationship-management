@@ -399,7 +399,11 @@ that two contact records are the same person, and why.*
   contacts and returns the probability that they are one person, a verdict
   (match, review, non-match) and each field's contribution to it.
 - The fields are given and family name (case, accents, nicknames, initials and
-  swapped order tolerated), email, phone, organisation and job title. Honorifics,
+  swapped order tolerated), email, phone, organisation and job title. Accents are ignored in Latin,
+  Greek and Cyrillic, with Hebrew points and Arabic vowel signs; in other scripts a mark is a vowel, a tone or a
+  voicing and is compared (`राम` is not `रोमा`). A single word after a title such as `Mr` is the
+  family name, and a word that is also an initial or a name (`M`, `Pan`, `San`) is set aside as a title only beside
+  a whole name (CRM-T425). Honorifics,
   name suffixes, nicknames and organizations' legal-form words are per-language data
   (`src/words.rs`, `src/nicknames.rs`: English and a dozen other languages, Arabic,
   Hindi, Russian, Chinese, Japanese and Korean forms among them, joined forms such
@@ -409,7 +413,8 @@ that two contact records are the same person, and why.*
   numerals contribute no digits (CRM-T270). With a default calling code, a national number
   loses its trunk prefix only where that code's plan has one (`0` for most, `8` for Russia, Kazakhstan and Belarus,
   `06` for Hungary, none for Italy, Spain and the other plans in the matcher's
-  table), and a code not in the table loses nothing (CRM-T170). With default code `1`, an eleven-digit
+  table), and a code not in the table loses nothing (CRM-T170). The same trunk prefix in brackets after the calling
+  code of an international number (`+44 (0)20 …`) is dropped by the same table (CRM-T425). With default code `1`, an eleven-digit
   number starting with `1` already carries the code and is read as international (CRM-T370). When comparing two national
   numbers with no default calling code, all digits must agree, including any leading zero
   (CRM-T271). Two international numbers likewise compare by their complete normalized digits.

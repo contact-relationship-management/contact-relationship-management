@@ -3,7 +3,8 @@
 //!
 //! Each list is data, one row per language (an ISO 639-1 code, or the language a romanised form is
 //! from). The matcher does not know a contact's language, so every row applies to every contact; a
-//! word that is a name in some language is left out of the lists for that reason (`don`, `dona`).
+//! word that is a name in some language is left out of the lists for that reason (`don`, `dona`), or
+//! comes off only beside a whole name ([`ALSO_NAMES`]).
 //! Entries are written as people type them and folded ([`crate::normalize::fold`]) when the sets are
 //! built. Scripts written without spaces carry their honorifics and legal forms joined to the name
 //! (`王芳女士`, `株式会社山田`), so those are separate lists, stripped from the start or end of a word.
@@ -45,6 +46,18 @@ pub(crate) const HONORIFICS: &[Row] = &[
         &["श्री", "श्रीमती", "सुश्री", "डॉ", "shri", "smt", "kumari"],
     ),
 ];
+
+/// Titles, folded, that people write before a family name alone (`Mr Smith`, `Frau Schmidt`), so a
+/// lone word after one is the family name. A title that also goes before a given name alone (`Sir`,
+/// the Portuguese and Spanish `Sra.`, `Sheikh`) is left out.
+pub(crate) const FAMILY_NAME_TITLES: &[&str] = &[
+    "mr", "mrs", "ms", "miss", "mx", "dr", "prof", "herr", "frau", "fraulein", "mme", "mlle",
+    "dhr", "mevr",
+];
+
+/// Titles and suffixes, folded, that are also an initial (`M Smith`) or a name (`Pan Wei`, `Aung
+/// San`, `Li Kun`).
+pub(crate) const ALSO_NAMES: &[&str] = &["m", "pan", "pani", "san", "kun"];
 
 /// Words written after a name that are not part of it.
 pub(crate) const NAME_SUFFIXES: &[Row] = &[
@@ -210,6 +223,16 @@ mod tests {
                     assert!(seen.insert(fold(w)), "{language}: {w} twice");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_title_lists_name_only_listed_words() {
+        for w in FAMILY_NAME_TITLES {
+            assert!(HONORIFIC_SET.contains(*w), "{w}");
+        }
+        for w in ALSO_NAMES {
+            assert!(HONORIFIC_SET.contains(*w) || SUFFIX_SET.contains(*w), "{w}");
         }
     }
 

@@ -78,53 +78,53 @@ with the printed report. The precision and recall floors run independently of th
 
 <!-- matcher-calibration:start -->
 
-Matcher 0.2.3 with default settings. The fixture contains 44 pairs labelled as the same person and 61 labelled as different people.
+Matcher 0.2.3 with default settings. The fixture contains 47 pairs labelled as the same person and 63 labelled as different people.
 
 ### Full records
 
 | Score at or above | Precision | Recall |
 |---|---|---|
-| 0.3 | 0.531 | 0.977 |
-| 0.5 | 0.614 | 0.977 |
-| 0.7 | 0.642 | 0.977 |
-| 0.8 | 0.683 | 0.932 |
-| 0.9 | 0.702 | 0.909 |
-| 0.95 | 0.727 | 0.909 |
-| 0.99 | 0.884 | 0.864 |
-| 0.999 | 0.935 | 0.659 |
+| 0.3 | 0.535 | 0.979 |
+| 0.5 | 0.622 | 0.979 |
+| 0.7 | 0.648 | 0.979 |
+| 0.8 | 0.688 | 0.936 |
+| 0.9 | 0.705 | 0.915 |
+| 0.95 | 0.729 | 0.915 |
+| 0.99 | 0.872 | 0.872 |
+| 0.999 | 0.941 | 0.681 |
 
 | Score band | Pairs | Labelled same | Mean score | Observed share same |
 |---|---|---|---|---|
 | [0.00, 0.10) | 14 | 0 | 0.015 | 0.000 |
 | [0.10, 0.30) | 10 | 1 | 0.170 | 0.100 |
-| [0.30, 0.50) | 11 | 0 | 0.384 | 0.000 |
+| [0.30, 0.50) | 12 | 0 | 0.392 | 0.000 |
 | [0.50, 0.70) | 3 | 0 | 0.604 | 0.000 |
 | [0.70, 0.90) | 10 | 3 | 0.781 | 0.300 |
 | [0.90, 0.99) | 14 | 2 | 0.974 | 0.143 |
-| [0.99, 1.00] | 43 | 38 | 0.998 | 0.884 |
+| [0.99, 1.00] | 47 | 41 | 0.998 | 0.872 |
 
 ### Email and phone withheld
 
 | Score at or above | Precision | Recall |
 |---|---|---|
-| 0.3 | 0.513 | 0.886 |
-| 0.5 | 0.591 | 0.886 |
-| 0.7 | 0.591 | 0.886 |
-| 0.8 | 0.648 | 0.795 |
-| 0.9 | 0.667 | 0.773 |
-| 0.95 | 0.702 | 0.750 |
-| 0.99 | 0.875 | 0.636 |
-| 0.999 | 0.818 | 0.205 |
+| 0.3 | 0.519 | 0.894 |
+| 0.5 | 0.600 | 0.894 |
+| 0.7 | 0.600 | 0.894 |
+| 0.8 | 0.649 | 0.787 |
+| 0.9 | 0.660 | 0.745 |
+| 0.95 | 0.688 | 0.702 |
+| 0.99 | 0.848 | 0.596 |
+| 0.999 | 0.818 | 0.191 |
 
 | Score band | Pairs | Labelled same | Mean score | Observed share same |
 |---|---|---|---|---|
 | [0.00, 0.10) | 18 | 1 | 0.014 | 0.056 |
 | [0.10, 0.30) | 11 | 4 | 0.203 | 0.364 |
-| [0.30, 0.50) | 10 | 0 | 0.328 | 0.000 |
+| [0.30, 0.50) | 11 | 0 | 0.341 | 0.000 |
 | [0.50, 0.70) | 0 | 0 | — | — |
-| [0.70, 0.90) | 15 | 5 | 0.769 | 0.333 |
-| [0.90, 0.99) | 19 | 6 | 0.970 | 0.316 |
-| [0.99, 1.00] | 32 | 28 | 0.995 | 0.875 |
+| [0.70, 0.90) | 17 | 7 | 0.769 | 0.412 |
+| [0.90, 0.99) | 20 | 7 | 0.968 | 0.350 |
+| [0.99, 1.00] | 33 | 28 | 0.995 | 0.848 |
 
 <!-- matcher-calibration:end -->
 
@@ -161,11 +161,18 @@ own data, under the same data-protection rules as that data.
   each language checking them. The name particles are still European. A name
   written without spaces (Chinese, Japanese, Korean) is not split into given and
   family names, and Jaro–Winkler suits Latin scripts best.
+- Accents are ignored in Latin, Greek and Cyrillic, as are Hebrew points and Arabic vowel signs. In every
+  other script marks are part of the name, so `राम` and `रोमा` differ. Two names that differ
+  by one mark can still agree as a close spelling, as `Jon` and `John` do.
+- A single word after a title such as `Mr`, `Dr` or `Frau` is read as the family name, and after `Sir` or
+  no title as the given name. `M`, `Pan`, `Pani`, `San` and `Kun` are also initials or names, so they are set
+  aside as titles only beside a whole name: `M. Jean Dupont` loses the `M`, `M. Dupont` does not.
 - Phones are compared as digits (typed in any Unicode decimal digit set or in full width). Exact
   numbers in the same scope agree. With no configured calling code, a national number that is the
   suffix of an international one is only partial evidence because its numbering plan is unknown.
   There is no country-code database beyond a table of which calling codes' plans have a trunk
-  prefix (`0`, `8` or `06`) to drop from a national number, and a code not in it drops nothing.
+  prefix (`0`, `8` or `06`) to drop from a national number, or from brackets after the calling code
+  (`+44 (0)20 …`), and a code not in it drops nothing.
   With default code `1`, ten digits gain the `1`, and eleven starting with `1` are read as carrying it.
 - No date of birth or address.
 - It is advice. It merges and deletes nothing.

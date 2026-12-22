@@ -80,6 +80,51 @@ fn nicknames_initials_and_accents() {
     assert_eq!(matcher().compare(&e, &f).fields[0].similarity, 1.0);
 }
 
+// Vowel signs, tone marks and voicing marks spell different names (CRM-T425).
+#[test]
+fn names_that_differ_by_their_marks_are_not_equal() {
+    let person = |given: &str, family: &str| {
+        Contact::new()
+            .given_name(given)
+            .family_name(family)
+            .organization("Acme")
+    };
+    for (a, b, family) in [
+        ("राम", "रोमा", "शर्मा"),
+        ("सीमा", "सोम", "शर्मा"),
+        ("がく", "かく", "山田"),
+    ] {
+        let r = matcher().compare(&person(a, family), &person(b, family));
+        assert_ne!(outcome(&r, Field::GivenName), Outcome::Agree, "{a} {b}");
+        let same = matcher().compare(&person(a, family), &person(a, family));
+        assert!(r.probability < same.probability, "{a} {b}");
+    }
+    let r = matcher().compare(&person("राम", "शर्मा"), &person("रोमा", "शर्मा"));
+    assert_ne!(r.verdict, Verdict::Match, "{}", r.probability);
+    // One tone mark in four characters is a close spelling, as one letter is in `Jon` and `John`.
+    let r = matcher().compare(&person("แก้ว", "สุขใจ"), &person("แกว", "สุขใจ"));
+    assert!(r.fields[0].similarity < 1.0);
+}
+
+#[test]
+fn a_bracketed_trunk_prefix_is_the_same_number() {
+    let person = |phone: &str| Contact::new().given_name("Ana").phone(phone);
+    let r = matcher().compare(&person("+44 (0)20 7946 0958"), &person("+44 20 7946 0958"));
+    assert_eq!(outcome(&r, Field::Phone), Outcome::Agree);
+}
+
+#[test]
+fn a_title_with_a_family_name_alone_compares_as_the_family_name() {
+    let john = Contact::new().given_name("John").family_name("Smith");
+    let r = matcher().compare(&Contact::new().display_name("Mr Smith"), &john);
+    assert_eq!(outcome(&r, Field::GivenName), Outcome::Missing);
+    assert_eq!(outcome(&r, Field::FamilyName), Outcome::Agree);
+    let mary = Contact::new().given_name("Mary").family_name("Smith");
+    let r = matcher().compare(&Contact::new().display_name("M Smith"), &mary);
+    assert_eq!(outcome(&r, Field::GivenName), Outcome::Partial);
+    assert_eq!(outcome(&r, Field::FamilyName), Outcome::Agree);
+}
+
 #[test]
 fn a_name_alone_is_only_worth_a_review() {
     let a = Contact::new().given_name("John").family_name("Smith");
