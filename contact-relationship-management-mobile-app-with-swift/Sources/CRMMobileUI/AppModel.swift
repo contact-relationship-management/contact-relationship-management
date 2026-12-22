@@ -32,6 +32,23 @@ enum Loadable<Value> {
     case loading
     case loaded(Value)
     case failed(String)
+
+    /// What to show while a load runs: a list already on screen stays, because it holds the refresh control, and taking
+    /// it away cancels the refresh.
+    var whileLoading: Loadable { if case .loaded = self { self } else { .loading } }
+
+    /// What to show once a load that began from `before` ends with `result`. A cancelled one is not an error: what was
+    /// there before comes back, unless a later load has answered since, and never a spinner with nothing behind it.
+    func after(_ result: Result<Value, APIError>, from before: Loadable) -> Loadable {
+        switch result {
+        case .success(let value): return .loaded(value)
+        case .failure(.cancelled):
+            guard case .loading = self else { return self }
+            if case .loading = before { return .idle }
+            return before
+        case .failure(let error): return .failed(error.message)
+        }
+    }
 }
 
 @MainActor
@@ -166,6 +183,7 @@ extension APIError {
         case .unsafeNextLink: S.t("error.unsafeNextLink")
         case .unreadable: S.t("error.unreadable")
         case .transport(let detail): detail
+        case .cancelled: URLError(.cancelled).localizedDescription
         case .badURL: S.serverError(.unreadable)
         }
     }

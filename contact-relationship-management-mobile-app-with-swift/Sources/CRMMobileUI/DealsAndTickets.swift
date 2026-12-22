@@ -36,16 +36,14 @@ struct DealsView: View {
     }
 
     private func load() async {
-        state = .loading
+        let before = state
+        state = before.whileLoading
         let result = await model.run({ api throws(APIError) in
             // One after the other: `async let` does not keep the typed error.
             let pipelines = try await api.pipelines()
             return (pipelines, try await api.deals())
         })
-        switch result {
-        case .success(let (pipelines, deals)): state = .loaded(DealBoard.boards(pipelines: pipelines, deals: deals))
-        case .failure(let error): state = .failed(error.message)
-        }
+        state = state.after(result.map { DealBoard.boards(pipelines: $0.0, deals: $0.1) }, from: before)
     }
 }
 
@@ -93,11 +91,10 @@ struct TicketsView: View {
     }
 
     private func load() async {
-        state = .loading
-        switch await model.run({ api throws(APIError) in try await api.tickets() }) {
-        case .success(let tickets): state = .loaded(tickets)
-        case .failure(let error): state = .failed(error.message)
-        }
+        let before = state
+        state = before.whileLoading
+        let result = await model.run { api throws(APIError) in try await api.tickets() }
+        state = state.after(result, from: before)
     }
 }
 
