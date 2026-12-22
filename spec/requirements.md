@@ -1541,7 +1541,7 @@ recipient would get before anything is sent, and be certain every message carrie
   - **email events**: received more than the horizon ago.
   - **the event outbox**: published more than the horizon ago **and** handed to the webhooks; an event not yet published or fanned out is still owed to a subscriber and stays.
   - **webhook deliveries**: no longer `pending`, last changed more than the horizon ago.
-- Two horizons, both settings: `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the outbox and webhook deliveries (30 by default, never below 7) and `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (730 by default, **never below 400**, because attribution reads opens and clicks up to 365 days back from a deal's close). A value below its floor is raised to it.
+- Two horizons, both settings: `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the outbox and webhook deliveries (30 by default, never below 7) and `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (730 by default, **never below 400**, because attribution reads opens and clicks up to 365 days back from a deal's close). A value below its floor stops start-up, and is never raised to it.
 - The report adds `event_horizon_days`, `mail_horizon_days` and `logs_past_horizon` (rows by table); the sweep adds `logs_deleted`, the two horizons and counts them in `rows_deleted`; the audit entry records them. The sweep stays an operator's act: nothing deletes on a timer.
 - The inventory marks these four tables `aged`, and its test requires `aged` to be exactly the tables the sweep prunes by age.
 - Not built: running the sweep on a schedule; separate horizons per table; archiving instead of deleting.

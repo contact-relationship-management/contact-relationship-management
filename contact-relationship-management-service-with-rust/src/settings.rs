@@ -42,7 +42,7 @@ pub struct Settings {
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_UPSTREAM_MODE`: `http` looks names up; anything else is the stub.
     pub upstream_mode: Mode,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS`, raw: how long the event outbox and webhook deliveries are kept
-    /// (parsed and floored by the retention rules; CRM-R81).
+    /// (CRM-R81). A value that is not whole days at or above the floor stops start-up.
     pub event_retention_days: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS`, raw: how long email deliveries and events are kept (CRM-R81).
     pub mail_retention_days: Option<String>,
