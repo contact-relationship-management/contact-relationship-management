@@ -8,6 +8,7 @@ removed documents.
 """
 import json
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/"
@@ -31,6 +32,13 @@ NOTES = [
 ]
 
 # (section, [(title, path, description)])
+
+def last(path: str, series: str) -> str:
+    """The highest number `path` holds in `series`, such as CRM-R117, so a range below cannot go stale."""
+    numbers = re.findall(rf"\b{series}(\d+)\b", (ROOT / path).read_text())
+    return f"{series}{max(map(int, numbers))}"
+
+
 SECTIONS = [
     ("Start here", [
         ("README", "README.md", "What the project is and how the folders fit together."),
@@ -53,11 +61,11 @@ SECTIONS = [
         ("GitHub Pages site", "spec/github-pages-site.md", "The static documentation site built from these documents and the role briefs: pages, locales and direction, tests, and how it is published."),
     ]),
     ("Specification", [
-        ("Requirements", "spec/requirements.md", "Numbered requirements (CRM-R1 to CRM-R116) with acceptance criteria."),
-        ("Tasks", "spec/tasks.md", "The delivery checklist (CRM-T0 to CRM-T421) with resolutions, verification and stated limits."),
+        ("Requirements", "spec/requirements.md", f"Numbered requirements (CRM-R1 to {last('spec/requirements.md', 'CRM-R')}) with acceptance criteria."),
+        ("Tasks", "spec/tasks.md", f"The delivery checklist (CRM-T0 to {last('spec/tasks.md', 'CRM-T')}) with resolutions, verification and stated limits."),
         ("Architecture", "spec/architecture.md", "Components and data flow."),
         ("Domain model", "spec/domain-model.md", "Entities and relationships, held as relationship wrappers over upstream URNs."),
-        ("Design decisions", "spec/design.md", "Numbered design decisions (CRM-D1 to CRM-D30)."),
+        ("Design decisions", "spec/design.md", f"Numbered design decisions (CRM-D1 to {last('spec/design.md', 'CRM-D')})."),
         ("Authentication and authorisation", "spec/auth.md", "Personas, masking and record-level access."),
         ("Audit", "spec/audit.md", "The audit trail and events."),
         ("Local-first CI/CD", "spec/local-ci-cd.md", "Run CI locally first and record the result; options assessed, risks, order."),
