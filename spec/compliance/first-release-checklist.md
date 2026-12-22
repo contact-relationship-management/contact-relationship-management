@@ -26,7 +26,8 @@ code):
       and you should drop that step or change plan before tagging.
 - [ ] **Bump the version first.** The release workflow refuses a tag whose version (the part before any `-`) differs from `version` in `contact-relationship-management-service-with-rust/Cargo.toml` and in `contact-relationship-management-ui-with-svelte/package.json` (`scripts/release-version.sh`). A dry-run tag such as `v0.1.2-rc.1` therefore needs both manifests at `0.1.2`.
 - [ ] A **branch or tag protection** rule limits who can push `v*` tags.
-- [ ] `main` is green: `scripts/ci-check.sh` passes and the CI workflow ran.
+- [ ] `main` is green: `scripts/ci-check.sh` passes and the CI workflow ran. The release workflow refuses a commit
+      the CI workflow has not passed on `main` (CRM-T423), so push the commit there before the tag.
 - [ ] The **CHANGELOG** has an entry for this version.
 
 ## Dry run with a pre-release tag
