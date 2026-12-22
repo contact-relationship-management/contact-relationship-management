@@ -99,9 +99,15 @@ pub const KINDS: &[Kind] = &[
 ];
 
 /// A name made safe to store and to put in a header: no directory part, no control characters,
-/// no quotes or slashes, at most [`MAX_NAME`] characters. `None` if nothing is left.
+/// no quotes or slashes, at most [`MAX_NAME`] characters. A longer one is cut before its extension
+/// when that is an accepted one. `None` if nothing is left.
 #[must_use]
 pub fn clean_name(raw: &str) -> Option<String> {
+    shorten(&safe_name(raw))
+}
+
+/// [`clean_name`] at its whole length; it may be empty.
+fn safe_name(raw: &str) -> String {
     let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
     let cleaned: String = base
         .chars()
@@ -113,9 +119,18 @@ pub fn clean_name(raw: &str) -> Option<String> {
             }
         })
         .collect();
-    let cleaned = cleaned.trim().trim_start_matches('.').to_string();
-    let cleaned: String = cleaned.chars().take(MAX_NAME).collect();
-    (!cleaned.is_empty()).then_some(cleaned)
+    cleaned.trim().trim_start_matches('.').to_string()
+}
+
+/// `name` cut to [`MAX_NAME`] characters, keeping an accepted extension; `None` if it is empty.
+fn shorten(name: &str) -> Option<String> {
+    let (stem, extension) = match (kind_of(name), name.rfind('.')) {
+        (Some(_), Some(dot)) => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let room = MAX_NAME.checked_sub(extension.chars().count())?;
+    let short: String = stem.chars().take(room).chain(extension.chars()).collect();
+    (!short.is_empty()).then_some(short)
 }
 
 /// The kind of a file by its name's extension.
@@ -136,7 +151,9 @@ pub fn check(
     bytes: &[u8],
     max_bytes: u64,
 ) -> Result<(String, &'static Kind), String> {
-    let name = clean_name(raw_name).ok_or("the file needs a name")?;
+    // The kind is read from the whole name: a cut one could end in another extension.
+    let name = safe_name(raw_name);
+    let short = shorten(&name).ok_or("the file needs a name")?;
     let kind = kind_of(&name).ok_or_else(|| {
         format!(
             "that kind of file is not accepted; accepted: {}",
@@ -159,7 +176,7 @@ pub fn check(
             kind.extension
         ));
     }
-    Ok((name, kind))
+    Ok((short, kind))
 }
 
 /// The `Content-Disposition` for a download: always an attachment, with an ASCII fallback name and
@@ -207,6 +224,23 @@ mod tests {
             clean_name(&"a".repeat(300)).unwrap().chars().count(),
             MAX_NAME
         );
+    }
+
+    #[test]
+    fn a_long_name_is_shortened_before_its_extension() {
+        let (name, kind) = check(&format!("{}.PDF", "a".repeat(300)), b"%PDF-1.7", 100).unwrap();
+        assert_eq!(kind.extension, "pdf");
+        assert_eq!(name, format!("{}.PDF", "a".repeat(MAX_NAME - 4)));
+        // Characters are counted, not bytes.
+        let (name, _) = check(&format!("{}.txt", "é".repeat(300)), b"text", 100).unwrap();
+        assert_eq!(name, format!("{}.txt", "é".repeat(MAX_NAME - 4)));
+        // A name of the longest length is unchanged.
+        let longest = format!("{}.md", "a".repeat(MAX_NAME - 3));
+        assert_eq!(clean_name(&longest), Some(longest));
+        // The kind is that of the whole name: cutting must not make an accepted ending.
+        let hidden = format!("{}.txt{}", "a".repeat(MAX_NAME - 4), "x".repeat(50));
+        assert!(check(&hidden, b"text", 100).is_err());
+        assert!(check(&format!("{}.exe", "a".repeat(300)), b"MZ", 100).is_err());
     }
 
     #[test]
