@@ -3,7 +3,7 @@
 # uncommitted work is never tested. Installed by scripts/install-nightly.sh.
 #
 #   scripts/nightly.sh nightly   # gitleaks, advisories and licences, one seventh of the mutants
-#   scripts/nightly.sh weekly    # the image smokes; needs Podman
+#   scripts/nightly.sh weekly    # both images, built from the checkout and smoked; needs Podman
 #   CONTACT_RELATIONSHIP_MANAGEMENT_NIGHTLY_REF=HEAD scripts/nightly.sh nightly   # a commit not yet pushed
 #
 # A job that fails does not stop the next. The result of each is written to
@@ -14,6 +14,8 @@
 # Nothing starts unless scripts/machine-idle.sh agrees: on wall power, load average low. A skip is
 # not a failure. It is written to the page and kept in ci-nightly-logs/skips.log, so a job that
 # never runs can be seen. A skipped night's seventh of the mutants waits a week for its turn.
+# After 3 days without a nightly run, or 15 without a weekly one, a skip is a failure and the page
+# says OVERDUE (CRM-T423).
 set -uo pipefail
 
 kind="${1:-}"
@@ -40,13 +42,26 @@ mkdir -p "${logs}"
 if ! why="$(scripts/machine-idle.sh)"; then
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "${now} ${kind}: ${why}" >>"${logs}/skips.log"
+  # With no run on record the time counts from the first skip, kept in <kind>-waiting.
+  since="${logs}/${kind}-ran" what="last ran"
+  if [[ ! -f "${since}" ]]; then
+    since="${logs}/${kind}-waiting" what="no run on record, first skipped"
+    [[ -f "${since}" ]] || date +%s >"${since}"
+  fi
+  days="$((($(date +%s) - $(cat "${since}")) / 86400))"
+  most=3
+  [[ "${kind}" == weekly ]] && most=15
+  overdue=0
+  ((days > most)) && overdue=1
   {
     echo "# Last ${kind} run"
     echo
     echo "${now}: skipped, nothing ran: ${why}."
+    echo
+    echo "$( ((overdue)) && echo "OVERDUE: ")${what} ${days} days ago."
   } >"${page}"
   cat "${page}"
-  exit 0
+  exit "${overdue}"
 fi
 
 rows=()
@@ -104,37 +119,49 @@ if [[ "${kind}" == nightly ]]; then
   export CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS="${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-8}"
   export CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD="${shard}/7"
   run_job mutants
-  mutants_dir="${checkout}/${service}/contact-relationship-management-domain/mutants-out/mutants.out"
-  missed=0
-  if [[ -f "${mutants_dir}/missed.txt" ]]; then
-    missed="$(wc -l <"${mutants_dir}/missed.txt" | tr -d ' ')"
-    cp "${mutants_dir}/missed.txt" "${logs}/${kind}-mutants-missed.txt"
-  fi
+  mutants_dirs=("${checkout}/${service}/contact-relationship-management-domain/mutants-out/mutants.out"
+    "${checkout}/contact-relationship-management-matcher-with-rust/mutants-out/mutants.out")
+  # gather <missed|timeout>: keep both crates' list in the logs, and print how many it names.
+  gather() {
+    local list="${logs}/${kind}-mutants-$1.txt" dir
+    : >"${list}"
+    for dir in "${mutants_dirs[@]}"; do
+      [[ -f "${dir}/$1.txt" ]] && cat "${dir}/$1.txt" >>"${list}"
+    done
+    wc -l <"${list}" | tr -d ' '
+  }
+  missed="$(gather missed)" timeouts="$(gather timeout)"
   # cargo-mutants exits 2 for a missed mutant and 3 for a timeout: findings, not a broken run.
   case "${outcome}" in
     "FAILED (exit 2)" | "FAILED (exit 3)")
-      outcome="ran, ${missed} missed"
+      outcome="ran, ${missed} missed, ${timeouts} timed out"
       failed=0
       for row in "${rows[@]}"; do
         [[ "${row}" == *FAILED* ]] && failed=1
       done
       ;;
-    passed) outcome="passed, ${missed} missed" ;;
+    passed) outcome="passed, ${missed} missed, ${timeouts} timed out" ;;
   esac
-  lost="$(grep -rl 'daemon compilation did not complete' "${mutants_dir}/log" 2>/dev/null | wc -l | tr -d ' ')"
+  lost="$(grep -rl 'daemon compilation did not complete' "${mutants_dirs[@]/%//log}" 2>/dev/null | wc -l | tr -d ' ')"
   if ((lost > 0)); then
     outcome="${outcome}, ${lost} lost to kache and not tested"
   fi
   record "mutants shard ${shard}/7 at -j ${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS}" "${outcome}" "$((SECONDS - started))" "${kind}-mutants.log"
 else
-  for smoke in image-smoke ui-image-smoke; do
+  # The image is built from the checkout, so what is smoked is what the next release would hold, not a
+  # release named here once and overtaken since (CRM-T423).
+  for each in "image-smoke service ${service}" "ui-image-smoke ui contact-relationship-management-ui-with-svelte"; do
+    read -r smoke name context <<<"${each}"
+    image="localhost/crm-${name}:weekly"
     if ! podman info >/dev/null 2>&1; then
       record "${smoke}" "skipped: Podman does not answer" 0 "-"
       continue
     fi
     started="${SECONDS}"
     outcome=passed
-    if ! (cd "${checkout}" && "scripts/${smoke}.sh") >"${logs}/${kind}-${smoke}.log" 2>&1; then
+    if ! (cd "${checkout}" \
+      && podman build --build-arg VERSION=0.0.0-weekly --build-arg "REVISION=${commit}" --file "${context}/Containerfile" --tag "${image}" "${context}" \
+      && "scripts/${smoke}.sh" "${image}") >"${logs}/${kind}-${smoke}.log" 2>&1; then
       outcome=FAILED
       failed=1
     fi
@@ -142,6 +169,7 @@ else
   done
 fi
 
+date +%s >"${logs}/${kind}-ran"
 {
   echo "# Last ${kind} run"
   echo
