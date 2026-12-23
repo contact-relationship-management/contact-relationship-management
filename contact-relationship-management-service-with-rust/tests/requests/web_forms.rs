@@ -1026,3 +1026,60 @@ async fn a_form_sent_during_an_erasure_writes_nothing_to_the_erased_contact() {
     })
     .await;
 }
+
+/// CRM-T426: a form sent with the address of someone who unsubscribed does not undo the withdrawal. The
+/// confirmation is mailed, the withdrawal stays in force, and only the person's own confirmation
+/// ends it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_form_leaves_a_withdrawal_in_force_until_the_person_confirms() {
+    behind_a_proxy();
+    let _boot = forms_before_boot(&["returning"]);
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = arrange(vec![form("returning", "newsletter", None)]);
+        let db = contact_relationship_management::db::pool(&ctx);
+        let visitor = json!({ "name": "Ada Lovelace", "email": "ada@analytical.test" });
+        let _ = submit!(request, "returning", "203.0.113.31", visitor);
+        let pid: uuid::Uuid = sqlx::query_scalar("SELECT pid FROM contacts WHERE deleted_at IS NULL")
+            .fetch_one(db)
+            .await
+            .unwrap();
+        request
+            .post(&path_of(&recorder.sent()[0].text))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "phone", "purpose": "newsletter" }))
+            .await
+            .assert_status_ok();
+        // The hour between two confirmations to one address has passed.
+        sqlx::query("UPDATE form_submissions SET confirmation_sent_at = now() - interval '2 hours'")
+            .execute(db)
+            .await
+            .unwrap();
+        recorder.clear();
+
+        let state = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT state FROM contact_consents WHERE contact_pid = $1 AND purpose = 'newsletter'",
+            )
+            .bind(pid)
+            .fetch_one(db)
+            .await
+            .unwrap()
+        };
+        let answer = submit!(request, "returning", "203.0.113.32", visitor);
+        assert_eq!(answer.status_code(), StatusCode::ACCEPTED);
+        assert_eq!(state().await, "withdrawn");
+        let sent = recorder.sent();
+        assert_eq!(sent.len(), 1, "the confirmation is mailed");
+        request
+            .post(&path_of(&sent[0].text))
+            .await
+            .assert_status_ok();
+        assert_eq!(state().await, "granted");
+    })
+    .await;
+}

@@ -183,3 +183,93 @@ async fn stored_profiles_drive_one_auditable_decision_per_channel() {
     })
     .await;
 }
+
+/// CRM-T426: a purpose left `pending` by a form or a staff request after a withdrawal is still withdrawn
+/// under every regime, and a web-form submission nobody has confirmed is no evidence.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_pending_purpose_that_was_withdrawn_before_is_blocked_under_every_regime() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pid = seed_contact!(&request, "Withdrew before").await;
+        let pid = Uuid::parse_str(&pid).unwrap();
+        let mut tx = db::pool(&ctx).begin().await.unwrap();
+        for sql in [
+            "INSERT INTO consent_jurisdictions (code, layer, parent) VALUES \
+             ('YA', 'national', NULL), ('YB', 'national', NULL), ('YC', 'national', NULL)",
+            "INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status) VALUES \
+             ('YA', 'consent.regime.email', '\"opt_out\"', '2020-01-01', 'statute', 'read'), \
+             ('YB', 'consent.regime.email', '\"implied\"', '2020-01-01', 'statute', 'read'), \
+             ('YB', 'consent.implied.expiry_days.inquiry', '30', '2020-01-01', 'statute', 'read'), \
+             ('YC', 'consent.regime.email', '\"soft_opt_in\"', '2020-01-01', 'statute', 'read'), \
+             ('YC', 'consent.soft_opt_in.window_days.email', '730', '2020-01-01', 'statute', 'read')",
+            "INSERT INTO consent_profile_acknowledgements (code, through_id) \
+             SELECT code, max(id) FROM consent_profile_rows GROUP BY code",
+            "INSERT INTO consent_purposes (key, position, names, descriptions, active, soft_opt_in_eligible) \
+             VALUES ('newsletter', 1, '{}', '{}', true, true) \
+             ON CONFLICT (key) DO UPDATE SET soft_opt_in_eligible = true",
+            "INSERT INTO contact_consents (contact_pid, purpose, state, changed_at) \
+             SELECT pid, 'newsletter', 'pending', now() FROM contacts",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO form_submissions (pid, form, contact_pid, lead_pid, purpose, confirmed_at) \
+             VALUES (gen_random_uuid(), 'f', $1, gen_random_uuid(), 'newsletter', NULL)",
+        )
+        .bind(pid)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO deals (pid, name, amount_minor, currency, primary_contact_pid, won, closed_at, \
+             pipeline_pid, stage_pid) VALUES \
+             (gen_random_uuid(), 'Won', 1, 'GBP', $1, true, now(), gen_random_uuid(), gen_random_uuid())",
+        )
+        .bind(pid)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let loaded = consent_profiles::load(&mut tx).await.unwrap();
+        let contact = rows::contact(&mut *tx, pid).await.unwrap().unwrap();
+        let day = Date::parse_ymd("2026-12-22").unwrap();
+        // Nothing withdrawn yet: a form's own submission, unconfirmed, is no inquiry.
+        for (withdrawn, code, sends) in [
+            (false, "YA", true),
+            (false, "YB", false),
+            (false, "YC", true),
+            (true, "YA", false),
+            (true, "YB", false),
+            (true, "YC", false),
+        ] {
+            if withdrawn {
+                sqlx::query(
+                    "INSERT INTO consent_events (pid, contact_pid, action, source, purpose, occurred_at) \
+                     VALUES (gen_random_uuid(), $1, 'withdrawn', 'unsubscribe-link', 'newsletter', \
+                     now() - interval '1 day'), \
+                     (gen_random_uuid(), $1, 'pending', 'web_form:f', 'newsletter', now())",
+                )
+                .bind(pid)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            }
+            let now: contact_relationship_management::time::Timestamp =
+                sqlx::query_scalar("SELECT clock_timestamp()")
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap();
+            let decision = consent_profiles::decide(
+                &mut tx, &loaded, &contact, "newsletter", "email", Some(code), now, day,
+            )
+            .await
+            .unwrap();
+            assert_eq!(decision.sends(), sends, "{code} {withdrawn}: {:?}", decision.outcome);
+            if withdrawn {
+                assert_eq!(decision.outcome, Err(Blocked::Withdrawn), "{code}");
+            }
+        }
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}

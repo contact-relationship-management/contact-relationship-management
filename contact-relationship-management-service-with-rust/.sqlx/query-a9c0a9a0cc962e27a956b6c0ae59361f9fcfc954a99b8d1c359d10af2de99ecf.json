@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT action = 'withdrawn' AS \"withdrawn!\" FROM consent_events WHERE contact_pid = $1 AND purpose = $2 AND channel = $3 AND action IN ('granted', 'withdrawn') ORDER BY occurred_at DESC, id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "withdrawn!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a9c0a9a0cc962e27a956b6c0ae59361f9fcfc954a99b8d1c359d10af2de99ecf"
+}

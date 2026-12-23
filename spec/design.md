@@ -374,6 +374,10 @@ and by the segment evaluator (which today ANDs `granted`; it would AND "has a ba
 | `implied` | `granted`; or `never` or `pending` with evidence of a kind the profile lists, younger than that kind's expiry | `withdrawn`; evidence expired |
 | `opt_out` | anything but `withdrawn` | `withdrawn` |
 
+`withdrawn` here means the person's last decision, not only the stored state: a purpose that is `never` or `pending` whose newest
+`granted` or `withdrawn` event is a withdrawal is judged as `withdrawn` in every regime (CRM-T426). A form or a staff request about a
+withdrawn purpose asks for a confirmation and changes no state.
+
 In every regime, as today: a suppressed mailbox, an employment pause (CRM-D15), an erased contact and a withdrawal block the send; an
 unsubscribe withdraws the message's purpose (on its channel) at once; the double opt-in and the preference page work as they do. The
 delivery records its **basis** (`granted`, `soft_opt_in`, `implied` with the evidence's pid and expiry, or `opt_out`), so CRM-R6's
@@ -448,7 +452,7 @@ alternatives are kept as the record of what was not chosen.
    the profile's window, for a purpose marked eligible. Alternatives: also an account of tier `customer`; also a negotiation (an open
    deal).
 6. **What counts as evidence for implied consent.** **Decided (recommended):** the profile lists the kinds (`won_deal`, `inquiry`, the latter a web
-   form submission or a ticket the contact opened), each with its own expiry. Alternative: one expiry for all evidence.
+   form submission the person confirmed (CRM-T426) or a ticket the contact opened), each with its own expiry. Alternative: one expiry for all evidence.
 7. **The channels.** **Decided (recommended):** `email`, `sms`, `phone` and `post`; existing consent migrates as `email` only, the rest `never`.
    Alternative: `email` only until another channel is sent.
 8. **Sender identification and address.** **Decided (recommended):** one set per organization, carried whenever set, required (send refused) only
@@ -460,7 +464,7 @@ alternatives are kept as the record of what was not chosen.
     to newly seeded contacts, so the existing seeded contacts and the tour's sends give today's answers. Alternative: no profiles in
     the seed.
 11. **`pending` under a soft opt-in or implied regime.** **Decided (recommended):** treated as `never` (a confirmation was asked for and not
-    refused), so evidence can still give a basis. Alternative: `pending` always blocks, as today.
+    refused), so evidence can still give a basis, unless the person withdrew before being asked (CRM-T426). Alternative: `pending` always blocks, as today.
 12. **CRM-R6's wording.** **Decided (recommended):** "every marketing touch had a recorded basis under the profile in force; with no profile the
     only basis is opt-in consent". Alternative: keep "consented to" and allow only `opt_in` and `soft_opt_in` (no `implied`, no
     `opt_out`).

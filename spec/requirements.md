@@ -643,10 +643,20 @@ was sent to it.*
   and a source moves the purpose to `pending` and returns a confirmation link
   (valid 7 days). The link's page changes nothing on `GET` (mail scanners follow
   links); its button `POST`s and moves `pending` to `granted` with the source
-  `double_opt_in`. If the person withdrew in the meantime the link no longer
-  works: a confirmation never overrides a withdrawal. Sending the confirmation
-  mail is the caller's job (CRM-T98's form does it); this service makes the
-  link.
+  `double_opt_in`. Sending the confirmation mail is the caller's job (CRM-T98's
+  form does it); this service makes the link.
+- **A withdrawal stays in force until the person confirms (CRM-T426).** Asking
+  about a `withdrawn` purpose, by this request or by a web form (CRM-R31), makes
+  the link and leaves the purpose `withdrawn`: the answer's `state` says so, and
+  the asking is audited (`consent_confirmation_requested`) with no consent event.
+  Only the person's own confirmation then grants it. A withdrawal, however it
+  comes about (staff, a page, a complaint, a merge), spends the confirmation links
+  made before it, so a link only ever answers a question asked since. A purpose
+  left `pending` after a withdrawal by an earlier release counts as withdrawn under
+  every regime.
+- **A withdrawal follows a merge (CRM-T426).** One recorded for a contact that has
+  been merged away, or is being merged at that moment, applies to the contact that
+  is left. A grant or a confirmation request for a merged contact is `404`.
 - **Preference page.** `POST /api/contacts/{pid}/preferences-link` returns a
   signed link (valid 90 days). Its page shows each purpose and lets the holder
   grant or withdraw it; each change is an ordinary consent event with the source
@@ -771,16 +781,17 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   only the address's domain, as before.
 - **What is created.** A contact for that person unless one exists, a lead with
   `source=web` (not a second one while the contact has an open web lead), the purpose set
-  to `pending` (never touching a purpose already `granted`; a withdrawn one becomes
-  `pending` again, since the person is asking), and a record of the submission. Audit rows:
+  to `pending` (never touching a purpose already `granted`; a `withdrawn` one stays
+  withdrawn until the person confirms, since anyone can type an address), and a record of the submission. Audit rows:
   the contact's creation and consent event, and `web_form_submitted` on the lead naming
   the form and purpose, never the name or address.
 - **Double opt-in.** The confirmation mail, which is the only mail sent, goes to the address
   in the request with the CRM-R29 confirmation link; it is not marketing and carries no
   unsubscribe link. At most one is sent per contact and purpose per hour, so a stranger's
   address cannot be flooded by repeat submissions. A failed send is logged and is not shown
-  to the visitor. Until the visitor confirms, the purpose is `pending`, which allows no
-  send.
+  to the visitor. Until the visitor confirms, the purpose is `pending`, or still `withdrawn`:
+  neither allows a send under opt-in consent, and a withdrawal allows none under any regime.
+  A submission nobody confirmed is no evidence for implied consent (CRM-T426).
 - **The mail's language (CRM-T180).** The confirmation mail and the `202` answer are in the
   language of the request that asked for them: the form's `language` when the public pages
   have it, else the request's `Accept-Language` (by its `q` weights), else English, chosen

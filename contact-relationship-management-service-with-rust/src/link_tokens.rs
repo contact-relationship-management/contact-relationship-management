@@ -163,6 +163,38 @@ pub async fn consume<'e>(
     .transpose()
 }
 
+/// Spend every confirmation link outstanding for `contact` and `purpose`. A withdrawal does this
+/// ([`crate::consents::exit_enrolments`]), so a link that still works was asked for after it, and
+/// confirming by it is the person's own later choice (CRM-T426).
+///
+/// # Errors
+///
+/// When the database cannot be written.
+pub async fn void_confirmations<'e>(
+    db: impl PgExecutor<'e>,
+    contact: Uuid,
+    purpose: &str,
+) -> Result<u64, sqlx::Error> {
+    // A purpose that no link can name has none outstanding.
+    let Some(detail) = crate::rules::tokens::PURPOSES
+        .iter()
+        .position(|p| *p == purpose)
+        .and_then(|i| i16::try_from(i).ok())
+    else {
+        return Ok(0);
+    };
+    let done = sqlx::query!(
+        "UPDATE link_tokens SET used_at = now() \
+         WHERE contact_pid = $1 AND kind = $2 AND detail = $3 AND used_at IS NULL",
+        contact,
+        CONFIRM,
+        detail,
+    )
+    .execute(db)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Delete the rows of tokens that expired or were spent more than [`KEEP_DAYS`] ago.
 ///
 /// # Errors

@@ -1170,7 +1170,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "post",
         "/api/contacts/{pid}/consent/request",
         "marketing",
-        "Start a double opt-in: the purpose becomes pending (never sends) and a confirmation link is returned for the caller to send (valid 7 days)",
+        "Start a double opt-in: the purpose becomes pending (never sends; a withdrawn one stays withdrawn) and a confirmation link is returned for the caller to send (valid 7 days)",
         Kind::Ok,
     ),
     (
