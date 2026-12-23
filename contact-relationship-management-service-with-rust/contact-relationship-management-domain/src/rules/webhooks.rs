@@ -327,6 +327,9 @@ mod tests {
             "64:ff9b:1::a00:1",
             "64:ff9c::a00:1",
             "65:ff9b::a00:1",
+            "64:ff9b:1::808:808", // beside the NAT64 range, so 8.8.8.8 does not make them public
+            "64:ff9c::808:808",
+            "65:ff9b::808:808",
             "::7f00:1",
             "100::1",
             "1fff:ffff::1",
