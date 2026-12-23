@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Found by this project's own audit of 0.5.0. The severities are the project's own ([SECURITY.md](../SECURITY.md)); no CVE has been assigned. All affect 0.5.0; earlier versions were not checked.
 
 - **High:** a web form, or a staff request to confirm, about a purpose the person had withdrawn set it to `pending`. Under a looser regime than opt-in (not the default) marketing could then be sent with nobody having confirmed. A withdrawal now stays in force until the person confirms, and a form nobody confirmed is no evidence of consent (CRM-T426).
-- **High:** after the retention sweep deleted the row of a merged contact, erasing or exporting the contact it was merged into missed the files, custom values, tags and form submissions left on it, and the erasure still reported success. Run `task repair_erasures` after upgrading (CRM-T427).
+- **High:** after the retention sweep deleted the row of a merged contact, erasing or exporting the contact it was merged into missed the files, custom values, tags and form submissions left on it, and the erasure still reported success. Run `cargo run -- task repair_erasures` after upgrading (CRM-T427).
 - **High:** enrolling a contact in a nurture sequence did not check the caller's access to that contact (CRM-T426).
 - **High:** a withdrawal recorded by staff while the contact was being merged could be lost, leaving the remaining contact granted (CRM-T426).
 - **High:** a complaint or bounce for a message whose sending was interrupted after the hand-off to the provider was dropped, so the address was not suppressed (CRM-T426).
@@ -45,7 +45,7 @@ Found by this project's own audit of 0.5.0. The severities are the project's own
 - An import undone while it runs stops, and answers with its record as `undone` (CRM-T427).
 - `GET /api/break-glass` lists the grants still to review first and counts all of them (CRM-T427).
 - A worker process and a task refuse to run with a setting out of range, as a server does (CRM-T427).
-- **After upgrading, run `task repair_erasures`** to list what earlier erasures left, and with `apply:yes` to scrub it (CRM-T427).
+- **After upgrading, run `cargo run -- task repair_erasures`** in this directory, or `/app/crm-service task repair_erasures` in the image, with the server's settings. It lists what earlier erasures left; adding `apply:yes` scrubs it and cannot be undone. In production apply the migrations first (`db migrate`); in development the command applies them itself (CRM-T427).
 
 ### Fixed
 
@@ -132,7 +132,7 @@ Found by this project's own audit of 0.5.0. The severities are the project's own
 - New audit-chain hashes read `sha256:<hex>`, and new unsubscribe links name their format and key (CRM-T358). Earlier rows and links still verify. **A release before this one reports a chain break at the first new row, and refuses new links**, so check both after any rollback.
 - `CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS` lets you replace the unsubscribe secret without breaking links already sent. Without it listed, they still break.
 - `curve25519-dalek` 5.0.0 (tests), `sha2` and `pin-project-lite` are updated. RUSTSEC-2026-0620 stays reported against `curve25519-dalek` 4.1.3, which verifies sign-in tokens; the faulty AVX-512 code is only built by a nightly compiler, so a build of yours with one would include it (CRM-T361).
-- **Run `task repair_erasures` after upgrading.** An erasure made before CRM-T362 left the name and person reference on a contact merged into the erased one through another merge. The task lists them and changes nothing; `task repair_erasures apply:yes` scrubs them, which **cannot be undone** (CRM-T377). **A person may have been told their data was erased when part of it was not.**
+- **Run `cargo run -- task repair_erasures` after upgrading.** An erasure made before CRM-T362 left the name and person reference on a contact merged into the erased one through another merge. The task lists them and changes nothing; `cargo run -- task repair_erasures apply:yes` scrubs them, which **cannot be undone** (CRM-T377). **A person may have been told their data was erased when part of it was not.**
 - The erasure audit row counts everything the erasure touched (CRM-R20): soft-deleted and lead-linked activities, and merged duplicates' leads, working-group seats and external links were scrubbed but not counted. It now also carries `email_suppressions_deleted` and `workflow_runs_deleted`. **Earlier audit rows under-count.**
 - A nurture step whose sweep stopped part-way no longer stays `sending` for ever (CRM-R9). Stopped before the hand-off, it is sent on a later sweep; stopped at or after it, it is recorded failed, not sent again, and the enrolment moves on. Rows already stuck before this release count as the second kind.
 - A campaign or nurture message is no longer sent to someone who withdraws consent while their address is being looked up (CRM-R9): eligibility is decided again after the lookup. A campaign send also no longer holds a database connection through the lookup.

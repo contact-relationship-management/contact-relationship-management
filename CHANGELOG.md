@@ -20,7 +20,7 @@ subproject keeps a detailed changelog:
 
 ### Fixed
 
-- The findings of the [audit of 2026-12-22](docs/audits/2026-12-22.md): campaigns, consent, retention, tickets, the matcher, the web UI and the mobile apps (CRM-T422 to CRM-T428). The component changelogs list them. The service uses matcher 0.2.4 (CRM-T429). After upgrading, run `task repair_erasures`.
+- The findings of the [audit of 2026-12-22](docs/audits/2026-12-22.md): campaigns, consent, retention, tickets, the matcher, the web UI and the mobile apps (CRM-T422 to CRM-T428). The component changelogs list them. The service uses matcher 0.2.4 (CRM-T429). After upgrading, run `cargo run -- task repair_erasures` in the service directory (`/app/crm-service task repair_erasures` in the image).
 - A release tag publishes nothing until CI has passed for that commit on `main` (CRM-T423).
 - The default pre-push run scans for secrets, and a renamed file is checked in the project it left as well as the one it joined (CRM-T423).
 - The weekly job smokes images built from the checkout rather than v0.3.0, and a scheduled job that has not run for days is reported as overdue. `scripts/image-smoke.sh` and `scripts/ui-image-smoke.sh` need an image argument (CRM-T423).
