@@ -57,7 +57,7 @@ export const NEARLY: Record<string, number> = {
 };
 
 /** A path as a glob that matches only itself: `[pid]` in a route is not a set of characters. */
-const exactly = (path: string) => path.replace(/[[\]()]/g, "\\$&");
+export const exactly = (path: string) => path.replace(/[\\[\]()]/g, "\\$&");
 
 export const thresholds = {
   lines: OVERALL,
