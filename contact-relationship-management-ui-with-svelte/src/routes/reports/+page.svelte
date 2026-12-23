@@ -53,6 +53,8 @@
   let measure = $state<ReportSpec["measure"]>("count");
   let filterField = $state("");
   let filterValues = $state("");
+  // The form edits one filter; the others of a saved report are kept, shown and can be taken off.
+  let otherFilters = $state<Record<string, string[]>>({});
   let from = $state("");
   let to = $state("");
   let convertTo = $state("");
@@ -99,29 +101,32 @@
     if (!FIELDS[kind].includes(groupBy)) groupBy = FIELDS[kind][0]!;
     if (kind !== "deal") measure = "count";
     if (filterField && !FIELDS[kind].includes(filterField)) filterField = "";
+    const others = Object.entries(otherFilters);
+    const kept = others.filter(([name]) => FIELDS[kind].includes(name));
+    if (kept.length < others.length) otherFilters = Object.fromEntries(kept);
   });
 
-  // An open deal has no close day, so the choice needs the report limited to won or lost deals.
-  const closedOnly = $derived(
-    filterField === "state" &&
-      filterValues
-        .split(",")
-        .map((v) => v.trim().toLowerCase())
-        .filter(Boolean)
-        .every((v) => v === "won" || v === "lost") &&
-      filterValues.trim() !== "",
-  );
-
-  function spec(): ReportSpec {
+  const filter = $derived.by<Record<string, string[]>>(() => {
     const values = filterValues
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean);
+    return filterField && values.length
+      ? { [filterField]: values, ...otherFilters }
+      : { ...otherFilters };
+  });
+
+  // An open deal has no close day, so the choice needs the report limited to won or lost deals.
+  const closedOnly = $derived(
+    filter.state?.every((v) => ["won", "lost"].includes(v.toLowerCase())) ?? false,
+  );
+
+  function spec(): ReportSpec {
     return {
       kind,
       group_by: groupBy,
       measure,
-      filter: filterField && values.length ? { [filterField]: values } : {},
+      filter,
       from: from || null,
       to: to || null,
       convert_to: measure === "sum_amount" && convertTo ? convertTo.trim().toUpperCase() : null,
@@ -135,9 +140,10 @@
     kind = s.kind;
     groupBy = s.group_by;
     measure = s.measure;
-    const [first] = Object.entries(s.filter);
+    const [first, ...others] = Object.entries(s.filter);
     filterField = first?.[0] ?? "";
     filterValues = first?.[1].join(", ") ?? "";
+    otherFilters = Object.fromEntries(others);
     from = s.from ?? "";
     to = s.to ?? "";
     convertTo = s.convert_to ?? "";
@@ -185,6 +191,10 @@
     } catch (cause) {
       error = errorMessage(cause);
     }
+  }
+
+  function dropFilter(name: string) {
+    otherFilters = Object.fromEntries(Object.entries(otherFilters).filter(([key]) => key !== name));
   }
 
   async function remove(pid: string) {
@@ -244,7 +254,7 @@
     {t("rpt.filterField")}
     <select bind:value={filterField} data-testid="report-filter-field">
       <option value=""></option>
-      {#each FIELDS[kind].filter((f) => !isPeriod(f)) as option (option)}
+      {#each FIELDS[kind].filter((f) => !isPeriod(f) && !(f in otherFilters)) as option (option)}
         <option value={option}>{field(option)}</option>
       {/each}
     </select>
@@ -254,6 +264,20 @@
       {t("rpt.filterValues")}
       <input bind:value={filterValues} data-testid="report-filter-values" />
     </label>
+  {/if}
+  {#if Object.keys(otherFilters).length > 0}
+    <p data-testid="report-other-filters">
+      {#each Object.entries(otherFilters) as [name, values] (name)}
+        <span class="chip">
+          {field(name)}: {values.join(", ")}
+          <button
+            type="button"
+            aria-label={`${t("rpt.delete")}: ${field(name)}`}
+            onclick={() => dropFilter(name)}>×</button
+          >
+        </span>
+      {/each}
+    </p>
   {/if}
   {#if kind === "deal" && measure === "sum_amount"}
     <label>

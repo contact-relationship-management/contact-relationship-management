@@ -561,6 +561,9 @@ export default {
     "Niet opnieuw verzenden (een tweede kopie doet meer kwaad dan geen)",
   "campaign.saveRule": "Opslaan",
   "campaign.ruleSaved": "Opgeslagen",
+  "campaign.cancel": "Campagne annuleren",
+  "campaign.cancelConfirm":
+    "Deze campagne annuleren? Dit kan niet ongedaan worden gemaakt.",
   "contact.edit": "Gegevens bewerken",
   "contact.editSave": "Opslaan",
   "contact.editCancel": "Annuleren",

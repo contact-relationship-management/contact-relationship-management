@@ -584,6 +584,8 @@ export default {
     "لا ترسلها مرة أخرى (النسخة الثانية تضر أكثر من عدم وصولها)",
   "campaign.saveRule": "حفظ",
   "campaign.ruleSaved": "تم الحفظ",
+  "campaign.cancel": "إلغاء الحملة",
+  "campaign.cancelConfirm": "هل تريد إلغاء هذه الحملة؟ لا يمكن التراجع عن هذا.",
   "contact.edit": "تعديل التفاصيل",
   "contact.editSave": "حفظ",
   "contact.editCancel": "إلغاء",

@@ -564,6 +564,9 @@ export default {
     "Nicht erneut senden (eine zweite Kopie schadet mehr als keine)",
   "campaign.saveRule": "Speichern",
   "campaign.ruleSaved": "Gespeichert",
+  "campaign.cancel": "Kampagne abbrechen",
+  "campaign.cancelConfirm":
+    "Diese Kampagne abbrechen? Dies kann nicht rückgängig gemacht werden.",
   "contact.edit": "Details bearbeiten",
   "contact.editSave": "Speichern",
   "contact.editCancel": "Abbrechen",

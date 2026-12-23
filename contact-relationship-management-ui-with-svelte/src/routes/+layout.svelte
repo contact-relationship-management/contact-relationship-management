@@ -7,6 +7,7 @@
   import type { LayoutData } from "./$types";
   import { IDLE_TIMEOUT_MS } from "#lib/config.js";
   import { watchIdle } from "#lib/idle.js";
+  import { inboxChanges } from "#lib/inbox.svelte.js";
   import { THEMES, THEME_COOKIE, dropServerLinks, forgetOldKeys } from "#lib/theme.js";
   import { keptChoice } from "#lib/kept-choice.js";
   import { privacyNoticeUrl } from "#lib/privacy.js";
@@ -79,14 +80,27 @@
   });
 
   // Idle sign-out (CRM-T43): revoke the session and return to sign-in after
-  // a quiet period. Only while signed in; polling is not activity.
+  // a quiet period. Only while signed in; polling is not activity. The tabs share one session, so
+  // they tell each other of activity: a tab left open does not sign out the one in use. The channel
+  // carries a time and stores nothing.
   $effect(() => {
     if (!browser || !signedIn) return;
-    return watchIdle(window, IDLE_TIMEOUT_MS, () => {
-      void fetch("/signout", { method: "POST" }).finally(() => {
-        window.location.assign("/signin");
-      });
-    });
+    const tabs =
+      typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("crm-activity");
+    const stop = watchIdle(
+      window,
+      IDLE_TIMEOUT_MS,
+      () => {
+        void fetch("/signout", { method: "POST" }).finally(() => {
+          window.location.assign("/signin");
+        });
+      },
+      tabs,
+    );
+    return () => {
+      stop();
+      tabs?.close();
+    };
   });
 
   // The theme (CRM-R96): Lily's ThemePicker offers "Follow this device" first, follows the browser's
@@ -152,9 +166,13 @@
     { href: `/${i18n.locale}/kanban`, key: "nav.kanban" as const },
   ]);
 
-  // Unread notifications (CRM-R32), shown beside the inbox link. A failure shows no count.
+  // Unread notifications (CRM-R32), shown beside the inbox link, and asked for again when the inbox
+  // page marks one read. A failure shows no count.
   const unread = resource(
-    async () => (signedIn ? (await unreadNotifications()).unread : 0),
+    async () => {
+      void inboxChanges.count;
+      return signedIn ? (await unreadNotifications()).unread : 0;
+    },
     { keepWhileLoading: true },
   );
   const navLabel = (key: (typeof navItems)[number]["key"]) =>

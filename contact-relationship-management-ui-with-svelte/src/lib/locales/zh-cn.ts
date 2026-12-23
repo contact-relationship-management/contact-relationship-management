@@ -510,6 +510,8 @@ export default {
   "campaign.doNotResend": "不重新发送（重复比未送达危害更大）",
   "campaign.saveRule": "保存",
   "campaign.ruleSaved": "已保存",
+  "campaign.cancel": "取消活动",
+  "campaign.cancelConfirm": "取消此活动？此操作无法撤销。",
   "contact.edit": "编辑详情",
   "contact.editSave": "保存",
   "contact.editCancel": "取消",

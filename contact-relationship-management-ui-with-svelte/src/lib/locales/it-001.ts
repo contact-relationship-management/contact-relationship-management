@@ -571,6 +571,9 @@ export default {
     "Non inviarlo di nuovo (una seconda copia fa più danni di nessuna)",
   "campaign.saveRule": "Salva",
   "campaign.ruleSaved": "Salvato",
+  "campaign.cancel": "Annulla la campagna",
+  "campaign.cancelConfirm":
+    "Annullare questa campagna? L'operazione non si può annullare.",
   "contact.edit": "Modifica i dati",
   "contact.editSave": "Salva",
   "contact.editCancel": "Annulla",

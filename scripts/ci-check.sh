@@ -156,7 +156,7 @@ case "${stage}" in
     cd "${FE}"
     pnpm install --frozen-lockfile
     pnpm run check
-    # CRM-T274: Vitest enforces the 99% executable-line floor in vite.config.ts.
+    # CRM-T274, CRM-T424: Vitest enforces the line floors in coverage-floor.ts.
     pnpm exec vitest run --coverage --coverage.reporter=text-summary
     pnpm run build
     pnpm run lint

@@ -567,6 +567,9 @@ export default {
     "Não enviar de novo (uma segunda cópia faz mais mal do que nenhuma)",
   "campaign.saveRule": "Guardar",
   "campaign.ruleSaved": "Guardado",
+  "campaign.cancel": "Cancelar a campanha",
+  "campaign.cancelConfirm":
+    "Cancelar esta campanha? Isso não pode ser desfeito.",
   "contact.edit": "Editar dados",
   "contact.editSave": "Salvar",
   "contact.editCancel": "Cancelar",

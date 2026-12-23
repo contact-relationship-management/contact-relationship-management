@@ -552,6 +552,9 @@ export default {
     "Jangan kirim lagi (salinan kedua lebih merugikan daripada tidak ada)",
   "campaign.saveRule": "Simpan",
   "campaign.ruleSaved": "Tersimpan",
+  "campaign.cancel": "Batalkan kampanye",
+  "campaign.cancelConfirm":
+    "Batalkan kampanye ini? Tindakan ini tidak dapat dibatalkan.",
   "contact.edit": "Ubah detail",
   "contact.editSave": "Simpan",
   "contact.editCancel": "Batal",

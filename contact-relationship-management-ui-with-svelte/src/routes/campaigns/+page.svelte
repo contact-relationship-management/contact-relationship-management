@@ -52,17 +52,42 @@
         await campaignStatus(campaign.pid, "scheduled");
       }
       await runCampaign(campaign.pid);
-      await list.reload();
     } catch (cause) {
       actionError = errorMessage(cause);
     }
+    // Also after a refusal: the campaign may have been scheduled before its run was refused.
+    await list.reload();
   }
 
+  async function cancel(campaign: Campaign) {
+    if (!confirm(t("campaign.cancelConfirm"))) return;
+    actionError = null;
+    try {
+      await campaignStatus(campaign.pid, "cancelled");
+    } catch (cause) {
+      actionError = errorMessage(cause);
+    }
+    await list.reload();
+  }
+
+  // Only the latest request may write, so a slow answer cannot replace a later one.
+  let funnelSeq = 0;
   async function showFunnel(campaign: Campaign) {
-    const data = await campaignFunnel(campaign.pid, {
-      convert,
-      rateBasis: convert && closeDay ? "close_day" : undefined,
-    });
+    const seq = ++funnelSeq;
+    actionError = null;
+    let data: Awaited<ReturnType<typeof campaignFunnel>>;
+    try {
+      data = await campaignFunnel(campaign.pid, {
+        convert,
+        rateBasis: convert && closeDay ? "close_day" : undefined,
+      });
+    } catch (cause) {
+      if (seq !== funnelSeq) return;
+      funnel = null;
+      actionError = errorMessage(cause);
+      return;
+    }
+    if (seq !== funnelSeq) return;
     funnel = {
       pid: campaign.pid,
       leads: data.leads,
@@ -253,6 +278,7 @@
     {rows}
     onselect={(pid) => {
       selectedPid = pid;
+      funnelSeq += 1;
       funnel = null;
       ruleDraft = null;
       ruleSaved = false;
@@ -262,8 +288,12 @@
   {#if selected}
     <div class="panel" data-testid="campaign-actions">
       <strong>{selected.name}</strong>
-      {#if selected.status === "draft" || selected.status === "scheduled"}
+      <!-- A running campaign can be run on, where an earlier run stopped part-way. -->
+      {#if ["draft", "scheduled", "running"].includes(selected.status)}
         <button onclick={() => void run(selected)}>{t("campaign.run")}</button>
+        <button onclick={() => void cancel(selected)} data-testid="campaign-cancel">
+          {t("campaign.cancel")}
+        </button>
       {/if}
       <button onclick={() => void showFunnel(selected)}>{t("campaign.funnel")}</button>
       {#if selected.unknown_outcome && selected.status !== "completed" && selected.status !== "cancelled"}

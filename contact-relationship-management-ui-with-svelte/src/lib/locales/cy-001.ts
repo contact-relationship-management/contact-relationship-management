@@ -594,6 +594,8 @@ export default {
     "Peidio â'i hanfon eto (mae ail gopi'n gwneud mwy o niwed na dim)",
   "campaign.saveRule": "Cadw",
   "campaign.ruleSaved": "Wedi'i chadw",
+  "campaign.cancel": "Canslo'r ymgyrch",
+  "campaign.cancelConfirm": "Canslo'r ymgyrch hon? Ni ellir dadwneud hyn.",
   "contact.edit": "Golygu'r manylion",
   "contact.editSave": "Cadw",
   "contact.editCancel": "Diddymu",

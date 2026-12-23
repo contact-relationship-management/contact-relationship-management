@@ -1,0 +1,556 @@
+// Whole pages and components, mounted over a stubbed API (CRM-T424). Each test holds a fault the
+// audit of 2026-12-22 found: what the page sends, and what it shows when a call fails or is slow.
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const address = vi.hoisted(() => ({
+  url: new URL("http://localhost/"),
+  params: {} as Record<string, string>,
+}));
+vi.mock("$app/state", () => ({ page: address }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+
+import { createRawSnippet } from "svelte";
+import Tags from "#lib/components/Tags.svelte";
+import { inboxChanges } from "#lib/inbox.svelte.js";
+import Campaigns from "../../src/routes/campaigns/+page.svelte";
+import Contact from "../../src/routes/contacts/[pid]/+page.svelte";
+import Contacts from "../../src/routes/contacts/+page.svelte";
+import Layout from "../../src/routes/+layout.svelte";
+import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
+import Leads from "../../src/routes/leads/+page.svelte";
+import Notifications from "../../src/routes/notifications/+page.svelte";
+import Reports from "../../src/routes/reports/+page.svelte";
+import Workflows from "../../src/routes/workflows/+page.svelte";
+
+type Call = { method: string; path: string; body: unknown };
+type Answer = { status?: number; json: unknown } | Promise<Response>;
+
+let calls: Call[] = [];
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+/** Answer each call by `METHOD path` (no query), else by an empty list; every call is recorded. */
+function stubApi(answers: Record<string, (call: Call) => Answer>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const call: Call = {
+        method: init?.method ?? "GET",
+        path: url.pathname.replace("/api/proxy", ""),
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+      };
+      calls.push(call);
+      const answer = answers[`${call.method} ${call.path}`]?.(call);
+      if (!answer) return json([]);
+      if (answer instanceof Promise) return answer;
+      return json(answer.json, answer.status);
+    }),
+  );
+}
+const sent = (method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path);
+
+/** An answer the test gives by hand. */
+function later() {
+  let give!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => (give = done));
+  return { promise, give };
+}
+
+beforeEach(() => {
+  calls = [];
+  address.url = new URL("http://localhost/");
+  address.params = {};
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("the kanban page", () => {
+  it("gives a reason with a move to a lost stage, which the service requires (A-17)", async () => {
+    const stage = (pid: string, position: number, is_lost: boolean) => ({
+      pid,
+      name: pid,
+      position,
+      probability_percent: 0,
+      is_won: false,
+      is_lost,
+    });
+    stubApi({
+      "GET /pipelines": () => ({
+        json: [
+          {
+            pipeline: { pid: "p1", name: "Sales" },
+            stages: [stage("Open", 0, false), stage("Lost", 1, true)],
+          },
+        ],
+      }),
+      "GET /deals": () => ({
+        json: [
+          {
+            pid: "d1",
+            name: "Big deal",
+            stage_pid: "Open",
+            amount_minor: 100,
+            currency: "GBP",
+            closed_at: null,
+          },
+        ],
+      }),
+      "POST /deals/d1/stage": () => ({ json: {} }),
+    });
+    render(Kanban);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /Move Big deal/ }),
+    );
+    await fireEvent.click(screen.getByRole("option", { name: /Lost/ }));
+    await waitFor(() =>
+      expect(sent("POST", "/deals/d1/stage")).toHaveLength(1),
+    );
+    expect(sent("POST", "/deals/d1/stage")[0]!.body).toMatchObject({
+      stage_pid: "Lost",
+      lost_reason: expect.stringMatching(/\S/),
+    });
+  });
+});
+
+describe("the notifications page", () => {
+  const entry = (pid: string, subject_kind: string) => ({
+    pid,
+    kind: "sla_breach",
+    subject_kind,
+    subject_pid: "x1",
+    created_at: "2026-12-22T09:00:00Z",
+    read_at: null,
+  });
+
+  it("links a ticket to the ticket list, as there is no page for one ticket (A-18)", async () => {
+    stubApi({
+      "GET /notifications": () => ({
+        json: [entry("n1", "ticket"), entry("n2", "deal")],
+      }),
+    });
+    render(Notifications);
+    const links = await screen.findAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/tickets",
+      "/deals/x1",
+    ]);
+  });
+
+  it("tells the menu's unread count when one is read", async () => {
+    stubApi({
+      "GET /notifications": () => ({ json: [entry("n1", "deal")] }),
+      "PUT /notifications/n1/read": () => ({ json: {} }),
+    });
+    render(Notifications);
+    const before = inboxChanges.count;
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Mark as read" }),
+    );
+    await waitFor(() => expect(inboxChanges.count).toBe(before + 1));
+  });
+});
+
+describe("the campaigns page", () => {
+  const campaign = (pid: string, status: string) => ({
+    pid,
+    kind: "email",
+    name: `Campaign ${pid}`,
+    status,
+    cost_minor: 0,
+    currency: "GBP",
+    segment_pid: null,
+    recipients: 0,
+    delivered: 0,
+    opened: 0,
+    clicked: 0,
+    unsubscribed: 0,
+  });
+  const select = async (pid: string) =>
+    fireEvent.click(
+      (await screen.findAllByText(`Campaign ${pid}`))[0] as HTMLElement,
+    );
+
+  it("shows a campaign as scheduled when the run after it was refused, and can run it again (A-19)", async () => {
+    let status = "draft";
+    stubApi({
+      "GET /campaigns": () => ({ json: [campaign("k1", status)] }),
+      "POST /campaigns/k1/status": (call) => {
+        if (status !== "draft") return { status: 422, json: {} };
+        status = (call.body as { to: string }).to;
+        return { json: campaign("k1", status) };
+      },
+      "POST /campaigns/k1/run": () => ({ status: 422, json: {} }),
+    });
+    render(Campaigns);
+    await select("k1");
+    const run = () => screen.getByRole("button", { name: /^Run/ });
+    await fireEvent.click(run());
+    await screen.findByTestId("action-error");
+    await waitFor(() =>
+      expect(screen.getByTestId("campaigns").textContent).toContain(
+        "scheduled",
+      ),
+    );
+    await fireEvent.click(run());
+    await waitFor(() =>
+      expect(sent("POST", "/campaigns/k1/run")).toHaveLength(2),
+    );
+    expect(sent("POST", "/campaigns/k1/status")).toHaveLength(1);
+  });
+
+  it("can run a running campaign on, and cancel it after asking", async () => {
+    let status = "running";
+    const ask = vi.fn(() => false);
+    vi.stubGlobal("confirm", ask);
+    stubApi({
+      "GET /campaigns": () => ({ json: [campaign("k1", status)] }),
+      "POST /campaigns/k1/status": (call) => {
+        status = (call.body as { to: string }).to;
+        return { json: campaign("k1", status) };
+      },
+      "POST /campaigns/k1/run": () => ({ json: campaign("k1", status) }),
+    });
+    render(Campaigns);
+    await select("k1");
+    await fireEvent.click(screen.getByRole("button", { name: /^Run/ }));
+    await waitFor(() =>
+      expect(sent("POST", "/campaigns/k1/run")).toHaveLength(1),
+    );
+    expect(sent("POST", "/campaigns/k1/status")).toHaveLength(0);
+
+    await fireEvent.click(screen.getByTestId("campaign-cancel"));
+    expect(ask).toHaveBeenCalledOnce();
+    expect(sent("POST", "/campaigns/k1/status")).toHaveLength(0);
+    ask.mockReturnValue(true);
+    await fireEvent.click(screen.getByTestId("campaign-cancel"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("campaign-cancel")).toBeNull(),
+    );
+    expect(sent("POST", "/campaigns/k1/status")[0]!.body).toEqual({
+      to: "cancelled",
+    });
+  });
+
+  const figures = (leads: number) =>
+    json({
+      leads,
+      won_revenue_minor: 0,
+      roi: null,
+      rate_date: null,
+      rates: [],
+      unconverted: [],
+    });
+
+  it("says so when the funnel cannot be read, and leaves no old figures", async () => {
+    let fails = false;
+    stubApi({
+      "GET /campaigns": () => ({ json: [campaign("k1", "completed")] }),
+      "GET /campaigns/k1/funnel": () =>
+        fails ? { status: 500, json: {} } : Promise.resolve(figures(7)),
+    });
+    render(Campaigns);
+    await select("k1");
+    const show = () => screen.getByRole("button", { name: "Funnel" });
+    await fireEvent.click(show());
+    await screen.findByTestId("funnel");
+    fails = true;
+    await fireEvent.click(show());
+    await screen.findByTestId("action-error");
+    expect(screen.queryByTestId("funnel")).toBeNull();
+  });
+
+  it("drops a slow funnel answer that a later one has overtaken", async () => {
+    const answers = [later(), later()];
+    let asked = 0;
+    stubApi({
+      "GET /campaigns": () => ({ json: [campaign("k1", "completed")] }),
+      "GET /campaigns/k1/funnel": () => answers[asked++]!.promise,
+    });
+    render(Campaigns);
+    await select("k1");
+    const show = screen.getByRole("button", { name: "Funnel" });
+    await fireEvent.click(show);
+    await fireEvent.click(screen.getByTestId("funnel-convert"));
+    await waitFor(() => expect(asked).toBe(2));
+    answers[1]!.give(figures(22));
+    await waitFor(() =>
+      expect(screen.getByTestId("funnel").textContent).toContain("22"),
+    );
+    answers[0]!.give(figures(11));
+    await answers[0]!.promise;
+    await new Promise((done) => setTimeout(done, 0));
+    expect(screen.getByTestId("funnel").textContent).toContain("22");
+  });
+});
+
+describe("the leads page", () => {
+  it("says so when a score cannot be explained", async () => {
+    stubApi({
+      "GET /leads": () => ({
+        json: [
+          {
+            pid: "l1",
+            display_name: "Ada",
+            source: "web",
+            status: "new",
+            score: 5,
+          },
+        ],
+      }),
+      "GET /leads/l1": () => ({ status: 500, json: {} }),
+    });
+    render(Leads);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Score breakdown" }),
+    );
+    expect(await screen.findByTestId("action-error")).toBeTruthy();
+    expect(screen.queryByTestId("breakdown")).toBeNull();
+  });
+});
+
+describe("the contacts page", () => {
+  it("opens on an address whose query is not valid percent-encoding", async () => {
+    address.url = new URL("http://localhost/contacts?%");
+    stubApi({});
+    render(Contacts);
+    expect(await screen.findByTestId("contact-table")).toBeTruthy();
+  });
+});
+
+describe("the workflows page", () => {
+  const workflow = (due: number | null) => ({
+    pid: "w1",
+    name: "Welcome",
+    enabled: true,
+    trigger: "contact_created",
+    every_minutes: null,
+    conditions: { statuses: [], channels: [], account_tiers: [], sources: [] },
+    actions: [
+      {
+        type: "create_task",
+        summary: "Call",
+        assignee_ref: null,
+        due_in_days: due,
+      },
+    ],
+  });
+
+  it.each([
+    ["today, as 0 days", 0],
+    ["no due date, as nothing", null],
+    ["later", 3],
+  ])("saves a task due %s (A-20)", async (_label, due) => {
+    stubApi({
+      "GET /workflows": () => ({ json: [workflow(due)] }),
+      "PUT /workflows/w1": () => ({ json: workflow(due) }),
+    });
+    render(Workflows);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Welcome" }),
+    );
+    await fireEvent.submit(screen.getByTestId("workflow-form"));
+    await waitFor(() => expect(sent("PUT", "/workflows/w1")).toHaveLength(1));
+    const body = sent("PUT", "/workflows/w1")[0]!.body as {
+      actions: { due_in_days: number | null }[];
+    };
+    expect(body.actions[0]!.due_in_days).toBe(due);
+  });
+});
+
+describe("the tags panel", () => {
+  it("does not save a second change over one still being saved (A-21)", async () => {
+    let held = ["A", "B", "C"];
+    const first = later();
+    stubApi({
+      "GET /contacts/c1/tags": () => ({ json: held }),
+      "PUT /contacts/c1/tags": (call) => {
+        held = (call.body as { tags: string[] }).tags;
+        return sent("PUT", "/contacts/c1/tags").length === 1
+          ? first.promise
+          : { json: held };
+      },
+    });
+    render(Tags, { kind: "contacts", pid: "c1" });
+    const remove = (name: string) =>
+      screen.getByRole("button", { name: new RegExp(`: ${name}$`) });
+    await screen.findByTestId("tag-list");
+    await fireEvent.click(remove("A"));
+    expect((remove("B") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("tag-add") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    first.give(json(held));
+    await waitFor(() =>
+      expect((remove("B") as HTMLButtonElement).disabled).toBe(false),
+    );
+    await fireEvent.click(remove("B"));
+    await waitFor(() => expect(held).toEqual(["C"]));
+  });
+});
+
+describe("the reports page", () => {
+  it("keeps every filter of a saved report, and shows the ones it cannot edit", async () => {
+    const spec = {
+      kind: "deal",
+      group_by: "stage",
+      measure: "count",
+      filter: { state: ["won"], currency: ["GBP", "EUR"] },
+      from: null,
+      to: null,
+      convert_to: null,
+      rate_date: null,
+      rate_basis: null,
+    };
+    const result = {
+      spec,
+      as_of: "2026-12-22T09:00:00Z",
+      rows: [],
+      truncated: false,
+      suppressed: 0,
+      min_cell_size: 0,
+      rates: [],
+      unconverted: [],
+      note: "",
+      time_zone: null,
+      fiscal_year_start_month: 1,
+      rate_date: null,
+    };
+    stubApi({
+      "GET /reports": () => ({
+        json: [{ pid: "r1", name: "Won", spec, shared: false, mine: true }],
+      }),
+      "GET /reports/r1/run": () => ({ json: result }),
+      "POST /reports/r1/run": () => ({ json: result }),
+      "POST /reports/run": () => ({ json: result }),
+      "GET /organization": () => ({ status: 500, json: {} }),
+    });
+    render(Reports);
+    await fireEvent.click(await screen.findByRole("button", { name: "Won" }));
+    const kept = await screen.findByTestId("report-other-filters");
+    expect(kept.textContent).toContain("GBP, EUR");
+    await fireEvent.submit(screen.getByTestId("report-form"));
+    await waitFor(() => expect(sent("POST", "/reports/run")).toHaveLength(1));
+    const filter = () =>
+      (sent("POST", "/reports/run").at(-1)!.body as { filter: unknown }).filter;
+    expect(filter()).toEqual(spec.filter);
+
+    // It can be taken off.
+    await fireEvent.click(kept.querySelector("button")!);
+    await fireEvent.submit(screen.getByTestId("report-form"));
+    await waitFor(() => expect(sent("POST", "/reports/run")).toHaveLength(2));
+    expect(filter()).toEqual({ state: ["won"] });
+  });
+});
+
+describe("a contact's page", () => {
+  it("reads the links again after a merge is undone, as after a merge", async () => {
+    const contact = {
+      pid: "c1",
+      person_ref: "person:1",
+      account_pid: null,
+      owner_ref: null,
+      display_name: "Ada",
+      given_name: null,
+      family_name: null,
+      status: "active",
+      job_title: null,
+      preferred_channel: "email",
+      marketing_consent: "unknown",
+    };
+    stubApi({
+      "GET /contacts/c1": () => ({
+        json: {
+          contact,
+          activities: [],
+          deals: [],
+          tickets: [],
+          consent: [],
+          truncated: { activities: false, deals: false, tickets: false },
+        },
+      }),
+      "GET /contacts/c1/merges": () => ({
+        json: {
+          merges: [
+            {
+              merged_pid: "c2",
+              merged_name: "A. Lovelace",
+              merged_at: "2026-12-22T09:00:00Z",
+              undoable: true,
+            },
+          ],
+        },
+      }),
+      "GET /contacts/c1/duplicates": () => ({
+        json: {
+          contact_pid: "c1",
+          compared: 0,
+          truncated: false,
+          duplicates: [],
+        },
+      }),
+      "GET /contacts/c1/external-links": () => ({ json: { links: [] } }),
+      "POST /contacts/c2/unmerge": () => ({
+        json: {
+          restored: {},
+          left_behind: {},
+          dropped_restored: {},
+          fields_cleared: [],
+          fields_kept: [],
+          consent: { survivor: "", merged_before: "", merged_result: "none" },
+        },
+      }),
+    });
+    address.params = { pid: "c1" };
+    render(Contact);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /^Undo merge/ }),
+    );
+    await fireEvent.input(await screen.findByTestId("unmerge-reason"), {
+      target: { value: "wrong person" },
+    });
+    const before = sent("GET", "/contacts/c1/external-links").length;
+    expect(before).toBeGreaterThan(0);
+    await fireEvent.click(screen.getByTestId("unmerge-confirm"));
+    await screen.findByTestId("unmerge-done");
+    await waitFor(() =>
+      expect(sent("GET", "/contacts/c1/external-links").length).toBe(
+        before + 1,
+      ),
+    );
+  });
+});
+
+describe("the layout", () => {
+  it("asks for the unread count again when the inbox changes", async () => {
+    let unread = 3;
+    stubApi({
+      "GET /notifications/unread-count": () => ({ json: { unread } }),
+    });
+    render(Layout, {
+      data: { signedIn: true, demo: false },
+      children: createRawSnippet(() => ({ render: () => "<p>page</p>" })),
+    } as never);
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Notifications (3)"),
+    );
+    unread = 2;
+    inboxChanges.count += 1;
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Notifications (2)"),
+    );
+  });
+});

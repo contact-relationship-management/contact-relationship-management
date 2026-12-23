@@ -16,6 +16,17 @@ exchange the session for a token (on every proxied API call), and sign out. They
 A service on axa 0.13 refuses a write whose `Origin` is not its own host when there is no `Sec-Fetch-Site`, so that
 header would turn the token exchange and sign-out into `403`s (CRM-T240; the same fault in the API proxy is CRM-T237).
 
+## Signing in by link, and signing out when idle
+
+Opening the e-mailed link (`/verify?token=…`) shows a page with a **Sign in** button and does nothing else. Pressing it
+posts the token to the UI's server, which exchanges it and sets the session cookie. If the authentication service could
+not be reached the button stays, because the link has not been used (CRM-T424).
+
+A browser's tabs share one session. The UI signs out after a quiet period (CRM-T43) counted from the last activity in
+**any** of its tabs, which tell each other of activity over a `BroadcastChannel`; it carries a time and stores nothing. The
+clock decides, not the timer: a computer that slept through the period is signed out at the next input. In a browser
+without `BroadcastChannel` each tab counts alone, as before.
+
 ## Personas as policy (not code)
 
 One API; four typical policy personas expressed over `attrs`:

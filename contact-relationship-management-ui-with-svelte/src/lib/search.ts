@@ -30,6 +30,15 @@ export function longEnough(query: string): boolean {
   return chars.length >= 2 || (chars.length === 1 && IDEOGRAPH.test(chars[0]!));
 }
 
+/** A bare query (`?ada`) as text; one that is not valid percent-encoding (`?50%`) is taken as typed. */
+export function safeDecode(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /** The query's words, folded; empty for a blank query. */
 export function words(query: string): string[] {
   return fold(query).split(/\s+/).filter(Boolean);

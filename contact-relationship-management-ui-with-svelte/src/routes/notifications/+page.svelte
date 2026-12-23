@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { errorMessage } from "#lib/errors.js";
+  import { inboxChanges } from "#lib/inbox.svelte.js";
   import { resource } from "#lib/resource.svelte.js";
   import {
     markAllNotificationsRead,
@@ -23,14 +24,14 @@
 
   const kindLabel = (n: Notification) =>
     n.kind === "sla_breach" ? t("notif.slaBreach") : t("notif.taskReminder");
-  // The record's own page, for the kinds that have one.
+  // The record's own page, for the kinds that have one; a ticket has only the list.
   const href = (n: Notification) => {
+    if (n.subject_kind === "ticket") return "/tickets";
     const base: Record<string, string> = {
       contact: "contacts",
       account: "accounts",
       lead: "leads",
       deal: "deals",
-      ticket: "tickets",
     };
     return base[n.subject_kind] ? `/${base[n.subject_kind]}/${n.subject_pid}` : null;
   };
@@ -43,6 +44,8 @@
     } catch (cause) {
       actionError = errorMessage(cause);
     }
+    // The menu's unread count follows.
+    inboxChanges.count += 1;
     await inbox.reload();
   }
 </script>

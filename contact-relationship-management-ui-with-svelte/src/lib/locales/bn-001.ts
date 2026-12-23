@@ -552,6 +552,8 @@ export default {
     "আবার পাঠাবেন না (দ্বিতীয় কপি না পাঠানোর চেয়ে বেশি ক্ষতি করে)",
   "campaign.saveRule": "সংরক্ষণ করুন",
   "campaign.ruleSaved": "সংরক্ষিত",
+  "campaign.cancel": "ক্যাম্পেইন বাতিল করুন",
+  "campaign.cancelConfirm": "এই ক্যাম্পেইন বাতিল করবেন? এটি আর ফেরানো যাবে না।",
   "contact.edit": "বিবরণ সম্পাদনা করুন",
   "contact.editSave": "সংরক্ষণ",
   "contact.editCancel": "বাতিল",

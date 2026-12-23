@@ -570,6 +570,9 @@ export default {
     "Ne pas le renvoyer (une seconde copie nuit plus qu’aucune)",
   "campaign.saveRule": "Enregistrer",
   "campaign.ruleSaved": "Enregistré",
+  "campaign.cancel": "Annuler la campagne",
+  "campaign.cancelConfirm":
+    "Annuler cette campagne ? Cette action est irréversible.",
   "contact.edit": "Modifier les détails",
   "contact.editSave": "Enregistrer",
   "contact.editCancel": "Annuler",

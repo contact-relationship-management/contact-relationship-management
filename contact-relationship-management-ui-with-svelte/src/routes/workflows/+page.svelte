@@ -162,7 +162,8 @@
           return {
             ...a,
             assignee_ref: blankToNull(a.assignee_ref),
-            due_in_days: a.due_in_days ? Number(a.due_in_days) : null,
+            // 0 is due the same day; an emptied box is no due date.
+            due_in_days: a.due_in_days ?? null,
           };
         if (a.type === "set_field") return { ...a, value: blankToNull(a.value) };
         return a;

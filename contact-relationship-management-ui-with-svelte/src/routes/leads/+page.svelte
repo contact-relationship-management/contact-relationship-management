@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorMessage } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import { getLead, listLeads } from "#lib/api/crm.js";
   import DataTable from "#lib/components/DataTable.svelte";
@@ -43,11 +44,21 @@
 
   // Explain the selected lead (defaults to the top-scored lead so the
   // button always has a subject).
+  let actionError = $state<string | null>(null);
+  let explainSeq = 0;
   async function explain() {
     const pid = selectedPid ?? leads?.[0]?.pid;
     if (!pid) return;
-    const detail = await getLead(pid);
-    breakdown = { pid, score: detail.score };
+    const seq = ++explainSeq;
+    actionError = null;
+    try {
+      const detail = await getLead(pid);
+      if (seq === explainSeq) breakdown = { pid, score: detail.score };
+    } catch (cause) {
+      if (seq !== explainSeq) return;
+      breakdown = null;
+      actionError = errorMessage(cause);
+    }
   }
 </script>
 
@@ -72,6 +83,9 @@
     testid="lead-queue"
   />
   <p><button onclick={() => void explain()}>{t("lead.breakdown")}</button></p>
+  {#if actionError}
+    <p class="error" role="alert" data-testid="action-error">{actionError}</p>
+  {/if}
   {#if breakdown}
     <div class="panel" data-testid="breakdown">
       <strong>{breakdown.score.score} · {breakdown.score.label}</strong>

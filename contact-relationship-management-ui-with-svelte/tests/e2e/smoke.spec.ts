@@ -122,6 +122,18 @@ test.describe("sign-in gate (CRM-T26)", () => {
     await expect(page).toHaveURL(/\/signin$/);
   });
 
+  test("a sign-in link waits for a press, and says so when it does not work", async ({
+    page,
+  }) => {
+    await page.goto("/verify?token=not-a-token");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    const form = page.getByTestId("verify-form");
+    await form.getByRole("button", { name: "Sign in" }).click();
+    // No authentication service knows this token, or none is running.
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page).toHaveURL(/\/verify/);
+  });
+
   test("the help centre is open to a signed-out visitor, who reads an article and says it helped", async ({
     page,
   }) => {

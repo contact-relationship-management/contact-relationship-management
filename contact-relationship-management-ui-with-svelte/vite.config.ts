@@ -3,6 +3,7 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { defineConfig } from "vitest/config";
+import { thresholds } from "./coverage-floor.ts";
 
 export default defineConfig({
   // `svelteTesting()` selects Svelte's browser/client resolve condition so
@@ -41,7 +42,10 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     coverage: {
-      thresholds: { lines: 99 },
+      // Every source file counts, loaded by a test or not (CRM-T424); the generated API types do not.
+      include: ["src/**/*.{ts,svelte}"],
+      exclude: ["src/lib/api/schema.d.ts"],
+      thresholds,
     },
     // The package's `dist` imports without file extensions, which Node's ESM
     // loader refuses; Vite resolves them, so Vitest must bundle it too.

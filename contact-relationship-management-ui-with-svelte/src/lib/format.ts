@@ -50,6 +50,19 @@ export function stageLabel(
   return `${stage.name} ${formatPercentValue(stage.probability_percent, 0, locale)}`;
 }
 
+/**
+ * The reason a board gives when a card is dropped on a lost stage, and nothing for any other stage.
+ * The service refuses to close a deal as lost without one, and a drop has nowhere to type it.
+ */
+export function boardLostReason(
+  stages: readonly Pick<Stage, "pid" | "is_lost">[],
+  stagePid: string,
+): string | undefined {
+  return stages.find((stage) => stage.pid === stagePid)?.is_lost
+    ? "moved to lost on the board"
+    : undefined;
+}
+
 /** Whether either live SLA clock has breached. */
 export function slaBreached(
   ticket: Pick<
