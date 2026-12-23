@@ -262,18 +262,23 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             answer.fold(
                 onSuccess = {
                     if (session.accessToken == null) isDemo = true
+                    signInMessage = null
                     set(Load.Loaded(it))
                 },
                 onFailure = {
                     val e = it as ApiException
-                    if (e is ApiException.Unauthorized) {
-                        signOut()
-                        screen = Screen.Home(Tab.Server)
-                    }
+                    Messages.backToSignIn(e, settings?.oidc != null)?.let(::askToSignIn)
                     set(Load.Failed(Messages.error(e, settings?.oidc != null)))
                 },
             )
         }
+    }
+
+    /** The server refused the session (MOB-9): back to the Server tab, which says why. */
+    private fun askToSignIn(reason: Message) {
+        signOut()
+        signInMessage = reason
+        screen = Screen.Home(Tab.Server)
     }
 
     fun setLogKind(kind: String) {
@@ -305,16 +310,15 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             if (epoch != session.epoch) return@launch
-            when (failure) {
-                null -> {
-                    loadDetail(pid)
-                    logForm = LogForm(kind = form.kind, sent = true)
-                }
-                is ApiException.Unauthorized -> {
-                    signOut()
-                    screen = Screen.Home(Tab.Server)
-                }
-                else -> logForm = logForm.failed(Messages.error(failure, settings?.oidc != null))
+            if (failure == null) {
+                loadDetail(pid)
+                logForm = LogForm(kind = form.kind, sent = true)
+                return@launch
+            }
+            val signInConfigured = settings?.oidc != null
+            when (val reason = Messages.backToSignIn(failure, signInConfigured)) {
+                null -> logForm = logForm.failed(Messages.error(failure, signInConfigured))
+                else -> askToSignIn(reason)
             }
         }
     }
@@ -375,6 +379,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         sessionJobs.cancelChildren()
         signedIn = false
         isDemo = false
+        signInMessage = null
         clearSessionData()
         if (screen !is Screen.Home) screen = Screen.Home(Tab.Server)
     }

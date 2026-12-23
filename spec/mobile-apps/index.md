@@ -44,7 +44,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   press of "sign in" opens the browser only if no later press, sign-out or change of settings came while the identity
   provider was being asked (CRM-T390).
 - **MOB-3 The server URL is checked, never corrected.** The issuer URL is checked the same way. It must parse, have a host, carry no user,
-  password, query or fragment, and use `https`, or `http` to `localhost`, `127.0.0.1`, `::1` or (Android emulator) `10.0.2.2`. Anything else
+  password, query or fragment, and use `https`, or `http` to `localhost`, `127.0.0.1`, `::1` or (Android emulator) `10.0.2.2`. Only a debug build of the Android app can
+  connect to `10.0.2.2` in the clear: on a network that address is another computer, so in a release build Android refuses it (CRM-T423). Anything else
   is an error shown at the field; the app does not add a scheme, strip a path or swap `http` for `https`. A trailing
   `/` is the one thing removed, so `…/` and `…` name the same server.
 - **MOB-4 Sign-in is OIDC with PKCE, in the system browser.** With no issuer set, the app does not sign in (a demo
@@ -58,7 +59,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
 - **MOB-5 A demo server says so.** When `GET /api/contacts` answers without a token, the app shows a warning that the
   server has sign-in off and holds synthetic data only.
 - **MOB-6 Money is exact and a masked amount is not zero.** An amount is read from `amount_minor_text` (exact
-  base-ten text), scaled by the currency's minor-unit digits in decimal arithmetic (`Decimal`, `BigDecimal`), never
+  base-ten text), scaled by the currency's ISO 4217 minor-unit digits (the service's table, CRM-D19, not the platform's display digits, which differ for some
+  currencies; CRM-T423) in decimal arithmetic (`Decimal`, `BigDecimal`), never
   through a binary float, and shown with the platform's currency formatter in the reader's locale. `null` is shown as
   "Hidden". A currency code the platform does not know is shown with two minor digits and its code. Text that is not
   an optional `-` followed by one or more digits is an error, not zero.
@@ -74,7 +76,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   server URL and must keep its scheme, host and port; one that points elsewhere is an error, so the bearer token is
   never sent to another origin. No request follows a redirect: a `3xx` is an error, for the same reason.
 - **MOB-9 Errors are the service's words.** A non-2xx answer shows the problem document's `detail` or `title` (RFC
-  9457) when there is one, else the status; `401` sends the user back to sign in.
+  9457) when there is one, else the status; `401` sends the user back to sign in, and the screen they land on says why (CRM-T423).
+  A request the app itself stopped waiting for is not an error and shows none, and a list on screen stays there while it is refreshed
+  (iOS, CRM-T423).
 - **MOB-10 Accessibility.** Content uses Lily components (`Card`, `SummaryList`, `Badge`, `Tag`, `Field`,
   `ErrorSummary`, `LilyAlert`), which carry the VoiceOver and TalkBack semantics; text follows Dynamic Type and the
   system font scale; a status is never colour alone.
@@ -145,6 +149,7 @@ published coordinates and the fetch script goes.
 | Pure rules (URL check, money, Link header, PKCE, problem documents, grouping) | Swift Testing, `swift test` on macOS | JUnit, `./gradlew :core:test` on the JVM |
 | API client against canned answers | `URLProtocol` stub | an in-process `HttpServer` from the JDK |
 | Build of the app | `xcodebuild` for the iOS Simulator | `./gradlew :app:assembleDebug` |
+| No API newer than the oldest supported system | The compiler checks availability against iOS 18 | `core` compiles against the Java 8 API; `./gradlew :app:lintDebug` (`NewApi`) for `app` and Lily |
 
 `scripts/ci-check.sh mobile-swift` and `scripts/ci-check.sh mobile-kotlin` run them. They are not in `all` and not in
 GitHub Actions yet: the Swift stage needs macOS with Xcode and the Kotlin stage the Android SDK (CRM-T304).

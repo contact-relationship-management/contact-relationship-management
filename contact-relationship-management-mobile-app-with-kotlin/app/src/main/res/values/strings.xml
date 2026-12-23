@@ -35,7 +35,7 @@
     <string name="url_credentials">Remove the user name and password from the URL</string>
     <string name="url_query_or_fragment">Remove the part after ? or # from the URL</string>
     <string name="url_scheme">The URL must start with https://</string>
-    <string name="url_cleartext">Use https://. http:// is allowed only to localhost, 127.0.0.1, ::1 or 10.0.2.2.</string>
+    <string name="url_cleartext">Use https://. http:// is allowed only to localhost, 127.0.0.1 or ::1.</string>
 
     <string name="sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>

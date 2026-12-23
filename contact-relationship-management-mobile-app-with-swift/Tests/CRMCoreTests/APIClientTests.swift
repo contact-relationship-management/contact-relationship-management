@@ -10,6 +10,8 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         var status: Int
         var headers: [String: String] = [:]
         var body: String
+        /// Never answers, as a slow server does until the app stops waiting.
+        var hangs = false
     }
 
     static let answers = Mutex<[String: Answer]>([:])
@@ -40,6 +42,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         Self.seen.withLock { $0.append(recorded) }
         let key = request.url?.absoluteString ?? ""
         let answer = Self.answers.withLock { $0[key] } ?? Answer(status: 404, body: #"{"title":"no stub"}"#)
+        if answer.hangs { return }
         let response = HTTPURLResponse(
             url: request.url!, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)!
         if (300..<400).contains(answer.status), let location = answer.headers["Location"], let target = URL(string: location) {
@@ -88,6 +91,21 @@ struct APIClientTests {
             #expect(request.value(forHTTPHeaderField: "Accepts-version") == "1.0")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t0k")
         }
+    }
+
+    /// Not a transport error: nothing went wrong, and there is nothing to tell the user.
+    @Test func aRequestTheAppStoppedWaitingForIsCancelled() async throws {
+        StubProtocol.reset(["\(base)/api/contacts": .init(status: 200, body: "[]", hangs: true)])
+        let client = try client()
+        let load = Task { () async -> APIError? in
+            do throws(APIError) {
+                _ = try await client.contacts()
+                return nil
+            } catch { return error }
+        }
+        while StubProtocol.seen.withLock({ $0.isEmpty }) { await Task.yield() }
+        load.cancel()
+        #expect(await load.value == .cancelled)
     }
 
     @Test func sendsNoAuthorizationWithoutAToken() async throws {

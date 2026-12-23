@@ -27,7 +27,7 @@ That is the `mobile-kotlin` stage of `scripts/ci-check.sh`. The APK is `app/buil
 
 | Module | What | Tests |
 | --- | --- | --- |
-| `core` | Plain Kotlin on the JVM: the models, the URL check, money, paging, PKCE and OIDC, the settings form, the session, and the API client over `HttpURLConnection` | JUnit, with the API client against an in-process `HttpServer` |
+| `core` | Plain Kotlin on the JVM, compiled against the Java 8 API, which Android 8.0 has: the models, the URL check, money, paging, PKCE and OIDC, the settings form, the session, and the API client over `HttpURLConnection` | JUnit, with the API client against an in-process `HttpServer` |
 | `app` | The Android app: one activity, a view model, Compose screens | JUnit for the string table's coverage |
 
 ## Run against the demo server
@@ -43,8 +43,10 @@ If the app times out on `10.0.2.2` while `adb shell nc 10.0.2.2 1241` connects (
 `Pixel_10_API_37` image, which has both a cellular and a Wi-Fi link on `10.0.2.0/24`), forward the port instead:
 `adb reverse tcp:1241 tcp:1241`, and set the server URL to `http://localhost:1241`.
 
-`http` is allowed only to `localhost`, `127.0.0.1`, `::1` and `10.0.2.2` (MOB-3), in the URL check and in
-`res/xml/network_security_config.xml`. A phone on the same network reaches a computer at another address, which needs
+`http` is allowed only to `localhost`, `127.0.0.1` and `::1` (MOB-3), in the URL check and in
+`res/xml/network_security_config.xml`, and in a debug build to `10.0.2.2` as well
+(`src/debug/res/xml/network_security_config.xml`). The URL check accepts `10.0.2.2` in every build; in a release build
+Android then refuses the connection. A phone on the same network reaches a computer at another address, which needs
 `https`.
 
 ## Sign-in
@@ -75,7 +77,8 @@ tokens an audience the service accepts.
   font scale or a right-to-left locale.
 - **Not built:** everything in the spec's [Not built](../spec/mobile-apps/index.md#not-built) list, and: Custom Tabs (the
   default browser is opened with `ACTION_VIEW`); a refresh when the token expires (a `401` signs the user out);
-  localized labels for the other values the service sends (a status and a priority are shown as sent; consent states and activity kinds have words); dates
-  in the reader's format (shown as the service sends them); instrumented or screenshot tests.
+  localized labels for the other values the service sends (a status and a priority are shown as sent; consent states and activity kinds have words); a
+  date with no time in the reader's format (a deal's expected close is shown as the service sends it; an activity's time is shown in the phone's time
+  zone and language); instrumented or screenshot tests.
 - A private-use redirect scheme can be claimed by another app on the phone; PKCE is what keeps a stolen code useless
   (RFC 8252 §8.1). An App Link (`https` redirect) would be stronger, and needs a domain the deployer controls.

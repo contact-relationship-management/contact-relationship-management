@@ -215,7 +215,8 @@ table owner, so keep the owner role out of day-to-day use.
 
 ### Verify a release before deploying it
 
-A tag `vX.Y.Z` runs `.github/workflows/release.yml`, which pushes
+A tag `vX.Y.Z` runs `.github/workflows/release.yml`. It waits for the CI workflow to succeed on the tagged
+commit, which must be on `main`, and publishes nothing if it does not (CRM-T423). It then pushes
 `ghcr.io/<owner>/<repo>/service` and `/ui`, signs each image by digest with
 keyless cosign (the workflow's OIDC identity; no key to store), and attaches a
 build-provenance attestation and signed CycloneDX SBOMs. Before deploying,
@@ -305,7 +306,7 @@ script does not wait it out.
 
 ### Running a built image
 
-`scripts/image-smoke.sh [IMAGE]` runs an image as a deployment would and uses it: production mode
+`scripts/image-smoke.sh IMAGE` runs an image as a deployment would and uses it: production mode
 with a read-only root, no capabilities, non-root, authentication on with real signed tokens (admin,
 rep and reader personas), field encryption required, the event outbox, the image's own `db migrate`,
 then a workflow (create, merge, unmerge, a link, the audit chain) and a second phase with a mail
@@ -326,8 +327,7 @@ arm64 image (2026-10-21).
 On 2026-11-17 (CRM-T256) it passed 31 of 31 on an image built from `0fcd28a` (axa 0.17) with Podman,
 including three checks of the image's `health` command, which an image without it skips. The released
 v0.1.5 image no longer passes: it predates the move to axa (CRM-T228), reads `DATABASE_URL` rather than
-`DB_URL` and serves `/_ping`. v0.2.0 (2026-11-18, CRM-T267) is the first release after the move and the
-script's default: it passed 31 of 31 on the pulled arm64 image, with no registry login, and
+`DB_URL` and serves `/_ping`. v0.2.0 (2026-11-18, CRM-T267) is the first release after the move: it passed 31 of 31 on the pulled arm64 image, with no registry login, and
 `gh attestation verify` traced both images to `release.yml` at `v0.2.0` from `f52b522`. Both packages
 are public from v0.2.0, so a pull needs no login.
 The UI image has its own check, `scripts/ui-image-smoke.sh` (hardened flags, headers, tour off and on); it passed 23 of 23

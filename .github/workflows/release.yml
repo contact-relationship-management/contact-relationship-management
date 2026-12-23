@@ -1,5 +1,5 @@
 name: Release
-# Builds both images from a version tag for amd64 and arm64 (each on a native
+# Once CI has passed on the tagged commit, builds both images from a version tag for amd64 and arm64 (each on a native
 # runner, no emulation), joins them into one multi-arch image per name, pushes
 # them to GitHub Container Registry, and signs them (CRM-T49). Signing is keyless: cosign uses the
 # workflow's OIDC identity, so there is no private key to store or leak. The
@@ -14,7 +14,27 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing is built, pushed or signed until CI has passed on the tagged commit (CRM-T423). A tag pushed
+  # with its commit waits here for that run; a commit that is not on `main` has none, and is refused.
+  ci-passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    permissions:
+      contents: read
+      actions: read         # read the CI run's result
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a successful CI run on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: scripts/require-ci-success.sh "${SHA}"
+
   images:
+    needs: ci-passed
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read

@@ -21,6 +21,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // An Android API newer than minSdk fails the build. :core has no Android in it, so lint skips it; its own build file
+    // holds it to the Java 8 API instead.
+    lint {
+        checkDependencies = true
+        checkOnly += "NewApi"
+        abortOnError = true
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

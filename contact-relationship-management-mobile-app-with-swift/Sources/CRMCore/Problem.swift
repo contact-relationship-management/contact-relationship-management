@@ -17,6 +17,8 @@ public enum APIError: Error, Equatable, Sendable {
     case unreadable(String)
     /// The request did not complete.
     case transport(String)
+    /// The app stopped waiting (the screen went away, or a refresh was abandoned): nothing went wrong, so it is not shown.
+    case cancelled
     /// The settings could not make a request URL.
     case badURL
 }

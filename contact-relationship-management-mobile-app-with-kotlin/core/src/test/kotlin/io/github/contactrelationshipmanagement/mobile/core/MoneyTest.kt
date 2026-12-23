@@ -1,8 +1,10 @@
 package io.github.contactrelationshipmanagement.mobile.core
 
+import java.io.File
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class MoneyTest {
     private fun shown(text: String?, currency: String): MoneyText.Shown = Money.format(text, currency, Locale.US) as MoneyText.Shown
@@ -18,6 +20,20 @@ class MoneyTest {
     @Test fun zeroAndThreeMinorDigits() {
         assertEquals("¥1,234", shown("1234", "JPY").text)
         assertEquals("KWD1.234", shown("1234", "KWD").text)
+    }
+
+    /** The service's table (CRM-D19), not the platform's: Android's gives display digits, such as 0 for IQD. */
+    @Test fun everyCodeTheServiceAcceptsHasItsMinorDigits() {
+        val table = File("../../contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/currency.rs")
+            .readText().substringAfter("pub const MINOR_UNITS").substringBefore("];")
+        val service = Regex("""\("([A-Z]{3})", (\d)\)""").findAll(table).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+        assertTrue(service.size > 100, "read ${service.size} codes")
+        assertEquals(service, service.mapValues { (code, _) -> Money.minorDigits(code) })
+    }
+
+    @Test fun aCodeThePlatformDoesNotKnowKeepsItsIsoDigits() {
+        assertEquals(4, Money.minorDigits("UYW"))
+        assertEquals(2, Money.minorDigits("ZZZ"))
     }
 
     @Test fun beyondLongAndDoubleIsExact() {

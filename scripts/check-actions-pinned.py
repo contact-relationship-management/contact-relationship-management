@@ -25,7 +25,7 @@ PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 IMAGE_KEY = re.compile(r"^\s*(?:image:|-\s+&\w+)\s*[\"']?([^\s\"']+)")
 FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE)
 COPY_FROM = re.compile(r"--from=(\S+)")
-REGISTRY = re.compile(r"\b((?:docker\.io|quay\.io|ghcr\.io)/[\w./:@-]+)")
+REGISTRY = re.compile(r"\b((?:docker\.io|quay\.io|ghcr\.io|gcr\.io)/[\w./:@-]+)")
 DIGEST = "@sha256:"
 
 
@@ -60,7 +60,7 @@ def unpinned_images() -> list[str]:
                 if m := COPY_FROM.search(line):
                     if "/" in m.group(1) and m.group(1) not in stages:
                         refs.append(m.group(1))
-            elif path.suffix == ".sh" or path.name == "Makefile" or path.parts[0] == "bin":
+            elif path.suffix == ".sh" or path.name == "Makefile" or name.startswith("bin/"):
                 refs += REGISTRY.findall(line)
             for ref in refs:
                 # `$VAR` is resolved elsewhere, `*alias` points at an anchor checked where it is defined, and

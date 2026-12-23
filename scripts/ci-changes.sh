@@ -70,10 +70,11 @@ for path in ${paths[@]+"${paths[@]}"}; do
   path="${path#./}"
   [[ -n "${path}" ]] || continue
   case "${path}" in
-    # Cross-project reads: UI money.test.ts parses MINOR_UNITS from currency.rs.
+    # Cross-project reads: UI money.test.ts and the Android app's MoneyTest parse MINOR_UNITS from currency.rs.
     contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/currency.rs)
       l_service=true
       l_ui=true
+      l_kotlin=true
       ;;
     # Manifests checked by check-crypto-inventory.py (pins -> scripts slice).
     contact-relationship-management-service-with-rust/Cargo.toml | \
@@ -181,11 +182,28 @@ for path in ${paths[@]+"${paths[@]}"}; do
       l_docs=true
       needs_script_tests=true
       ;;
+    # The database container's init scripts, mounted by the service's compose.test.yaml.
+    ci/*)
+      l_service=true
+      l_scripts=true
+      l_docs=true
+      ;;
+    # The demo's compose file (its images are checked by `pins`) and the load tests, which no slice runs.
+    compose.yaml | tests/*)
+      l_scripts=true
+      l_docs=true
+      ;;
+    # gen_sitemap.py writes the site's sitemap.
+    tools/*)
+      l_site=true
+      l_scripts=true
+      l_docs=true
+      ;;
     _typos.toml | .rumdl.toml | .gitleaksignore | .gitignore | \
     AGENTS.md | CLAUDE.md | CHANGELOG.md | CONTRIBUTING.md | GOVERNANCE.md | \
     SECURITY.md | AI_STATEMENT.md | BENCHMARKS.md | CODE_OF_CONDUCT.md | \
     CODEOWNERS | CITATION.cff | MAINTAINERS.md | NEWS.md | RFC.md | \
-    LICENSE.md | LICENSES/* | llms.txt | llms.json | spec/* | docs/* | skills/* | *.md)
+    LICENSE.md | LICENSES/* | llms.txt | llms.json | .sota/* | spec/* | docs/* | skills/* | *.md)
       l_docs=true
       ;;
     *)

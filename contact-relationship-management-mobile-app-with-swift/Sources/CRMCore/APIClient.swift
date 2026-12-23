@@ -85,7 +85,8 @@ public struct APIClient: Sendable {
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request, delegate: NoRedirects.shared) } catch {
-            throw .transport(error.localizedDescription)
+            // Once this task is cancelled the app has stopped waiting, whatever the system calls the error.
+            throw Task.isCancelled ? .cancelled : .transport(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else { throw .unreadable("not an HTTP response") }
         guard (200..<300).contains(http.statusCode) else { throw Problem.error(status: http.statusCode, body: data) }

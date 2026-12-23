@@ -52,11 +52,10 @@ struct ContactsView: View {
     }
 
     private func load() async {
-        state = .loading
-        switch await model.run({ api throws(APIError) in try await api.contacts() }) {
-        case .success(let contacts): state = .loaded(contacts)
-        case .failure(let error): state = .failed(error.message)
-        }
+        let before = state
+        state = before.whileLoading
+        let result = await model.run { api throws(APIError) in try await api.contacts() }
+        state = state.after(result, from: before)
     }
 }
 
@@ -129,12 +128,11 @@ struct ContactDetailView: View {
     }
 
     private func load() async {
-        state = .loading
+        let before = state
+        state = before.whileLoading
         let pid = pid
-        switch await model.run({ api throws(APIError) in try await api.contact(pid) }) {
-        case .success(let detail): state = .loaded(detail)
-        case .failure(let error): state = .failed(error.message)
-        }
+        let result = await model.run { api throws(APIError) in try await api.contact(pid) }
+        state = state.after(result, from: before)
     }
 
     private func consentKind(_ consent: String) -> BadgeKind {

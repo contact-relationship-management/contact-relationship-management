@@ -44,6 +44,8 @@ fun ServerScreen(model: CrmViewModel) {
         }
         if (problems.isNotEmpty()) ErrorSummary(stringResource(R.string.problem_title), problems)
         if (model.managed) LilyAlert(stringResource(R.string.managed_notice), kind = AlertKind.Info)
+        // Outside the sign-in card: a server the app has no sign-in for can refuse it too.
+        model.signInMessage?.let { LilyAlert(text(it), kind = AlertKind.Error) }
         if (model.savedNotice) LilyAlert(stringResource(R.string.saved), kind = AlertKind.Success)
 
         UrlField(stringResource(R.string.server_url_label), stringResource(R.string.server_url_hint), serverError, true, model.serverText, serverFocus, !model.managed) {
@@ -72,7 +74,6 @@ fun ServerScreen(model: CrmViewModel) {
             LilyCard(modifier = Modifier.fillMaxWidth(), heading = stringResource(R.string.sign_in)) {
                 val state = stringResource(if (model.signedIn) R.string.signed_in else R.string.signed_out)
                 Tag(state, label = stringResource(R.string.sign_in), live = true)
-                model.signInMessage?.let { LilyAlert(text(it), kind = AlertKind.Error) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (model.signedIn) {
                         OutlinedButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }

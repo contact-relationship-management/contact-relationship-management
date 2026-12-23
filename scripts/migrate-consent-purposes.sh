@@ -6,9 +6,15 @@
 # migration rolls back and forward again.
 # Usage: N=500 scripts/migrate-consent-purposes.sh   (needs psql and the debug binary; a Postgres
 # reachable with PG_HOST, PG_PORT, PG_USER and PG_PASSWORD, defaulting to localhost:5432 postgres/postgres)
+# It rolls back with `db down`, which the SeaORM history had and the sqlx baseline (CRM-T229) does
+# not, so it runs only on a checkout from before CRM-T229 (9bcdd9c or earlier).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 SVC="$(pwd)/contact-relationship-management-service-with-rust"
+if [[ -d "$SVC/migrations" ]]; then
+  echo "migrate-consent-purposes.sh needs the SeaORM history's db down: run it on a checkout before CRM-T229" >&2
+  exit 2
+fi
 BIN=$SVC/target/debug/contact-relationship-management
 : "${PG_HOST:=localhost}" "${PG_PORT:=5432}" "${PG_USER:=postgres}" "${PG_PASSWORD:=postgres}"
 export PGPASSWORD="$PG_PASSWORD"

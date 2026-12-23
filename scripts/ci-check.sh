@@ -249,6 +249,9 @@ case "${stage}" in
     scripts/test-attest.sh
     scripts/test-ci-changes.sh
     scripts/test-ci-check-smoke.sh
+    scripts/test-nightly.sh
+    scripts/test-require-ci-success.sh
+    scripts/test-demo-test.sh
     ;;
   lint)
     # Spelling (`_typos.toml` lists what is not a typo and leaves the translations out), and the
@@ -264,6 +267,7 @@ case "${stage}" in
   pins)
     # Every action and image is pinned, and every CI step goes through this file.
     python3 scripts/check-actions-pinned.py
+    python3 scripts/test_check_actions_pinned.py
     python3 scripts/check-ci-entry-point.py
     python3 scripts/test_check_ci_entry_point.py
     # CRM-R114: every runtime dependency is in the cryptography inventory or classed as none.
@@ -281,10 +285,16 @@ case "${stage}" in
     # survives is a rule no test pins. Scheduled weekly, not on every push: it takes a while.
     # The rules are the domain crate (CRM-T260), whose unit tests need nothing of the service.
     # CRM-T259: the matcher too, whole: it takes minutes, so a sharded run takes it in shard 0 only.
+    # A finding in the matcher must not leave the domain rules untested, so both run (CRM-T423).
+    status=0 code=0
     if [[ -z "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD:-}" || "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD}" == 0/* ]]; then
-      (cd "${MATCHER}" && cargo mutants -j "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-2}" --no-shuffle --output "${PWD}/mutants-out")
+      (cd "${MATCHER}" && cargo mutants -j "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-2}" --no-shuffle --output "${PWD}/mutants-out") || status=$?
     fi
-    (cd "${DOMAIN}" && cargo mutants -j "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-2}" --no-shuffle --output "${PWD}/mutants-out" ${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD:+--shard "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD}"} "${@:2}")
+    (cd "${DOMAIN}" && cargo mutants -j "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-2}" --no-shuffle --output "${PWD}/mutants-out" ${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD:+--shard "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD}"} "${@:2}") || code=$?
+    # cargo-mutants exits 2 for a missed mutant and 3 for a timeout; any other failure is a broken run,
+    # and is the one to report.
+    if ((status == 0 || (code != 0 && (status == 2 || status == 3)))); then status="${code}"; fi
+    exit "${status}"
     ;;
   bench)
     # CRM-T266: the criterion benchmarks, the matcher's and the domain rules'. A reading of this
@@ -372,10 +382,11 @@ case "${stage}" in
       -destination 'generic/platform=iOS Simulator' -derivedDataPath ../.build/xcode CODE_SIGNING_ALLOWED=NO build)
     ;;
   mobile-kotlin)
-    # CRM-T304: the Android app's rules and API client on the JVM, its unit tests, and a debug build. Needs the
+    # CRM-T304: the Android app's rules and API client on the JVM, its unit tests, lint for APIs newer
+    # than minSdk (CRM-T423), and a debug build. Needs the
     # Android SDK (ANDROID_HOME). Lily for Kotlin is fetched at the commit in lily-design-system.lock (CRM-D28).
     scripts/fetch-lily.sh
-    (cd "${ANDROID}" && ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug)
+    (cd "${ANDROID}" && ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
     # CRM-T404: the app's bill of materials, from the versions Gradle resolved for the release build.
     mkdir -p sbom
     (cd "${ANDROID}" && ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath) \
@@ -397,6 +408,15 @@ case "${stage}" in
           ;;
       esac
     done
+    # A secret can be in any slice, so this runs whichever are chosen (CRM-T423).
+    if command -v gitleaks >/dev/null 2>&1; then
+      "${PWD}/scripts/ci-check.sh" secrets
+    elif [[ "${CRM_CI_ALLOW_SKIP:-}" == "1" ]]; then
+      echo "smoke: secrets skipped (missing gitleaks)"
+    else
+      echo "smoke: cannot scan for secrets (missing gitleaks; install it or set CRM_CI_ALLOW_SKIP=1)" >&2
+      exit 2
+    fi
     for slice in docs scripts site matcher ui service swift kotlin; do
       [[ " ${slices} " == *" ${slice} "* ]] || continue
       case "${slice}" in
@@ -426,22 +446,25 @@ case "${stage}" in
           (cd "${SVC}" && cargo nextest run --workspace "${FEATURES[@]}" --lib)
           ;;
         swift)
-          if command -v swift >/dev/null 2>&1              && xcodebuild -version >/dev/null 2>&1              && [[ -d vendor/lily-design-system/lily-design-system-swift ]]; then
+          # fetch-lily.sh does nothing when vendor/ already holds the pinned commit (CRM-T423).
+          if command -v swift >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
+            scripts/fetch-lily.sh
             (cd "${IOS}" && swift test)
           elif [[ "${CRM_CI_ALLOW_SKIP:-}" == "1" ]]; then
-            echo "smoke: swift skipped (missing Xcode, swift, or vendor/lily-design-system; run scripts/fetch-lily.sh)"
+            echo "smoke: swift skipped (missing Xcode or swift)"
           else
-            echo "smoke: swift cannot run (missing Xcode, swift, or vendor/lily-design-system; run scripts/fetch-lily.sh or set CRM_CI_ALLOW_SKIP=1)" >&2
+            echo "smoke: swift cannot run (missing Xcode or swift; install them or set CRM_CI_ALLOW_SKIP=1)" >&2
             exit 2
           fi
           ;;
         kotlin)
-          if command -v java >/dev/null 2>&1              && [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]              && [[ -d vendor/lily-design-system/lily-design-system-kotlin ]]; then
+          if command -v java >/dev/null 2>&1 && [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]; then
+            scripts/fetch-lily.sh
             (cd "${ANDROID}" && ./gradlew --no-daemon :core:test :app:testDebugUnitTest)
           elif [[ "${CRM_CI_ALLOW_SKIP:-}" == "1" ]]; then
-            echo "smoke: kotlin skipped (missing JDK, ANDROID_HOME, or vendor/lily-design-system; run scripts/fetch-lily.sh)"
+            echo "smoke: kotlin skipped (missing JDK or ANDROID_HOME)"
           else
-            echo "smoke: kotlin cannot run (missing JDK, ANDROID_HOME, or vendor/lily-design-system; run scripts/fetch-lily.sh or set CRM_CI_ALLOW_SKIP=1)" >&2
+            echo "smoke: kotlin cannot run (missing JDK or ANDROID_HOME; install them or set CRM_CI_ALLOW_SKIP=1)" >&2
             exit 2
           fi
           ;;
@@ -474,12 +497,12 @@ case "${stage}" in
       shift
     done
     changed_wt="$({
-      git diff --name-only HEAD 2>/dev/null || true
-      git diff --cached --name-only 2>/dev/null || true
+      git -c core.quotePath=false diff --no-renames --name-only HEAD 2>/dev/null || true
+      git -c core.quotePath=false diff --cached --no-renames --name-only 2>/dev/null || true
       if ((include_untracked == 1)); then
-        git ls-files --others --exclude-standard 2>/dev/null || true
+        git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null || true
       else
-        git ls-files --others --exclude-standard 2>/dev/null | grep -v '^docs/audits/' || true
+        git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | grep -v '^docs/audits/' || true
       fi
     } | awk 'NF && !seen[$0]++')"
     if [[ -n "${base_rev}" ]]; then
@@ -488,7 +511,7 @@ case "${stage}" in
         exit 2
       }
       changed_files="$({
-        git diff --name-only "${base_rev}" HEAD 2>/dev/null || true
+        git -c core.quotePath=false diff --no-renames --name-only "${base_rev}" HEAD 2>/dev/null || true
         printf '%s
 ' "${changed_wt}"
       } | awk 'NF && !seen[$0]++')"
@@ -497,7 +520,7 @@ case "${stage}" in
       changed_files="${changed_wt}"
       changed_scope="working tree"
     elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
-      changed_files="$(git diff --name-only HEAD~1 HEAD | awk 'NF && !seen[$0]++')"
+      changed_files="$(git -c core.quotePath=false diff --no-renames --name-only HEAD~1 HEAD | awk 'NF && !seen[$0]++')"
       changed_scope="HEAD~1..HEAD"
     else
       echo "changed: clean working tree and no parent commit (HEAD~1); nothing to run"
