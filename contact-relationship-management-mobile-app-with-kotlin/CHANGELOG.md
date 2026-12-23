@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sign-in no longer calls functions that Android has only since API 33, so it does not fail for that reason on Android 8 to 12 (CRM-T423). Not seen on an emulator or a device.
+- An amount in a currency whose ISO 4217 minor unit differs from the platform's display digits, such as IQD, is no longer shown wrong by a power of ten (CRM-T423, MOB-6).
+- When a server refuses the session, the Server tab says why (CRM-T423, MOB-9).
+- A debug build can reach the computer running the emulator at `http://10.0.2.2`; a release build cannot, and the error text no longer offers it (CRM-T423, MOB-3).
 - An activity's time is shown in the device's time zone and language. It was shown as the text the service sends, which is UTC, so a call late in the evening far from UTC read as another day (CRM-R117, CRM-T383). Tested in the core library with two zones and a change of summer time; not seen on an emulator or a device.
 - When the service refuses a repeat of an activity it already holds (`409`, code `idempotency`), the app says it may already be saved and to check the contact's activities before sending again; it showed `HTTP 409` (CRM-T343, MOB-7). Tested in the core library; not seen on an emulator or a device.
 - A request made under one session is no longer sent with a later session's token: each operation takes the server and the token together and stops once its session has ended, between the pages of a list too, and ending a session cancels its work (CRM-T387). A sign-in press that was overtaken by another press, a sign-out or new settings no longer opens the browser or shows its error (CRM-T390). Tested in the core library; not run on an emulator or a device.

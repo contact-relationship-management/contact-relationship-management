@@ -1185,7 +1185,7 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
                      sweep; a contact merged into one that is still kept loses its name and \
                      person reference instead (CRM-R26); contacts with marketing_consent = withdrawn since before the \
                      horizon are reported (not auto-scrubbed — each still needs the \
-                     /erase gate, CRM-R20); the horizon floors at 30 days (CRM-D14); delivery \
+                     /erase gate, CRM-R20); a horizon under 30 days stops start-up (CRM-D14); delivery \
                      and event rows that are finished with are deleted by their own, separate \
                      horizons (CRM-R81); no default is any jurisdiction's retention period \
                      (horizon_basis says whose each is, CRM-T165)",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Vowel signs, tone marks and voicing marks in Indic, Thai, Japanese and other scripts are part of a name and are compared; accents in Latin, Greek and Cyrillic, Hebrew points and Arabic vowel signs are still ignored. Scores for names in those scripts change (CRM-T425).
+- `+44 (0)20 7946 0958` is the same number as `+44 20 7946 0958`: a trunk prefix in brackets after the calling code is dropped where that code's plan has one (CRM-T425).
+- A display name of a title and one word (`Mr Smith`, `Frau Schmidt`) gives the family name, not the given name. `M`, `Pan`, `Pani`, `San` and `Kun` come off as titles only beside a whole name, so `M Smith` keeps its initial (CRM-T425).
+- The labelled fixture has 110 pairs, and the README's tables are regenerated (CRM-T425).
+
 ## 0.2.3 — 2026-12-20
 
 - With default calling code `1`, an eleven-digit number starting with `1` is read as carrying the code, so

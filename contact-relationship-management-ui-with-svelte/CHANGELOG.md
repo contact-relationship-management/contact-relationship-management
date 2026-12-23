@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A draft, scheduled or running campaign can be cancelled, after a confirmation, and a running one can be run on where an earlier run stopped (CRM-T424). The strings are machine-written in 20 languages and unreviewed.
+
+### Changed
+
+- A sign-in link opens a page with a Sign in button; pressing it signs in (CRM-T424).
+- The idle period is counted across all of a browser's tabs, so a tab left open no longer signs out the one in use. A computer that slept through the period is signed out at the next input (CRM-T424).
+- The unit tests' coverage counts every source file: 55.94% of lines, with a floor of 55% overall and 99% for the 37 files that meet it. The 99% given before counted only the files a test loaded (CRM-T424).
+
+### Fixed
+
+- Moving a deal to a lost stage on `/<locale>/kanban` gives the reason the service requires; it was always refused (CRM-T424).
+- A notification about a ticket links to the ticket list instead of a page that does not exist, and marking one read updates the unread count in the menu (CRM-T424).
+- A campaign whose run was refused shows the state it is in, and can be run again (CRM-T424).
+- A workflow task due in 0 days keeps its due date (CRM-T424).
+- A second change to a record's tags can no longer undo one still being saved from the same panel (CRM-T424).
+- Running or saving a saved report with several filters no longer drops all but the first (CRM-T424).
+- A campaign funnel or a lead's score breakdown that cannot be read says so (CRM-T424).
+- Undoing a merge reloads the contact's links, and `/contacts` opens on an address with a stray `%` (CRM-T424).
+
 ## [0.5.0] — 2026-12-20
 
 ### Added

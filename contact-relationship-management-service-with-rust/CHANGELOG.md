@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Migrations `20261222042600` (spends confirmation links older than a withdrawal), `20261222042601` (`email_deliveries.past_message_ids`) and `20261222042602` (one active enrolment per contact and sequence; duplicates end as `exited`) (CRM-T426).
+- The MCP tools for contacts, accounts, leads, deals, tickets, activities and articles take `limit` and `cursor` and give the next cursor (CRM-T427).
+- `merged_contacts_past_horizon` in `GET /api/retention` and `merged_contacts_scrubbed` in `POST /api/retention/sweep` (CRM-T427).
+- Migrations `20261222042701` (one live SLA policy per priority; the oldest is kept, the others soft-deleted) and `20261222042801` (nine lookup indexes) (CRM-T427).
+
+### Changed
+
+- `POST /api/contacts/{pid}/consent/request` on a `withdrawn` purpose answers `state: "withdrawn"` and leaves it withdrawn until the person confirms; it is audited as `consent_confirmation_requested`. A web form does the same (CRM-T426).
+- `POST /api/nurture-sequences/{pid}/enrollments` answers `422` when the contact is already active in the sequence, and `403` when the caller may not write the contact (CRM-T426).
+- `POST /api/nurture-sequences` refuses a `delay_hours` over 8,760 (`422`) (CRM-T426).
+- `POST /api/nurture/advance` answers `200` with an enrolment it could not advance counted in `held`; it failed the whole sweep before (CRM-T426).
+- The employment check also asks about the `person:` references of contacts merged into a live one (CRM-T426).
+- The retention sweep deletes every delivery of a completed or cancelled campaign past the mail horizon, whatever its state (CRM-T426).
+- `POST /api/sla-policies` answers `422` for a priority that already has a policy (CRM-T427).
+- For MCP `2025-06-18` and `2025-11-25`, a list's `structuredContent` is `{"items", "next_cursor"}`; it was an array, which those versions do not allow (CRM-T427).
+- The retention sweep scrubs a merged contact and keeps its row while the contact it was merged into has one (CRM-T427).
+- A lead's conversion refuses a deal `POST /api/deals` would refuse, and audits the contact and the deal it makes (CRM-T427).
+- An import undone while it runs stops, and answers with its record as `undone` (CRM-T427).
+- `GET /api/break-glass` lists the grants still to review first and counts all of them (CRM-T427).
+- A worker process and a task refuse to run with a setting out of range, as a server does (CRM-T427).
+- **After upgrading, run `task repair_erasures`** to list what earlier erasures left, and with `apply:yes` to scrub it (CRM-T427).
+
+### Fixed
+
+- **Security:** consent, access and suppression fixes in marketing (CRM-T426; details when the fix is released).
+- When a mail provider's answer is lost after it was sent a message, the outcome is recorded as unknown: a `do_not_resend` campaign or a nurture step does not send a second copy (CRM-T426).
+- A person service that is down or answers an error no longer makes a campaign's contacts `no_address` and lets it complete; the deliveries are tried again (CRM-T426).
+- An error answer from an upstream service is no longer read as a display name ("Not Found") (CRM-T426).
+- A retryable delivery no longer waits behind a batch of deliveries with no address (CRM-T426).
+- A nurture step already sent to a contact adds no second touch, event or count when they are enrolled again (CRM-T426).
+- Attribution names a nurture step by its sequence, not "(deleted campaign)" (CRM-T426).
+- **Security:** fixes to retention, erasure and stored answers (CRM-T427; details when the fix is released).
+- Two reorders in one board column no longer deadlock into a `500` (CRM-T427).
+- Two overlapping quotas, or two splits of a deal, set at once no longer both stand (CRM-T427).
+- The wait-limit and auto-close sweeps leave alone a ticket that changed while they ran (CRM-T427).
+- The SLA register no longer reports a first response already made as late (CRM-T427).
+- Forecast trends show the newest 200 snapshots, not the oldest (CRM-T427).
+- A territory past the 500th can be set, and its revenue is counted (CRM-T427).
+- A rename that fails in the database answers the failure, not "already exists" (CRM-T427).
+- A team imported from WPM whose name contains "a plan" keeps it (CRM-T427).
+- A ticket deadline no longer skips a working window that starts or ends in the hour lost to a clock change (CRM-T425).
+- A valid attachment with a name over 120 characters is accepted and its name shortened, instead of refused as the wrong kind (CRM-T425).
+- The web form's confirmation mail no longer repeats the name on the form, in any language or in its `To` header (CRM-T425).
+- A webhook address must be global unicast when it is IPv6. An existing subscription that resolves to an address now refused stops being delivered to (CRM-T425).
+- A message with no recipient name is addressed by the bare address (CRM-T425).
+- An employment event for a person whose merged contact a retention sweep has scrubbed still applies to the surviving contact (CRM-T428).
+- `rusty_paseto` 0.10.2, for RUSTSEC-2026-0714; the service does not use the part at fault (CRM-T422).
+
+### Domain crate
+
+- **Breaking:** `public_text::confirmation_mail` no longer takes a name, and `Text::mail_body` has no `{name}` (CRM-T425).
+- A working window that starts or ends in an hour the clocks skip counts the part of it that happens, instead of being dropped that day (CRM-T425).
+- `attachments::clean_name` cuts a long name before an accepted extension, and `check` reads the kind from the whole name (CRM-T425).
+- `webhooks::is_public_ip` accepts an IPv6 address only when it is global unicast, and judges one that carries an IPv4 address by it (CRM-T425).
+
 ## [0.5.0] — 2026-12-20
 
 ### Added
