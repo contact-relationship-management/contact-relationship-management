@@ -102,7 +102,7 @@ pub struct RetentionDefault {
     pub setting: &'static str,
     /// The default when it is unset, in days.
     pub default_days: i64,
-    /// The value below which a setting is raised, in days.
+    /// The least value a setting may have, in days; start-up refuses a lower one (RCA-IN-4).
     pub floor_days: i64,
     /// Whose the default is.
     pub default_from: DefaultFrom,

@@ -1816,5 +1816,89 @@
    "organization": "Client B",
    "job_title": "Consultant"
   }
+ },
+ {
+  "same": false,
+  "category": "marks-tell-names-apart",
+  "a": {
+   "given_name": "राम",
+   "family_name": "शर्मा",
+   "organization": "Acme"
+  },
+  "b": {
+   "given_name": "रोमा",
+   "family_name": "शर्मा",
+   "organization": "Acme"
+  }
+ },
+ {
+  "same": false,
+  "category": "marks-tell-names-apart",
+  "a": {
+   "given_name": "แก้ว",
+   "family_name": "สุขใจ",
+   "organization": "Acme"
+  },
+  "b": {
+   "given_name": "แกว",
+   "family_name": "สุขใจ",
+   "organization": "Acme"
+  }
+ },
+ {
+  "same": true,
+  "category": "phone-format",
+  "a": {
+   "given_name": "Olga",
+   "family_name": "Marsh",
+   "phones": [
+    "+44 (0)20 7946 0958"
+   ]
+  },
+  "b": {
+   "given_name": "Olga",
+   "family_name": "Marsh",
+   "phones": [
+    "+44 20 7946 0958"
+   ]
+  }
+ },
+ {
+  "same": true,
+  "category": "display-only",
+  "a": {
+   "display_name": "Mr Whitlock",
+   "organization": "Northwind",
+   "emails": [
+    "p.whitlock@northwind.example"
+   ]
+  },
+  "b": {
+   "given_name": "Peter",
+   "family_name": "Whitlock",
+   "organization": "Northwind",
+   "emails": [
+    "p.whitlock@northwind.example"
+   ]
+  }
+ },
+ {
+  "same": true,
+  "category": "initials",
+  "a": {
+   "display_name": "M Oyelaran",
+   "organization": "Globex",
+   "emails": [
+    "mary@oyelaran.example"
+   ]
+  },
+  "b": {
+   "given_name": "Mary",
+   "family_name": "Oyelaran",
+   "organization": "Globex",
+   "emails": [
+    "mary@oyelaran.example"
+   ]
+  }
  }
 ]

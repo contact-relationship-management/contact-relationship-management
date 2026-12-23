@@ -198,8 +198,6 @@ impl Calendar {
         for _ in 0..HORIZON_DAYS {
             if !self.holidays.contains(&date) {
                 for (from, to) in self.windows_on(date) {
-                    // A clock time the zone skips (the hour a clock goes forward) has no instant;
-                    // that end of the window is dropped.
                     let (Some(opens), Some(closes)) =
                         (self.instant(date, *from), self.instant(date, *to))
                     else {
@@ -253,11 +251,17 @@ impl Calendar {
     }
 
     /// The instant a local clock time on `date` names: the earlier of two when the clock goes back
-    /// and that hour happens twice, and none when the clock goes forward over it.
+    /// and that hour happens twice, and the moment the clock goes forward when it skips that time,
+    /// so a window that starts or ends there counts the part of it that happens. `None` only outside
+    /// `jiff`'s range.
     fn instant(&self, date: Date, time: Time) -> Option<Timestamp> {
         let local = self.tz.to_ambiguous_timestamp(date.to_datetime(time));
         match local.offset() {
-            AmbiguousOffset::Gap { .. } => None,
+            // The earlier reading of a skipped time falls before the change, which comes next.
+            AmbiguousOffset::Gap { .. } => {
+                let before = local.earlier().ok()?;
+                self.tz.following(before).next().map(|t| t.timestamp())
+            }
             AmbiguousOffset::Unambiguous { .. } | AmbiguousOffset::Fold { .. } => {
                 local.earlier().ok()
             }
@@ -393,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_time_twice_is_the_earlier_and_one_skipped_is_none() {
+    fn a_clock_time_twice_is_the_earlier_and_one_skipped_is_when_the_clocks_resume() {
         let c = office("America/New_York", &[]);
         let at = |h, m| Time::new(h, m, 0, 0).unwrap();
         // 01:30 on Sunday 1 November 2026 happens in summer time and again in winter time.
@@ -402,11 +406,13 @@ mod tests {
             Some(utc("2026-11-01T05:30:00Z"))
         );
         // 02:30 on Sunday 8 March 2026 does not happen: the clock goes from 02:00 to 03:00.
-        assert_eq!(c.instant(jiff::civil::date(2026, 3, 8), at(2, 30)), None);
-        assert_eq!(
-            c.instant(jiff::civil::date(2026, 3, 8), at(3, 0)),
-            Some(utc("2026-03-08T07:00:00Z"))
-        );
+        for skipped in [at(2, 0), at(2, 30), at(2, 59), at(3, 0)] {
+            assert_eq!(
+                c.instant(jiff::civil::date(2026, 3, 8), skipped),
+                Some(utc("2026-03-08T07:00:00Z")),
+                "{skipped}"
+            );
+        }
     }
 
     #[test]
@@ -558,8 +564,9 @@ mod tests {
     }
 
     #[test]
-    fn skipped_dst_windows_are_ignored_and_past_horizon_returns_none() {
-        // 2026-03-29 is Europe/London spring forward (01:00 -> 02:00), so 01:30 does not exist.
+    fn a_window_starting_in_a_skipped_hour_counts_from_when_the_clocks_resume() {
+        // 2026-03-29 is Europe/London spring forward (01:00 -> 02:00), so 01:30 does not exist and
+        // the window is 02:00..03:00 BST (01:00..02:00 UTC).
         let week = Week {
             mon: vec![hours("09:00", "10:00")],
             sun: vec![hours("01:30", "03:00")],
@@ -567,14 +574,60 @@ mod tests {
         };
         let cal = Calendar::build("Europe/London", &week, &[]).unwrap();
         let start = utc("2026-03-29T00:00:00Z");
-        // Skips Sunday's nonexistent 01:30 window and lands in Monday 09:00..10:00 BST (08:00..09:00 UTC).
         let end = cal.add_working_seconds(start, 1800).unwrap();
-        assert_eq!(end, utc("2026-03-30T08:30:00Z"));
+        assert_eq!(end, utc("2026-03-29T01:30:00Z"));
+        assert_eq!(cal.working_seconds_between(start, end), Some(1800));
+        // The hour that is left of Sunday, then Monday 09:00 BST (08:00 UTC).
+        assert_eq!(
+            cal.add_working_seconds(start, 5400),
+            Some(utc("2026-03-30T08:30:00Z"))
+        );
         assert_eq!(
             cal.working_seconds_between(start, utc("2026-03-30T08:30:00Z")),
-            Some(1800)
+            Some(5400)
         );
-        // Exceeding the search horizon returns None instead of looping forever.
+    }
+
+    #[test]
+    fn a_window_ending_in_or_inside_a_skipped_hour_counts_only_the_time_that_happens() {
+        let sunday = |windows| {
+            let week = Week {
+                sun: windows,
+                ..Week::default()
+            };
+            Calendar::build("Europe/London", &week, &[]).unwrap()
+        };
+        let (start, monday) = (utc("2026-03-29T00:00:00Z"), utc("2026-03-30T00:00:00Z"));
+        // 00:30..01:30 stops when the clocks go forward at 01:00.
+        let ends = sunday(vec![hours("00:30", "01:30")]);
+        assert_eq!(ends.working_seconds_between(start, monday), Some(1800));
+        // 01:15..01:45 never happens that day; the next one is a week later.
+        let inside = sunday(vec![hours("01:15", "01:45")]);
+        assert_eq!(inside.working_seconds_between(start, monday), Some(0));
+        assert_eq!(
+            inside.add_working_minutes(start, 10),
+            Some(utc("2026-04-05T00:25:00Z"))
+        );
+    }
+
+    #[test]
+    fn a_day_whose_midnight_is_skipped_keeps_its_window() {
+        // Santiago goes from 00:00 to 01:00 on Sunday 5 September 2027.
+        let week = Week {
+            sun: vec![hours("00:00", "23:59")],
+            ..Week::default()
+        };
+        let cal = Calendar::build("America/Santiago", &week, &[]).unwrap();
+        assert_eq!(
+            cal.add_working_minutes(utc("2027-09-05T04:00:00Z"), 60),
+            Some(utc("2027-09-05T05:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn a_target_past_the_search_horizon_has_no_deadline() {
+        let cal = office("Europe/London", &[]);
+        let start = utc("2026-03-29T00:00:00Z");
         assert_eq!(cal.add_working_seconds(start, 3600 * 100_000), None);
     }
 }

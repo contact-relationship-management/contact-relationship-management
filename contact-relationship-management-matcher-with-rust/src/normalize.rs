@@ -2,12 +2,42 @@
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-/// Lower-case, strip accents (`Siân` → `sian`), drop apostrophes
-/// (`O'Brien` → `obrien`), turn every other non-alphanumeric run into one
-/// space, and trim.
+/// Whether a mark on `base` is an accent or an optional vowel sign, which people leave out when
+/// typing: in the Latin, Greek, Cyrillic, Hebrew and Arabic blocks. In other scripts (Devanagari,
+/// Thai, kana and the like) a mark is a vowel, a tone or a voicing and tells two names apart.
+const fn marks_are_optional(base: char) -> bool {
+    matches!(
+        base,
+        '\u{0000}'..='\u{06ff}'
+            | '\u{0750}'..='\u{077f}'
+            | '\u{0870}'..='\u{08ff}'
+            | '\u{1c80}'..='\u{1c8f}'
+            | '\u{1d00}'..='\u{1dbf}'
+            | '\u{1e00}'..='\u{1fff}'
+            | '\u{2c60}'..='\u{2c7f}'
+            | '\u{a640}'..='\u{a69f}'
+            | '\u{a720}'..='\u{a7ff}'
+            | '\u{ab30}'..='\u{ab6f}'
+            | '\u{fb00}'..='\u{fdff}'
+            | '\u{fe70}'..='\u{feff}'
+    )
+}
+
+/// Lower-case, strip accents (`Siân` → `sian`) but keep the marks that spell a word
+/// ([`marks_are_optional`]), drop apostrophes (`O'Brien` → `obrien`), turn every other
+/// non-alphanumeric run into one space, and trim.
 pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.nfd().filter(|c| !is_combining_mark(*c)) {
+    // Whether the marks after the last letter are kept; one with no letter before it is dropped.
+    let mut keep_marks = false;
+    for c in text.nfd() {
+        if is_combining_mark(c) {
+            if keep_marks {
+                out.push(c);
+            }
+            continue;
+        }
+        keep_marks = c.is_alphanumeric() && !marks_are_optional(c);
         if c == '\'' || c == '\u{2019}' {
             continue;
         }
@@ -24,7 +54,8 @@ pub(crate) fn fold(text: &str) -> String {
 }
 
 use crate::words::{
-    HONORIFIC_SET, JOINED_HONORIFIC_LIST, JOINED_LEGAL_LIST, LEGAL_SET, SUFFIX_SET, strip_joined,
+    ALSO_NAMES, FAMILY_NAME_TITLES, HONORIFIC_SET, JOINED_HONORIFIC_LIST, JOINED_LEGAL_LIST,
+    LEGAL_SET, SUFFIX_SET, strip_joined,
 };
 
 /// A name split into the two parts the matcher compares, both folded.
@@ -61,15 +92,20 @@ pub(crate) fn name_of(given: Option<&str>, family: Option<&str>, display: Option
 fn split_display(display: &str) -> Name {
     // "Ruiz, Ana" is family first.
     if let Some((family, given)) = display.split_once(',') {
-        let given = strip_titles(&fold(given));
+        let (given, _) = strip_titles(&fold(given));
         return Name {
             given: given.first().cloned().unwrap_or_default(),
-            family: strip_titles(&fold(family)).join(" "),
+            family: strip_titles(&fold(family)).0.join(" "),
         };
     }
-    let words = strip_titles(&fold(display));
+    let (words, title) = strip_titles(&fold(display));
     match words.as_slice() {
         [] => Name::default(),
+        // "Mr Smith" is a family name; "Cher" and "Sir Elton" are given names.
+        [only] if title.is_some_and(|t| FAMILY_NAME_TITLES.contains(&t.as_str())) => Name {
+            given: String::new(),
+            family: only.clone(),
+        },
         [only] => Name {
             given: only.clone(),
             family: String::new(),
@@ -99,18 +135,28 @@ fn family_start(words: &[String]) -> usize {
 
 /// The words of a folded name without honorifics before it and suffixes after it, in any of the
 /// languages of [`crate::words`]; a title joined to the end of a word (`王芳女士`) comes off too.
-fn strip_titles(folded: &str) -> Vec<String> {
+/// With them, the honorific that stood next to the name, if there was one. A word that is also an
+/// initial or a name ([`ALSO_NAMES`]) comes off only when two words are left without it.
+fn strip_titles(folded: &str) -> (Vec<String>, Option<String>) {
+    let least = |word: &str| if ALSO_NAMES.contains(&word) { 2 } else { 1 };
     let mut words: Vec<String> = folded
         .split_whitespace()
         .map(|w| strip_joined(w, &JOINED_HONORIFIC_LIST, false))
         .collect();
-    while words.len() > 1 && HONORIFIC_SET.contains(&words[0]) {
-        words.remove(0);
+    let mut title = None;
+    while let Some(first) = words.first()
+        && words.len() > least(first)
+        && HONORIFIC_SET.contains(first)
+    {
+        title = Some(words.remove(0));
     }
-    while words.len() > 1 && SUFFIX_SET.contains(&words[words.len() - 1]) {
+    while let Some(last) = words.last()
+        && words.len() > least(last)
+        && SUFFIX_SET.contains(last)
+    {
         words.pop();
     }
-    words
+    (words, title)
 }
 
 /// Canonical form of an email address, or `None` if it is not one.
@@ -320,9 +366,35 @@ fn extension_start(lower: &str) -> Option<usize> {
     None
 }
 
-/// Reduce a phone number to ASCII digits, dropping punctuation and an extension
-/// (`x123`, `ext. 123`). Digits may be typed in any Unicode decimal digit set in
-/// [`DIGIT_ZEROS`] or in full width (`＋８１`). With a default calling code, a national number
+/// The digits of `main`, without a trunk prefix in brackets straight after the calling code of an
+/// international number (`+44 (0)20 …`): it is dialled only inside the country. It is dropped only
+/// where that code's plan has it ([`trunk_prefix`]), so `+39 (0)6 …` keeps its `0`.
+fn dialled_digits(main: &str, plus: bool) -> String {
+    let digits_of = |s: &str| s.chars().filter_map(ascii_digit).collect::<String>();
+    for (open, _) in main.match_indices('(') {
+        let (before, bracket) = main.split_at(open);
+        let Some((inside, after)) = bracket.split_once(')') else {
+            break;
+        };
+        let before = digits_of(before);
+        let code = if plus {
+            Some(before.as_str())
+        } else {
+            before.strip_prefix("00")
+        };
+        if code
+            .and_then(trunk_prefix)
+            .is_some_and(|trunk| digits_of(inside) == trunk)
+        {
+            return before + &digits_of(after);
+        }
+    }
+    digits_of(main)
+}
+
+/// Reduce a phone number to ASCII digits, dropping punctuation, an extension
+/// (`x123`, `ext. 123`) and a bracketed trunk prefix after a calling code (`+44 (0)20`).
+/// Digits may be typed in any Unicode decimal digit set in [`DIGIT_ZEROS`] or in full width (`＋８１`). With a default calling code, a national number
 /// loses its trunk prefix only where that code's plan has one ([`trunk_prefix`]): `020…` with `44`
 /// drops the `0`, `06…` with `39` keeps it. Returns `None` when too few digits remain.
 pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
@@ -334,7 +406,7 @@ pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
         .to_lowercase();
     let main = extension_start(&lower).map_or(lower.as_str(), |i| &lower[..i]);
     let plus = main.contains('+');
-    let mut digits: String = main.chars().filter_map(ascii_digit).collect();
+    let mut digits = dialled_digits(main, plus);
     let mut international = plus;
     if !plus && digits.starts_with("00") {
         digits.drain(..2);
@@ -459,6 +531,101 @@ mod tests {
         assert_eq!(fold("  Siân  O'Brien-Smith "), "sian obrien smith");
         assert_eq!(fold("José"), "jose");
         assert_eq!(fold("   "), "");
+    }
+
+    // A mark is part of the spelling in Indic, Thai and Japanese text, so names that differ only by
+    // marks stay different (CRM-T425).
+    #[test]
+    fn marks_are_dropped_only_where_they_are_accents() {
+        for (a, b) in [
+            ("राम", "रोमा"),
+            ("सीमा", "सोम"),
+            ("แก้ว", "แกว"),
+            ("がく", "かく"),
+            ("ரவி", "ரவ"),
+        ] {
+            assert_ne!(fold(a), fold(b), "{a} {b}");
+        }
+        // The word is kept whole, and is the same however its marks are encoded.
+        assert_eq!(fold("राम शर्मा"), "राम शर्मा");
+        assert_eq!(fold("แก้ว"), "แก้ว");
+        assert_eq!(fold("が"), fold("か\u{3099}"));
+        // Accents, Arabic vowel signs and Hebrew points still go.
+        assert_eq!(fold("Nguyễn"), "nguyen");
+        assert_eq!(fold("Άννα"), "αννα");
+        assert_eq!(fold("Андрей"), fold("Андреи"));
+        assert_eq!(fold("مُحَمَّد"), "محمد");
+        assert_eq!(fold("أحمد"), "احمد");
+        assert_eq!(fold("דָּוִד"), "דוד");
+        // A mark with no letter to sit on is dropped.
+        assert_eq!(fold("\u{0301}\u{093e} ana"), "ana");
+        assert_eq!(fold("ana - \u{093e}ruiz"), "ana ruiz");
+    }
+
+    #[test]
+    fn a_lone_name_after_a_courtesy_title_is_the_family_name() {
+        let parts = |s| {
+            let n = name_of(None, None, Some(s));
+            (n.given, n.family)
+        };
+        let pair = |g: &str, f: &str| (g.to_string(), f.to_string());
+        assert_eq!(parts("Mr Smith"), pair("", "smith"));
+        assert_eq!(parts("Prof. Dr. Schmidt"), pair("", "schmidt"));
+        assert_eq!(parts("Frau Schmidt"), pair("", "schmidt"));
+        assert_eq!(parts("Mrs Smith Jr"), pair("", "smith"));
+        // A title used with the given name, or a bare name, still gives the given name.
+        assert_eq!(parts("Sir Elton"), pair("elton", ""));
+        assert_eq!(parts("Prof Sir Elton"), pair("elton", ""));
+        assert_eq!(parts("Smith"), pair("smith", ""));
+        assert_eq!(parts("Dr"), pair("dr", ""));
+        // An explicit given name is kept beside it.
+        let n = name_of(Some("Ann"), None, Some("Ms Smith"));
+        assert_eq!((n.given, n.family), pair("ann", "smith"));
+    }
+
+    // An initial, or a name that is also a title somewhere, is not set aside.
+    #[test]
+    fn an_initial_or_a_name_is_not_taken_for_a_title() {
+        let parts = |s| {
+            let n = name_of(None, None, Some(s));
+            (n.given, n.family)
+        };
+        let pair = |g: &str, f: &str| (g.to_string(), f.to_string());
+        assert_eq!(parts("M Smith"), pair("m", "smith"));
+        assert_eq!(parts("Pan Wei"), pair("pan", "wei"));
+        assert_eq!(parts("Li Kun"), pair("li", "kun"));
+        assert_eq!(parts("Aung San"), pair("aung", "san"));
+        // Beside a whole name, the same words are titles.
+        assert_eq!(parts("M. Jean Dupont"), pair("jean", "dupont"));
+        assert_eq!(parts("Pani Anna Nowak"), pair("anna", "nowak"));
+        assert_eq!(parts("Taro Tanaka-san"), pair("taro", "tanaka"));
+    }
+
+    #[test]
+    fn a_bracketed_trunk_prefix_after_a_calling_code_is_dropped() {
+        let p = |s| phone(s, None).unwrap().digits;
+        for s in [
+            "+44 (0)20 7946 0958",
+            "+44(0)20 7946 0958",
+            "+44 (0) 20 7946 0958",
+            "0044 (0)20 7946 0958",
+            "(+44) (0)20 7946 0958",
+            "＋４４（０）２０ ７９４６ ０９５８",
+        ] {
+            assert_eq!(p(s), "442079460958", "{s}");
+        }
+        assert_eq!(p("+36 (06) 1 234 5678"), "3612345678");
+        // Italy has no trunk prefix: the 0 is part of the number.
+        assert_eq!(p("+39 (0)6 1234 5678"), "390612345678");
+        // An area code in brackets, a bracket later in the number, and an unlisted plan are kept.
+        assert_eq!(p("+44 (20) 7946 0958"), "442079460958");
+        assert_eq!(p("+44 20 (0)7946 0958"), "4420079460958");
+        assert_eq!(p("+999 (0)123 4567"), "99901234567");
+        // A national number is read as before.
+        assert_eq!(
+            phone("(0)20 7946 0958", None).unwrap().digits,
+            "02079460958"
+        );
     }
 
     #[test]

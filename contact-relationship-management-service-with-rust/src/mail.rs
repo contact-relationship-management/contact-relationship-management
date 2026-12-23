@@ -342,7 +342,8 @@ impl SmtpSender {
             .to
             .parse()
             .map_err(|_| SendError::Permanent("recipient is not a valid address".to_string()))?;
-        let to = Mailbox::new(Some(message.to_name.clone()), address);
+        let name = (!message.to_name.is_empty()).then(|| message.to_name.clone());
+        let to = Mailbox::new(name, address);
         let mut builder = LettreMessage::builder()
             .from(self.from.clone())
             .to(to)
@@ -663,6 +664,29 @@ mod tests {
         assert!(wire.contains("Subject: Hello"), "{wire}");
         assert!(wire.contains("ada@example.test"), "{wire}");
         assert!(wire.contains("text/plain"), "{wire}");
+    }
+
+    #[test]
+    fn a_message_without_a_name_is_addressed_by_the_address_alone() {
+        let sender = SmtpSender::new(
+            "localhost",
+            2587,
+            Security::None,
+            None,
+            "crm@example.test",
+            false,
+        )
+        .unwrap();
+        let message = Message {
+            to: "ada@example.test".into(),
+            to_name: String::new(),
+            subject: "Hello".into(),
+            text: "Body".into(),
+            message_id: new_message_id("example.test"),
+            unsubscribe_url: None,
+        };
+        let wire = String::from_utf8(sender.build(&message).unwrap().formatted()).unwrap();
+        assert!(wire.contains("To: ada@example.test\r\n"), "{wire}");
     }
 
     #[test]

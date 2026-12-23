@@ -399,7 +399,11 @@ that two contact records are the same person, and why.*
   contacts and returns the probability that they are one person, a verdict
   (match, review, non-match) and each field's contribution to it.
 - The fields are given and family name (case, accents, nicknames, initials and
-  swapped order tolerated), email, phone, organisation and job title. Honorifics,
+  swapped order tolerated), email, phone, organisation and job title. Accents are ignored in Latin,
+  Greek and Cyrillic, with Hebrew points and Arabic vowel signs; in other scripts a mark is a vowel, a tone or a
+  voicing and is compared (`राम` is not `रोमा`). A single word after a title such as `Mr` is the
+  family name, and a word that is also an initial or a name (`M`, `Pan`, `San`) is set aside as a title only beside
+  a whole name (CRM-T425). Honorifics,
   name suffixes, nicknames and organizations' legal-form words are per-language data
   (`src/words.rs`, `src/nicknames.rs`: English and a dozen other languages, Arabic,
   Hindi, Russian, Chinese, Japanese and Korean forms among them, joined forms such
@@ -409,7 +413,8 @@ that two contact records are the same person, and why.*
   numerals contribute no digits (CRM-T270). With a default calling code, a national number
   loses its trunk prefix only where that code's plan has one (`0` for most, `8` for Russia, Kazakhstan and Belarus,
   `06` for Hungary, none for Italy, Spain and the other plans in the matcher's
-  table), and a code not in the table loses nothing (CRM-T170). With default code `1`, an eleven-digit
+  table), and a code not in the table loses nothing (CRM-T170). The same trunk prefix in brackets after the calling
+  code of an international number (`+44 (0)20 …`) is dropped by the same table (CRM-T425). With default code `1`, an eleven-digit
   number starting with `1` already carries the code and is read as international (CRM-T370). When comparing two national
   numbers with no default calling code, all digits must agree, including any leading zero
   (CRM-T271). Two international numbers likewise compare by their complete normalized digits.
@@ -605,7 +610,7 @@ change, so another system can react without polling.*
   the header carries both signatures.
 - **The address cannot reach inside the network**: `https` only, no user name or
   password, no IP literal in a private, loopback, link-local, multicast or unspecified
-  range, and the name is resolved at each send, refused if any answer is private, and
+  range (an IPv6 address must be global unicast, and one that carries an IPv4 address is judged by it), and the name is resolved at each send, refused if any answer is private, and
   connected to by the address that was checked. Redirects are not followed.
 - **Delivery is at least once.** A delivery that does not get a `2xx` is retried with
   growing delays (30 s, 2 min, 10 min, 1 h, 6 h, 12 h, 24 h) and then marked dead; the
@@ -777,7 +782,7 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   the form and purpose, never the name or address.
 - **Double opt-in.** The confirmation mail, which is the only mail sent, goes to the address
   in the request with the CRM-R29 confirmation link; it is not marketing and carries no
-  unsubscribe link. At most one is sent per contact and purpose per hour, so a stranger's
+  unsubscribe link. It does not repeat the name on the form, in its text or its `To` header (CRM-T425). At most one is sent per contact and purpose per hour, so a stranger's
   address cannot be flooded by repeat submissions. A failed send is logged and is not shown
   to the visitor. Until the visitor confirms, the purpose is `pending`, which allows no
   send.
@@ -1080,7 +1085,7 @@ recipient would get before anything is sent, and be certain every message carrie
 *As someone who keeps the documents that go with a relationship, I can attach a file to a contact, account, lead or deal, and trust that only safe kinds are accepted, that it is scanned, and that it goes when the person is erased.*
 
 - `POST /api/{contacts|accounts|leads|deals}/{pid}/attachments?name=` takes the file itself as the body. `GET` lists a record's files (metadata); `GET /api/attachments/{pid}/content` downloads one; `DELETE /api/attachments/{pid}` removes the row and the stored file.
-- **Accepted files:** an allow-list by extension (pdf, png, jpg, jpeg, gif, webp, txt, csv, md, docx, xlsx, pptx, odt, ods). Archives, scripts, executables, HTML and SVG are not on it. The stored content type comes from the list, never from the request. For formats with a recognisable start the first bytes must agree with the extension (a `.pdf` that starts with `<script>` is refused). The name is cleaned: no directory part, no control characters, no quotes, at most 120 characters. At most 20 files per record, and a size limit (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES`, default 10 MiB, at most 100 MiB). A file refused is `422` and leaves nothing behind. The UI's server accepts a request body of the default size (`BODY_SIZE_LIMIT=10M` in its image, CRM-T345); a larger service limit needs a larger one there.
+- **Accepted files:** an allow-list by extension (pdf, png, jpg, jpeg, gif, webp, txt, csv, md, docx, xlsx, pptx, odt, ods). Archives, scripts, executables, HTML and SVG are not on it. The stored content type comes from the list, never from the request. For formats with a recognisable start the first bytes must agree with the extension (a `.pdf` that starts with `<script>` is refused). The name is cleaned: no directory part, no control characters, no quotes, at most 120 characters (a longer one is cut before its extension, which is read first; CRM-T425). At most 20 files per record, and a size limit (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES`, default 10 MiB, at most 100 MiB). A file refused is `422` and leaves nothing behind. The UI's server accepts a request body of the default size (`BODY_SIZE_LIMIT=10M` in its image, CRM-T345); a larger service limit needs a larger one there.
 - **Scan hook:** with `CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_SCAN_COMMAND` set (a program and arguments, split on spaces, run without a shell, with the file's path last), each upload is written to `incoming/`, scanned, and moved into place only on exit 0. Exit 1 is an infected file (`422`, audited as `refused_infected`); any other result, a timeout or a failure to start is `503` and the file is not stored: an unscannable file is refused, not trusted.
 - **Storage:** a directory (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR`); unset, attachments answer `503` and say why. A file is stored under a random id, never its name. Its SHA-256 is kept with it and checked on every download; a file that no longer matches is not served.
 - **Downloads** are always `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`, and are audited as a disclosure.
@@ -1127,7 +1132,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - A **business calendar** (`/api/business-calendars`: list, create, read, replace, delete) has a name (unique, any case), an IANA time zone, the working windows of each weekday (`mon` to `sun`, up to four `{start, end}` windows a day written `HH:MM` in the zone's local time; a day with none is a day off) and a list of holidays. It needs at least one working window; overlapping or backwards windows, an unknown zone and more than 400 holidays are refused `422`. Deleting one that a policy uses is `409`. A policy that names a calendar while it is being deleted waits, then is refused (`422`), so no policy names a calendar that is gone.
 - An **SLA policy** may name a calendar (`calendar_pid` on `POST /api/sla-policies`, or `PUT /api/sla-policies/{pid}/calendar`, which also takes `null` to go back to round-the-clock). Without one a policy behaves as before (CRM-R11).
-- **Deadlines** of a ticket opened under such a policy are counted in working time from the moment it opens: time outside the windows and the days on the holiday list do not count, and the deadline falls on the instant the target's working minutes have run out. A ticket opened outside working hours starts counting when work next starts. Windows are local to the zone, so they follow its clock changes (summer time). A target the calendar cannot place within about ten years of days falls back to round-the-clock, so a ticket never loses its deadline.
+- **Deadlines** of a ticket opened under such a policy are counted in working time from the moment it opens: time outside the windows and the days on the holiday list do not count, and the deadline falls on the instant the target's working minutes have run out. A ticket opened outside working hours starts counting when work next starts. Windows are local to the zone, so they follow its clock changes (summer time); a window that starts or ends in an hour the clocks skip counts the part of it that happens (CRM-T425). A target the calendar cannot place within about ten years of days falls back to round-the-clock, so a ticket never loses its deadline.
 - Deadlines are still **stored on the ticket** (CRM-R11), so breach flags, the sweep, dashboards and notifications are unchanged. They are derived when a ticket is opened and again on an audited priority change; replacing a calendar, or changing which one a policy uses, does **not** move the deadlines of tickets already open.
 - Audited as `business_calendar` (`created`, `updated`, `deleted`) and `sla_policy` `calendar_set`.
 - Not built: a screen for SLA policies and calendars (they are managed through the API); pausing the clock while a ticket waits for the customer (CRM-R55); different calendars per account or per channel; re-deriving the deadlines of open tickets when a calendar changes; and showing the remaining time in working hours (the countdown is still to the stored deadline).
@@ -1536,7 +1541,7 @@ recipient would get before anything is sent, and be certain every message carrie
   - **email events**: received more than the horizon ago.
   - **the event outbox**: published more than the horizon ago **and** handed to the webhooks; an event not yet published or fanned out is still owed to a subscriber and stays.
   - **webhook deliveries**: no longer `pending`, last changed more than the horizon ago.
-- Two horizons, both settings: `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the outbox and webhook deliveries (30 by default, never below 7) and `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (730 by default, **never below 400**, because attribution reads opens and clicks up to 365 days back from a deal's close). A value below its floor is raised to it.
+- Two horizons, both settings: `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the outbox and webhook deliveries (30 by default, never below 7) and `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (730 by default, **never below 400**, because attribution reads opens and clicks up to 365 days back from a deal's close). A value below its floor stops start-up, and is never raised to it.
 - The report adds `event_horizon_days`, `mail_horizon_days` and `logs_past_horizon` (rows by table); the sweep adds `logs_deleted`, the two horizons and counts them in `rows_deleted`; the audit entry records them. The sweep stays an operator's act: nothing deletes on a timer.
 - The inventory marks these four tables `aged`, and its test requires `aged` to be exactly the tables the sweep prunes by age.
 - Not built: running the sweep on a schedule; separate horizons per table; archiving instead of deleting.

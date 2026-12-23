@@ -32,7 +32,7 @@ pub fn retry_delay_seconds(failed_attempts: i32) -> Option<i64> {
 /// Whether `ip` is an address on the public internet. Everything that reaches
 /// into a network (private, loopback, link-local, shared, documentation,
 /// multicast, reserved, unspecified) is refused, and so is an IPv6 address that
-/// wraps one of those IPv4 addresses.
+/// wraps one of those IPv4 addresses or lies outside the global unicast range.
 #[must_use]
 pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
@@ -64,17 +64,27 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         return is_public_v4(v4);
     }
     let s = ip.segments();
-    // 64:ff9b::/96 translates to an IPv4 address; judge that address.
+    let embedded = |high: u16, low: u16| {
+        let [hi, lo] = [high.to_be_bytes(), low.to_be_bytes()];
+        is_public_v4(Ipv4Addr::new(hi[0], hi[1], lo[0], lo[1]))
+    };
+    // 64:ff9b::/96 (NAT64) and 2002::/16 (6to4) lead to an IPv4 address; judge that address.
     if s[0] == 0x64 && s[1] == 0xff9b && s[2..6].iter().all(|x| *x == 0) {
-        let [hi, lo] = [s[6].to_be_bytes(), s[7].to_be_bytes()];
-        return is_public_v4(Ipv4Addr::new(hi[0], hi[1], lo[0], lo[1]));
+        return embedded(s[6], s[7]);
     }
-    !(ip.is_unspecified()
-        || ip.is_loopback()
-        || ip.is_multicast()
-        || (s[0] & 0xfe00) == 0xfc00 // unique local
-        || (s[0] & 0xffc0) == 0xfe80 // link-local
-        || (s[0] == 0x2001 && s[1] == 0x0db8)) // documentation
+    if s[0] == 0x2002 {
+        return embedded(s[1], s[2]);
+    }
+    // Only 2000::/3 is global unicast. Loopback, unique local, link-local, site-local, multicast and
+    // locally used NAT64 are all outside it.
+    (s[0] & 0xe000) == 0x2000
+        && match s[0] {
+            // IETF protocol assignments, Teredo among them, and documentation.
+            0x2001 => s[1] >= 0x0200 && s[1] != 0x0db8,
+            // Documentation.
+            0x3fff => s[1] >= 0x1000,
+            _ => true,
+        }
 }
 
 /// Check a subscription address. Returns the address to store, or what is wrong.
@@ -313,6 +323,26 @@ mod tests {
             "203.0.113.9",
             "255.0.0.1",
             "64:ff9b::a00:1", // NAT64 wrapping 10.0.0.1
+            // Only global unicast addresses (2000::/3) are public, less the special ranges in it.
+            "64:ff9b:1::a00:1",
+            "64:ff9c::a00:1",
+            "65:ff9b::a00:1",
+            "64:ff9b:1::808:808", // beside the NAT64 range, so 8.8.8.8 does not make them public
+            "64:ff9c::808:808",
+            "65:ff9b::808:808",
+            "::7f00:1",
+            "100::1",
+            "1fff:ffff::1",
+            "4000::1",
+            "5f00::1",
+            "fec0::1",
+            "2001::1",
+            "2001:1ff:ffff::1",
+            "2001:db8:ffff::1",
+            "3fff::1",
+            "3fff:fff:ffff::1",
+            "2002:a9fe:a9fe::1", // 6to4 wrapping 169.254.169.254
+            "2002:a00:1::1",     // and 10.0.0.1
         ] {
             assert!(!is_public_ip(ip(bad)), "{bad} must be refused");
         }
@@ -352,9 +382,14 @@ mod tests {
             "2001:4860:4860::8888", // 2001: but not 2001:db8::
             "2001:db9::1",
             "2600::a00:1", // zeros in the middle, but not under 64:ff9b::
-            "64:ff9c::a00:1",
-            "65:ff9b::a00:1",
-            "64:ff9b:1::a00:1",
+            "2000::1",
+            "2001:200::1",
+            "2002:808:808::1",  // 6to4 wrapping 8.8.8.8
+            "64:ff9b::808:808", // NAT64 wrapping it
+            "::ffff:808:808",   // and the same address mapped
+            "2003::1",
+            "3ffe::1",
+            "3fff:1000::1",
         ] {
             assert!(is_public_ip(ip(good)), "{good} must be accepted");
         }

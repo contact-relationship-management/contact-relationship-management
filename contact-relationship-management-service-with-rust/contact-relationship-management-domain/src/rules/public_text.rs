@@ -68,7 +68,8 @@ pub struct Text {
     pub purposes: [&'static str; 5],
     /// The web form's confirmation mail: its subject (CRM-T180).
     pub mail_subject: &'static str,
-    /// The confirmation mail's text, with `{name}`, `{purpose}`, `{link}` and `{days}`.
+    /// The confirmation mail's text, with `{purpose}`, `{link}` and `{days}`. It holds nothing the
+    /// visitor typed, since anyone can name any address on the form (CRM-R31).
     pub mail_body: &'static str,
     /// The web form's answer to every submission it accepts or ignores.
     pub form_received: &'static str,
@@ -129,7 +130,7 @@ const ENGLISH: Text = Text {
         "Messages",
     ],
     mail_subject: "Please confirm your subscription",
-    mail_body: "Hello {name},\n\nSomeone asked for this address to receive: {purpose}.\nTo confirm, open this link and press the button:\n\n{link}\n\nThe link works for {days} days. If you did not ask for this, ignore this message and nothing will be sent to you.\n",
+    mail_body: "Hello,\n\nSomeone asked for this address to receive: {purpose}.\nTo confirm, open this link and press the button:\n\n{link}\n\nThe link works for {days} days. If you did not ask for this, ignore this message and nothing will be sent to you.\n",
     form_received: "If the address is valid, a confirmation message is on its way.",
     form_invalid_title: "Check the form",
     form_name_invalid: "Please enter a name of at most 200 characters, on one line.",
@@ -179,7 +180,7 @@ pub const TEXTS: &[Text] = &[
             "الرسائل",
         ],
         mail_subject: "يرجى تأكيد اشتراكك",
-        mail_body: "مرحبًا {name}،\n\nطلب شخص ما أن يتلقى هذا العنوان: {purpose}.\nللتأكيد، افتح هذا الرابط واضغط على الزر:\n\n{link}\n\nيعمل الرابط مدة {days} أيام. إذا لم تطلب ذلك، فتجاهل هذه الرسالة ولن يُرسل إليك شيء.\n",
+        mail_body: "مرحبًا،\n\nطلب شخص ما أن يتلقى هذا العنوان: {purpose}.\nللتأكيد، افتح هذا الرابط واضغط على الزر:\n\n{link}\n\nيعمل الرابط مدة {days} أيام. إذا لم تطلب ذلك، فتجاهل هذه الرسالة ولن يُرسل إليك شيء.\n",
         form_received: "إذا كان العنوان صالحًا، فإن رسالة التأكيد في طريقها إليك.",
         form_invalid_title: "تحقق من النموذج",
         form_name_invalid: "يُرجى إدخال اسم لا يزيد على 200 حرف، في سطر واحد.",
@@ -225,7 +226,7 @@ pub const TEXTS: &[Text] = &[
             "বার্তা",
         ],
         mail_subject: "অনুগ্রহ করে আপনার সদস্যতা নিশ্চিত করুন",
-        mail_body: "প্রিয় {name},\n\nকেউ এই ঠিকানায় এগুলো পাঠানোর অনুরোধ করেছেন: {purpose}।\nনিশ্চিত করতে এই লিংকটি খুলুন এবং বোতামটি চাপুন:\n\n{link}\n\nলিংকটি {days} দিন কাজ করবে। আপনি এই অনুরোধ না করে থাকলে এই বার্তাটি উপেক্ষা করুন; আপনাকে কিছু পাঠানো হবে না।\n",
+        mail_body: "শুভেচ্ছা,\n\nকেউ এই ঠিকানায় এগুলো পাঠানোর অনুরোধ করেছেন: {purpose}।\nনিশ্চিত করতে এই লিংকটি খুলুন এবং বোতামটি চাপুন:\n\n{link}\n\nলিংকটি {days} দিন কাজ করবে। আপনি এই অনুরোধ না করে থাকলে এই বার্তাটি উপেক্ষা করুন; আপনাকে কিছু পাঠানো হবে না।\n",
         form_received: "ঠিকানাটি সঠিক হলে একটি নিশ্চিতকরণ বার্তা পাঠানো হচ্ছে।",
         form_invalid_title: "ফর্মটি পরীক্ষা করুন",
         form_name_invalid: "অনুগ্রহ করে এক লাইনে সর্বোচ্চ ২০০ অক্ষরের একটি নাম লিখুন।",
@@ -271,7 +272,7 @@ pub const TEXTS: &[Text] = &[
             "Negeseuon",
         ],
         mail_subject: "Cadarnhewch eich tanysgrifiad",
-        mail_body: "Helo {name},\n\nGofynnodd rhywun i'r cyfeiriad hwn dderbyn: {purpose}.\nI gadarnhau, agorwch y ddolen hon a gwasgwch y botwm:\n\n{link}\n\nMae'r ddolen yn gweithio am {days} diwrnod. Os na wnaethoch ofyn am hyn, anwybyddwch y neges hon ac ni fydd dim yn cael ei anfon atoch.\n",
+        mail_body: "Helo,\n\nGofynnodd rhywun i'r cyfeiriad hwn dderbyn: {purpose}.\nI gadarnhau, agorwch y ddolen hon a gwasgwch y botwm:\n\n{link}\n\nMae'r ddolen yn gweithio am {days} diwrnod. Os na wnaethoch ofyn am hyn, anwybyddwch y neges hon ac ni fydd dim yn cael ei anfon atoch.\n",
         form_received: "Os yw'r cyfeiriad yn ddilys, mae neges gadarnhau ar ei ffordd.",
         form_invalid_title: "Gwiriwch y ffurflen",
         form_name_invalid: "Rhowch enw o 200 nod ar y mwyaf, ar un llinell.",
@@ -317,7 +318,7 @@ pub const TEXTS: &[Text] = &[
             "Beskeder",
         ],
         mail_subject: "Bekræft venligst Deres abonnement",
-        mail_body: "Kære {name},\n\nNogen har bedt om, at denne adresse modtager: {purpose}.\nFor at bekræfte skal De åbne dette link og trykke på knappen:\n\n{link}\n\nLinket virker i {days} dage. Hvis De ikke har bedt om dette, kan De se bort fra denne besked, og så sendes der intet til Dem.\n",
+        mail_body: "Goddag,\n\nNogen har bedt om, at denne adresse modtager: {purpose}.\nFor at bekræfte skal De åbne dette link og trykke på knappen:\n\n{link}\n\nLinket virker i {days} dage. Hvis De ikke har bedt om dette, kan De se bort fra denne besked, og så sendes der intet til Dem.\n",
         form_received: "Hvis adressen er gyldig, er en bekræftelsesbesked på vej.",
         form_invalid_title: "Tjek formularen",
         form_name_invalid: "Indtast et navn på højst 200 tegn på én linje.",
@@ -363,7 +364,7 @@ pub const TEXTS: &[Text] = &[
             "Nachrichten",
         ],
         mail_subject: "Bitte bestätigen Sie Ihr Abonnement",
-        mail_body: "Hallo {name},\n\njemand hat angefragt, dass diese Adresse Folgendes erhält: {purpose}.\nZum Bestätigen öffnen Sie diesen Link und drücken Sie die Schaltfläche:\n\n{link}\n\nDer Link ist {days} Tage gültig. Wenn Sie das nicht angefragt haben, ignorieren Sie diese Nachricht; Ihnen wird dann nichts geschickt.\n",
+        mail_body: "Hallo,\n\njemand hat angefragt, dass diese Adresse Folgendes erhält: {purpose}.\nZum Bestätigen öffnen Sie diesen Link und drücken Sie die Schaltfläche:\n\n{link}\n\nDer Link ist {days} Tage gültig. Wenn Sie das nicht angefragt haben, ignorieren Sie diese Nachricht; Ihnen wird dann nichts geschickt.\n",
         form_received: "Wenn die Adresse gültig ist, ist eine Bestätigungsnachricht unterwegs.",
         form_invalid_title: "Formular prüfen",
         form_name_invalid: "Bitte geben Sie einen Namen mit höchstens 200 Zeichen in einer Zeile ein.",
@@ -409,7 +410,7 @@ pub const TEXTS: &[Text] = &[
             "Mensajes",
         ],
         mail_subject: "Confirme su suscripción",
-        mail_body: "Hola, {name}:\n\nAlguien pidió que esta dirección reciba: {purpose}.\nPara confirmarlo, abra este enlace y pulse el botón:\n\n{link}\n\nEl enlace funciona durante {days} días. Si usted no lo pidió, ignore este mensaje y no se le enviará nada.\n",
+        mail_body: "Hola:\n\nAlguien pidió que esta dirección reciba: {purpose}.\nPara confirmarlo, abra este enlace y pulse el botón:\n\n{link}\n\nEl enlace funciona durante {days} días. Si usted no lo pidió, ignore este mensaje y no se le enviará nada.\n",
         form_received: "Si la dirección es válida, un mensaje de confirmación está en camino.",
         form_invalid_title: "Revise el formulario",
         form_name_invalid: "Introduzca un nombre de 200 caracteres como máximo, en una sola línea.",
@@ -455,7 +456,7 @@ pub const TEXTS: &[Text] = &[
             "Messages",
         ],
         mail_subject: "Veuillez confirmer votre abonnement",
-        mail_body: "Bonjour {name},\n\nQuelqu’un a demandé que cette adresse reçoive : {purpose}.\nPour confirmer, ouvrez ce lien et appuyez sur le bouton :\n\n{link}\n\nLe lien fonctionne pendant {days} jours. Si vous n’avez rien demandé, ignorez ce message et rien ne vous sera envoyé.\n",
+        mail_body: "Bonjour,\n\nQuelqu’un a demandé que cette adresse reçoive : {purpose}.\nPour confirmer, ouvrez ce lien et appuyez sur le bouton :\n\n{link}\n\nLe lien fonctionne pendant {days} jours. Si vous n’avez rien demandé, ignorez ce message et rien ne vous sera envoyé.\n",
         form_received: "Si l’adresse est valide, un message de confirmation est en route.",
         form_invalid_title: "Vérifiez le formulaire",
         form_name_invalid: "Veuillez saisir un nom de 200 caractères au plus, sur une seule ligne.",
@@ -501,7 +502,7 @@ pub const TEXTS: &[Text] = &[
             "संदेश",
         ],
         mail_subject: "कृपया अपनी सदस्यता की पुष्टि करें",
-        mail_body: "नमस्ते {name},\n\nकिसी ने अनुरोध किया है कि इस पते पर यह भेजा जाए: {purpose}।\nपुष्टि करने के लिए यह लिंक खोलें और बटन दबाएँ:\n\n{link}\n\nयह लिंक {days} दिनों तक काम करता है। यदि आपने यह अनुरोध नहीं किया था, तो इस संदेश को अनदेखा करें और आपको कुछ नहीं भेजा जाएगा।\n",
+        mail_body: "नमस्ते,\n\nकिसी ने अनुरोध किया है कि इस पते पर यह भेजा जाए: {purpose}।\nपुष्टि करने के लिए यह लिंक खोलें और बटन दबाएँ:\n\n{link}\n\nयह लिंक {days} दिनों तक काम करता है। यदि आपने यह अनुरोध नहीं किया था, तो इस संदेश को अनदेखा करें और आपको कुछ नहीं भेजा जाएगा।\n",
         form_received: "यदि पता मान्य है, तो पुष्टि का संदेश आपके पास आ रहा है।",
         form_invalid_title: "फ़ॉर्म जाँचें",
         form_name_invalid: "कृपया अधिकतम 200 अक्षरों का नाम, एक ही पंक्ति में, दर्ज करें।",
@@ -547,7 +548,7 @@ pub const TEXTS: &[Text] = &[
             "Pesan",
         ],
         mail_subject: "Silakan konfirmasi langganan Anda",
-        mail_body: "Halo {name},\n\nSeseorang meminta agar alamat ini menerima: {purpose}.\nUntuk mengonfirmasi, buka tautan ini dan tekan tombolnya:\n\n{link}\n\nTautan ini berlaku selama {days} hari. Jika Anda tidak memintanya, abaikan pesan ini dan tidak ada yang akan dikirim kepada Anda.\n",
+        mail_body: "Halo,\n\nSeseorang meminta agar alamat ini menerima: {purpose}.\nUntuk mengonfirmasi, buka tautan ini dan tekan tombolnya:\n\n{link}\n\nTautan ini berlaku selama {days} hari. Jika Anda tidak memintanya, abaikan pesan ini dan tidak ada yang akan dikirim kepada Anda.\n",
         form_received: "Jika alamatnya valid, pesan konfirmasi sedang dikirim.",
         form_invalid_title: "Periksa formulir",
         form_name_invalid: "Masukkan nama paling banyak 200 karakter dalam satu baris.",
@@ -593,7 +594,7 @@ pub const TEXTS: &[Text] = &[
             "Comunicazioni",
         ],
         mail_subject: "Confermi la sua iscrizione",
-        mail_body: "Gentile {name},\n\nQualcuno ha chiesto che questo indirizzo riceva: {purpose}.\nPer confermare, apra questo link e prema il pulsante:\n\n{link}\n\nIl link è valido per {days} giorni. Se non ha fatto questa richiesta, ignori questo messaggio e non le sarà inviato nulla.\n",
+        mail_body: "Buongiorno,\n\nQualcuno ha chiesto che questo indirizzo riceva: {purpose}.\nPer confermare, apra questo link e prema il pulsante:\n\n{link}\n\nIl link è valido per {days} giorni. Se non ha fatto questa richiesta, ignori questo messaggio e non le sarà inviato nulla.\n",
         form_received: "Se l'indirizzo è valido, un messaggio di conferma è in arrivo.",
         form_invalid_title: "Controlli il modulo",
         form_name_invalid: "Inserisca un nome di al massimo 200 caratteri, su una sola riga.",
@@ -639,7 +640,7 @@ pub const TEXTS: &[Text] = &[
             "その他のお知らせ",
         ],
         mail_subject: "購読のご確認をお願いします",
-        mail_body: "{name} 様\n\nどなたかが、このアドレスで次を受け取るよう申し込まれました：{purpose}。\n確認するには、次のリンクを開いてボタンを押してください。\n\n{link}\n\nリンクは {days} 日間有効です。お心当たりがない場合は、このメッセージを無視してください。何も送信されません。\n",
+        mail_body: "どなたかが、このアドレスで次を受け取るよう申し込まれました：{purpose}。\n確認するには、次のリンクを開いてボタンを押してください。\n\n{link}\n\nリンクは {days} 日間有効です。お心当たりがない場合は、このメッセージを無視してください。何も送信されません。\n",
         form_received: "アドレスが有効な場合は、確認メールをお送りします。",
         form_invalid_title: "フォームをご確認ください",
         form_name_invalid: "お名前は1行で、200文字以内で入力してください。",
@@ -685,7 +686,7 @@ pub const TEXTS: &[Text] = &[
             "기타 안내",
         ],
         mail_subject: "구독을 확인해 주세요",
-        mail_body: "{name} 님께\n\n누군가 이 주소로 다음을 받도록 신청했습니다: {purpose}.\n확인하려면 다음 링크를 열고 버튼을 눌러 주세요.\n\n{link}\n\n링크는 {days}일 동안 유효합니다. 신청하신 적이 없다면 이 메시지를 무시해 주세요. 아무것도 발송되지 않습니다.\n",
+        mail_body: "안녕하세요.\n\n누군가 이 주소로 다음을 받도록 신청했습니다: {purpose}.\n확인하려면 다음 링크를 열고 버튼을 눌러 주세요.\n\n{link}\n\n링크는 {days}일 동안 유효합니다. 신청하신 적이 없다면 이 메시지를 무시해 주세요. 아무것도 발송되지 않습니다.\n",
         form_received: "주소가 유효하면 확인 메시지가 발송됩니다.",
         form_invalid_title: "양식을 확인해 주세요",
         form_name_invalid: "이름은 한 줄에 200자 이내로 입력해 주세요.",
@@ -731,7 +732,7 @@ pub const TEXTS: &[Text] = &[
             "Berichten",
         ],
         mail_subject: "Bevestig uw aanmelding",
-        mail_body: "Hallo {name},\n\nIemand heeft gevraagd dat dit adres het volgende ontvangt: {purpose}.\nOm te bevestigen opent u deze link en drukt u op de knop:\n\n{link}\n\nDe link is {days} dagen geldig. Hebt u dit niet gevraagd, negeer dan dit bericht; er wordt dan niets naar u verstuurd.\n",
+        mail_body: "Hallo,\n\nIemand heeft gevraagd dat dit adres het volgende ontvangt: {purpose}.\nOm te bevestigen opent u deze link en drukt u op de knop:\n\n{link}\n\nDe link is {days} dagen geldig. Hebt u dit niet gevraagd, negeer dan dit bericht; er wordt dan niets naar u verstuurd.\n",
         form_received: "Als het adres geldig is, is er een bevestigingsbericht onderweg.",
         form_invalid_title: "Controleer het formulier",
         form_name_invalid: "Vul een naam in van hoogstens 200 tekens, op één regel.",
@@ -777,7 +778,7 @@ pub const TEXTS: &[Text] = &[
             "Mensagens",
         ],
         mail_subject: "Confirme a sua inscrição",
-        mail_body: "Olá, {name},\n\nAlguém pediu que este endereço receba: {purpose}.\nPara confirmar, abra este link e clique no botão:\n\n{link}\n\nO link é válido por {days} dias. Se você não fez este pedido, ignore esta mensagem; nada será enviado a você.\n",
+        mail_body: "Olá,\n\nAlguém pediu que este endereço receba: {purpose}.\nPara confirmar, abra este link e clique no botão:\n\n{link}\n\nO link é válido por {days} dias. Se você não fez este pedido, ignore esta mensagem; nada será enviado a você.\n",
         form_received: "Se o endereço for válido, uma mensagem de confirmação está a caminho.",
         form_invalid_title: "Verifique o formulário",
         form_name_invalid: "Informe um nome com no máximo 200 caracteres, em uma só linha.",
@@ -823,7 +824,7 @@ pub const TEXTS: &[Text] = &[
             "Сообщения",
         ],
         mail_subject: "Подтвердите вашу подписку",
-        mail_body: "Здравствуйте, {name}!\n\nКто-то попросил, чтобы на этот адрес приходило: {purpose}.\nЧтобы подтвердить, откройте эту ссылку и нажмите кнопку:\n\n{link}\n\nСсылка действует {days} дн. Если вы не делали такого запроса, просто проигнорируйте это письмо; вам ничего не будет отправлено.\n",
+        mail_body: "Здравствуйте!\n\nКто-то попросил, чтобы на этот адрес приходило: {purpose}.\nЧтобы подтвердить, откройте эту ссылку и нажмите кнопку:\n\n{link}\n\nСсылка действует {days} дн. Если вы не делали такого запроса, просто проигнорируйте это письмо; вам ничего не будет отправлено.\n",
         form_received: "Если адрес действителен, письмо с подтверждением уже в пути.",
         form_invalid_title: "Проверьте форму",
         form_name_invalid: "Введите имя не длиннее 200 символов, в одну строку.",
@@ -869,7 +870,7 @@ pub const TEXTS: &[Text] = &[
             "Meddelanden",
         ],
         mail_subject: "Bekräfta din prenumeration",
-        mail_body: "Hej {name},\n\nNågon har begärt att den här adressen ska få: {purpose}.\nFör att bekräfta öppnar du den här länken och trycker på knappen:\n\n{link}\n\nLänken fungerar i {days} dagar. Om du inte har begärt detta kan du bortse från meddelandet, så skickas ingenting till dig.\n",
+        mail_body: "Hej,\n\nNågon har begärt att den här adressen ska få: {purpose}.\nFör att bekräfta öppnar du den här länken och trycker på knappen:\n\n{link}\n\nLänken fungerar i {days} dagar. Om du inte har begärt detta kan du bortse från meddelandet, så skickas ingenting till dig.\n",
         form_received: "Om adressen är giltig är ett bekräftelsemeddelande på väg.",
         form_invalid_title: "Kontrollera formuläret",
         form_name_invalid: "Ange ett namn på högst 200 tecken, på en rad.",
@@ -915,7 +916,7 @@ pub const TEXTS: &[Text] = &[
             "Ujumbe",
         ],
         mail_subject: "Tafadhali thibitisha usajili wako",
-        mail_body: "Habari {name},\n\nMtu ameomba anwani hii ipokee: {purpose}.\nIli kuthibitisha, fungua kiungo hiki na ubonyeze kitufe:\n\n{link}\n\nKiungo kinafanya kazi kwa siku {days}. Kama hukuomba hili, puuza ujumbe huu na hakuna kitakachotumwa kwako.\n",
+        mail_body: "Habari,\n\nMtu ameomba anwani hii ipokee: {purpose}.\nIli kuthibitisha, fungua kiungo hiki na ubonyeze kitufe:\n\n{link}\n\nKiungo kinafanya kazi kwa siku {days}. Kama hukuomba hili, puuza ujumbe huu na hakuna kitakachotumwa kwako.\n",
         form_received: "Ikiwa anwani ni halali, ujumbe wa uthibitisho uko njiani.",
         form_invalid_title: "Kagua fomu",
         form_name_invalid: "Tafadhali weka jina lisilozidi herufi 200, kwenye mstari mmoja.",
@@ -961,7 +962,7 @@ pub const TEXTS: &[Text] = &[
             "پیغامات",
         ],
         mail_subject: "براہِ کرم اپنی رکنیت کی تصدیق کریں",
-        mail_body: "محترم {name}،\n\nکسی نے درخواست کی ہے کہ اس پتے پر یہ موصول ہو: {purpose}۔\nتصدیق کے لیے یہ لنک کھولیں اور بٹن دبائیں:\n\n{link}\n\nیہ لنک {days} دن تک کارآمد ہے۔ اگر آپ نے یہ درخواست نہیں کی تو اس پیغام کو نظر انداز کر دیں، آپ کو کچھ نہیں بھیجا جائے گا۔\n",
+        mail_body: "آداب،\n\nکسی نے درخواست کی ہے کہ اس پتے پر یہ موصول ہو: {purpose}۔\nتصدیق کے لیے یہ لنک کھولیں اور بٹن دبائیں:\n\n{link}\n\nیہ لنک {days} دن تک کارآمد ہے۔ اگر آپ نے یہ درخواست نہیں کی تو اس پیغام کو نظر انداز کر دیں، آپ کو کچھ نہیں بھیجا جائے گا۔\n",
         form_received: "اگر پتہ درست ہے تو تصدیقی پیغام روانہ ہو چکا ہے۔",
         form_invalid_title: "فارم کی جانچ کریں",
         form_name_invalid: "براہِ کرم ایک سطر میں زیادہ سے زیادہ 200 حروف کا نام درج کریں۔",
@@ -1007,7 +1008,7 @@ pub const TEXTS: &[Text] = &[
             "Tin nhắn",
         ],
         mail_subject: "Vui lòng xác nhận đăng ký của quý vị",
-        mail_body: "Xin chào {name},\n\nCó người đã yêu cầu địa chỉ này nhận: {purpose}.\nĐể xác nhận, hãy mở liên kết này và nhấn nút:\n\n{link}\n\nLiên kết có hiệu lực trong {days} ngày. Nếu quý vị không yêu cầu việc này, hãy bỏ qua thư này và sẽ không có gì được gửi cho quý vị.\n",
+        mail_body: "Xin chào,\n\nCó người đã yêu cầu địa chỉ này nhận: {purpose}.\nĐể xác nhận, hãy mở liên kết này và nhấn nút:\n\n{link}\n\nLiên kết có hiệu lực trong {days} ngày. Nếu quý vị không yêu cầu việc này, hãy bỏ qua thư này và sẽ không có gì được gửi cho quý vị.\n",
         form_received: "Nếu địa chỉ hợp lệ, một thư xác nhận đang được gửi đi.",
         form_invalid_title: "Kiểm tra biểu mẫu",
         form_name_invalid: "Vui lòng nhập tên tối đa 200 ký tự, trên một dòng.",
@@ -1047,7 +1048,7 @@ pub const TEXTS: &[Text] = &[
         other_languages: "其他语言",
         purposes: ["营销消息", "新闻通讯", "活动邀请", "产品更新", "消息"],
         mail_subject: "请确认您的订阅",
-        mail_body: "{name}，您好：\n\n有人请求让此地址接收：{purpose}。\n如需确认，请打开以下链接并点击按钮：\n\n{link}\n\n该链接在 {days} 天内有效。如果您没有提出此请求，请忽略本邮件，我们不会向您发送任何内容。\n",
+        mail_body: "您好：\n\n有人请求让此地址接收：{purpose}。\n如需确认，请打开以下链接并点击按钮：\n\n{link}\n\n该链接在 {days} 天内有效。如果您没有提出此请求，请忽略本邮件，我们不会向您发送任何内容。\n",
         form_received: "如果该地址有效，确认邮件正在发送中。",
         form_invalid_title: "请检查表单",
         form_name_invalid: "请输入不超过 200 个字符的姓名，且不要换行。",
@@ -1061,22 +1062,14 @@ pub const TEXTS: &[Text] = &[
     },
 ];
 
-/// The web form's confirmation mail in `text`'s language: its subject and text. `{name}` is
-/// filled last, so a name that holds a placeholder stays as typed.
+/// The web form's confirmation mail in `text`'s language: its subject and text.
 #[must_use]
-pub fn confirmation_mail(
-    text: &Text,
-    name: &str,
-    purpose: &str,
-    link: &str,
-    days: i64,
-) -> (String, String) {
+pub fn confirmation_mail(text: &Text, purpose: &str, link: &str, days: i64) -> (String, String) {
     let body = text
         .mail_body
         .replace("{purpose}", text.purpose(purpose))
         .replace("{link}", link)
-        .replace("{days}", &days.to_string())
-        .replace("{name}", name);
+        .replace("{days}", &days.to_string());
     (text.mail_subject.to_string(), body)
 }
 
@@ -1317,7 +1310,9 @@ mod tests {
             assert!(
                 text.confirm_heading.contains("{purpose}") && text.confirmed.contains("{purpose}")
             );
-            for placeholder in ["{name}", "{purpose}", "{link}", "{days}"] {
+            // The name on the form is whatever a visitor typed, so the mail does not repeat it.
+            assert!(!text.mail_body.contains("{name}"), "{}: no name", text.lang);
+            for placeholder in ["{purpose}", "{link}", "{days}"] {
                 assert_eq!(
                     text.mail_body.matches(placeholder).count(),
                     1,
@@ -1380,20 +1375,19 @@ mod tests {
     fn the_confirmation_mail_is_filled_in_its_language() {
         let (subject, body) = confirmation_mail(
             text_for("de").unwrap(),
-            "Ada {link}",
             "newsletter",
             "https://crm.test/confirm/t?lang=de",
             7,
         );
         assert_eq!(subject, "Bitte bestätigen Sie Ihr Abonnement");
-        assert!(body.starts_with("Hallo Ada {link},"), "{body}");
+        assert!(body.starts_with("Hallo,\n"), "{body}");
         assert!(body.contains("Der Newsletter"), "{body}");
         assert!(
             body.contains("\nhttps://crm.test/confirm/t?lang=de\n"),
             "{body}"
         );
         assert!(body.contains("7 Tage"), "{body}");
-        let (subject, body) = confirmation_mail(english(), "Ada", "marketing", "L", 7);
+        let (subject, body) = confirmation_mail(english(), "marketing", "L", 7);
         assert_eq!(subject, "Please confirm your subscription");
         assert!(body.contains("receive: Marketing messages."), "{body}");
     }
