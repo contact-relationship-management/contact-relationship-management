@@ -4,6 +4,7 @@
 use super::{AppContext, HeaderMap, Response, Result, State, conditional, debug_handler, tickets};
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
+use crate::rules::sla;
 
 // Each view carries `as_of: Option<..>`, left `None` here: [`conditional`] stamps it after the
 // `ETag` is taken, and the schema says it is always there.
@@ -80,22 +81,33 @@ pub(super) async fn sla_register(
         let entry = workload.entry(key).or_default();
         entry.0 = entry.0.tally(1);
         let mut worst_overdue: Option<(&str, i64)> = None;
+        let mut at_risk = false;
         // A ticket waiting for the customer has a stopped clock, so it is not running toward a
         // deadline (CRM-R55); one that was already late when paused stays late.
-        let now = ticket.paused_at.map_or(now, |at| at.min(now));
-        for (which, due) in [
-            ("first_response", ticket.first_response_due_at),
-            ("resolution", ticket.resolution_due_at),
+        let clock = sla::clock_now(now, ticket.paused_at);
+        for (which, due, met_at) in [
+            (
+                "first_response",
+                ticket.first_response_due_at,
+                ticket.first_responded_at,
+            ),
+            ("resolution", ticket.resolution_due_at, ticket.resolved_at),
         ] {
             let Some(due) = due else { continue };
-            if due < now {
-                let hours = now.duration_since(due).as_hours();
+            // What was done is judged by when it was done, not by the time since (CRM-T427), as
+            // `sla::first_response_breached` and the sweep judge it.
+            let reached = met_at.unwrap_or(clock);
+            if reached > due {
+                let hours = reached.duration_since(due).as_hours();
                 if worst_overdue.is_none_or(|(_, worst)| hours > worst) {
                     worst_overdue = Some((which, hours));
                 }
-            } else if ticket.paused_at.is_none() && due <= at_risk_horizon {
-                entry.2 = entry.2.tally(1);
+            } else if met_at.is_none() && ticket.paused_at.is_none() && due <= at_risk_horizon {
+                at_risk = true;
             }
+        }
+        if at_risk {
+            entry.2 = entry.2.tally(1);
         }
         if let Some((which, hours)) = worst_overdue {
             entry.1 = entry.1.tally(1);
@@ -132,7 +144,9 @@ pub(super) async fn sla_register(
         &headers,
         serde_json::json!(SlaRegister {
             derivation: "breach = an open/pending ticket past a due stamp (worst deadline \
-                         reported); at_risk = a deadline within the disclosed 4h window",
+                         reported; a first response already given is judged by when it was \
+                         given); at_risk = tickets with a deadline still to meet within the \
+                         disclosed 4h window",
             breaches: breaches.into_iter().map(|(_, v)| v).collect(),
             workload: workload_view,
             as_of: None,

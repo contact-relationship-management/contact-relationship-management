@@ -705,3 +705,127 @@ async fn a_reply_by_mail_resumes_the_ticket_it_names_when_it_comes_from_the_cust
     })
     .await;
 }
+
+/// CRM-T427: the sweep acts on a ticket as it is when its turn comes. One that stopped waiting while
+/// the sweep ran (the customer answered, or another sweep resolved it) is left as it is, and the sweep
+/// goes on to the next.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_sweep_leaves_a_ticket_that_stopped_waiting_meanwhile() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        request
+            .post("/api/sla-policies")
+            .json(&json!({ "priority": "normal", "first_response_minutes": 60,
+                           "resolution_minutes": 240, "max_wait_minutes": 60,
+                           "wait_limit_action": "resolve" }))
+            .await
+            .assert_status_ok();
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        for now_is in ["open", "resolved"] {
+            let mut pids = Vec::new();
+            for title in ["First", "Second"] {
+                let made: Value = request
+                    .post("/api/tickets")
+                    .json(&json!({ "title": title, "priority": "normal" }))
+                    .await
+                    .json();
+                let pid = made["pid"].as_str().unwrap().to_string();
+                request
+                    .post(&format!("/api/tickets/{pid}/status"))
+                    .json(&json!({ "to": "pending" }))
+                    .await
+                    .assert_status_ok();
+                paused_for(pool, &pid, 90).await;
+                pids.push(pid);
+            }
+            let mut change = other.begin().await.unwrap();
+            sqlx::query("UPDATE tickets SET status = $2, paused_at = NULL WHERE pid = $1::uuid")
+                .bind(&pids[0])
+                .bind(now_is)
+                .execute(&mut *change)
+                .await
+                .unwrap();
+            let sweep = async { request.post("/api/sla/sweep").await };
+            let (swept, ()) = tokio::join!(sweep, super::commit_once_blocked(&other, change));
+            assert_eq!(swept.status_code(), 200, "{now_is}: {}", swept.text());
+            let swept: Value = swept.json();
+            assert_eq!(swept["new_wait_limits_exceeded"], 1, "{now_is}: {swept}");
+            assert_eq!(swept["new_wait_limit_resolved"], 1, "{now_is}: {swept}");
+            let first: Value = request
+                .get(&format!("/api/tickets/{}", pids[0]))
+                .await
+                .json();
+            assert_eq!(first["ticket"]["status"], now_is, "{first}");
+            let second: Value = request
+                .get(&format!("/api/tickets/{}", pids[1]))
+                .await
+                .json();
+            assert_eq!(second["ticket"]["status"], "resolved", "{second}");
+        }
+    })
+    .await;
+}
+
+/// CRM-T427: one live policy per priority, so a deadline and the sweeps always read the same one.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_priority_has_one_policy() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let policy = |minutes: i32| {
+            request.post("/api/sla-policies").json(
+                &json!({ "priority": "normal", "first_response_minutes": minutes,
+                               "resolution_minutes": 240 }),
+            )
+        };
+        policy(60).await.assert_status_ok();
+        let second = policy(30).await;
+        assert_eq!(second.status_code(), 422, "{}", second.text());
+        assert!(second.text().contains("/priority"), "{}", second.text());
+        let all: Value = request.get("/api/sla-policies").await.json();
+        assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
+    })
+    .await;
+}
+
+/// CRM-T427: a database that already has two policies for one priority keeps the older, which its
+/// tickets' deadlines came from, and soft-deletes the other.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_migration_keeps_the_oldest_policy_of_a_priority() {
+    request::<App, _, _>(|_request, ctx| async move {
+        let mut txn = contact_relationship_management::db::pool(&ctx)
+            .begin()
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "DROP INDEX sla_policies_live_priority_idx; \
+             INSERT INTO sla_policies (pid, priority, first_response_minutes, resolution_minutes) \
+             VALUES (gen_random_uuid(), 'normal', 1, 10), (gen_random_uuid(), 'normal', 2, 20), \
+                    (gen_random_uuid(), 'high', 3, 30), (gen_random_uuid(), 'normal', 4, 40)",
+        )
+        .execute(&mut *txn)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../migrations/20261222042701_one_policy_per_priority.sql"
+        ))
+        .execute(&mut *txn)
+        .await
+        .unwrap();
+        let live: Vec<i32> = sqlx::query_scalar(
+            "SELECT first_response_minutes FROM sla_policies WHERE deleted_at IS NULL \
+             ORDER BY first_response_minutes",
+        )
+        .fetch_all(&mut *txn)
+        .await
+        .unwrap();
+        assert_eq!(live, [1, 3]);
+        txn.rollback().await.unwrap();
+    })
+    .await;
+}

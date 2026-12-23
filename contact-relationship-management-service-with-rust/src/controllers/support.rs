@@ -163,7 +163,7 @@ async fn find_ticket<'e>(db: impl sqlx::PgExecutor<'e>, pid: Uuid) -> Result<tic
     rows::ticket(db, pid).await?.ok_or(Error::NotFound)
 }
 
-/// `POST /api/sla-policies`.
+/// `POST /api/sla-policies` — `422` naming `/priority` when that priority has a policy already.
 #[debug_handler]
 async fn create_policy(
     State(ctx): State<AppContext>,
@@ -211,10 +211,13 @@ async fn create_policy(
     {
         return Err(unprocessable("that business calendar does not exist"));
     }
-    sqlx::query!(
+    // One live policy per priority (CRM-T427): with two, a deadline and a sweep could each go by
+    // another one.
+    let made = sqlx::query!(
         "INSERT INTO sla_policies (pid, priority, first_response_minutes, resolution_minutes, \
          calendar_pid, max_wait_minutes, wait_limit_action, escalate_to, auto_close_days) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+         ON CONFLICT (priority) WHERE deleted_at IS NULL DO NOTHING",
         pid,
         payload.priority,
         payload.first_response_minutes,
@@ -227,6 +230,12 @@ async fn create_policy(
     )
     .execute(&mut *txn)
     .await?;
+    if made.rows_affected() == 0 {
+        return Err(super::invalid_field(
+            "priority",
+            "this priority already has an SLA policy",
+        ));
+    }
     Audit::record_on(&mut txn, "sla_policy", pid, "created", caller.actor(), None).await?;
     txn.commit().await?;
     format::json(PidRef {
@@ -495,52 +504,62 @@ async fn sweep_waiting(
             continue;
         }
         let pid = ticket.pid;
-        if action == "resolve" {
-            transition(
-                ctx,
-                caller,
-                pid,
-                "resolved",
-                Some("wait_limit"),
-                Mover::Service,
-            )
-            .await?;
-            done.resolved = done.resolved.tally(1);
+        let acted = if action == "resolve" {
+            resolve_waiting(pool, caller, pid, since).await?
         } else {
-            let escalate = action == "escalate";
-            if mark_wait_exceeded(
+            mark_wait_exceeded(
                 pool,
                 caller,
                 pid,
                 now,
                 since,
                 action,
-                escalate,
+                action == "escalate",
                 escalate_to.as_deref(),
             )
             .await?
-            {
-                if escalate {
-                    done.escalated = done.escalated.tally(1);
-                }
-                done.exceeded = done.exceeded.tally(1);
+        };
+        if acted {
+            done.exceeded = done.exceeded.tally(1);
+            match action.as_str() {
+                "resolve" => done.resolved = done.resolved.tally(1),
+                "escalate" => done.escalated = done.escalated.tally(1),
+                _ => {}
             }
-            continue;
         }
-        let mut conn = pool.acquire().await?;
-        streaming::emit_in(
-            &mut conn,
-            "ticket",
-            "ticket_wait_limit_exceeded",
-            &pid.to_string(),
-            NO_TITLE,
-            caller.actor(),
-            Some(serde_json::json!({ "waiting_since": since, "action": action })),
-        )
-        .await?;
-        done.exceeded = done.exceeded.tally(1);
     }
     Ok(done)
+}
+
+/// Resolve one ticket that has waited since `since`, past its policy's limit, with the event saying so
+/// in the same transaction. `false`, and nothing changed, when it no longer waits, or waits again
+/// since later: the customer answered, or another sweep came first (CRM-T427).
+async fn resolve_waiting(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    pid: Uuid,
+    since: DateTimeWithTimeZone,
+) -> Result<bool> {
+    let mut txn = pool.begin().await?;
+    let Some(ticket) = rows::ticket_for_update(&mut *txn, pid).await? else {
+        return Ok(false);
+    };
+    if ticket.status != "pending" || ticket.paused_at != Some(since) {
+        return Ok(false);
+    }
+    change_status(&mut txn, caller, ticket, "resolved", Some("wait_limit")).await?;
+    streaming::emit_in(
+        &mut txn,
+        "ticket",
+        "ticket_wait_limit_exceeded",
+        &pid.to_string(),
+        NO_TITLE,
+        caller.actor(),
+        Some(serde_json::json!({ "waiting_since": since, "action": "resolve" })),
+    )
+    .await?;
+    txn.commit().await?;
+    Ok(true)
 }
 
 /// Lock one pending ticket and mark its wait limit exceeded (and optionally escalate) atomically.
@@ -563,7 +582,10 @@ async fn mark_wait_exceeded(
     let Some(locked) = rows::ticket_for_update(&mut *txn, pid).await? else {
         return Ok(false);
     };
-    if locked.status != "pending" || locked.wait_limit_exceeded_at.is_some() {
+    if locked.status != "pending"
+        || locked.paused_at != Some(since)
+        || locked.wait_limit_exceeded_at.is_some()
+    {
         return Ok(false);
     }
     sqlx::query!(
@@ -643,25 +665,18 @@ async fn sweep_closing(
         if now.duration_since(since) <= allowed {
             continue;
         }
-        match transition(
-            ctx,
-            caller,
-            ticket.pid,
-            "closed",
-            Some("auto_close"),
-            Mover::Service,
-        )
-        .await
-        {
-            Ok(_) => closed = closed.tally(1),
-            Err(
-                Error::NotFound
-                | Error::CustomError(axum::http::StatusCode::UNPROCESSABLE_ENTITY, _),
-            ) => {
-                // Another sweep or customer/agent action moved the ticket off `resolved` first.
-            }
-            Err(error) => return Err(error),
+        // As the ticket is now: another sweep or the customer may have moved it off `resolved`, or
+        // it may have been resolved afresh since the list was read.
+        let mut txn = pool.begin().await?;
+        let Some(locked) = rows::ticket_for_update(&mut *txn, ticket.pid).await? else {
+            continue;
+        };
+        if locked.status != "resolved" || locked.resolved_at != Some(since) {
+            continue;
         }
+        change_status(&mut txn, caller, locked, "closed", Some("auto_close")).await?;
+        txn.commit().await?;
+        closed = closed.tally(1);
     }
     Ok(closed)
 }
@@ -993,6 +1008,20 @@ async fn transition(
     if mover == Mover::Person {
         authorize_ticket(caller, Action::Write, &ticket)?;
     }
+    let row = change_status(&mut txn, caller, ticket, to, via).await?;
+    txn.commit().await?;
+    format::json(mask_ticket_for_mover(mover, caller, row))
+}
+
+/// Move `ticket`, which the caller's transaction has locked, to status `to`: the lifecycle check, the
+/// SLA clock, the row, its audit and its event. `422` when the lifecycle does not allow it.
+async fn change_status(
+    txn: &mut PgConnection,
+    caller: &MaybeAuthUser,
+    ticket: tickets::Model,
+    to: &str,
+    via: Option<&str>,
+) -> Result<tickets::Model> {
     lifecycle::check("ticket", lifecycle::TICKET, &ticket.status, to)
         .map_err(|e| unprocessable(&e.to_string()))?;
     // The SLA clock stops while the ticket waits for the customer and starts again when it leaves
@@ -1000,7 +1029,7 @@ async fn transition(
     let now: DateTimeWithTimeZone = crate::clock::now();
     let resumed = match ticket.paused_at {
         Some(paused_at) if ticket.status == "pending" => {
-            Some(resume_clock(&mut txn, &ticket, paused_at, now).await?)
+            Some(resume_clock(&mut *txn, &ticket, paused_at, now).await?)
         }
         _ => None,
     };
@@ -1060,7 +1089,7 @@ async fn transition(
         _ => "ticket_status_changed",
     };
     Audit::record_on(
-        &mut txn,
+        &mut *txn,
         "ticket",
         row.pid,
         kind,
@@ -1072,7 +1101,7 @@ async fn transition(
     )
     .await?;
     streaming::emit_in(
-        &mut txn,
+        &mut *txn,
         "ticket",
         kind,
         &row.pid.to_string(),
@@ -1081,8 +1110,7 @@ async fn transition(
         None,
     )
     .await?;
-    txn.commit().await?;
-    format::json(mask_ticket_for_mover(mover, caller, row))
+    Ok(row)
 }
 
 /// Mask `ticket.title` for API callers when their read decision carries a `mask` obligation.

@@ -209,8 +209,8 @@ themselves.*
 
 *As a support lead I see promised response times and every breach.*
 
-- SlaPolicy per priority (first-response + resolution minutes, 24×7
-  unless a business calendar is named, CRM-R45); deadlines derived at open and re-derived on audited priority
+- One SlaPolicy per priority (a second is `422` naming `/priority`, CRM-T427;
+  first-response + resolution minutes, 24×7 unless a business calendar is named, CRM-R45); deadlines derived at open and re-derived on audited priority
   change; breach flags computed on read and swept by a job emitting
   `sla_breached` once per breach; breaches clear only by meeting
   the metric.
@@ -286,9 +286,10 @@ already recorded, instead of re-deriving it by hand.*
   from stage-change audits), follow-ups (overdue + 30-day horizon
   over open activities' `due_on`), pipeline-hygiene (rule-disclosed
   findings), the executive period pack (won/lost, per-currency,
-  never merged), forecast-trends (from stored `ForecastSnapshot`
-  rows only, no interpolation), the SLA breach register +
-  per-assignee workload, and the DPO view (consent coverage +
+  never merged), forecast-trends (from the newest 200 stored
+  `ForecastSnapshot` rows only, no interpolation), the SLA breach
+  register (a first response is judged by when it was made, else by
+  now; CRM-T427) + per-assignee workload, and the DPO view (consent coverage +
   withdrawals + duplicate-contact hygiene over shared `person_ref`).
   ETag-conditional, stamped `as_of`, same honesty rules as CRM-R13
   above.
@@ -1359,7 +1360,7 @@ recipient would get before anything is sent, and be certain every message carrie
 *As a support lead, I want to be told when a ticket has waited too long for the customer, so that a ticket that is stopped on the clock is not forgotten.*
 
 - `POST /api/sla-policies` takes an optional `max_wait_minutes` (above zero, otherwise `422` naming the member): the most a ticket of that priority may spend in `pending`. Left out, there is no limit.
-- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
+- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). Each is locked and looked at again first, so one that has stopped waiting meanwhile is left alone (CRM-T427). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
 - **Nothing else changes**: the ticket stays `pending`, its clock stays stopped and no SLA breach is recorded; the flag is a fact for people to act on, not a closure.
 - Leaving `pending` (a status change or a customer reply, CRM-R63) clears `wait_limit_exceeded_at`.
 - The tickets page marks a flagged ticket "Waiting too long".
