@@ -554,6 +554,9 @@ export default {
     "Skicka inte igen (en andra kopia gör mer skada än ingen)",
   "campaign.saveRule": "Spara",
   "campaign.ruleSaved": "Sparat",
+  "campaign.cancel": "Avbryt kampanjen",
+  "campaign.cancelConfirm":
+    "Avbryta den här kampanjen? Det går inte att ångra.",
   "contact.edit": "Redigera uppgifter",
   "contact.editSave": "Spara",
   "contact.editCancel": "Avbryt",

@@ -554,6 +554,8 @@ export default {
     "Usitume tena (nakala ya pili inadhuru zaidi kuliko kutokuwepo)",
   "campaign.saveRule": "Hifadhi",
   "campaign.ruleSaved": "Imehifadhiwa",
+  "campaign.cancel": "Ghairi kampeni",
+  "campaign.cancelConfirm": "Ghairi kampeni hii? Hili haliwezi kutenguliwa.",
   "contact.edit": "Hariri maelezo",
   "contact.editSave": "Hifadhi",
   "contact.editCancel": "Ghairi",

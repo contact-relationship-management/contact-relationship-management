@@ -137,6 +137,9 @@ before sending.*
 - Funnel view (recipients → delivered → opened → clicked → leads →
   deals → won revenue) + ROI = (attributed won revenue − cost) ÷
   cost, per currency; zero cost reports `null` + absolutes.
+- The Campaigns page offers Run and, after asking, Cancel for a draft,
+  scheduled or running campaign, and shows the state the service holds
+  after a run that was refused (CRM-T424).
 
 ## CRM-R9 — Nurture sequences
 
@@ -839,7 +842,8 @@ for records I am allowed to see.*
   `PUT /api/notifications/{pid}/read`, `POST /api/notifications/read-all`. A notification of another
   recipient is `404`. With sign-in off there is no caller, so `recipient=person:…` names whose inbox is read (`worker:…` is read as `person:…`, CRM-D18).
   Marking your own notifications read is open to any signed-in caller, since it changes only your inbox.
-  The UI has an inbox page and an unread count beside its navigation entry, in all 21 locales.
+  The UI has an inbox page and an unread count beside its navigation entry, in all 21 locales. Marking one read updates
+  the count. An entry links to its record's page; one about a ticket links to the ticket list, since a ticket has no page.
 - **Audit.** A sweep that made or suppressed anything writes `notifications_swept` (counts only);
   marking read writes `read` on the notification.
 - Erasure (CRM-R20) deletes notifications about the contact.
@@ -1151,7 +1155,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Narrowing a list:** `GET /api/contacts`, `/accounts`, `/leads` and `/deals` take `?tag=<name>` (any case); an unknown tag gives an empty list, a blank one `422`.
 - **Segments.** A segment filter may hold `tags`: a contact is in the segment if it has at least one of them, in any case, and the other clauses and the consent gate (CRM-R7) apply as ever. A segment's tags are tidied as a record's are. Workflow conditions (CRM-R40) do not look at tags.
 - **Subject access and erasure.** The export (CRM-R20) lists the names of the tags on the contact, on contacts merged into it and on its leads. Erasing the contact deletes those taggings; the tags themselves stay, because they are labels, not the person.
-- The contact, account, lead and deal pages show a record's tags with a box to add one; the contact, account and lead lists have a tag selector.
+- The contact, account, lead and deal pages show a record's tags with a box to add one, and take one change at a time, because each sends the whole set (two people changing the same record's tags at once can still overwrite each other); the contact, account and lead lists have a tag selector.
 - Not built: tags in saved views (a view filters rows the browser already holds, which do not carry tags); tags in workflow conditions; colours or groups of tags; the tag selector on the deals board; bulk tagging; and tags on tickets, activities or articles.
 
 ## CRM-R48 — Reports
@@ -1167,7 +1171,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - The answer holds the specification, `as_of`, the rows (the group, the currency for a sum, the value), largest first, at most 200 (`truncated` says there are more), and a note on what the figures mean. A record with several tags is in each tag's group, and one with none in `(no tag)`.
 - **Masking.** A caller whose collection read is masked (CRM-T32) may count but not sum amounts or use tags, in the group or the filter: that is `403`. Counts of live records are otherwise as visible as the existing dashboards.
 - **Saved reports** (`GET/POST /api/reports`, `PUT/DELETE /api/reports/{pid}`, `GET /api/reports/{pid}/run`): a name unique among the owner's, a specification, and a `shared` flag; at most 50 per owner. Anyone may list and run their own and the shared ones; only the owner changes or deletes (`403` for a shared one, `404` for a private one). Like a saved view a report holds no record data and running it is the runner's own read, so sharing shares no access; and saving one is open to a reader because it changes no CRM data. Running audits `report_run` (the kind, the grouping and the number of groups).
-- The Reports page builds, runs, saves and reopens reports, with a bar for each row.
+- The Reports page builds, runs, saves and reopens reports, with a bar for each row. Its form edits one filter; the others of a saved report are shown, can be taken off, and are kept when it is run or saved again (CRM-T424).
 - Not built: reports across kinds (a join of deals and accounts), two groupings, averages, minimums or maximums, custom fields in a report, a chart other than the bar, schedules and e-mailed reports, export (the table is on the page; the table export of CRM-R21 does not yet cover it), and row-level policy in an aggregate (a caller is judged on the collection read, like the other aggregate views).
 
 ## CRM-R49 — Multi-touch attribution

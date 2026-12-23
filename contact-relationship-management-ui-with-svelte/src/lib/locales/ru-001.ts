@@ -575,6 +575,8 @@ export default {
     "Не отправлять снова (вторая копия вредит больше, чем её отсутствие)",
   "campaign.saveRule": "Сохранить",
   "campaign.ruleSaved": "Сохранено",
+  "campaign.cancel": "Отменить кампанию",
+  "campaign.cancelConfirm": "Отменить эту кампанию? Это действие необратимо.",
   "contact.edit": "Изменить данные",
   "contact.editSave": "Сохранить",
   "contact.editCancel": "Отмена",

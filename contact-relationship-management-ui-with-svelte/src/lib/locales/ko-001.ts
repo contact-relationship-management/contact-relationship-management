@@ -545,6 +545,8 @@ export default {
   "campaign.doNotResend": "다시 보내지 않기(중복이 미전달보다 해가 큼)",
   "campaign.saveRule": "저장",
   "campaign.ruleSaved": "저장됨",
+  "campaign.cancel": "캠페인 취소",
+  "campaign.cancelConfirm": "이 캠페인을 취소하시겠습니까? 되돌릴 수 없습니다.",
   "contact.edit": "세부 정보 편집",
   "contact.editSave": "저장",
   "contact.editCancel": "취소",

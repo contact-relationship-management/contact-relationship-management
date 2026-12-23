@@ -554,6 +554,8 @@ export default {
     "دوبارہ نہ بھیجیں (دوسری کاپی نہ ہونے سے زیادہ نقصان دہ ہے)",
   "campaign.saveRule": "محفوظ کریں",
   "campaign.ruleSaved": "محفوظ ہو گیا",
+  "campaign.cancel": "مہم منسوخ کریں",
+  "campaign.cancelConfirm": "اس مہم کو منسوخ کریں؟ یہ عمل واپس نہیں ہو سکتا۔",
   "contact.edit": "تفصیلات میں ترمیم کریں",
   "contact.editSave": "محفوظ کریں",
   "contact.editCancel": "منسوخ کریں",

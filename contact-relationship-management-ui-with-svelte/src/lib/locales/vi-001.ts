@@ -542,6 +542,8 @@ export default {
   "campaign.doNotResend": "Không gửi lại (bản thứ hai gây hại hơn là không có)",
   "campaign.saveRule": "Lưu",
   "campaign.ruleSaved": "Đã lưu",
+  "campaign.cancel": "Hủy chiến dịch",
+  "campaign.cancelConfirm": "Hủy chiến dịch này? Không thể hoàn tác.",
   "contact.edit": "Sửa thông tin",
   "contact.editSave": "Lưu",
   "contact.editCancel": "Hủy",

@@ -29,7 +29,7 @@
     formatDateTime,
     formatDecimalText,
   } from "#lib/locale-format.js";
-  import { ratioFraction, ratioPercent, stageLabel } from "#lib/format.js";
+  import { boardLostReason, ratioFraction, ratioPercent, stageLabel } from "#lib/format.js";
   import type { ListedDeal, Stage } from "#lib/api/crm.js";
   import ViewBar from "#lib/components/ViewBar.svelte";
   import { applyFilter, applyShape } from "#lib/views.js";
@@ -168,12 +168,7 @@
   // terminal immutability). The forecast strip re-reads the derived
   // number after every move — never client math. A refusal puts the card back.
   async function onMove(id: string, stagePid: string) {
-    const target = stages.find((stage) => stage.pid === stagePid);
-    await moveDeal(
-      id,
-      stagePid,
-      target?.is_lost ? "moved to lost on the board" : undefined,
-    );
+    await moveDeal(id, stagePid, boardLostReason(stages, stagePid));
     await board.reload();
   }
 

@@ -143,6 +143,7 @@
       undoneName = undoing.merged_name;
       cancelUndo();
       await reloadAll();
+      linksVersion += 1;
     } catch (cause) {
       undoError = errorMessage(cause);
     } finally {

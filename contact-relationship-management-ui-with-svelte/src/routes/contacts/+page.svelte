@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { listContacts } from "#lib/api/crm.js";
+  import { safeDecode } from "#lib/search.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import TagFilter from "#lib/components/TagFilter.svelte";
   import { t } from "#lib/i18n.svelte.js";
@@ -39,7 +40,7 @@
 
   // The header search sends a bare query (`/contacts?ada`), or `?q=ada`.
   const query = $derived(
-    (page.url.searchParams.get("q") ?? decodeURIComponent(page.url.search.slice(1)))
+    (page.url.searchParams.get("q") ?? safeDecode(page.url.search.slice(1)))
       .trim()
       .toLowerCase(),
   );

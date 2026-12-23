@@ -555,6 +555,8 @@ export default {
     "Send den ikke igen (en ekstra kopi gør mere skade end ingen)",
   "campaign.saveRule": "Gem",
   "campaign.ruleSaved": "Gemt",
+  "campaign.cancel": "Annuller kampagnen",
+  "campaign.cancelConfirm": "Annuller denne kampagne? Det kan ikke fortrydes.",
   "contact.edit": "Redigér oplysninger",
   "contact.editSave": "Gem",
   "contact.editCancel": "Annullér",

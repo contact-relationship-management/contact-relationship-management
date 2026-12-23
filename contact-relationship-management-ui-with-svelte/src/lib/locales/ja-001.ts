@@ -543,6 +543,9 @@ export default {
   "campaign.doNotResend": "再送しない(重複のほうが届かないより害が大きい)",
   "campaign.saveRule": "保存",
   "campaign.ruleSaved": "保存しました",
+  "campaign.cancel": "キャンペーンを中止",
+  "campaign.cancelConfirm":
+    "このキャンペーンを中止しますか? この操作は元に戻せません。",
   "contact.edit": "詳細を編集",
   "contact.editSave": "保存",
   "contact.editCancel": "キャンセル",

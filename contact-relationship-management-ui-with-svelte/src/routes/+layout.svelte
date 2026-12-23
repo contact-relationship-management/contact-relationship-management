@@ -7,6 +7,7 @@
   import type { LayoutData } from "./$types";
   import { IDLE_TIMEOUT_MS } from "#lib/config.js";
   import { watchIdle } from "#lib/idle.js";
+  import { inboxChanges } from "#lib/inbox.svelte.js";
   import { THEMES, THEME_COOKIE, dropServerLinks, forgetOldKeys } from "#lib/theme.js";
   import { keptChoice } from "#lib/kept-choice.js";
   import { privacyNoticeUrl } from "#lib/privacy.js";
@@ -165,9 +166,13 @@
     { href: `/${i18n.locale}/kanban`, key: "nav.kanban" as const },
   ]);
 
-  // Unread notifications (CRM-R32), shown beside the inbox link. A failure shows no count.
+  // Unread notifications (CRM-R32), shown beside the inbox link, and asked for again when the inbox
+  // page marks one read. A failure shows no count.
   const unread = resource(
-    async () => (signedIn ? (await unreadNotifications()).unread : 0),
+    async () => {
+      void inboxChanges.count;
+      return signedIn ? (await unreadNotifications()).unread : 0;
+    },
     { keepWhileLoading: true },
   );
   const navLabel = (key: (typeof navItems)[number]["key"]) =>

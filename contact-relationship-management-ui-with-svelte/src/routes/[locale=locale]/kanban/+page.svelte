@@ -20,7 +20,7 @@
   import { money } from "#lib/money.js";
   import type { Deal, Stage } from "#lib/api/crm.js";
   import { i18n, t } from "#lib/i18n.svelte.js";
-  import { stageLabel } from "#lib/format.js";
+  import { boardLostReason, stageLabel } from "#lib/format.js";
 
   const board = resource(async () => {
     const first = (await listPipelines())[0];
@@ -60,7 +60,7 @@
   }
 
   async function onMove(pid: string, stagePid: string) {
-    await moveDeal(pid, stagePid);
+    await moveDeal(pid, stagePid, boardLostReason(stages, stagePid));
     await board.reload();
   }
 </script>

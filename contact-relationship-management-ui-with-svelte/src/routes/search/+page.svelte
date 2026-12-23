@@ -7,19 +7,11 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { searchRecords, type SearchHit } from "#lib/api/crm.js";
-  import { longEnough } from "#lib/search.js";
+  import { longEnough, safeDecode } from "#lib/search.js";
   import { t, type StringKey, tn } from "#lib/i18n.svelte.js";
 
   type Hit = { id: string; title: string; detail: string; href: string };
   type Group = { key: StringKey; hits: Hit[] };
-
-  function safeDecode(raw: string): string {
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return raw;
-    }
-  }
 
   // The header sends `?q=ada`, or a bare `?ada` (the old contact search).
   const query = $derived(

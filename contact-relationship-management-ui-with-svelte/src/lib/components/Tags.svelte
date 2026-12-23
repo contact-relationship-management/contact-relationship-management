@@ -25,8 +25,13 @@
 
   let draft = $state("");
   let error = $state<string | null>(null);
+  let saving = $state(false);
 
+  // One change at a time: each save sends the whole set, so a second one built on the names from
+  // before the first would undo it.
   async function save(next: string[]) {
+    if (saving) return;
+    saving = true;
     error = null;
     try {
       await setRecordTags(kind, pid, next);
@@ -34,6 +39,8 @@
       await held.reload();
     } catch (cause) {
       error = errorMessage(cause);
+    } finally {
+      saving = false;
     }
   }
 </script>
@@ -50,6 +57,7 @@
             {name}
             <button
               type="button"
+              disabled={saving}
               aria-label={`${t("tag.remove")}: ${name}`}
               onclick={() => void save(names.filter((n) => n !== name))}>×</button
             >
@@ -65,9 +73,9 @@
     >
       <label>
         {t("tag.new")}
-        <input bind:value={draft} maxlength="40" data-testid="tag-input" />
+        <input bind:value={draft} disabled={saving} maxlength="40" data-testid="tag-input" />
       </label>
-      <button type="submit" data-testid="tag-add">{t("tag.add")}</button>
+      <button type="submit" disabled={saving} data-testid="tag-add">{t("tag.add")}</button>
     </form>
     {#if error}<p class="error" data-testid="tag-error">{error}</p>{/if}
   </div>

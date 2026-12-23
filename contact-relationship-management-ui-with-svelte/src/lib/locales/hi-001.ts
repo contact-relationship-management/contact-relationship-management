@@ -544,6 +544,8 @@ export default {
   "campaign.doNotResend": "फिर से न भेजें (दूसरी प्रति न भेजने से ज़्यादा नुकसान करती है)",
   "campaign.saveRule": "सहेजें",
   "campaign.ruleSaved": "सहेजा गया",
+  "campaign.cancel": "अभियान रद्द करें",
+  "campaign.cancelConfirm": "इस अभियान को रद्द करें? इसे पूर्ववत नहीं किया जा सकता।",
   "contact.edit": "विवरण संपादित करें",
   "contact.editSave": "सहेजें",
   "contact.editCancel": "रद्द करें",

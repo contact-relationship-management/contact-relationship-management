@@ -548,6 +548,8 @@ export default {
     "Do not send it again (a second copy does more harm than none)",
   "campaign.saveRule": "Save",
   "campaign.ruleSaved": "Saved",
+  "campaign.cancel": "Cancel campaign",
+  "campaign.cancelConfirm": "Cancel this campaign? This cannot be undone.",
   "contact.edit": "Edit details",
   "contact.editSave": "Save",
   "contact.editCancel": "Cancel",
