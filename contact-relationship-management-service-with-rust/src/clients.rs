@@ -160,31 +160,56 @@ pub fn prime_email(urn: &str, address: &str) {
 /// this asks for one each time: a primed address (tests, development), then in
 /// `http` mode the person service's `email` field, then, in `stub` mode only,
 /// `<id>@$CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_DEV_DOMAIN` when that is set (for a local mail server with a
-/// catch-all). Failures are swallowed like the display-name lookups, and the
-/// caller records the contact as having no address.
-pub async fn email_address(person_ref: &str) -> Option<String> {
+/// catch-all). `None` is an answer: the person service does not know the person
+/// (`404`), or holds no address for them.
+///
+/// # Errors
+///
+/// A short reason when there was no answer: the person service is unconfigured,
+/// unreachable, or answered an error or something that is not JSON. That says
+/// nothing about the person, so a send is tried again (CRM-T426). The reason
+/// holds neither the reference nor an address.
+pub async fn look_up_address(person_ref: &str) -> Result<Option<String>, String> {
     if let Some(hit) = addresses()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(person_ref)
     {
-        return Some(hit.clone());
+        return Ok(Some(hit.clone()));
     }
-    let entity_ref = <EntityRef as std::str::FromStr>::from_str(person_ref).ok()?;
+    let Ok(entity_ref) = <EntityRef as std::str::FromStr>::from_str(person_ref) else {
+        return Ok(None);
+    };
     if mode() == Mode::Http {
-        let base = std::env::var(base_url_var(&entity_ref)).ok()?;
+        let variable = base_url_var(&entity_ref);
+        let base = std::env::var(&variable).map_err(|_| format!("{variable} is not set"))?;
         let url = format!(
             "{}/api/{}s/{}",
             base.trim_end_matches('/'),
             entity_ref.entity_type.as_str(),
             entity_ref.id
         );
-        let body = reqwest_get_json(&url).await?;
-        return extract_email(&body);
+        let record = reqwest_get_json(&url).await?;
+        return Ok(record.as_ref().and_then(extract_email));
     }
     let settings = crate::settings::current();
-    let domain = settings.mail_dev_domain.as_deref()?;
-    Some(format!("{}@{domain}", entity_ref.id))
+    Ok(settings
+        .mail_dev_domain
+        .as_deref()
+        .map(|domain| format!("{}@{domain}", entity_ref.id)))
+}
+
+/// [`look_up_address`] for a page or a check that shows what it can: a lookup that failed is
+/// logged at debug and reads as no address, like the display-name lookups. A send asks
+/// [`look_up_address`] itself.
+pub async fn email_address(person_ref: &str) -> Option<String> {
+    match look_up_address(person_ref).await {
+        Ok(address) => address,
+        Err(why) => {
+            tracing::debug!(why, "address lookup failed");
+            None
+        }
+    }
 }
 
 /// Find or create the person for `email` and return the `person:` reference (CRM-R31).
@@ -578,7 +603,13 @@ async fn fetch_display_name(entity_ref: &EntityRef) -> Option<String> {
         entity_ref.entity_type.as_str(),
         entity_ref.id
     );
-    let body: serde_json::Value = reqwest_get_json(&url).await?;
+    let body = match reqwest_get_json(&url).await {
+        Ok(body) => body?,
+        Err(why) => {
+            tracing::debug!(%url, why, "upstream lookup failed; degrading to URN");
+            return None;
+        }
+    };
     // Best-effort name extraction across the family's DTO shapes.
     ["display_name", "name", "title"]
         .iter()
@@ -587,20 +618,31 @@ async fn fetch_display_name(entity_ref: &EntityRef) -> Option<String> {
 }
 
 /// Minimal GET-JSON helper: short timeout, no redirects (SSRF posture,
-/// security invariant 7). Errors ⇒ `None` (best-effort).
-async fn reqwest_get_json(url: &str) -> Option<serde_json::Value> {
+/// security invariant 7). Only a `2xx` answer is a record: `404` is `None`, and any other status
+/// is an error, so an error's body is never read as one (CRM-T426).
+async fn reqwest_get_json(url: &str) -> Result<Option<serde_json::Value>, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(3))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .ok()?;
-    match client.get(url).send().await {
-        Ok(response) => response.json().await.ok(),
-        Err(error) => {
-            tracing::debug!(%url, %error, "upstream lookup failed; degrading to URN");
-            None
-        }
+        .map_err(|_| "no http client".to_string())?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "the service could not be reached".to_string())?;
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
     }
+    if !status.is_success() {
+        return Err(format!("the service answered {}", status.as_u16()));
+    }
+    response
+        .json()
+        .await
+        .map(Some)
+        .map_err(|_| "the service answer was not JSON".to_string())
 }
 
 #[cfg(test)]

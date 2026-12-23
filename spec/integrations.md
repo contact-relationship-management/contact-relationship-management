@@ -16,7 +16,10 @@ Sending needs a mailbox, and the CRM stores none. At send time it reads the
 person record at `GET {CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL}/api/persons/{id}` and accepts
 `{"email": "a@b"}` or `{"emails": [...]}` (strings, or objects with `address`,
 `email` or `value`; an entry marked `primary` or `is_primary` is preferred). A
-record with no usable address is recorded as `no_address`. **This contract is
+record with no usable address, or a `404`, is recorded as `no_address`; any other
+answer that is not `2xx`, or none, says nothing about the person and the send is
+tried again (CRM-T426). The body of an error is never read as a record, here or
+for a display name. **This contract is
 assumed**: the person service was not available to check against, so confirm
 the field names, or change `clients::extract_email`, before a real send.
 

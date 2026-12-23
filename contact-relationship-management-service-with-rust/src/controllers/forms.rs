@@ -470,8 +470,8 @@ async fn clear_sent_mark(pool: &PgPool, submission: Uuid) {
 
 /// Send the confirmation to the address in the request, in `text`'s language, with a link that
 /// opens the confirmation page in the same language (`?lang=`; CRM-T180). It is not marketing
-/// and carries no unsubscribe link. Returns whether it went out; a failure is logged and not
-/// shown.
+/// and carries no unsubscribe link. Returns whether it went out, or may have; a failure is logged
+/// and not shown.
 async fn send_confirmation(
     pool: &PgPool,
     form: &WebForm,
@@ -530,6 +530,11 @@ async fn send_confirmation(
     };
     match sender.send(&message).await {
         Ok(_) => true,
+        // It may have gone, so it counts: a second within the hour could be a second copy.
+        Err(error @ mail::SendError::Unknown(_)) => {
+            tracing::warn!(form = %form.slug, error = %error.describe(), "web form: confirmation may not have been sent");
+            true
+        }
         Err(error) => {
             tracing::warn!(form = %form.slug, error = %error.describe(), "web form: confirmation not sent");
             false

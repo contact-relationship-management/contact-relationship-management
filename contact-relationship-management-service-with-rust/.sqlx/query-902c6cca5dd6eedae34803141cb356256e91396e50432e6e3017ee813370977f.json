@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO nurture_enrollments (pid, sequence_pid, contact_pid, current_step, next_due_at, status) VALUES ($1, $2, $3, 0, $4, 'active') ON CONFLICT (sequence_pid, contact_pid) WHERE status = 'active' AND deleted_at IS NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "902c6cca5dd6eedae34803141cb356256e91396e50432e6e3017ee813370977f"
+}

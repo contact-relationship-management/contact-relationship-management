@@ -143,7 +143,8 @@ before sending.*
 *As a marketer I enrol contacts in drip sequences that advance
 themselves.*
 
-- Sequence CRUD (ordered steps with `delay_hours`); enrolment
+- Sequence CRUD (ordered steps with `delay_hours`, at most 8,760, a year; more is
+  `422`, never shortened: CRM-T426); enrolment
   manual / by segment / on lead capture; the `bg_pg` scheduler
   advances due steps idempotently (rerun ⇒ no double-send), logs
   touches, completes after the last step; exit on unsubscribe,
@@ -152,6 +153,17 @@ themselves.*
   persisted ring-wrapping cursor (`nurture_sweep`), wrapping within the batch
   so held enrolments (employment pauses or retryable missing-address holds)
   stay active and never starve later due recipients (CRM-T389).
+- **One enrolment cannot stop the sweep (CRM-T426).** One that cannot be advanced is
+  logged, counted as `held` and tried again by a later sweep, and the others go on. One
+  whose contact is gone ends.
+- **Once at a time (CRM-T426).** A contact has at most one active enrolment in a sequence,
+  kept by the database. Enrolling them again meanwhile is `422`, and a workflow or a
+  confirmed form skips it. After it ends they may be enrolled again; a step they were already
+  sent is then passed over: nothing goes, and no touch, event or count is added. Duplicates
+  from before the rule are ended (`exited`, none deleted) when the service is upgraded, the
+  furthest along kept.
+- Enrolling a contact needs write access to that contact, checked before its consent, so a
+  refusal does not say what they consented to (CRM-T426).
 - A real send, from a nurture step or a campaign, asks for the address first and
   then decides again whether the message may go (consent, suppression,
   employment, and that the contact and enrolment are still there), immediately
@@ -180,6 +192,26 @@ themselves.*
   a message to the provider, settles the row or releases it only while it holds
   the latest attempt, and the ten minutes run from the hand-off. A run claims
   one delivery at a time, when it is about to send it, not a batch at once (CRM-T395).
+- **A lost answer is an unknown outcome too (CRM-T426).** When the connection to the mail
+  provider was made and its answer did not come (cut off, timed out, or a success cut short), the
+  message may have gone. A `do_not_resend` campaign and a nurture step do not send it again, as
+  above; a `resend` campaign records `unknown: …` and sends it again on a later run, within the
+  attempts a failure gets. A failure to connect, a refusal and an HTTP or SMTP error reply are
+  known: nothing was taken. (An HTTP `5xx` counts as not taken, though a provider could take a
+  message and still answer one.)
+- **A failed address lookup is not "no address" (CRM-T426).** When the person service cannot be
+  reached or answers an error, the delivery is `failed` with `transient: …` and is tried again
+  within the attempts a failure gets, and the campaign stays open for it. Only a person the service does not know (`404`), or a record
+  with no usable address, is `no_address`.
+- A run takes the deliveries not yet tried first, then the failed ones, then those with no address
+  or suppressed, each kind by the longest since it was tried, so no delivery waits for ever
+  behind a full batch of others (CRM-T426).
+- **Every copy's events count (CRM-T426).** The message id is recorded at the hand-off, before the
+  provider is called, and those of earlier copies are kept (`past_message_ids`). A bounce,
+  complaint, open or click that names any of them finds the contact, also when the answer to that
+  copy was lost. Not covered: a provider whose events name only its own id (Azure, SendGrid), for
+  a copy whose answer, which carries that id, was lost. Opens and clicks of an earlier copy are recorded
+  but are not attribution touches (CRM-R58).
 - A queued campaign send lost with its worker is not run again by itself: the job waits as
   `needs_review` in the queue table. `POST /api/campaigns/{pid}/run` queues a new one. A process that
   has the queue (`WORKER_MODE=BackgroundQueue`) counts the waiting jobs on `/metrics.prom`:
