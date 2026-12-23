@@ -98,7 +98,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `form_submissions` | Contact pid, lead pid, form, purpose, confirmation times | Contacts | `manual` | Submissions of the contact deleted |
 | `fx_rates` | None (exchange rates, who set them) | Reps | `manual` | Not applicable |
 | `organization_settings` | None (the organization's time zone and fiscal year start, the days after which a deal is stalled, the sender name, postal address and contact link carried in commercial messages, who set them; CRM-T171, CRM-T183, CRM-T166) | Administrators | `manual` | Not applicable |
-| `idempotency_keys` | Cached request and response bodies, which can hold anything the request did | Whoever the request concerned | `ttl` | Expires after 24 hours |
+| `idempotency_keys` | A digest of the request and the answer's body, which can hold anything the request did; the body is sealed with the field keys when one is set (CRM-T427) | Whoever the request concerned | `ttl` | Expires after 24 hours |
 | `kb_daily` | None (daily article counts) | — | `manual` | Not applicable |
 | `lead_imports` | Who imported, source note, the pids created | Reps; leads | `manual` | Not applicable |
 | `leads` | Display name, email address and its domain, source, score, owner | Leads | `swept` | Name and address scrubbed for a contact's lead |

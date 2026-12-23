@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE idempotency_keys SET body = $3 WHERE scope = $1 AND key = $2 AND body = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "616b001ae047f3d1336a787b88f10a0c5ead23c22f15d47bf7c316f2cdd7531f"
+}

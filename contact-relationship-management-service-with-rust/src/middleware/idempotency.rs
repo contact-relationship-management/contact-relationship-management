@@ -51,6 +51,13 @@ fn answer_for_existing(existing: Option<&Stored>, fingerprint: &str) -> Response
              changed before sending it again with a new key",
         );
     }
+    if stored.state == idempotency_store::UNREADABLE {
+        return idempotency_problem(
+            StatusCode::CONFLICT,
+            "the original request finished but its stored response cannot be read; check what was \
+             changed before sending it again with a new key",
+        );
+    }
     if stored.state != "done" {
         let mut response = idempotency_problem(
             StatusCode::CONFLICT,
@@ -211,6 +218,15 @@ mod tests {
         let response = answer_for_existing(Some(&row), "f");
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert!(!response.headers().contains_key("retry-after"));
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_opened_is_refused_without_a_retry() {
+        let row = stored(crate::idempotency_store::UNREADABLE, "f");
+        let response = answer_for_existing(Some(&row), "f");
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert!(!response.headers().contains_key("retry-after"));
+        assert!(!response.headers().contains_key("idempotent-replayed"));
     }
 
     #[test]

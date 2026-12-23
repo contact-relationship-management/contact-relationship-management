@@ -1849,7 +1849,8 @@ fields, inside the database, with keys we can hold.*
   sealed (CRM-R109).
 - There today: two sealed columns with local keys and rotation (CRM-T41), `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION`; the Redis
   check (`CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is the way out) and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built:
-  the other columns; snapshots and outbox; file attachments; a KMS.
+  the other columns; snapshots and outbox; file attachments; a KMS. A stored idempotent answer is sealed under the same keys
+  (CRM-T427); one stored before that is in clear until it expires, 24 hours at most.
 
 ## CRM-R103 — Supervised, time-limited support access
 
