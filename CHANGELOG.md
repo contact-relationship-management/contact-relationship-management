@@ -11,6 +11,17 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-23
+
+### Fixed
+
+- Two people changing one record's tags keep each other's changes (CRM-T434).
+
+### Changed
+
+- The evaluation pages name Codefloe.com, not Codeberg.org, as the code escrow in the EU (CRM-T433).
+- Dependencies: the Lily Design System pickers, calendar, gantt chart and kanban board, Svelte, axa 0.27.1 and tokio, within the cooldown (CRM-T435).
+
 ## [0.6.1] — 2026-12-23
 
 ### Security

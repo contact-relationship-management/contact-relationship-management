@@ -95,7 +95,7 @@
       timeUnit="week"
       readonly
       exportFilename="campaign-timeline"
-      {labels}
+      messages={labels}
       locale={i18n.locale}
     />
   </div>

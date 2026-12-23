@@ -145,7 +145,7 @@
           "title": "Tasks",
           "url": "https://github.com/contact-relationship-management/contact-relationship-management/blob/main/spec/tasks.md",
           "path": "spec/tasks.md",
-          "description": "The delivery checklist (CRM-T0 to CRM-T433) with resolutions, verification and stated limits."
+          "description": "The delivery checklist (CRM-T0 to CRM-T436) with resolutions, verification and stated limits."
         },
         {
           "title": "Architecture",

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-23
+
+### Fixed
+
+- Two people changing one record's tags no longer undo each other's change: `PUT /api/{contacts|accounts|leads|deals}/{pid}/tags` takes an optional `from`, the names the caller saw, and applies only the difference. Without it the set is replaced whole, as before (CRM-T434).
+
+### Changed
+
+- axa 0.27.1, tokio 1.55.0 and other patch releases (CRM-T435).
+
 ## [0.6.1] — 2026-12-23
 
 ### Security

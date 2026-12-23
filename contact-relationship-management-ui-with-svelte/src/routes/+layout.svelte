@@ -256,7 +256,7 @@
         <a class="session-button signin" href="/signin">{t("auth.signin")}</a>
       {/if}
       <PickerBar
-        labels={{
+        messages={{
           link: t("nav.pages"),
           search: t("search.label"),
           searchInput: t("search.input"),

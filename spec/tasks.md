@@ -4823,3 +4823,12 @@ finding was checked again before it was changed.
 - [x] CRM-T433 **Name Codefloe.com, not Codeberg.org, as the code escrow in the EU.** Asked for by the product owner on 2026-12-23. Codeberg does not find the repository; Codefloe has it, and says it stores repositories in Germany. (S)
       - **Done 2026-12-23:** the evaluation page of 39 locales and the site's copy, the comment in `.woodpecker.yml` and an example address in `scripts/test-attest.sh`. Earlier task notes, the changelog and the comparison in [local-ci-cd.md](local-ci-cd.md) still name Codeberg, as they record what was true of it.
       - **Not done:** the pipeline has not run on Codefloe, whose CI is Crow CI, a fork of Woodpecker.
+- [x] CRM-T434 **Two people changing one record's tags keep each other's changes (CRM-R47).** The service took the whole set, so whoever saved last undid the other's change (left open by CRM-T424). (S)
+      - **Done 2026-12-23:** `PUT /api/{records}/{pid}/tags` takes an optional `from`, the names the caller saw, and applies the difference to what the record holds now, one change to a record at a time. The web UI sends it. A request test makes two such changes one after the other and at one moment; with `from` ignored it fails. The rule has unit tests.
+      - **Not done:** a caller that sends no `from` still replaces the whole set. The panel shows the other person's change only after its own save or a reload.
+- [x] CRM-T435 **Dependency round, 2026-12-23.** Asked for by the product owner ("update everything"). (S)
+      - **Done:** both front ends, both Cargo lockfiles and `taiki-e/install-action` 2.91.1, each release at least two days old except Lily's (CRM-D30).
+      - **Renamed by Lily:** `labels` is `messages` on the picker bar, calendar, gantt chart and kanban board. svelte-check named only the two picker bars; the other three would have lost their controls without an error.
+      - **Held back by the cooldown:** SvelteKit 3.7.0, both adapters, `marked` 18.4.4, thiserror 2.0.24, uuid 1.30.0, croner 5.1.1 and two axa parts. **Not taken:** TypeScript 7, which svelte-check could not load on 2026-12-10, and axa 0.28. The mobile apps' Lily commit was not moved.
+- [x] CRM-T436 **Release 0.6.2.** Asked for by the product owner on 2026-12-23. The service, the domain crate and the UI go from 0.6.1 to 0.6.2. (S)
+      - **Not done:** the mobile apps are not released.

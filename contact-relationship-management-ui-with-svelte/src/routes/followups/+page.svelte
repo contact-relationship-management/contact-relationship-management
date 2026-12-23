@@ -168,7 +168,7 @@
       {onEventMove}
       {today}
       locale={calendarTag}
-      labels={calendarLabels}
+      messages={calendarLabels}
       showWeekNumbers
       weekendDays={week.weekend}
       maxEvents={3}

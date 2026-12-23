@@ -142,7 +142,7 @@
   </nav>
   <div class="pickers">
     <PickerBar
-      labels={{
+      messages={{
         link: t(locale, "pages"),
         search: t(locale, "search"),
         searchInput: t(locale, "search.input"),

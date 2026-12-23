@@ -173,7 +173,7 @@
   {label}
   {columns}
   {cards}
-  {labels}
+  messages={labels}
   {allowedColumns}
   bind:search
   bind:collapsedColumns

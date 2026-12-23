@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-23
+
+### Fixed
+
+- Changing a record's tags keeps a change someone else made to them meanwhile (CRM-T434).
+
+### Changed
+
+- Lily Design System: calendar 0.8.0, gantt chart and kanban board 0.9.0, link and search pickers 0.3.0, share picker 0.4.0, locale and text size pickers 0.5.0, theme picker 0.7.0 and picker bar 0.13.0. Svelte 5.63.0 and Vite 8.4.5 (CRM-T435).
+
 ## [0.6.1] — 2026-12-23
 
 No change to the UI; the version follows the service.
