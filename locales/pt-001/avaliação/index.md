@@ -24,7 +24,7 @@
 | Auditoria de segurança por IA da UE | Sim: Mistral Large 4 |
 | Auditoria de segurança por IA com BYOM | Sim: traga seu próprio modelo |
 | Custódia de código nos EUA | Sim: GitLab.com |
-| Custódia de código na UE | Sim: Codeberg.org |
+| Custódia de código na UE | Sim: Codefloe.com |
 | Idiomas | 17: ar, cy, en, zh e outros |
 | Meta global de acessibilidade WCAG 2.2 AAA | Sim: Lily Design System |
 | Pilha moderna de front-end | Sim: TypeScript, Svelte |

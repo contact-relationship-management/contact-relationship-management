@@ -24,7 +24,7 @@
 | Audit keamanan AI oleh UE | Ya: Mistral Large 4 |
 | Audit keamanan AI oleh BYOM | Ya: bawa model Anda sendiri |
 | Escrow kode di AS | Ya: GitLab.com |
-| Escrow kode di UE | Ya: Codeberg.org |
+| Escrow kode di UE | Ya: Codefloe.com |
 | Bahasa | 17: ar, cy, en, zh, dan lainnya |
 | Target aksesibilitas global WCAG 2.2 AAA | Ya: Lily Design System |
 | Tumpukan front-end modern | Ya: TypeScript, Svelte |

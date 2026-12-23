@@ -2459,7 +2459,7 @@ Why: the owner finds GitHub-hosted CI unreliable and costly. CRM is already furt
       - **Not done / not verified:** `cosign verify` (not installed here); the amd64 images were not run; no one has deployed v0.2.0 against a real database holding data.
       - **Found, on the live site:** `/.well-known/security.txt` answered `404` after the site was published, though the site's own test passed. `actions/upload-pages-artifact` v5 leaves every path starting with a dot out of the artifact unless `include-hidden-files: true`, and the site's preview server, which the test runs against, serves `build/` whole. The deploy workflow now sets it.
       - **Found:** `cargo publish --workspace --dry-run` failed to build the service from its tarball: `include` left out `migrations/`, which `sqlx::migrate!()` embeds since CRM-T229, so every package since then would not have built. `migrations/**/*` is now included, and the dry run verifies both crates (the domain's 49 files, the service's 643).
-- [ ] CRM-T192 **Add a second remote** (Codeberg or GitLab) so a hosted outage on one host is not an outage of the project. (S, owner)
+- [ ] CRM-T192 **Add a second remote** (Codefloe or GitLab) so a hosted outage on one host is not an outage of the project. (S, owner)
 
 ## Supplier assurance for a hosted service (CRM-R99 to CRM-R110), proposed 2026-11-20
 
@@ -4820,3 +4820,6 @@ finding was checked again before it was changed.
       - **Not known:** whether Mailgun signs a retry again; its documentation does not say. If it does, neither fault lost anything. Nothing has run against a live Mailgun account.
 - [x] CRM-T432 **Release 0.6.1.** Asked for by the product owner on 2026-12-23, so that the fix of CRM-T431 is out. The service, the domain crate and the UI go from 0.6.0 to 0.6.1; the UI has no change of its own. (S)
       - **Not done:** the mobile apps are not released, and Codeberg does not find the repository.
+- [x] CRM-T433 **Name Codefloe.com, not Codeberg.org, as the code escrow in the EU.** Asked for by the product owner on 2026-12-23. Codeberg does not find the repository; Codefloe has it, and says it stores repositories in Germany. (S)
+      - **Done 2026-12-23:** the evaluation page of 39 locales and the site's copy, the comment in `.woodpecker.yml` and an example address in `scripts/test-attest.sh`. Earlier task notes, the changelog and the comparison in [local-ci-cd.md](local-ci-cd.md) still name Codeberg, as they record what was true of it.
+      - **Not done:** the pipeline has not run on Codefloe, whose CI is Crow CI, a fork of Woodpecker.

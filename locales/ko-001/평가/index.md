@@ -24,7 +24,7 @@
 | EU의 AI 보안 감사 | 예: Mistral Large 4 |
 | BYOM 방식의 AI 보안 감사 | 예: 자신의 모델 사용 |
 | 미국의 코드 에스크로 | 예: GitLab.com |
-| EU의 코드 에스크로 | 예: Codeberg.org |
+| EU의 코드 에스크로 | 예: Codefloe.com |
 | 언어 | 17개: ar, cy, en, zh 등 |
 | 글로벌 접근성 WCAG 2.2 AAA 목표 | 예: Lily Design System |
 | 최신 프런트엔드 스택 | 예: TypeScript, Svelte |

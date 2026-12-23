@@ -24,7 +24,7 @@
 | 歐盟的 AI 安全稽核 | 是：Mistral Large 4 |
 | 自備模型（BYOM）的 AI 安全稽核 | 是：自備模型 |
 | 美國的程式碼託管 | 是：GitLab.com |
-| 歐盟的程式碼託管 | 是：Codeberg.org |
+| 歐盟的程式碼託管 | 是：Codefloe.com |
 | 語言 | 17 種：ar、cy、en、zh 等 |
 | 全球無障礙目標 WCAG 2.2 AAA | 是：Lily Design System |
 | 現代前端技術堆疊 | 是：TypeScript、Svelte |

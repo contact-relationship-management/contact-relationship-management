@@ -24,7 +24,7 @@
 | Ukaguzi wa usalama wa AI na Umoja wa Ulaya | Ndiyo: Mistral Large 4 |
 | Ukaguzi wa usalama wa AI kwa BYOM | Ndiyo: leta modeli yako mwenyewe |
 | Amana ya msimbo nchini Marekani | Ndiyo: GitLab.com |
-| Amana ya msimbo katika Umoja wa Ulaya | Ndiyo: Codeberg.org |
+| Amana ya msimbo katika Umoja wa Ulaya | Ndiyo: Codefloe.com |
 | Lugha | 17: ar, cy, en, zh, na zaidi |
 | Lengo la ufikivu wa kimataifa WCAG 2.2 AAA | Ndiyo: Lily Design System |
 | Safu ya kisasa ya mbele | Ndiyo: TypeScript, Svelte |

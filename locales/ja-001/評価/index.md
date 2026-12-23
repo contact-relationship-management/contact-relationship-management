@@ -24,7 +24,7 @@
 | EU による AI セキュリティ監査 | はい: Mistral Large 4 |
 | BYOM による AI セキュリティ監査 | はい: 自分のモデルを持ち込み |
 | 米国でのコードエスクロー | はい: GitLab.com |
-| EU でのコードエスクロー | はい: Codeberg.org |
+| EU でのコードエスクロー | はい: Codefloe.com |
 | 言語 | 17: ar、cy、en、zh ほか |
 | グローバルなアクセシビリティ WCAG 2.2 AAA 目標 | はい: Lily Design System |
 | モダンなフロントエンドスタック | はい: TypeScript、Svelte |

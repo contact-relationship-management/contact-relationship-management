@@ -62,7 +62,7 @@ new_repo() {
   done
   git -C "${repo}" remote add origin https://github.com/example-owner/example-repo.git
   git -C "${repo}" remote add site git@github.com:example-owner/example-site.git
-  git -C "${repo}" remote add other https://codeberg.org/example-owner/example-repo.git
+  git -C "${repo}" remote add other https://codefloe.com/example-owner/example-repo.git
   git -C "${repo}" add .
   git -C "${repo}" commit -qm first
   commit="$(git -C "${repo}" rev-parse HEAD)"
@@ -133,7 +133,7 @@ check "the Keychain supplies the token" grep -q 'Bearer keychain-token' "${base}
 new_repo
 CONTACT_RELATIONSHIP_MANAGEMENT_LOCAL_CI_TOKEN=t CONTACT_RELATIONSHIP_MANAGEMENT_ATTEST_REMOTES='site other' attest write "${commit}" "${base}/stages" >/dev/null
 check "an ssh GitHub remote is parsed" grep -q 'repos/example-owner/example-site/statuses' "${base}/curl-args"
-check "a non-GitHub remote is not posted to" test "$(grep -c codeberg "${base}/curl-args")" = 0
+check "a non-GitHub remote is not posted to" test "$(grep -c codefloe "${base}/curl-args")" = 0
 check "a non-GitHub remote is reported" said 'other is not a GitHub remote'
 
 # a refused status does not undo the note

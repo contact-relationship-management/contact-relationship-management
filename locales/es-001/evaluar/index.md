@@ -24,7 +24,7 @@
 | Auditoría de seguridad con IA de la UE | Sí: Mistral Large 4 |
 | Auditoría de seguridad con IA con modelo propio (BYOM) | Sí: traiga su propio modelo |
 | Depósito de código en EE. UU. | Sí: GitLab.com |
-| Depósito de código en la UE | Sí: Codeberg.org |
+| Depósito de código en la UE | Sí: Codefloe.com |
 | Idiomas | 17: ar, cy, en, zh y más |
 | Accesibilidad global, meta WCAG 2.2 AAA | Sí: Lily Design System |
 | Pila moderna de front-end | Sí: TypeScript, Svelte |

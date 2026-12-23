@@ -24,7 +24,7 @@
 | AI-säkerhetsgranskning från EU | Ja: Mistral Large 4 |
 | AI-säkerhetsgranskning med BYOM | Ja: ta med din egen modell |
 | Källkodsdeposition i USA | Ja: GitLab.com |
-| Källkodsdeposition i EU | Ja: Codeberg.org |
+| Källkodsdeposition i EU | Ja: Codefloe.com |
 | Språk | 17: ar, cy, en, zh med flera |
 | Globalt tillgänglighetsmål WCAG 2.2 AAA | Ja: Lily Design System |
 | Modern front-end-stack | Ja: TypeScript, Svelte |

@@ -24,7 +24,7 @@
 | AI-beveiligingsaudit door de EU | Ja: Mistral Large 4 |
 | AI-beveiligingsaudit met eigen model | Ja: neem uw eigen model mee |
 | Code-escrow in de VS | Ja: GitLab.com |
-| Code-escrow in de EU | Ja: Codeberg.org |
+| Code-escrow in de EU | Ja: Codefloe.com |
 | Talen | 17: ar, cy, en, zh en meer |
 | Wereldwijde toegankelijkheid, doel WCAG 2.2 AAA | Ja: Lily Design System |
 | Moderne front-endstack | Ja: TypeScript, Svelte |

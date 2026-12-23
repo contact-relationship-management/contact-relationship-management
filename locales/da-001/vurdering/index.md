@@ -24,7 +24,7 @@
 | AI-sikkerhedsrevision fra EU | Ja: Mistral Large 4 |
 | AI-sikkerhedsrevision med egen model (BYOM) | Ja: medbring din egen model |
 | Kodedepositum i USA | Ja: GitLab.com |
-| Kodedepositum i EU | Ja: Codeberg.org |
+| Kodedepositum i EU | Ja: Codefloe.com |
 | Sprog | 17: ar, cy, en, zh og flere |
 | Globalt mål for tilgængelighed WCAG 2.2 AAA | Ja: Lily Design System |
 | Moderne front-end-stak | Ja: TypeScript, Svelte |

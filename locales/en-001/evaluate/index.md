@@ -24,7 +24,7 @@
 | AI security audit by EU | Yes: Mistral Large 4 |
 | AI security audit by BYOM | Yes: bring your own model |
 | Code escrow in US | Yes: GitLab.com |
-| Code escrow in EU | Yes: Codeberg.org |
+| Code escrow in EU | Yes: Codefloe.com |
 | Languages | 17: ar, cy, en, zh, and more |
 | Global accessibility WCAG 2.2 AAA target | Yes: Lily Design System |
 | Modern front-end stack | Yes: TypeScript, Svelte |

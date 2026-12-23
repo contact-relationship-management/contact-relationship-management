@@ -1,4 +1,4 @@
-# Codeberg CI (Woodpecker). Same entry point as .github/workflows/ci.yml.
+# Codefloe CI (Crow CI, a fork of Woodpecker). Same entry point as .github/workflows/ci.yml.
 when:
   - event: [push, pull_request, manual]
 

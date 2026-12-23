@@ -24,7 +24,7 @@
 | Kiểm toán bảo mật bằng AI của EU | Có: Mistral Large 4 |
 | Kiểm toán bảo mật bằng AI theo BYOM | Có: tự mang mô hình của bạn |
 | Ký quỹ mã nguồn tại Mỹ | Có: GitLab.com |
-| Ký quỹ mã nguồn tại EU | Có: Codeberg.org |
+| Ký quỹ mã nguồn tại EU | Có: Codefloe.com |
 | Ngôn ngữ | 17: ar, cy, en, zh và nhiều hơn nữa |
 | Mục tiêu khả năng truy cập toàn cầu WCAG 2.2 AAA | Có: Lily Design System |
 | Nền tảng front-end hiện đại | Có: TypeScript, Svelte |
