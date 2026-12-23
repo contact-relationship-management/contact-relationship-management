@@ -218,6 +218,9 @@ themselves.*
   copy was lost. Not covered: a provider whose events name only its own id (Azure, SendGrid), for
   a copy whose answer, which carries that id, was lost. Opens and clicks of an earlier copy are recorded
   but are not attribution touches (CRM-R58).
+- **An event Mailgun sends again counts (CRM-T431).** A callback is used up when its event is stored, not
+  before, so one that met a failure of ours is applied when it is sent again. It is accepted up to nine hours
+  after it was signed, because Mailgun retries for eight.
 - A queued campaign send lost with its worker is not run again by itself: the job waits as
   `needs_review` in the queue table. `POST /api/campaigns/{pid}/run` queues a new one. A process that
   has the queue (`WORKER_MODE=BackgroundQueue`) counts the waiting jobs on `/metrics.prom`:

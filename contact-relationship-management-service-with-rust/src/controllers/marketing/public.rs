@@ -417,7 +417,14 @@ pub(super) async fn apply_event(
     })
 }
 
-/// Whether a provider callback is authentic. Mailgun signs the body with its
+/// What the check of a provider callback found.
+pub(super) enum Callback {
+    Refused,
+    /// Authentic. Mailgun's can be used once: spend the claim when the events are stored.
+    Authentic(Option<crate::provider_api::MailgunClaim>),
+}
+
+/// Whether a provider callback is authentic. Mailgun signs its timestamp and token with its
 /// own scheme; every other provider carries `CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET` as a bearer
 /// token, a basic-auth password or `X-CRM-Webhook-Token`. `None` when the
 /// credential for this provider is not configured (the route then does not
@@ -426,26 +433,29 @@ pub(super) fn callback_authentic(
     kind: crate::provider::Kind,
     headers: &axum::http::HeaderMap,
     body: &[u8],
-) -> Option<bool> {
+) -> Option<Callback> {
     if kind == crate::provider::Kind::Mailgun {
         let key = crate::provider_api::mailgun_signing_key()?;
-        return Some(crate::provider_api::mailgun_verify_once(
-            &key,
-            body,
-            jiff::Timestamp::now().as_second(),
-        ));
+        let claim =
+            crate::provider_api::mailgun_claim(&key, body, jiff::Timestamp::now().as_second());
+        return Some(claim.map_or(Callback::Refused, |c| Callback::Authentic(Some(c))));
     }
     let secret = crate::webhook::secret()?;
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let given = crate::webhook::presented(header("authorization"), header("x-crm-webhook-token"));
-    Some(crate::webhook::token_ok(&secret, &given))
+    Some(if crate::webhook::token_ok(&secret, &given) {
+        Callback::Authentic(None)
+    } else {
+        Callback::Refused
+    })
 }
 
 /// `POST /webhooks/email/{provider}` — a callback in a vendor's own format
 /// (see [`crate::provider`]): Brevo, Mailjet, SES (through SNS), Azure (through
 /// Event Grid), Mailgun or `SendGrid`. Replays are possible where the vendor
 /// sends no timestamp, but harmless (each message and event applies once).
-/// Answers `200` for events it ignores, so the vendor does not retry them.
+/// Answers `200` for events it ignores, so the vendor does not retry them. When the events could
+/// not be stored, a Mailgun callback stays usable, so its retry is applied (CRM-T431).
 #[debug_handler]
 pub(super) async fn provider_webhook(
     State(ctx): State<AppContext>,
@@ -458,7 +468,7 @@ pub(super) async fn provider_webhook(
     let Some(kind) = crate::provider::Kind::from_name(&provider) else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
-    let Some(authentic) = callback_authentic(kind, &headers, &body) else {
+    let Some(callback) = callback_authentic(kind, &headers, &body) else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let parsed = crate::provider::inbound(kind, &body);
@@ -469,9 +479,9 @@ pub(super) async fn provider_webhook(
     {
         return format::json(answer.clone());
     }
-    if !authentic {
+    let Callback::Authentic(claim) = callback else {
         return Ok(StatusCode::UNAUTHORIZED.into_response());
-    }
+    };
     let outcomes = match parsed {
         None => return Ok(StatusCode::BAD_REQUEST.into_response()),
         Some(Inbound::Respond(_)) => Vec::new(),
@@ -502,6 +512,9 @@ pub(super) async fn provider_webhook(
         }
     }
     txn.commit().await?;
+    if let Some(claim) = claim {
+        claim.spend();
+    }
     format::json(serde_json::json!({ "received": outcomes.len(), "recorded": recorded }))
 }
 

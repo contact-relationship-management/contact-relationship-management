@@ -20,8 +20,14 @@ use crate::provider::{Outcome, classify, person_text, tag_of, unsubscribe_pairs}
 /// The custom variable / argument that carries our id.
 const VAR: &str = "crm_message_id";
 
-/// How far a Mailgun timestamp may be from now, in seconds.
+/// How far ahead of our clock a Mailgun timestamp may be, in seconds.
 pub const MAILGUN_TOLERANCE_SECS: i64 = 300;
+
+/// How old a Mailgun timestamp may be, in seconds: nine hours. Mailgun retries a callback we did
+/// not answer `200` after 5, 10 and 15 minutes, then 1, 2 and 4 hours, "during 8 hours", and does
+/// not say whether a retry is signed again. A shorter age would refuse a complaint first heard
+/// after an outage (CRM-T431).
+pub const MAILGUN_MAX_AGE_SECS: i64 = 9 * 60 * 60;
 
 /// The form fields for `POST /v3/{domain}/messages`.
 #[must_use]
@@ -64,8 +70,14 @@ pub fn interpret_mailgun(status: u16, body: &str) -> Result<Option<String>, Send
 }
 
 /// Maximum number of recent Mailgun `(timestamp, token)` keys held in memory for replay
-/// deduplication within [`MAILGUN_TOLERANCE_SECS`].
-const MAILGUN_REPLAY_CAP: usize = 10_000;
+/// deduplication within [`MAILGUN_MAX_AGE_SECS`]. About 100 bytes each.
+const MAILGUN_REPLAY_CAP: usize = 100_000;
+
+/// Whether a callback signed at `sent_at` is recent enough to read at `now`.
+fn mailgun_in_window(now: i64, sent_at: i64) -> bool {
+    now.checked_sub(sent_at)
+        .is_some_and(|age| (-MAILGUN_TOLERANCE_SECS..=MAILGUN_MAX_AGE_SECS).contains(&age))
+}
 
 fn mailgun_replay_cache() -> &'static Mutex<HashMap<String, i64>> {
     static CACHE: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
@@ -83,12 +95,7 @@ fn parse_mailgun_signature(key: &str, body: &[u8], now: i64) -> Option<(String, 
     };
     let (timestamp, token, signature) = (field("timestamp")?, field("token")?, field("signature")?);
     let sent_at = timestamp.parse::<i64>().ok()?;
-    if now
-        .checked_sub(sent_at)
-        .and_then(i64::checked_abs)
-        .is_none_or(|age| age > MAILGUN_TOLERANCE_SECS)
-        || token.is_empty()
-    {
+    if !mailgun_in_window(now, sent_at) || token.is_empty() {
         return None;
     }
     let given = crate::rules::webhooks::unhex(signature)?;
@@ -108,24 +115,45 @@ pub fn mailgun_verified(key: &str, body: &[u8], now: i64) -> bool {
     parse_mailgun_signature(key, body, now).is_some()
 }
 
-/// Verify a Mailgun webhook signature and reject replayed `(timestamp, token)` pairs within
-/// [`MAILGUN_TOLERANCE_SECS`] (AG-19). Only validly signed tokens are recorded, so unauthenticated
-/// probes cannot pollute or evict the cache.
-#[must_use]
-pub fn mailgun_verify_once(key: &str, body: &[u8], now: i64) -> bool {
-    let Some((replay_key, sent_at)) = parse_mailgun_signature(key, body, now) else {
-        return false;
-    };
+/// A verified Mailgun callback whose `(timestamp, token)` nobody else may use. Dropping it gives
+/// the pair back, so a callback whose handling failed, panicked or was cancelled can be sent again;
+/// [`MailgunClaim::spend`] keeps it used for good (CRM-T431).
+#[derive(Debug)]
+#[must_use = "dropping the claim lets the same callback be used again"]
+pub struct MailgunClaim {
+    replay_key: Option<String>,
+}
+
+impl MailgunClaim {
+    /// The callback's events are stored: refuse it from now on.
+    pub fn spend(mut self) {
+        self.replay_key = None;
+    }
+}
+
+impl Drop for MailgunClaim {
+    fn drop(&mut self) {
+        if let Some(replay_key) = self.replay_key.take() {
+            mailgun_replay_cache()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&replay_key);
+        }
+    }
+}
+
+/// Verify a Mailgun webhook signature and claim its `(timestamp, token)` pair; `None` when the
+/// signature is wrong, too old, or the pair is claimed or spent already (AG-19). The pair is claimed
+/// before the events are read, because the signature does not cover them. Only validly signed tokens
+/// are recorded, so unauthenticated probes cannot pollute or evict the cache.
+pub fn mailgun_claim(key: &str, body: &[u8], now: i64) -> Option<MailgunClaim> {
+    let (replay_key, sent_at) = parse_mailgun_signature(key, body, now)?;
     let mut cache = mailgun_replay_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    cache.retain(|_, ts| {
-        now.checked_sub(*ts)
-            .and_then(i64::checked_abs)
-            .is_some_and(|age| age <= MAILGUN_TOLERANCE_SECS)
-    });
+    cache.retain(|_, ts| mailgun_in_window(now, *ts));
     if cache.contains_key(&replay_key) {
-        return false;
+        return None;
     }
     if cache.len() >= MAILGUN_REPLAY_CAP
         && let Some(oldest) = cache
@@ -135,8 +163,10 @@ pub fn mailgun_verify_once(key: &str, body: &[u8], now: i64) -> bool {
     {
         cache.remove(&oldest);
     }
-    cache.insert(replay_key, sent_at);
-    true
+    cache.insert(replay_key.clone(), sent_at);
+    Some(MailgunClaim {
+        replay_key: Some(replay_key),
+    })
 }
 
 /// The signing key for Mailgun webhooks, if configured.
@@ -360,13 +390,25 @@ mod tests {
         assert!(mailgun_verified(
             key,
             body.as_bytes(),
-            1000 + MAILGUN_TOLERANCE_SECS
+            1000 + MAILGUN_MAX_AGE_SECS
         ));
         assert!(!mailgun_verified(
             key,
             body.as_bytes(),
-            1000 + MAILGUN_TOLERANCE_SECS + 1
+            1000 + MAILGUN_MAX_AGE_SECS + 1
         ));
+        // From ahead of our clock, only a small difference is allowed.
+        assert!(mailgun_verified(
+            key,
+            body.as_bytes(),
+            1000 - MAILGUN_TOLERANCE_SECS
+        ));
+        assert!(!mailgun_verified(
+            key,
+            body.as_bytes(),
+            1000 - MAILGUN_TOLERANCE_SECS - 1
+        ));
+        assert!(!mailgun_verified(key, body.as_bytes(), i64::MIN));
         assert!(!mailgun_verified("other", body.as_bytes(), 1000));
         let tampered = body.replace("tok", "tok2");
         assert!(!mailgun_verified(key, tampered.as_bytes(), 1000));
@@ -484,12 +526,21 @@ mod tests {
         })
         .to_string();
         // Forged probe must not poison the valid token.
-        assert!(!mailgun_verify_once(key, forged.as_bytes(), now));
-        assert!(mailgun_verify_once(key, valid.as_bytes(), now));
-        // Immediate replay within the 5-minute window is rejected.
-        assert!(!mailgun_verify_once(key, valid.as_bytes(), now + 10));
+        assert!(mailgun_claim(key, forged.as_bytes(), now).is_none());
+        let claim = mailgun_claim(key, valid.as_bytes(), now).unwrap();
+        // While the first is being handled, a second is refused.
+        assert!(mailgun_claim(key, valid.as_bytes(), now + 10).is_none());
+        // Its handling failed: the same callback may be sent again.
+        drop(claim);
+        mailgun_claim(key, valid.as_bytes(), now + 20)
+            .unwrap()
+            .spend();
+        // Once spent it is a replay, for as long as its age would be accepted.
+        for later in [30, MAILGUN_TOLERANCE_SECS + 1, MAILGUN_MAX_AGE_SECS] {
+            assert!(mailgun_claim(key, valid.as_bytes(), now + later).is_none());
+        }
         // A distinct token at the same timestamp still passes.
         let other = sign(now, "unique-replay-tok-2");
-        assert!(mailgun_verify_once(key, other.as_bytes(), now + 10));
+        assert!(mailgun_claim(key, other.as_bytes(), now + 10).is_some());
     }
 }

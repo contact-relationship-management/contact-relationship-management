@@ -1074,6 +1074,140 @@ async fn cloud_and_relay_callbacks_are_authenticated_and_matched() {
     });
 }
 
+const MAILGUN_KEY: &str = "mailgun-signing-key";
+
+/// A complaint about `message_id` as Mailgun sends it, signed `age` seconds ago.
+fn mailgun_complaint(token: &str, age: i64, message_id: &str) -> Value {
+    use hmac::{Hmac, KeyInit, Mac};
+    use std::fmt::Write as _;
+    let timestamp = (jiff::Timestamp::now().as_second() - age).to_string();
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(MAILGUN_KEY.as_bytes()).unwrap();
+    mac.update(timestamp.as_bytes());
+    mac.update(token.as_bytes());
+    let mut signature = String::new();
+    for byte in mac.finalize().into_bytes() {
+        write!(signature, "{byte:02x}").unwrap();
+    }
+    json!({
+        "signature": { "timestamp": timestamp, "token": token, "signature": signature },
+        "event-data": { "event": "complained",
+            "user-variables": { "crm_message_id": message_id.trim_matches(['<', '>']) } }
+    })
+}
+
+/// Puts the Mailgun signing key back to unset when a test ends, even by panic.
+struct RestoreMailgunKey;
+
+impl Drop for RestoreMailgunKey {
+    fn drop(&mut self) {
+        settings::update(|s| s.mailgun_signing_key = None);
+    }
+}
+
+/// CRM-T431: a Mailgun callback is spent once its event is stored, not before. When the database
+/// fails, the same callback sent again is applied; after that it is a replay.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_mailgun_complaint_the_database_refused_is_applied_when_it_is_sent_again() {
+    settings::update(|s| s.mailgun_signing_key = Some(MAILGUN_KEY.to_string()));
+    let _key = RestoreMailgunKey;
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_ok();
+        let callback = mailgun_complaint("t431-refused", 0, &recorder.sent()[0].message_id);
+
+        for statement in [
+            "CREATE FUNCTION t431_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               IF NEW.action = 'email_suppressed' THEN RAISE EXCEPTION 't431'; END IF; \
+               RETURN NEW; END $$",
+            "CREATE TRIGGER t431_refuse BEFORE INSERT ON audit_logs \
+             FOR EACH ROW EXECUTE FUNCTION t431_refuse()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        let failed = request
+            .post("/webhooks/email/mailgun")
+            .json(&callback)
+            .await;
+        for statement in [
+            "DROP TRIGGER t431_refuse ON audit_logs",
+            "DROP FUNCTION t431_refuse()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        failed.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+
+        let retried = request
+            .post("/webhooks/email/mailgun")
+            .json(&callback)
+            .await;
+        retried.assert_status_ok();
+        assert_eq!(retried.json::<Value>()["recorded"], 1);
+        let state: Value = request
+            .get(&format!("/api/contacts/{ada}/email-suppression"))
+            .await
+            .json();
+        assert_eq!(state["suppressed"], true, "{state}");
+        let contact: Value = request.get(&format!("/api/contacts/{ada}")).await.json();
+        assert_eq!(contact["contact"]["marketing_consent"], "withdrawn");
+
+        request
+            .post("/webhooks/email/mailgun")
+            .json(&callback)
+            .await
+            .assert_status_unauthorized();
+    })
+    .await;
+}
+
+/// CRM-T431: Mailgun's last retry comes seven and a half hours after the first attempt. A complaint
+/// that late, after an outage of ours, still suppresses the contact, once.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_mailgun_complaint_as_old_as_its_last_retry_is_applied_once() {
+    settings::update(|s| s.mailgun_signing_key = Some(MAILGUN_KEY.to_string()));
+    let _key = RestoreMailgunKey;
+    request::<App, _, _>(|request, _ctx| async move {
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_ok();
+        let message_id = recorder.sent()[0].message_id.clone();
+
+        let late = mailgun_complaint("t431-late", 27_000, &message_id);
+        let answer = request.post("/webhooks/email/mailgun").json(&late).await;
+        answer.assert_status_ok();
+        assert_eq!(answer.json::<Value>()["recorded"], 1);
+        let state: Value = request
+            .get(&format!("/api/contacts/{ada}/email-suppression"))
+            .await
+            .json();
+        assert_eq!(state["suppressed"], true, "{state}");
+
+        for refused in [late, mailgun_complaint("t431-old", 86_400, &message_id)] {
+            request
+                .post("/webhooks/email/mailgun")
+                .json(&refused)
+                .await
+                .assert_status_unauthorized();
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]

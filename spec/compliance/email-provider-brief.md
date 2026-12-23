@@ -78,6 +78,12 @@ brief, not legal advice, and it picks no vendor.
   send, which we keep on the delivery row (`provider_id`) because its Event
   Grid delivery reports carry only that id. Mailgun carries our id as a custom
   variable and its callbacks are verified with Mailgun's own HMAC signature.
+  That signature covers a timestamp and a token, not the event, so each token is
+  used once: it is spent when the event is stored, and stays usable when storing
+  failed, so Mailgun's retry is applied. A timestamp up to nine hours old is
+  accepted, because Mailgun retries for eight and does not say whether a retry is
+  signed again (CRM-T431). Used tokens are kept in memory, so a restart forgets
+  them; an event already stored is not applied twice.
   SendGrid carries it as a custom argument; its ECDSA event signature is **not
   verified**. Link and open tracking are turned off where the vendor lets us,
   so the signed unsubscribe link is not rewritten. Azure reports no spam
