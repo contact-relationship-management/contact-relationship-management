@@ -21124,10 +21124,13 @@ export interface components {
             reviewed_by: string | null;
             subject: string;
         };
-        /** @description `GET /api/break-glass`: the latest grants and how many are still unreviewed. */
+        /** @description `GET /api/break-glass`: up to 200 grants, those still to review first, and how many are to review. */
         Grants: {
             grants: components["schemas"]["GrantRecord"][];
-            /** Format: uint64 */
+            /**
+             * Format: int64
+             * @description Every grant nobody has reviewed, listed below or not.
+             */
             unreviewed: number;
         };
         /** @description `GET /api/groups/{pid}`: the group, its roster and the recent activity of its members. */
@@ -22334,7 +22337,13 @@ export interface components {
              * @description Days email deliveries and events are kept (`CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS`, CRM-R81).
              */
             mail_horizon_days: number;
-            /** @description Rows past the horizon, by table (tables with none are left out). */
+            /**
+             * Format: int64
+             * @description Contacts merged into another longer ago than the horizon that still have a name or a person
+             *     reference: the sweep takes these from them.
+             */
+            merged_contacts_past_horizon: number;
+            /** @description Rows past the horizon that the sweep would delete, by table (tables with none are left out). */
             soft_deleted_past_horizon: {
                 [key: string]: number;
             };
@@ -22357,6 +22366,13 @@ export interface components {
             };
             /** Format: int64 */
             mail_horizon_days: number;
+            /**
+             * Format: uint64
+             * @description Merged contacts whose name and person reference were removed. Their rows stay, naming nobody,
+             *     while the contact they were merged into has one: its export and erasure find through them
+             *     what is still kept on the merged contact.
+             */
+            merged_contacts_scrubbed: number;
             /**
              * Format: uint64
              * @description Everything deleted, soft-deleted rows and logs together.
@@ -22829,7 +22845,10 @@ export interface components {
             external_links: components["schemas"]["ExternalLink"][];
             form_submissions: components["schemas"]["FormSubmission"][];
             leads: components["schemas"]["Lead"][];
-            /** @description The records of the contacts merged into this one, through any number of merges. */
+            /**
+             * @description The records of the contacts merged into this one, through any number of merges. One merged
+             *     longer ago than the retention horizon has no name or person reference any more.
+             */
             merged_contacts: components["schemas"]["Contact"][];
             /** @description Alerts to the organization's users about the contact. */
             notifications: components["schemas"]["NotificationAbout"][];
