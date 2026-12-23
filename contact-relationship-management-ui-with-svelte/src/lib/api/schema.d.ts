@@ -5487,7 +5487,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a double opt-in: the purpose becomes pending (never sends) and a confirmation link is returned for the caller to send (valid 7 days) */
+        /** Start a double opt-in: the purpose becomes pending (never sends; a withdrawn one stays withdrawn) and a confirmation link is returned for the caller to send (valid 7 days) */
         post: {
             parameters: {
                 query?: never;
@@ -19964,7 +19964,10 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             purpose: string;
-            /** @description Always `pending`: nothing is sent until the person confirms. */
+            /**
+             * @description `pending`, or `withdrawn` when the person had withdrawn, which stays in force: nothing is sent
+             *     until the person confirms.
+             */
             state: string;
         };
         Contact: {
@@ -21763,7 +21766,8 @@ export interface components {
             completed: number;
             /**
              * Format: uint64
-             * @description Steps the mail sender could not send this time; they are tried again on a later sweep.
+             * @description Steps that did not go this time, because the mail sender could not send them, the contact is
+             *     paused, or the enrolment could not be advanced; they are tried again on a later sweep.
              */
             held: number;
             /** Format: uint64 */
