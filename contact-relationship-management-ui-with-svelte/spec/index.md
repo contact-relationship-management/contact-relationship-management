@@ -38,13 +38,15 @@ project-portfolio-management front-end's Kanban board, i18n, and
   locale as of CRM-T160 (CRM-T161 and CRM-T162 added none).
 - **Deal board**: stage columns from the pipeline's stage rows;
   the forward-move button drives `POST /deals/{pid}/stage` (a lost
-  target carries a reason); the forecast strip re-reads
+  target carries a reason, on `/deals` and on `/<locale>/kanban`); the forecast strip re-reads
   `GET /forecast` after every move so the number is never client
   math.
 - **Honest KPIs**: win rate renders `value` with its
   numerator/denominator and shows a no-data state on `null`; ROI
   likewise; masked/absent money renders an em dash.
-- **Testing**: vitest (money honesty, i18n parity, API path map);
+- **Testing**: vitest (money honesty, i18n parity, API path map, some
+  pages over a stubbed API), with line-coverage floors over all of `src`
+  ([testing.md](../../spec/testing.md));
   Playwright over `page.route` stubs mirroring the service contract
   (unstubbed = 404-loud).
 - **Lily Design System** (2026-07-19): the chrome uses the Lily

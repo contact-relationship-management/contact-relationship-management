@@ -54,7 +54,10 @@ every page round-trips through the API.
    Translations are unreviewed by native speakers.
 7. **Tests.** vitest (`tests/unit/`) for the API client, `money()`,
    search, the critical path, the locale matcher, auth and sign-in,
-   idempotency, paging, views and the translation register; Playwright
+   idempotency, paging, views and the translation register, and for some
+   pages mounted over a stubbed API (`pages.test.ts`). Coverage counts all of
+   `src`; its floors (`coverage-floor.ts`) are a ratchet: raise them with new
+   tests, never lower them; Playwright
    (`tests/e2e/`, against the production build on :4373) over the
    demo tour (`tour`), a `page.route`-stubbed API mirroring the
    endpoint contract (`smoke`; unstubbed calls 404 loudly) and axe-core
