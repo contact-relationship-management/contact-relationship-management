@@ -160,3 +160,28 @@ fn a_modern_result_says_it_is_complete_and_a_legacy_one_does_not() {
         }
     });
 }
+
+#[test]
+fn the_next_cursor_is_read_from_the_link_header_only() {
+    let link = |value: &str| next_cursor(&headers(&[("link", value)]));
+    assert_eq!(
+        link("</api/contacts?limit=2&cursor=ab%2Bc.d>; rel=\"next\"").as_deref(),
+        Some("ab+c.d")
+    );
+    assert_eq!(link("</api/contacts?cursor=x>; rel=\"prev\""), None);
+    assert_eq!(link("</api/contacts?limit=2>; rel=\"next\""), None);
+    assert_eq!(link("nonsense"), None);
+    assert_eq!(next_cursor(&headers(&[])), None);
+}
+
+#[test]
+fn an_older_version_gets_a_list_inside_an_object() {
+    let rows = json!([{ "pid": "a" }]);
+    assert_eq!(structured_for(Era::Modern, rows.clone(), Some("c")), rows);
+    assert_eq!(
+        structured_for(Era::Legacy, rows.clone(), None),
+        json!({ "items": rows, "next_cursor": null })
+    );
+    let one = json!({ "pid": "a" });
+    assert_eq!(structured_for(Era::Legacy, one.clone(), None), one);
+}

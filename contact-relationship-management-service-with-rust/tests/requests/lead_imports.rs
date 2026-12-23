@@ -1,6 +1,8 @@
 //! Lead import (CRM-R34): mapping, a bad row, duplicate advice, commit in batches, undo, no
 //! consent, and the audit rows.
 
+use std::fmt::Write as _;
+
 use axa_test::prelude::*;
 use contact_relationship_management::app::App;
 use serde_json::{Value, json};
@@ -622,6 +624,60 @@ async fn a_full_size_preview_is_timed() {
             times.sort_unstable();
             println!("preview of 500 rows, {label}: ms {times:?} (median {})", times[2]);
         }
+    })
+    .await;
+}
+
+/// CRM-T427: an import undone while it runs stops at its next batch and stays undone; without this it
+/// went on adding leads that no undo could then remove, and ended `completed`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_import_undone_while_it_runs_stops_and_stays_undone() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        // The undo lands as the first batch is saved.
+        sqlx::raw_sql(
+            "CREATE OR REPLACE FUNCTION test_undo() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN NEW.status := 'undone'; NEW.undone_at := now(); NEW.undone_count := 0; \
+             RETURN NEW; END $$; \
+             CREATE OR REPLACE TRIGGER test_undo BEFORE UPDATE OF lead_pids ON lead_imports \
+             FOR EACH ROW EXECUTE FUNCTION test_undo()",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut file = String::from("Full Name,E-mail,Organisation\n");
+        for n in 0..250 {
+            writeln!(file, "Undone Mid Way {n},,").unwrap();
+        }
+        let answer = request
+            .post("/api/lead-imports")
+            .json(
+                &json!({ "csv": file, "mapping": mapping(), "source_note": "Show",
+                           "obtained_on": "2026-10-01" }),
+            )
+            .await;
+        sqlx::raw_sql("DROP TRIGGER test_undo ON lead_imports; DROP FUNCTION test_undo()")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(answer.status_code(), 200, "{}", answer.text());
+        let done: Value = answer.json();
+        assert_eq!(done["status"], "undone", "{done}");
+        assert_eq!(done["created_count"], 100, "{done}");
+        let made = count(
+            pool,
+            "SELECT count(*) AS n FROM leads WHERE display_name LIKE 'Undone Mid Way %'",
+        )
+        .await;
+        assert_eq!(made, 100, "one batch, and none after the undo");
+        let audited = count(
+            pool,
+            "SELECT count(*) AS n FROM audit_logs WHERE action = 'lead_import_stopped'",
+        )
+        .await;
+        assert_eq!(audited, 1);
     })
     .await;
 }

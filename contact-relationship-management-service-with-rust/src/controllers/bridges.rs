@@ -222,7 +222,7 @@ async fn import_teams(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> R
     let mut seen = BTreeMap::new();
     for (department, members) in grouped.by_department {
         let name = match quota::name(&department) {
-            Ok(name) => name.replace("a plan", "a team"),
+            Ok(name) => name,
             Err(why) => {
                 skipped.push(Skipped {
                     department,
@@ -377,12 +377,12 @@ async fn apply_handoff(
     event_id: &str,
 ) -> Result<(&'static str, usize)> {
     use crate::models::employments;
-    let pids = employments::contacts_of(&mut *txn, &h.person_ref).await?;
+    employments::lock_order(&mut *txn, &h.person_ref, &h.organization_ref).await?;
+    let pids = employments::hold_contacts_of(&mut *txn, &h.person_ref).await?;
     if pids.is_empty() {
         // Nothing is kept about a person who is not a contact, not even the order.
         return Ok(("no_contact", 0));
     }
-    employments::lock_order(&mut *txn, &h.person_ref, &h.organization_ref).await?;
     let last = employments::last_applied(&mut *txn, &h.person_ref, &h.organization_ref).await?;
     if crate::rules::wpm_events::is_stale(last, h.stamp()) {
         return Ok(("stale", 0));
@@ -582,7 +582,7 @@ async fn record_worker(
         view.left_by_event = view.left_by_event.tally(1);
         return Ok(());
     }
-    for pid in employments::contacts_of(&mut *txn, person_ref).await? {
+    for pid in employments::hold_contacts_of(&mut *txn, person_ref).await? {
         let recorded =
             employments::record(&mut *txn, pid, person_ref, organization_ref, today, source)
                 .await?;

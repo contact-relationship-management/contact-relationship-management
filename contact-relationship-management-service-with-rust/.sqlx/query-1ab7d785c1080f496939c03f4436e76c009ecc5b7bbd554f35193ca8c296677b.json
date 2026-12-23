@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up(carrier, holder, id, merged_into_pid, deleted_at) AS ( SELECT pid, pid, id, merged_into_pid, deleted_at FROM contacts WHERE person_ref = $1 OR pid IN (SELECT merged_pid FROM contact_merges WHERE merged_person_ref = $1 AND unmerged_at IS NULL) UNION SELECT up.carrier, c.pid, c.id, c.merged_into_pid, c.deleted_at FROM up JOIN contacts c ON c.pid = up.merged_into_pid ) SELECT carrier AS \"carrier!\", holder AS \"holder!\" FROM up WHERE deleted_at IS NULL ORDER BY id, carrier",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "carrier!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "holder!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1ab7d785c1080f496939c03f4436e76c009ecc5b7bbd554f35193ca8c296677b"
+}

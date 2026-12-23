@@ -19,6 +19,9 @@ use serde::Serialize;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
+/// How often [`hold_contacts_of`] looks again when a contact it found was merged or erased meanwhile.
+const HOLD_ATTEMPTS: u8 = 3;
+
 /// One employment, as the contact's page and the subject-access export show it.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ContactEmployment")]
@@ -145,25 +148,51 @@ pub async fn settle_event<'e>(
     Ok(())
 }
 
-/// The contacts that carry `person_ref`: the live ones, and those merged into a contact that is
-/// live now.
+/// The contacts that carry `person_ref`: the live ones, and those merged into a contact that is live
+/// now, whether the merged contact's own row still names the person or, after a retention sweep, only
+/// the merge ledger does. Each one's live contact is held until the transaction ends
+/// ([`super::rows::hold_live_contact`]): one being erased is waited for and left out, so no employment
+/// is written on a contact whose erasure has already deleted them, and one being merged is waited for
+/// and found again by the contact it was merged into (CRM-T426, CRM-T427).
 ///
 /// # Errors
 ///
-/// When the query fails.
-pub async fn contacts_of<'e>(db: impl PgExecutor<'e>, person_ref: &str) -> Result<Vec<Uuid>> {
-    Ok(sqlx::query_scalar!(
-        "WITH RECURSIVE up(carrier, id, merged_into_pid, deleted_at) AS ( \
-           SELECT pid, id, merged_into_pid, deleted_at FROM contacts WHERE person_ref = $1 \
-           UNION \
-           SELECT up.carrier, up.id, c.merged_into_pid, c.deleted_at \
-           FROM up JOIN contacts c ON c.pid = up.merged_into_pid \
-         ) \
-         SELECT carrier AS \"carrier!\" FROM up WHERE deleted_at IS NULL ORDER BY id",
-        person_ref,
-    )
-    .fetch_all(db)
-    .await?)
+/// When a query fails.
+pub async fn hold_contacts_of(
+    conn: &mut sqlx::PgConnection,
+    person_ref: &str,
+) -> Result<Vec<Uuid>> {
+    let mut held = Vec::new();
+    for _ in 0..HOLD_ATTEMPTS {
+        held.clear();
+        let found = sqlx::query!(
+            "WITH RECURSIVE up(carrier, holder, id, merged_into_pid, deleted_at) AS ( \
+               SELECT pid, pid, id, merged_into_pid, deleted_at FROM contacts \
+               WHERE person_ref = $1 OR pid IN (SELECT merged_pid FROM contact_merges \
+                 WHERE merged_person_ref = $1 AND unmerged_at IS NULL) \
+               UNION \
+               SELECT up.carrier, c.pid, c.id, c.merged_into_pid, c.deleted_at \
+               FROM up JOIN contacts c ON c.pid = up.merged_into_pid \
+             ) \
+             SELECT carrier AS \"carrier!\", holder AS \"holder!\" FROM up \
+             WHERE deleted_at IS NULL ORDER BY id, carrier",
+            person_ref,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut moved = false;
+        for row in found {
+            if super::rows::hold_live_contact(&mut *conn, row.holder).await? {
+                held.push(row.carrier);
+            } else {
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    Ok(held)
 }
 
 /// Mark the contact an employee of `organization_ref`. `false` when they already were (the first

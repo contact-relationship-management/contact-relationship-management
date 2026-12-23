@@ -8,6 +8,7 @@ mod attribution;
 mod audit_chain;
 mod audit_stream;
 mod board;
+mod break_glass;
 mod bridges;
 mod business_calendars;
 mod clock;
@@ -68,6 +69,7 @@ mod webhooks;
 mod workflows;
 mod wpm_events;
 mod write_audit;
+mod write_failures;
 
 /// A fresh synthetic `person:` URN.
 /// Switches small-cell suppression (CRM-R78) off for a test that checks a report's arithmetic on
@@ -170,13 +172,23 @@ pub async fn commit_once_blocked(
     pool: &sqlx::PgPool,
     txn: sqlx::Transaction<'static, sqlx::Postgres>,
 ) {
+    commit_once_n_blocked(pool, txn, 1).await;
+}
+
+/// As [`commit_once_blocked`], once `n` sessions wait.
+pub async fn commit_once_n_blocked(
+    pool: &sqlx::PgPool,
+    txn: sqlx::Transaction<'static, sqlx::Postgres>,
+    n: i64,
+) {
     crate::wait::until(
         "a request blocked on the open transaction's lock",
         || async {
             sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-             WHERE wait_event_type = 'Lock' AND datname = current_database())",
+                "SELECT count(*) >= $1 FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' AND datname = current_database()",
             )
+            .bind(n)
             .fetch_one(pool)
             .await
             .unwrap()
@@ -184,4 +196,52 @@ pub async fn commit_once_blocked(
     )
     .await;
     txn.commit().await.unwrap();
+}
+
+/// A second server over the same database that can serve requests at the same time: the one a test is
+/// given has a single connection, so two requests sent to it together run one after the other.
+pub async fn concurrent_server(ctx: &axa::prelude::AppContext) -> axa_test::TestServer {
+    use contact_relationship_management::app::App;
+    let mut config = (*ctx.config).clone();
+    config.database.max_connections = 4;
+    let ctx = App::context(ctx.environment.clone(), config, false)
+        .await
+        .unwrap();
+    axa_test::TestServer::new(App::router(&ctx).await.unwrap())
+}
+
+/// Makes each `event` (`INSERT` or `UPDATE`) on `table` wait while the returned transaction is open,
+/// so that two requests can be brought to the same write at once: a request that checked first and
+/// writes second then has its check overtaken every time, not one run in many (CRM-T427). Open it on
+/// a pool of the test's own, and take the gate down with [`ungate`].
+pub async fn gate(
+    pool: &sqlx::PgPool,
+    table: &str,
+    event: &str,
+) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE OR REPLACE FUNCTION test_gate() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN PERFORM pg_advisory_xact_lock_shared(4242); RETURN NEW; END $$; \
+         CREATE OR REPLACE TRIGGER test_gate BEFORE {event} ON {table} \
+         FOR EACH ROW EXECUTE FUNCTION test_gate()"
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(4242)")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    held
+}
+
+/// Takes down a [`gate`].
+pub async fn ungate(pool: &sqlx::PgPool, table: &str) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP TRIGGER IF EXISTS test_gate ON {table}; DROP FUNCTION IF EXISTS test_gate()"
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
 }

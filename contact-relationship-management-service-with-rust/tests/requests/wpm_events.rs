@@ -747,3 +747,103 @@ async fn an_employment_pause_follows_a_merge_and_a_leave_still_ends_it() {
     })
     .await;
 }
+
+/// CRM-T427: a hire that arrives while a contact is being erased waits for the erasure and records
+/// nothing on them; the erasure has already deleted what was kept of their employment.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_hire_during_an_erasure_records_nothing() {
+    let _restore = Restore;
+    settings::update(|s| s.wpm_webhook_secret = Some(SECRET.to_string()));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let pid = seed_contact!(&request, "Erased While Hired").await;
+        let detail: Value = request.get(&format!("/api/contacts/{pid}")).await.json();
+        let person = detail["contact"]["person_ref"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let mut erasure = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid FOR UPDATE")
+            .bind(&pid)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&pid)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        let hire = async {
+            deliver!(&request, event("e-erased", "worker_hired", &person, true)).json::<Value>()
+        };
+        let (answer, ()) = tokio::join!(hire, super::commit_once_blocked(&other, erasure));
+        assert_eq!(
+            answer,
+            json!({ "result": "no_contact", "reason": null, "contacts": 0 })
+        );
+        for kept in [
+            "SELECT count(*) AS n FROM contact_employments",
+            "SELECT count(*) AS n FROM employment_last_events",
+        ] {
+            assert_eq!(count(pool, kept).await, 0, "{kept}");
+        }
+    })
+    .await;
+}
+
+/// CRM-T426 and CRM-T427 together: the retention sweep takes the person reference from a merged contact's
+/// own row, and a leave event for that person still ends the pause it left on the surviving contact.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_leave_after_a_retention_sweep_still_ends_a_merged_contacts_pause() {
+    let _restore = Restore;
+    settings::update(|s| s.wpm_webhook_secret = Some(SECRET.to_string()));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let twin = seed_contact!(&request, "Ada Byron").await;
+        let detail: Value = request.get(&format!("/api/contacts/{twin}")).await.json();
+        let person = detail["contact"]["person_ref"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let hired: Value =
+            deliver!(&request, event("s-hire", "worker_hired", &person, true)).json();
+        assert_eq!(hired["contacts"], 1, "{hired}");
+        request
+            .post(&format!("/api/contacts/{twin}/merge"))
+            .json(&json!({ "into_pid": ada, "reason": "duplicate" }))
+            .await
+            .assert_status_ok();
+        sqlx::query(
+            "UPDATE contacts SET deleted_at = now() - interval '4000 days' WHERE pid = $1::uuid",
+        )
+        .bind(&twin)
+        .execute(pool)
+        .await
+        .unwrap();
+        let swept: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(swept["merged_contacts_scrubbed"], 1, "{swept}");
+        let left: Value = deliver!(
+            &request,
+            event_at(
+                "s-left",
+                "worker_terminated",
+                &person,
+                true,
+                "2026-12-01T12:00:00Z",
+                "2026-12-01"
+            )
+        )
+        .json();
+        assert_eq!(left["contacts"], 1, "{left}");
+        let survivor: Value = request.get(&format!("/api/contacts/{ada}")).await.json();
+        assert_eq!(survivor["employments"], json!([]), "the pause has ended");
+    })
+    .await;
+}

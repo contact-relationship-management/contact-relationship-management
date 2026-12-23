@@ -834,3 +834,99 @@ async fn the_executive_pack_counts_resolved_tickets_and_started_campaigns() {
     })
     .await;
 }
+
+/// CRM-T427: a ticket answered in time is not late for its first response, nor at risk of it, and a
+/// ticket with both deadlines close is one ticket at risk.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_sla_register_leaves_out_an_answered_first_response() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let agent = a_user();
+        for (title, set) in [
+            (
+                "Answered in time",
+                "first_responded_at = now() - interval '4 hours', \
+                 first_response_due_at = now() - interval '3 hours', \
+                 resolution_due_at = now() + interval '2 days'",
+            ),
+            (
+                "Answered, due soon",
+                "first_responded_at = now(), first_response_due_at = now() + interval '1 hour', \
+                 resolution_due_at = now() + interval '2 days'",
+            ),
+            (
+                "Both due soon",
+                "first_response_due_at = now() + interval '1 hour', \
+                 resolution_due_at = now() + interval '2 hours'",
+            ),
+            (
+                "Answered late",
+                "first_responded_at = now() - interval '2 hours 59 minutes', \
+                 first_response_due_at = now() - interval '5 hours', \
+                 resolution_due_at = now() + interval '2 days'",
+            ),
+        ] {
+            request
+                .post("/api/tickets")
+                .json(&json!({ "title": title, "assignee_ref": agent }))
+                .await
+                .assert_status_ok();
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE tickets SET {set} WHERE title = $1"
+            )))
+            .bind(title)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let sla: Value = request.get("/api/insights/sla").await.json();
+        let late: Vec<(&str, i64)> = sla["breaches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                (
+                    b["title"].as_str().unwrap(),
+                    b["overdue_hours"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        // Late by the two hours it took past the deadline, not by the five since.
+        assert_eq!(late, [("Answered late", 2)], "{sla}");
+        let theirs = &sla["workload"][0];
+        assert_eq!(theirs["open"], 4, "{sla}");
+        assert_eq!(theirs["breached"], 1, "{sla}");
+        assert_eq!(theirs["at_risk_4h"], 1, "{sla}");
+    })
+    .await;
+}
+
+/// CRM-T427: past 200 snapshots the trend keeps the newest, oldest first.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_forecast_trend_keeps_the_newest_snapshots() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::raw_sql(
+            "INSERT INTO forecast_snapshots (pid, taken_on, totals) \
+             SELECT gen_random_uuid(), DATE '2026-01-01' + n, '{}' FROM generate_series(1, 205) n",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let trends: Value = request.get("/api/insights/forecast-trends").await.json();
+        let days: Vec<&str> = trends["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["taken_on"].as_str().unwrap())
+            .collect();
+        assert_eq!(days.len(), 200);
+        // Day 6 to day 205 after 1 January.
+        assert_eq!((days[0], days[199]), ("2026-01-07", "2026-07-25"));
+    })
+    .await;
+}

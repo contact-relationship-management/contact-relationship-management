@@ -104,6 +104,24 @@ const PID: Param = Param {
     one_of: &[],
 };
 
+/// How many a list tool returns; past the endpoint's own most, the CRM refuses it.
+const LIMIT: Param = p(
+    "limit",
+    Loc::Query,
+    Ty::Int,
+    false,
+    "How many to return at most.",
+);
+
+/// Where a list tool's next page starts (CRM-T427).
+const CURSOR: Param = p(
+    "cursor",
+    Loc::Query,
+    Ty::Str,
+    false,
+    "The next cursor the previous page gave, to read on from there. Give the same other arguments.",
+);
+
 const PURPOSES: &[&str] = &["marketing", "newsletter", "events", "product_updates"];
 
 /// Every tool, in the order they are listed.
@@ -115,7 +133,7 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/contacts",
         title: "List contacts",
         description: "List the contacts the caller may see. Fields the caller's policy masks come back masked.",
-        params: &[],
+        params: &[LIMIT, CURSOR],
         fixed_body: &[],
     },
     Tool {
@@ -158,7 +176,7 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/accounts",
         title: "List accounts",
         description: "List accounts (organisations).",
-        params: &[],
+        params: &[LIMIT, CURSOR],
         fixed_body: &[],
     },
     Tool {
@@ -178,7 +196,7 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/leads",
         title: "List leads",
         description: "The lead queue, highest score first.",
-        params: &[],
+        params: &[LIMIT, CURSOR],
         fixed_body: &[],
     },
     Tool {
@@ -208,7 +226,11 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/deals",
         title: "List deals",
         description: "Deals, optionally for one pipeline. Amounts the caller's policy masks come back null.",
-        params: &[p("pipeline", Loc::Query, Ty::Str, false, "A pipeline pid.")],
+        params: &[
+            p("pipeline", Loc::Query, Ty::Str, false, "A pipeline pid."),
+            LIMIT,
+            CURSOR,
+        ],
         fixed_body: &[],
     },
     Tool {
@@ -228,16 +250,20 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/tickets",
         title: "List tickets",
         description: "The support queue with live SLA breach flags.",
-        params: &[Param {
-            one_of: &["open", "pending", "resolved", "closed"],
-            ..p(
-                "status",
-                Loc::Query,
-                Ty::Str,
-                false,
-                "Only tickets in this status.",
-            )
-        }],
+        params: &[
+            Param {
+                one_of: &["open", "pending", "resolved", "closed"],
+                ..p(
+                    "status",
+                    Loc::Query,
+                    Ty::Str,
+                    false,
+                    "Only tickets in this status.",
+                )
+            },
+            LIMIT,
+            CURSOR,
+        ],
         fixed_body: &[],
     },
     Tool {
@@ -275,6 +301,8 @@ pub const TOOLS: &[Tool] = &[
                 false,
                 "The record's pid.",
             ),
+            LIMIT,
+            CURSOR,
         ],
         fixed_body: &[],
     },
@@ -337,7 +365,11 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/articles",
         title: "Search the knowledge base",
         description: "Knowledge-base articles matching a text.",
-        params: &[p("q", Loc::Query, Ty::Str, false, "Words to look for.")],
+        params: &[
+            p("q", Loc::Query, Ty::Str, false, "Words to look for."),
+            LIMIT,
+            CURSOR,
+        ],
         fixed_body: &[],
     },
     Tool {
@@ -734,6 +766,34 @@ mod tests {
             stale.build(&json!({ "days": 7 })).unwrap().0,
             "/api/insights/stale-deals?days=7"
         );
+    }
+
+    /// Every tool over a paged list takes the page's size and cursor, and no other tool a cursor
+    /// (CRM-T427).
+    #[test]
+    fn a_tool_over_a_paged_list_takes_its_limit_and_cursor() {
+        let paged: Vec<&str> = TOOLS
+            .iter()
+            .filter(|t| t.params.iter().any(|p| p.arg == "cursor"))
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(
+            paged,
+            [
+                "list_contacts",
+                "list_accounts",
+                "list_leads",
+                "list_deals",
+                "list_tickets",
+                "list_activities",
+                "search_articles"
+            ]
+        );
+        let (path, _) = find("list_tickets", false)
+            .unwrap()
+            .build(&json!({ "status": "open", "limit": 5, "cursor": "a.b" }))
+            .unwrap();
+        assert_eq!(path, "/api/tickets?status=open&limit=5&cursor=a.b");
     }
 
     #[test]

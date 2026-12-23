@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent, deleted_at, merged_into_pid) SELECT missing.pid, $2, $3, 'active', $3, 'withdrawn', now(), $4 FROM unnest($1::uuid[]) AS missing (pid) ON CONFLICT (pid) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Varchar",
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3960c3dd533c405546e23dd7cc019fe1c77933120446da983b11561e6dffd30"
+}

@@ -421,17 +421,17 @@ record_routes!(deal_files, upload_deal_file, "deal");
 pub(crate) async fn export_for<'e>(
     db: impl sqlx::PgExecutor<'e>,
     contact: Uuid,
+    chain: &[Uuid],
 ) -> Result<Vec<AttachmentView>> {
     Ok(sqlx::query_as!(
         Stored,
         "SELECT pid, subject_kind, subject_pid, name, content_type, size_bytes, sha256, \
-         uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND subject_pid IN (WITH RECURSIVE chain(pid) AS (\
-           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
-           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) \
+         uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND subject_pid = ANY($2)) \
      OR (subject_kind = 'lead' AND subject_pid IN \
            (SELECT pid FROM leads WHERE contact_pid = $1))) \
          /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY id",
         contact,
+        chain,
     )
     .fetch_all(db)
     .await?

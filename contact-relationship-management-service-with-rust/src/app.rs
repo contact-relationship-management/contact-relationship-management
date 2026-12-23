@@ -94,6 +94,14 @@ fn cross_site_paths(settings: &crate::settings::Settings) -> Vec<String> {
         .collect()
 }
 
+/// Refuse to run with a numeric setting that is out of range or unreadable; its value is not shown. A
+/// server, a `--worker` process and a task each ask: only the server builds routes (CRM-T427).
+fn refuse_unusable_settings() -> Result<()> {
+    crate::settings::current()
+        .refuse_unusable()
+        .map_err(|why| Error::string(&why))
+}
+
 /// The service's settings for `environment`.
 fn service_config(environment: &Environment) -> Result<ServiceConfig> {
     let mut config = ServiceConfig::from_env(environment, &defaults())?;
@@ -413,6 +421,7 @@ impl App {
                     }
                     return Ok(());
                 };
+                refuse_unusable_settings()?;
                 tasks.run(&name, &ctx, &parse_vars(&params)?).await
             }
             Command::Check | Command::Health { .. } => Ok(()),
@@ -435,10 +444,7 @@ impl App {
         crate::hardening::check_process(ctx.environment.is_production_like())
             .map_err(Error::string)?;
         crate::hardening::check_abac_policy().map_err(Error::string)?;
-        // a numeric setting out of range or unreadable stops the start; the value is not shown.
-        crate::settings::current()
-            .refuse_unusable()
-            .map_err(|why| Error::string(&why))?;
+        refuse_unusable_settings()?;
         // CRM-T221: record times follow the database's clock; measure it before serving.
         crate::clock::start(crate::db::pool(ctx).clone()).await;
         init_sending(ctx)?;
@@ -556,8 +562,9 @@ impl App {
     ///
     /// # Errors
     ///
-    /// When the mail settings are refused.
+    /// When a setting cannot be used, or the mail settings are refused.
     pub fn connect_workers(ctx: &AppContext, queue: &mut Queue) -> Result<()> {
+        refuse_unusable_settings()?;
         // A `--worker` process never builds routes, so `after_routes` does not run there:
         // without this it would send campaigns with the simulated sender and mark them
         // delivered (found by `scripts/image-smoke.sh`, CRM-T72).

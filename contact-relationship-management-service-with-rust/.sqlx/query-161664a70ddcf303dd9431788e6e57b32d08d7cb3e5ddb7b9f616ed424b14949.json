@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT created_at, updated_at, id, pid, taken_on, totals, deleted_at AS \"deleted_at: DateTimeWithTimeZone\" FROM forecast_snapshots WHERE deleted_at IS NULL ORDER BY taken_on, id",
+  "query": "SELECT created_at, updated_at, id, pid, taken_on, totals, deleted_at AS \"deleted_at: DateTimeWithTimeZone\" FROM forecast_snapshots WHERE deleted_at IS NULL ORDER BY taken_on DESC, id DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -82,7 +82,9 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int8"
+      ]
     },
     "nullable": [
       false,
@@ -94,5 +96,5 @@
       true
     ]
   },
-  "hash": "a7e8a8c89bbe9d22bb250ac298125f457b5aaa4b8d6cf2e1f23614dd63b557c3"
+  "hash": "161664a70ddcf303dd9431788e6e57b32d08d7cb3e5ddb7b9f616ed424b14949"
 }

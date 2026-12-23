@@ -80,8 +80,8 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `consent_purposes` | None (the purposes' keys, names and descriptions per locale, and flags; CRM-T166) | Administrators | `manual` | Not applicable |
 | `contact_consents` | Contact pid, purpose, channel, state | Contacts | `manual` | Every purpose withdrawn; rows kept |
 | `contact_employments` | Contact pid, person reference, employer's organization reference, first day (or the day of the employment check), the WPM event id or `overlap:<check id>` (CRM-R92, CRM-R94) | Contacts who are employees | `manual` | Rows of the contact deleted |
-| `contact_merges` | Surviving and merged contact pids, the merged person reference, actor | Contacts, reps | `manual` | The merged person reference is replaced by a tombstone |
-| `contacts` | Person reference, display, given and family name, job title, owner, preferred channel, marketing consent, consent jurisdiction code, stakeholder role | Contacts | `swept` | Identity fields scrubbed to a tombstone and the row soft-deleted |
+| `contact_merges` | Surviving and merged contact pids, the merged person reference, actor | Contacts, reps | `manual` | The merged person reference is replaced by a tombstone; until then it is kept past the retention horizon, because the erasure finds the merged person's employment order by it |
+| `contacts` | Person reference, display, given and family name, job title, owner, preferred channel, marketing consent, consent jurisdiction code, stakeholder role | Contacts | `swept` | Identity fields scrubbed to a tombstone and the row soft-deleted. The sweep scrubs a merged contact the same way and keeps its row while the contact it was merged into has one (CRM-R26) |
 | `custom_field_defs` | Labels the deployer chose; may be set to sensitive | — | `manual` | Not applicable |
 | `custom_field_values` | Whatever the deployer's fields hold, by subject | Contacts, accounts | `manual` | Values of the contact deleted |
 | `deal_clawbacks` | The seller's `person:` reference (CRM-D18), amount, reason, who set it | Reps | `manual` | Not applicable: a rep, not a contact |
@@ -100,7 +100,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `form_submissions` | Contact pid, lead pid, form, purpose, confirmation times | Contacts | `manual` | Submissions of the contact deleted |
 | `fx_rates` | None (exchange rates, who set them) | Reps | `manual` | Not applicable |
 | `organization_settings` | None (the organization's time zone and fiscal year start, the days after which a deal is stalled, the sender name, postal address and contact link carried in commercial messages, who set them; CRM-T171, CRM-T183, CRM-T166) | Administrators | `manual` | Not applicable |
-| `idempotency_keys` | Cached request and response bodies, which can hold anything the request did | Whoever the request concerned | `ttl` | Expires after 24 hours |
+| `idempotency_keys` | A digest of the request and the answer's body, which can hold anything the request did; the body is sealed with the field keys when one is set (CRM-T427) | Whoever the request concerned | `ttl` | Expires after 24 hours |
 | `kb_daily` | None (daily article counts) | — | `manual` | Not applicable |
 | `lead_imports` | Who imported, source note, the pids created | Reps; leads | `manual` | Not applicable |
 | `leads` | Display name, email address and its domain, source, score, owner | Leads | `swept` | Name and address scrubbed for a contact's lead |

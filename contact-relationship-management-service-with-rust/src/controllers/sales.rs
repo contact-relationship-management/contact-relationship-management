@@ -410,6 +410,7 @@ async fn get_lead(
 /// the lead and the `person_ref` the caller supplied.
 async fn contact_for_conversion(
     txn: &mut PgConnection,
+    caller: &MaybeAuthUser,
     lead: &leads::Model,
     person_ref: Option<&String>,
 ) -> Result<Uuid> {
@@ -435,6 +436,25 @@ async fn contact_for_conversion(
     )
     .execute(&mut *txn)
     .await?;
+    Audit::record_on(
+        &mut *txn,
+        "contact",
+        pid,
+        "created",
+        caller.actor(),
+        Some(serde_json::json!({ "owner": lead.owner_ref, "lead": lead.pid })),
+    )
+    .await?;
+    streaming::emit_in(
+        txn,
+        "contact",
+        "created",
+        &pid.to_string(),
+        &lead.display_name,
+        caller.actor(),
+        None,
+    )
+    .await?;
     Ok(pid)
 }
 
@@ -454,9 +474,6 @@ async fn open_deal_for_conversion(
     let first_stage = rows::first_stage_of(&mut *txn, pipeline.pid)
         .await?
         .ok_or_else(|| unprocessable("pipeline has no stages"))?;
-    if deal.amount_minor < 0 {
-        return Err(unprocessable("amount_minor must be non-negative"));
-    }
     // As `POST /api/deals`: the contact and any account are live and held until the deal is
     // saved, so neither an erasure nor an import's undo removes one meanwhile (CRM-T409,
     // CRM-T410), and an account that does not exist is refused.
@@ -474,6 +491,15 @@ async fn open_deal_for_conversion(
         Some(contact_pid),
         (pipeline.pid, first_stage.pid),
         deal.source_campaign_pid.or(lead.campaign_pid),
+    )
+    .await?;
+    Audit::record_on(
+        &mut *txn,
+        "deal",
+        row.pid,
+        "deal_opened",
+        caller.actor(),
+        Some(serde_json::json!({ "lead": lead.pid })),
     )
     .await?;
     streaming::emit_in(
@@ -522,6 +548,18 @@ async fn insert_deal<'e>(
     .await?)
 }
 
+/// Check and tidy a new deal, from `POST /api/deals` or a lead's conversion; `at` is what stands
+/// before each member's name in the request (`deal.` for a conversion's).
+fn check_deal(problems: &mut Problems, at: &str, deal: &mut DealPayload) {
+    problems.require_text(&format!("{at}name"), &deal.name);
+    problems.currency(&format!("{at}currency"), &deal.currency);
+    deal.owner_ref = crate::rules::user_ref::normalise_opt(deal.owner_ref.take());
+    problems.user_opt(&format!("{at}owner_ref"), deal.owner_ref.as_deref());
+    if deal.amount_minor < 0 {
+        problems.push("amount_minor must be non-negative".to_string());
+    }
+}
+
 /// `POST /api/leads/{pid}/status` — one lifecycle transition;
 /// `converted` creates/links the Contact (+ optional deal) in one
 /// transaction (CRM-R3, CRM-D9).
@@ -530,12 +568,12 @@ async fn lead_status(
     State(ctx): State<AppContext>,
     caller: MaybeAuthUser,
     PidPath(pid): PidPath,
-    Json(payload): Json<LeadStatusPayload>,
+    Json(mut payload): Json<LeadStatusPayload>,
 ) -> Result<Response> {
     let mut problems = Problems::new();
     problems.require_token("to", tokens::LEAD_STATUSES, &payload.to);
-    if let Some(deal) = payload.deal.as_ref() {
-        problems.currency("deal.currency", &deal.currency);
+    if let Some(deal) = payload.deal.as_mut() {
+        check_deal(&mut problems, "deal.", deal);
     }
     problems.finish()?;
     let mut txn = db::pool(&ctx).begin().await?;
@@ -555,7 +593,8 @@ async fn lead_status(
     let mut contact_pid = lead.contact_pid;
     let mut deal_pid = None;
     if converting {
-        let contact = contact_for_conversion(&mut txn, &lead, payload.person_ref.as_ref()).await?;
+        let contact =
+            contact_for_conversion(&mut txn, &caller, &lead, payload.person_ref.as_ref()).await?;
         contact_pid = Some(contact);
         if let Some(deal) = &payload.deal {
             deal_pid =
@@ -693,13 +732,7 @@ async fn create_deal(
     Json(mut payload): Json<DealPayload>,
 ) -> Result<Response> {
     let mut problems = Problems::new();
-    problems.require_text("name", &payload.name);
-    problems.currency("currency", &payload.currency);
-    payload.owner_ref = crate::rules::user_ref::normalise_opt(payload.owner_ref.take());
-    problems.user_opt("owner_ref", payload.owner_ref.as_deref());
-    if payload.amount_minor < 0 {
-        problems.push("amount_minor must be non-negative".to_string());
-    }
+    check_deal(&mut problems, "", &mut payload);
     problems.finish()?;
     let pool = db::pool(&ctx);
     let pipeline = rows::pipeline(pool, payload.pipeline_pid)

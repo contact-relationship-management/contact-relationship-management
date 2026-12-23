@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, name, owner_ref, set_by FROM territories ORDER BY lower(name) LIMIT $1",
+  "query": "SELECT pid, name, owner_ref, set_by FROM territories WHERE $1::uuid IS NULL OR pid = $1 ORDER BY lower(name) LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -50,6 +50,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Int8"
       ]
     },
@@ -60,5 +61,5 @@
       false
     ]
   },
-  "hash": "b4975f515c3ea2d81754be1caec27dd5a1a8346a74f798681e3e4199d25a8bf5"
+  "hash": "933c3e19f78cbc1b5603e449a9ea29c62d6ce64d5d44c576a995b2e7fa9892ce"
 }

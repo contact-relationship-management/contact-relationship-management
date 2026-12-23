@@ -62,16 +62,26 @@ pub(crate) struct TerritoryView {
     set_by: String,
 }
 
-async fn territories(conn: &mut PgConnection) -> Result<Vec<TerritoryView>> {
+/// The territories by name with their accounts: the one `pid` when given, otherwise the first
+/// `limit`, or every one with no limit.
+async fn territories(
+    conn: &mut PgConnection,
+    pid: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<Vec<TerritoryView>> {
     let rows = sqlx::query!(
-        "SELECT pid, name, owner_ref, set_by FROM territories ORDER BY lower(name) LIMIT $1",
-        MAX_LISTED,
+        "SELECT pid, name, owner_ref, set_by FROM territories WHERE $1::uuid IS NULL OR pid = $1 \
+         ORDER BY lower(name) LIMIT $2",
+        pid,
+        limit,
     )
     .fetch_all(&mut *conn)
     .await?;
     let mut by_pid: BTreeMap<Uuid, Vec<String>> = BTreeMap::new();
     for row in sqlx::query!(
-        "SELECT territory_pid, organization_ref FROM territory_accounts ORDER BY organization_ref",
+        "SELECT territory_pid, organization_ref FROM territory_accounts \
+         WHERE $1::uuid IS NULL OR territory_pid = $1 ORDER BY organization_ref",
+        pid,
     )
     .fetch_all(&mut *conn)
     .await?
@@ -97,7 +107,7 @@ async fn territories(conn: &mut PgConnection) -> Result<Vec<TerritoryView>> {
 #[debug_handler]
 async fn list_territories(State(ctx): State<AppContext>) -> Result<Response> {
     let mut conn = db::pool(&ctx).acquire().await?;
-    format::json(territories(&mut conn).await?)
+    format::json(territories(&mut conn, None, Some(MAX_LISTED)).await?)
 }
 
 /// `PUT /api/quotas/territories` — set a territory; audited. `422` naming `/name`, `/owner_ref` or
@@ -187,10 +197,9 @@ async fn set_territory(
         })),
     )
     .await?;
-    let made = territories(&mut txn)
+    let made = territories(&mut txn, Some(pid), None)
         .await?
-        .into_iter()
-        .find(|t| t.pid == pid.to_string())
+        .pop()
         .ok_or(Error::NotFound)?;
     txn.commit().await?;
     format::json(made)
@@ -298,7 +307,8 @@ async fn territory_attainment(
     // of one is not asked for a second.
     let calendar = super::organization::periods(crate::db::pool(&ctx)).await?;
     let mut conn = db::pool(&ctx).acquire().await?;
-    let all = territories(&mut conn).await?;
+    // Every territory, however many: one left out would take its revenue with it (CRM-T427).
+    let all = territories(&mut conn, None, None).await?;
     let deals = sqlx::query!(
         r#"SELECT a.territory_pid AS "territory_pid?", trim(d.currency) AS "currency!",
              d.amount_minor, d.owner_ref

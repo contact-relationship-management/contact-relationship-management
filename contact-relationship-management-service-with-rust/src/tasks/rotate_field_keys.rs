@@ -116,7 +116,49 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
         "custom_field_values.value (sensitive fields)".to_string(),
         rotate_custom(pool, &ring).await?,
     ));
+    report.push((
+        "idempotency_keys.body".to_string(),
+        rotate_idempotent_answers(pool, &ring).await?,
+    ));
     Ok(report)
+}
+
+/// Re-seal the answers kept for `Idempotency-Key` retries (CRM-T427). An answer past its 24 hours is
+/// never replayed again and only waits for the purge, so one sealed under a key that is gone does not
+/// stop a rotation for longer than that.
+async fn rotate_idempotent_answers(
+    pool: &PgPool,
+    ring: &crypto::Keyring,
+) -> std::result::Result<u64, String> {
+    let rows = sqlx::query!(
+        "SELECT scope, key, body AS \"body!\" FROM idempotency_keys \
+         WHERE body IS NOT NULL AND created_at >= now() - interval '24 hours' ORDER BY created_at"
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut changed = 0_u64;
+    for row in rows.iter().filter(|row| ring.needs_rotation(&row.body)) {
+        let plain = ring
+            .open(&row.body)
+            .map_err(|e| format!("idempotency_keys.body: {e}"))?;
+        let sealed = ring
+            .seal(&plain)
+            .map_err(|e| format!("idempotency_keys.body: {e}"))?;
+        let n = sqlx::query!(
+            "UPDATE idempotency_keys SET body = $3 WHERE scope = $1 AND key = $2 AND body = $4",
+            row.scope,
+            row.key,
+            sealed,
+            row.body,
+        )
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .rows_affected();
+        changed = changed.tally(n);
+    }
+    Ok(changed)
 }
 
 /// Re-seal the values of `sensitive` custom fields (CRM-R41). The other fields' values are kept

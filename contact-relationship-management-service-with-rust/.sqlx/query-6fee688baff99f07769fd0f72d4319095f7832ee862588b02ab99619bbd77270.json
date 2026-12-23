@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, subject_kind, subject_pid, name, content_type, size_bytes, sha256, uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND subject_pid IN (WITH RECURSIVE chain(pid) AS (SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) OR (subject_kind = 'lead' AND subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1))) /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY id",
+  "query": "SELECT pid, subject_kind, subject_pid, name, content_type, size_bytes, sha256, uploaded_by, created_at FROM attachments WHERE ((subject_kind = 'contact' AND subject_pid = ANY($2)) OR (subject_kind = 'lead' AND subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1))) /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -105,7 +105,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -120,5 +121,5 @@
       false
     ]
   },
-  "hash": "0aeca2fee71a36d9e5da70a3068df3471342761136f39d9f0c6fbc2e510676d3"
+  "hash": "6fee688baff99f07769fd0f72d4319095f7832ee862588b02ab99619bbd77270"
 }

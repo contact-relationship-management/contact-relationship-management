@@ -40,14 +40,14 @@ No record text.
 Search (CRM-R33) audits as the entity `search`, action `search`, with how many hits were returned. Never the text searched for.
 
 Lead imports (CRM-R34) audit under the entity `lead_import`: `lead_import_previewed` (counts), `lead_import_committed` (counts,
-the source note and the date obtained) and `lead_import_undone` (removed and kept), plus the usual `lead_captured` for each lead made and
+the source note and the date obtained; `lead_import_stopped` with the same when it was undone while it ran) and `lead_import_undone` (removed and kept), plus the usual `lead_captured` for each lead made and
 `import_undone` on each removed. Never a name or an address.
 
 A contact edited with `PUT /api/contacts/{pid}` (CRM-R38) audits as `contact` `updated`, with the names of the fields changed, never their values.
 
 An account edited with `PUT /api/accounts/{pid}` (CRM-R39) audits as `account` `updated`, with the field names only.
 
-Contact and account imports (CRM-R43) audit under the entity `record_import`: `contact_import_previewed` and `account_import_previewed` (counts), `..._committed` (counts, source note, date) and `..._undone` (removed, kept). Each record made has its own `created` row carrying the import pid, and an undone one an `import_undone` row.
+Contact and account imports (CRM-R43) audit under the entity `record_import`: `contact_import_previewed` and `account_import_previewed` (counts), `..._committed` (counts, source note, date; `..._stopped` with the same when it was undone while it ran) and `..._undone` (removed, kept). Each record made has its own `created` row carrying the import pid, and an undone one an `import_undone` row.
 
 Attachments (CRM-R42) audit under the entity `attachment`: `uploaded` (subject, type, size, digest; never the name), `downloaded` (an audited disclosure), `deleted` and `refused_infected`. Erasing a contact records how many files went.
 
@@ -90,7 +90,7 @@ error (`500`), never a silent success.
 State transitions + audit + outbox share one transaction; lead
 conversion (lead → contact + deal) is atomic; the nurture scheduler
 is idempotent per (enrolment, step); Kanban reorder races serialize
-on the deal row lock (`FOR UPDATE`).
+on an advisory lock of the column.
 
 ## Tamper evidence (CRM-T31)
 

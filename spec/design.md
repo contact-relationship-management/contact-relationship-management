@@ -67,9 +67,11 @@ in batches, through `mail::Sender` (simulated by default; SMTP with
 ## CRM-D9 — Transactional integrity
 
 Lead conversion, stage moves, consent changes, and every
-audit/outbox write share the mutation's transaction; Kanban
-reorders and close/reopen races serialize on the deal row lock
-(`FOR UPDATE`).
+audit/outbox write share the mutation's transaction; close/reopen
+races serialize on the deal row lock (`FOR UPDATE`). A board reorder
+first takes a transaction-scoped advisory lock on its column, then the
+card's row: with the row first, two reorders in one column each waited
+for the other's card (CRM-T427).
 
 ## CRM-D10 — Personas are policy, not code
 
@@ -125,7 +127,10 @@ text, soft-deleted row) rather than deletes, mirroring WPM-D22's
 reporting and compliance-evidence continuity, keyed to a pid that no
 longer identifies anyone, and the retention sweep (floored horizon,
 `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`) is the separate, generic hard-delete path for
-soft-deleted rows past that horizon — it never bulk-anonymises a
+soft-deleted rows past that horizon, except that a contact merged into
+one still kept is scrubbed and its row left, because the survivor's
+export and erasure reach the merged contact's records through it
+(CRM-T427) — it never bulk-anonymises a
 contact, because a contact carries the erasure gate above and the
 sweep has no way to evaluate it per row.
 

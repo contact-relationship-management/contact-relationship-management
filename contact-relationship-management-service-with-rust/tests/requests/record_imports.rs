@@ -1,6 +1,8 @@
 //! Contact and account import (CRM-R43): the preview, the person and organization lookups, the
 //! rows left out, no consent, no workflows, and undo.
 
+use std::fmt::Write as _;
+
 use axa_test::prelude::*;
 use contact_relationship_management::app::App;
 use contact_relationship_management::clients::Mode;
@@ -616,4 +618,74 @@ async fn a_conversion_or_a_file_naming_an_account_being_removed_is_refused() {
         .count();
     assert_eq!(stored, 0, "the stored file was removed");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// CRM-T427: as for leads, an import undone while it runs stops at its next batch and stays undone.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_import_undone_while_it_runs_stops_and_stays_undone() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        // The undo lands as the first batch is saved.
+        sqlx::raw_sql(
+            "CREATE OR REPLACE FUNCTION test_undo() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN NEW.status := 'undone'; NEW.undone_at := now(); NEW.undone_count := 0; \
+             RETURN NEW; END $$; \
+             CREATE OR REPLACE TRIGGER test_undo BEFORE UPDATE OF created_pids ON record_imports \
+             FOR EACH ROW EXECUTE FUNCTION test_undo()",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut answers = Vec::new();
+        for (path, header, mapping) in [
+            (
+                "/api/contact-imports",
+                "Name,Email",
+                json!({ "display_name": "Name", "email": "Email" }),
+            ),
+            (
+                "/api/account-imports",
+                "Name,Tier",
+                json!({ "display_name": "Name" }),
+            ),
+        ] {
+            let mut file = format!("{header}\n");
+            for n in 0..120 {
+                let second = if path == "/api/contact-imports" {
+                    format!("stopped{n}@import.test")
+                } else {
+                    String::new()
+                };
+                writeln!(file, "Stopped Mid Way {n},{second}").unwrap();
+            }
+            answers.push(
+                request
+                    .post(path)
+                    .json(
+                        &json!({ "csv": file, "mapping": mapping, "source_note": "Show",
+                                   "obtained_on": "2026-10-01" }),
+                    )
+                    .await,
+            );
+        }
+        sqlx::raw_sql("DROP TRIGGER test_undo ON record_imports; DROP FUNCTION test_undo()")
+            .execute(pool)
+            .await
+            .unwrap();
+        for answer in answers {
+            assert_eq!(answer.status_code(), 200, "{}", answer.text());
+            let done: Value = answer.json();
+            assert_eq!(done["status"], "undone", "{done}");
+            assert_eq!(done["created_count"], 50, "{done}");
+        }
+        for sql in [
+            "SELECT count(*) AS n FROM contacts WHERE display_name LIKE 'Stopped Mid Way %'",
+            "SELECT count(*) AS n FROM accounts WHERE display_name LIKE 'Stopped Mid Way %'",
+        ] {
+            assert_eq!(count(pool, sql).await, 50, "{sql}");
+        }
+    })
+    .await;
 }

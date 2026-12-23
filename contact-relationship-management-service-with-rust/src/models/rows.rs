@@ -249,21 +249,26 @@ pub async fn open_dated_activities(
     .await
 }
 
-/// Every live forecast snapshot, oldest first.
+/// The newest `limit` live forecast snapshots, oldest first.
 ///
 /// # Errors
 ///
 /// When the query fails.
-pub async fn forecast_snapshots(
+pub async fn newest_forecast_snapshots(
     pool: &PgPool,
+    limit: i64,
 ) -> Result<Vec<forecast_snapshots::Model>, sqlx::Error> {
-    sqlx::query_as!(
+    let mut newest = sqlx::query_as!(
         forecast_snapshots::Model,
         "SELECT created_at, updated_at, id, pid, taken_on, totals, deleted_at AS \"deleted_at: \
-        DateTimeWithTimeZone\" FROM forecast_snapshots WHERE deleted_at IS NULL ORDER BY taken_on, id"
+        DateTimeWithTimeZone\" FROM forecast_snapshots WHERE deleted_at IS NULL \
+        ORDER BY taken_on DESC, id DESC LIMIT $1",
+        limit,
     )
     .fetch_all(pool)
-    .await
+    .await?;
+    newest.reverse();
+    Ok(newest)
 }
 
 /// The audit rows of deals with one of `actions`.
@@ -512,7 +517,7 @@ pub async fn sla_policies<'e>(
     .await
 }
 
-/// The live SLA policy of one priority, the oldest when there are several.
+/// The live SLA policy of one priority; there is at most one (CRM-T427).
 ///
 /// # Errors
 ///
@@ -526,7 +531,7 @@ pub async fn sla_policy_of_priority<'e>(
         "SELECT created_at, updated_at, id, pid, priority, first_response_minutes, \
         resolution_minutes, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", calendar_pid, \
         max_wait_minutes, wait_limit_action, escalate_to, auto_close_days FROM sla_policies WHERE \
-        deleted_at IS NULL AND priority = $1 ORDER BY id LIMIT 1",
+        deleted_at IS NULL AND priority = $1",
         priority,
     )
     .fetch_optional(db)

@@ -401,3 +401,83 @@ async fn the_rotation_task_re_seals_and_stops_on_a_value_it_cannot_open() {
     })
     .await;
 }
+
+/// Give up on a stored answer no longer needed, so the next test starts without it.
+async fn forget_keys(pool: &sqlx::PgPool) {
+    sqlx::raw_sql("DELETE FROM idempotency_keys")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// CRM-T427: the answer kept for an `Idempotency-Key` repeats what the request's caller was shown,
+/// so it is sealed like the columns it came from: it replays, a row stored before this still
+/// replays, rotation re-seals it, and one whose key is gone is refused rather than run again.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_stored_idempotent_answer_is_sealed_at_rest() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        forget_keys(pool).await;
+        crypto::install(Some(keyring(&[("k1", 1)])));
+        let pid = seed_contact!(&request, "Sealed Answer").await;
+        let body = json!({ "subject_kind": "contact", "subject_pid": pid,
+                           "kind": "note", "summary": "Prefers afternoon calls" });
+        let send = || {
+            request
+                .post("/api/activities")
+                .add_header("idempotency-key", "sealed-answer")
+                .json(&body)
+        };
+        let first = send().await;
+        first.assert_status_ok();
+        let kept = "SELECT body AS v FROM idempotency_keys WHERE key = 'sealed-answer'";
+        let at_rest = stored(pool, kept).await;
+        assert!(at_rest[0].starts_with("enc:v1:k1:"), "{}", at_rest[0]);
+
+        let again = send().await;
+        assert_eq!(again.headers()["idempotent-replayed"], "true");
+        assert_eq!(again.text(), first.text());
+
+        // Rotated: sealed under the new key, and it still replays.
+        crypto::install(Some(keyring(&[("k2", 2), ("k1", 1)])));
+        let report = rotate(pool).await.unwrap();
+        assert!(
+            report.contains(&("idempotency_keys.body".to_string(), 1)),
+            "{report:?}"
+        );
+        assert!(stored(pool, kept).await[0].starts_with("enc:v1:k2:"));
+        assert_eq!(send().await.text(), first.text());
+
+        // A row kept in the clear by an earlier version replays as it is.
+        sqlx::query("UPDATE idempotency_keys SET body = $1")
+            .bind(first.text())
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(send().await.text(), first.text());
+
+        // Its key is gone: refused, neither run again nor answered with the sealed text.
+        sqlx::query("UPDATE idempotency_keys SET body = $1")
+            .bind(keyring(&[("k9", 9)]).seal(&first.text()).unwrap())
+            .execute(pool)
+            .await
+            .unwrap();
+        let lost = send().await;
+        assert_eq!(lost.status_code(), 409, "{}", lost.text());
+        assert!(!lost.text().contains("enc:v1:"), "{}", lost.text());
+
+        // Put the world back for the other tests in this process.
+        forget_keys(pool).await;
+        crypto::install(None);
+        sqlx::raw_sql(
+            "UPDATE activities SET summary = 'x' WHERE summary LIKE 'enc:v1:%'; \
+             UPDATE contacts SET preferred_channel = 'email' WHERE preferred_channel LIKE 'enc:v1:%'",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    })
+    .await;
+}

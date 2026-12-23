@@ -1,6 +1,7 @@
 //! `task repair_erasures` (CRM-T377): an erasure made before CRM-T362 left the name and person
-//! reference on a contact that had been merged into the erased one through another merge. This finds
-//! them and, with `apply:yes`, scrubs them as an erasure does now.
+//! reference on a contact that had been merged into the erased one through another merge. One made
+//! before CRM-T427 left the files, tags, custom field values, form submissions and employments of a
+//! merged contact whose row the retention sweep had deleted. This finds them and, with `apply:yes`, scrubs them as an erasure does now.
 //!
 //! **Without `apply:yes` it changes nothing**; it lists what it would repair. A repair cannot be
 //! undone. A deployer may have told a person their data was erased when it was not.
@@ -18,7 +19,9 @@ impl Task for RepairErasures {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "repair_erasures".to_string(),
-            detail: "List what erasures before CRM-T362 missed; with apply:yes, scrub it (cannot be undone)".to_string(),
+            detail:
+                "List what earlier erasures missed; with apply:yes, scrub it (cannot be undone)"
+                    .to_string(),
         }
     }
 
@@ -35,10 +38,14 @@ impl Task for RepairErasures {
         let missed = repair_missed_erasures(crate::db::pool(ctx), apply, None).await?;
         for one in &missed {
             println!(
-                "erased contact {}: {} merged contact(s) {}",
+                "erased contact {}: {} contact(s) {}",
                 one.erased,
                 one.contacts,
-                if apply { "scrubbed" } else { "still named" },
+                if apply {
+                    "scrubbed"
+                } else {
+                    "still named or with records"
+                },
             );
             if one.files_not_removed > 0 {
                 println!(

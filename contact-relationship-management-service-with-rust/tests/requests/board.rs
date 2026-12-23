@@ -301,3 +301,62 @@ async fn a_follow_up_is_rescheduled() {
     })
     .await;
 }
+
+/// CRM-T427: two cards of one column moved at once are moved one after the other: neither request
+/// fails, and the column keeps one card in each place.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_cards_of_a_column_moved_at_once_both_move() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let server = super::concurrent_server(&ctx).await;
+        let (pipeline, _) = seed_pipeline!(&request).await;
+        for (table, path, column) in [
+            ("deals", "/api/deals", "kanban_position"),
+            ("leads", "/api/leads", "board_position"),
+            ("tickets", "/api/tickets", "board_position"),
+        ] {
+            let mut cards = Vec::new();
+            for name in ["One", "Two", "Three"] {
+                let body = match table {
+                    "deals" => json!({ "name": name, "pipeline_pid": pipeline,
+                                       "amount_minor": 1, "currency": "GBP" }),
+                    "leads" => json!({ "display_name": name, "source": "referral" }),
+                    _ => json!({ "title": name }),
+                };
+                let made: Value = request.post(path).json(&body).await.json();
+                cards.push(made["pid"].as_str().unwrap().to_string());
+            }
+            let place = |card: &str, position: i32| {
+                let put = server
+                    .put(&format!("{path}/{card}/position"))
+                    .json(&json!({ "position": position }));
+                async {
+                    let answer = put.await;
+                    (answer.status_code().as_u16(), answer.text())
+                }
+            };
+            // The first and the last card change places, so each request moves the other's card.
+            let held = super::gate(&other, table, "UPDATE").await;
+            let (down, up, ()) = tokio::join!(
+                place(&cards[0], 2),
+                place(&cards[2], 0),
+                super::commit_once_n_blocked(&other, held, 2)
+            );
+            super::ungate(&other, table).await;
+            assert_eq!((down.0, up.0), (200, 200), "{table}: {} {}", down.1, up.1);
+            let places: Vec<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT {column} FROM {table} WHERE pid::text = ANY($1) ORDER BY {column}"
+            )))
+            .bind(&cards)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+            assert_eq!(places, [0, 1, 2], "{table}");
+        }
+    })
+    .await;
+}

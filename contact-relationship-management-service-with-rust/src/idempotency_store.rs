@@ -4,7 +4,11 @@
 //!
 //! The row is guarded by the `(scope, key)` primary key, so the guarantee
 //! holds across replicas.
+//!
+//! A stored answer repeats what its caller was shown, a sealed column's text included, so it is
+//! sealed with the field keyring as those columns are (CRM-T427).
 
+use crate::models::encrypted::EncryptedText;
 use crate::rules::absent::OrEmpty;
 use crate::time::Timestamp;
 use sqlx::{PgConnection, PgPool};
@@ -57,12 +61,16 @@ pub async fn mark_committed(conn: &mut PgConnection) -> Result<(), sqlx::Error> 
     Ok(())
 }
 
+/// The state [`lookup`] gives a finished request whose stored response cannot be opened.
+pub const UNREADABLE: &str = "unreadable";
+
 /// What an earlier attempt with the same key left behind.
 #[derive(Debug)]
 pub struct Stored {
     /// Fingerprint of the request that claimed the key.
     pub fingerprint: String,
-    /// `in_progress`, `committed` (a change was made, no response stored) or `done`.
+    /// `in_progress`, `committed` (a change was made, no response stored), `done`, or
+    /// [`UNREADABLE`]: done, and sealed under a key this service no longer has.
     pub state: String,
     /// The key was claimed more than 2 minutes ago.
     pub stale: bool,
@@ -113,6 +121,8 @@ pub async fn claim(
 
 /// The row an earlier attempt left, or `None` if it was forgotten in between.
 /// A first attempt still running has no response yet, so it reads as status 200 and an empty body.
+/// A response kept before responses were sealed is plain text and reads as it is; one that cannot be
+/// opened reads as [`UNREADABLE`] with an empty body, never as its sealed text.
 ///
 /// # Errors
 ///
@@ -127,21 +137,30 @@ pub async fn lookup(db: &PgPool, scope: &str, key: &str) -> Result<Option<Stored
     )
     .fetch_optional(db)
     .await?;
-    Ok(row.map(|row| Stored {
-        fingerprint: row.fingerprint,
-        state: row.state,
-        stale: row.stale,
-        status: row.status.unwrap_or(200_i32),
-        content_type: row.content_type,
-        body: row.body.or_empty(),
+    Ok(row.map(|row| {
+        let (state, body) = match crate::crypto::open(&row.body.or_empty()) {
+            Ok(body) => (row.state, body),
+            Err(error) => {
+                tracing::error!(%error, "a stored idempotent response cannot be opened");
+                (UNREADABLE.to_string(), String::new())
+            }
+        };
+        Stored {
+            fingerprint: row.fingerprint,
+            state,
+            stale: row.stale,
+            status: row.status.unwrap_or(200_i32),
+            content_type: row.content_type,
+            body,
+        }
     }))
 }
 
-/// Store the response so a retry replays it.
+/// Store the response, sealed, so a retry replays it.
 ///
 /// # Errors
 ///
-/// When the store cannot be reached.
+/// When the store cannot be reached, or the response cannot be sealed.
 pub async fn record(
     db: &PgPool,
     claim: &Claim,
@@ -157,7 +176,7 @@ pub async fn record(
         claim.at,
         i32::from(status),
         content_type,
-        body,
+        EncryptedText(body.to_string()) as _,
     )
     .execute(db)
     .await

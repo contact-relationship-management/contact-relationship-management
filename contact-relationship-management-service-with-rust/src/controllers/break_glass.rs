@@ -60,10 +60,11 @@ pub(crate) struct GrantRecord {
     review_note: Option<String>,
 }
 
-/// `GET /api/break-glass`: the latest grants and how many are still unreviewed.
+/// `GET /api/break-glass`: up to 200 grants, those still to review first, and how many are to review.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct Grants {
-    unreviewed: u64,
+    /// Every grant nobody has reviewed, listed below or not.
+    unreviewed: i64,
     grants: Vec<GrantRecord>,
 }
 
@@ -125,19 +126,23 @@ async fn grant(
     })
 }
 
-/// `GET /api/break-glass` — the grants, newest first, with the unreviewed
-/// count a reviewer works from (admin/service tier).
+/// `GET /api/break-glass` — the grants still to review, then the others, each newest first, with the
+/// count of all that are still to review (admin/service tier).
 #[debug_handler]
 async fn list(State(ctx): State<AppContext>) -> Result<Response> {
     let grants = sqlx::query_as!(
         GrantRecord,
         "SELECT pid, subject, reason, granted_at, expires_at, reviewed_at, reviewed_by, \
-         review_note FROM break_glass_grants ORDER BY id DESC LIMIT 200"
+         review_note FROM break_glass_grants \
+         ORDER BY (reviewed_at IS NULL) DESC, id DESC LIMIT 200"
     )
     .fetch_all(db::pool(&ctx))
     .await?;
-    let unreviewed =
-        crate::rules::bounds::len_u64(grants.iter().filter(|g| g.reviewed_at.is_none()).count());
+    let unreviewed = sqlx::query_scalar!(
+        "SELECT count(*) AS \"n!\" FROM break_glass_grants WHERE reviewed_at IS NULL"
+    )
+    .fetch_one(db::pool(&ctx))
+    .await?;
     format::json(Grants { unreviewed, grants })
 }
 
@@ -159,8 +164,9 @@ async fn review(
     .await?
     .ok_or(Error::NotFound)?;
     let subject = row.subject;
+    let already = || super::unprocessable("this grant has already been reviewed");
     if row.reviewed_at.is_some() {
-        return Err(super::unprocessable("this grant has already been reviewed"));
+        return Err(already());
     }
     let reviewer = caller.actor().unwrap_or("unauthenticated").to_string();
     let note = rules::validate_review(&subject, &reviewer, &payload.note).map_err(|e| match e {
@@ -168,15 +174,19 @@ async fn review(
         rules::ReviewError::NoteTooShort => invalid_field("note", &e.to_string()),
     })?;
     let mut txn = db::pool(&ctx).begin().await?;
-    sqlx::query!(
+    let saved = sqlx::query!(
         "UPDATE break_glass_grants SET reviewed_at = now(), reviewed_by = $2, review_note = $3 \
-         WHERE pid = $1",
+         WHERE pid = $1 AND reviewed_at IS NULL",
         pid,
         reviewer,
         note,
     )
     .execute(&mut *txn)
     .await?;
+    // Another review was saved since the grant was read: it stands (CRM-T427).
+    if saved.rows_affected() == 0 {
+        return Err(already());
+    }
     Audit::record_on(
         &mut txn,
         "break_glass",

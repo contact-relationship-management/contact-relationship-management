@@ -620,8 +620,11 @@ pub(super) async fn executive(
     ))
 }
 
+/// Most snapshots in the forecast trend.
+const MAX_TREND: i64 = 200;
+
 /// `GET /api/insights/forecast-trends` — the stored forecast-snapshot
-/// series, oldest first (cap 200). History is only ever what
+/// series, oldest first (the newest 200). History is only ever what
 /// `POST /api/forecast/snapshot` actually captured — no interpolation.
 #[debug_handler]
 pub(super) async fn forecast_trends(
@@ -630,10 +633,10 @@ pub(super) async fn forecast_trends(
     headers: HeaderMap,
 ) -> Result<Response> {
     let masked = auth::aggregate_masked(&caller).map_err(record_rejection)?;
-    let rows: Vec<forecast_snapshots::Model> = rows::forecast_snapshots(db::pool(&ctx)).await?;
+    let rows: Vec<forecast_snapshots::Model> =
+        rows::newest_forecast_snapshots(db::pool(&ctx), MAX_TREND).await?;
     let series: Vec<TrendPoint> = rows
         .iter()
-        .take(200)
         .map(|row| TrendPoint {
             taken_on: row.taken_on,
             totals: (!masked).then(|| row.totals.clone()),

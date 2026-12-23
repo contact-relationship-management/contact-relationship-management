@@ -429,3 +429,79 @@ async fn the_sales_routes_refuse_what_cannot_be() {
     })
     .await;
 }
+
+/// CRM-T427: a deal opened by converting a lead is checked and tidied as one opened by
+/// `POST /api/deals` is, and the contact and the deal it makes each have their audit row and event.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_conversion_checks_its_deal_and_records_what_it_made() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (pipeline, _) = seed_pipeline!(&request).await;
+        let captured: Value = request
+            .post("/api/leads")
+            .json(&json!({ "display_name": "Recorded Prospect", "source": "referral" }))
+            .await
+            .json();
+        let lead = captured["pid"].as_str().unwrap().to_string();
+        for to in ["contacted", "qualified"] {
+            request
+                .post(&format!("/api/leads/{lead}/status"))
+                .json(&json!({ "to": to }))
+                .await
+                .assert_status_ok();
+        }
+        let owner = super::a_user();
+        let convert = |deal: Value| {
+            let mut body = json!({ "to": "converted", "person_ref": a_person(),
+                "deal": { "name": "Prospect deal", "pipeline_pid": pipeline,
+                          "amount_minor": 1_000, "currency": "GBP" } });
+            for (key, value) in deal.as_object().unwrap() {
+                body["deal"][key] = value.clone();
+            }
+            request
+                .post(&format!("/api/leads/{lead}/status"))
+                .json(&body)
+        };
+        for (bad, member) in [
+            (json!({ "name": "  " }), "/deal/name"),
+            (json!({ "owner_ref": "contact:x" }), "/deal/owner_ref"),
+            (json!({ "amount_minor": -1 }), "amount_minor"),
+        ] {
+            let refused = convert(bad).await;
+            assert_eq!(refused.status_code(), 422, "{}", refused.text());
+            assert!(refused.text().contains(member), "{}", refused.text());
+        }
+        let done: Value = convert(json!({ "owner_ref": owner.replacen("person:", "worker:", 1) }))
+            .await
+            .json();
+        let (contact, deal) = (
+            done["contact_pid"].as_str().unwrap(),
+            done["deal_pid"].as_str().unwrap(),
+        );
+        let held: String = sqlx::query_scalar("SELECT owner_ref FROM deals WHERE pid = $1::uuid")
+            .bind(deal)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(held, owner, "a worker: reference is read as person:");
+        for (entity, pid, action) in [
+            ("contact", contact, "created"),
+            ("deal", deal, "deal_opened"),
+        ] {
+            let audited: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM audit_logs \
+                 WHERE entity = $1 AND entity_pid = $2::uuid AND action = $3",
+            )
+            .bind(entity)
+            .bind(pid)
+            .bind(action)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(audited, 1, "{entity} {action}");
+        }
+    })
+    .await;
+}

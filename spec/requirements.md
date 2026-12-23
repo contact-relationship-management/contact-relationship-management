@@ -47,7 +47,10 @@ is hot.*
   carries the per-rule breakdown; `hot`/`warm` labels at fixed
   thresholds (70 and 40; no setting changes them or the weights); the lead queue sorts by score.
 - Conversion creates/links the Contact and optionally opens a Deal
-  in one transaction, emitting `lead_converted`.
+  in one transaction, emitting `lead_converted`. The deal is checked as `POST /api/deals` checks it
+  (name, currency, owner, amount; `422` naming `/deal/…`). A contact or a deal the conversion makes
+  has its own audit row, `created` or `deal_opened`, naming the lead, and the contact its `created`
+  event (CRM-T427).
 
 ## CRM-R4 — Pipelines & deals (Kanban)
 
@@ -62,8 +65,8 @@ truthfully.*
 - Stage moves validate pipeline membership, keep `kanban_position`,
   audit + emit; entering a terminal stage closes the deal (lost
   requires a reason); closed deals immutable except a reasoned
-  reopen to the prior stage; concurrent reorders serialize (one
-  winner).
+  reopen to the prior stage; concurrent reorders of one column run
+  one after the other, and both are kept (CRM-T427).
 - Stalled flag derived at N days (default 14) without stage move or
   activity (CRM-D20, CRM-T183, built 2026-10-31): an open deal is
   stalled when N × 24 hours have passed since the later of its last
@@ -241,8 +244,8 @@ themselves.*
 
 *As a support lead I see promised response times and every breach.*
 
-- SlaPolicy per priority (first-response + resolution minutes, 24×7
-  unless a business calendar is named, CRM-R45); deadlines derived at open and re-derived on audited priority
+- One SlaPolicy per priority (a second is `422` naming `/priority`, CRM-T427;
+  first-response + resolution minutes, 24×7 unless a business calendar is named, CRM-R45); deadlines derived at open and re-derived on audited priority
   change; breach flags computed on read and swept by a job emitting
   `sla_breached` once per breach; breaches clear only by meeting
   the metric.
@@ -318,9 +321,10 @@ already recorded, instead of re-deriving it by hand.*
   from stage-change audits), follow-ups (overdue + 30-day horizon
   over open activities' `due_on`), pipeline-hygiene (rule-disclosed
   findings), the executive period pack (won/lost, per-currency,
-  never merged), forecast-trends (from stored `ForecastSnapshot`
-  rows only, no interpolation), the SLA breach register +
-  per-assignee workload, and the DPO view (consent coverage +
+  never merged), forecast-trends (from the newest 200 stored
+  `ForecastSnapshot` rows only, no interpolation), the SLA breach
+  register (a first response is judged by when it was made, else by
+  now; CRM-T427) + per-assignee workload, and the DPO view (consent coverage +
   withdrawals + duplicate-contact hygiene over shared `person_ref`).
   ETag-conditional, stamped `as_of`, same honesty rules as CRM-R13
   above.
@@ -366,9 +370,9 @@ data, and show that data past its retention horizon does not linger.*
   deal, an open support ticket, or an active nurture enrolment
   ([design.md](design.md) CRM-D14): the field that gates this is
   **not** `Contact::status`, which no endpoint ever transitions.
-  `task repair_erasures` lists the erased contacts whose merge chain an earlier
-  erasure missed, and with `apply:yes` scrubs them as an erasure does now, each audited
-  as `erasure_repaired` (CRM-T377).
+  `task repair_erasures` lists the erased contacts about whom an earlier erasure left
+  something, on them or on a contact merged into them, and with `apply:yes` scrubs them as an
+  erasure does now, each audited as `erasure_repaired` (CRM-T377, CRM-T427).
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).
   A write that names the contact while it is being erased waits and is refused (`404`), so nothing it writes outlives
@@ -378,7 +382,8 @@ data, and show that data past its retention horizon does not linger.*
   refusal above, never missed. A deal's `primary_contact_pid` must name a live contact (`404`).
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the
-  matching hard-delete sweep across every soft-deleting table, plus a
+  matching hard-delete sweep across every soft-deleting table (a contact
+  merged into one that is still kept is scrubbed instead, CRM-R26), plus a
   read-only count of contacts whose consent has stood withdrawn since
   before the horizon (informational — never auto-scrubbed, since a
   contact always carries the erasure gate above). Destructive-classified;
@@ -595,8 +600,13 @@ cannot expose anyone to marketing they have refused.*
 - Refused: a contact that was never merged or already unmerged (409), a missing
   one (404), an erased survivor or contact (422), a survivor that was itself
   merged away (409: unmerge that first), a merge made before the undo record
-  existed (422), a non-admin caller (403). After the retention horizon the merged
-  contact's row is gone and the merge can no longer be undone.
+  existed (422), a non-admin caller (403).
+- Past the retention horizon the sweep (CRM-R20) takes the merged contact's name, person
+  reference and other declared fields, counted as `merged_contacts_scrubbed`, and the merge can no
+  longer be undone (422). The row stays, naming nobody, while the contact it was merged into has
+  one: files, tags, custom field values, form submissions and employments stay on the merged
+  contact, and the survivor's export and erasure find them through it. Where an earlier sweep
+  deleted that row they go by the merge ledger (CRM-T427).
 - A contact can be merged again after it is unmerged.
 - Erasing a survivor (CRM-R20) also scrubs the identity of every contact merged
   into it, and the person reference the ledger kept: they are the same person.
@@ -752,6 +762,11 @@ see what it did.*
   values. Where sign-in is required, a caller with no valid token is answered HTTP `401`
   before discovery or any tool (a tool call still carries the `401` in its result), so the
   address lockout counts it.
+- **Long lists are read in pages (CRM-T427).** The tools for contacts, accounts, leads, deals,
+  tickets, activities and knowledge-base search take the `limit` and `cursor` of the list they stand
+  for. When there is more, the text ends with the next cursor; a `2026-07-28` result also has it in
+  `_meta` as `contact-relationship-management/nextCursor`. The older versions take only an object as
+  structured content, so for them a list is `{"items": […], "next_cursor": …}`, `null` on the last page.
 - **Read-only by default.** The tools are lookups: contacts, accounts, leads, deals,
   pipelines, forecast, tickets, activities, campaigns, segments (with the consent purpose to
   gate on), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
@@ -971,7 +986,8 @@ and undo the whole import if it was a mistake.*
   (the date it was obtained), both required. It saves the valid rows in batches of 100 as leads with `source=import`, scored
   like any lead, and answers with the import's pid and counts. `skip_likely_duplicates` leaves out rows with advice. Invalid rows are
   never saved. The import record is written first and keeps the pid of every lead created as each batch commits, so an import that
-  stops half way can still be undone.
+  stops half way can still be undone. An import undone while it runs saves no further batch, stays `undone`, and answers `200` with
+  its record; contact and account imports (CRM-R43) do the same (CRM-T427).
 - **The CRM stores no email.** Like the web form, a lead keeps only the domain of the address; the address is used for the
   syntax check and then dropped.
 - **Consent is never inferred.** An imported lead is not a contact and has no consent of any kind; nothing is sent to it. What the
@@ -981,7 +997,7 @@ and undo the whole import if it was a mistake.*
   leads that have since been worked stay, and the answer says how many of each. Undoing twice is `422`.
 - `GET /api/lead-imports` and `GET /api/lead-imports/{pid}` list and show import records (counts, source, who, when, undone).
 - **Audit.** `lead_import_previewed` (counts), `lead_import_committed` (counts, source note, obtained date; never a name or
-  address), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
+  address; `lead_import_stopped` with the same when it was undone while it ran), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
 - Not built: contacts and accounts import, files over 500 rows, other delimiters or encodings, a column for the lead's source or
   score, updating existing leads, and a background import.
 - **A limited search says so** (CRM-T331): an import preview (leads, and contacts and accounts, CRM-R43) answers `duplicates_partial: true`, and the page warns, when not everyone was compared: more than 50,000 contacts (the oldest are looked through) or 50,000 leads (the newest), or a row sharing a name word with more than 200 of them, when those sharing most words are compared first. A row with no advice may then still match. An account import compares every account, by its exact name, so its answer is always `false`.
@@ -1346,7 +1362,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - **Admin only.** `/api/commission-plans`, `/api/quotas` and `GET /api/quotas/attainment` are for admin and service callers with any method, reads included: what a person is paid is neither theirs to set nor everyone's to read. Every write and every attainment read is audited.
 - **Plans.** `PUT /api/commission-plans` sets the plan of that name (unique in any case), replacing its tiers; `GET` lists them by name with how many quotas use each; `DELETE` removes one, `409` while a quota is paid under it. Tiers are **marginal**, like tax bands: 1 to 8, the first starting at `0`, each starting above the one before (at most 1000% of the quota), each paying a rate in **basis points** (`500` is 5%, at most `10000`) on the revenue between its start and the next one's.
-- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. The UI refuses a typed quota or clawback amount that it would have to round: one with more decimal places than the currency has, or above 2^53 − 1 minor units (CRM-T368). Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member. `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
+- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. The UI refuses a typed quota or clawback amount that it would have to round: one with more decimal places than the currency has, or above 2^53 − 1 minor units (CRM-T368). Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member, also when both are set at once (CRM-T427). `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
 - **Attainment.** `GET /api/quotas/attainment?owner_ref=&at=` gives, for each quota whose period contains `at` (today when absent), the worker's **won revenue in the quota's currency** from deals closed in the period, the deals counted, `revenue ÷ quota` as a ratio with both numbers, what remains (zero once met), the commission and each band's revenue and commission. **Other currencies are listed and never converted or added in.**
 - **Exact amounts (CRM-T398).** Every amount in these answers is also given as exact base-ten text beside the number, because a browser reads a JSON number as a double and loses integers above 2^53 − 1: `amount_minor_text` on a quota; `quota_minor_text`, `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text` (`null` without a plan) and `other_currencies_text` on a standing; the first three and `other_currencies_text` on a team's roll-up (CRM-R67); `revenue_minor_text` on a territory's revenue (CRM-R68). The numbers stay for clients with exact integers. The UI shows the text. A band's `revenue_minor` and `commission_minor` have no text form yet. These answers are admin only and are not masked, so there is no masked form to keep absent.
 - **Exact.** Tier thresholds are whole minor units of the quota (rounded down) so the bands tile with no gap and no overlap; commission is integer arithmetic, rounded half to even once per band.
@@ -1401,7 +1417,7 @@ recipient would get before anything is sent, and be certain every message carrie
 *As a support lead, I want to be told when a ticket has waited too long for the customer, so that a ticket that is stopped on the clock is not forgotten.*
 
 - `POST /api/sla-policies` takes an optional `max_wait_minutes` (above zero, otherwise `422` naming the member): the most a ticket of that priority may spend in `pending`. Left out, there is no limit.
-- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
+- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). Each is locked and looked at again first, so one that has stopped waiting meanwhile is left alone (CRM-T427). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
 - **Nothing else changes**: the ticket stays `pending`, its clock stays stopped and no SLA breach is recorded; the flag is a fact for people to act on, not a closure.
 - Leaving `pending` (a status change or a customer reply, CRM-R63) clears `wait_limit_exceeded_at`.
 - The tickets page marks a flagged ticket "Waiting too long".
@@ -1902,7 +1918,8 @@ fields, inside the database, with keys we can hold.*
   sealed (CRM-R109).
 - There today: two sealed columns with local keys and rotation (CRM-T41), `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION`; the Redis
   check (`CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is the way out) and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built:
-  the other columns; snapshots and outbox; file attachments; a KMS.
+  the other columns; snapshots and outbox; file attachments; a KMS. A stored idempotent answer is sealed under the same keys
+  (CRM-T427); one stored before that is in clear until it expires, 24 hours at most.
 
 ## CRM-R103 — Supervised, time-limited support access
 
