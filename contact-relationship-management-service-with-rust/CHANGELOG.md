@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-23
+
+### Security
+
+Found by this project's own audit of 0.5.0. The severities are the project's own ([SECURITY.md](../SECURITY.md)); no CVE has been assigned. All affect 0.5.0; earlier versions were not checked.
+
+- **High:** a web form, or a staff request to confirm, about a purpose the person had withdrawn set it to `pending`. Under a looser regime than opt-in (not the default) marketing could then be sent with nobody having confirmed. A withdrawal now stays in force until the person confirms, and a form nobody confirmed is no evidence of consent (CRM-T426).
+- **High:** after the retention sweep deleted the row of a merged contact, erasing or exporting the contact it was merged into missed the files, custom values, tags and form submissions left on it, and the erasure still reported success. Run `task repair_erasures` after upgrading (CRM-T427).
+- **High:** enrolling a contact in a nurture sequence did not check the caller's access to that contact (CRM-T426).
+- **High:** a withdrawal recorded by staff while the contact was being merged could be lost, leaving the remaining contact granted (CRM-T426).
+- **High:** a complaint or bounce for a message whose sending was interrupted after the hand-off to the provider was dropped, so the address was not suppressed (CRM-T426).
+- **Medium:** merging a contact dropped the pause on marketing to a current employee (CRM-T426, CRM-T428).
+- **Medium:** answers kept for `Idempotency-Key` retries were stored in plain text for 24 hours, webhook signing secrets and preference links among them. They are sealed with the field keys (CRM-T427).
+- **Medium:** the web form's confirmation mail repeated the name typed into the form, so a stranger could have short text of their own mailed to any address. It no longer does, in any language or in its `To` header (CRM-T425).
+- **Low:** the webhook address check accepted some IPv6 forms of private addresses. An IPv6 address must now be global unicast; an existing subscription that resolves to an address now refused stops being delivered to (CRM-T425).
+
 ### Added
 
 - Migrations `20261222042600` (spends confirmation links older than a withdrawal), `20261222042601` (`email_deliveries.past_message_ids`) and `20261222042602` (one active enrolment per contact and sequence; duplicates end as `exited`) (CRM-T426).
@@ -33,14 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Security:** consent, access and suppression fixes in marketing (CRM-T426; details when the fix is released).
 - When a mail provider's answer is lost after it was sent a message, the outcome is recorded as unknown: a `do_not_resend` campaign or a nurture step does not send a second copy (CRM-T426).
 - A person service that is down or answers an error no longer makes a campaign's contacts `no_address` and lets it complete; the deliveries are tried again (CRM-T426).
 - An error answer from an upstream service is no longer read as a display name ("Not Found") (CRM-T426).
 - A retryable delivery no longer waits behind a batch of deliveries with no address (CRM-T426).
 - A nurture step already sent to a contact adds no second touch, event or count when they are enrolled again (CRM-T426).
 - Attribution names a nurture step by its sequence, not "(deleted campaign)" (CRM-T426).
-- **Security:** fixes to retention, erasure and stored answers (CRM-T427; details when the fix is released).
 - Two reorders in one board column no longer deadlock into a `500` (CRM-T427).
 - Two overlapping quotas, or two splits of a deal, set at once no longer both stand (CRM-T427).
 - The wait-limit and auto-close sweeps leave alone a ticket that changed while they ran (CRM-T427).
@@ -51,10 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A team imported from WPM whose name contains "a plan" keeps it (CRM-T427).
 - A ticket deadline no longer skips a working window that starts or ends in the hour lost to a clock change (CRM-T425).
 - A valid attachment with a name over 120 characters is accepted and its name shortened, instead of refused as the wrong kind (CRM-T425).
-- The web form's confirmation mail no longer repeats the name on the form, in any language or in its `To` header (CRM-T425).
-- A webhook address must be global unicast when it is IPv6. An existing subscription that resolves to an address now refused stops being delivered to (CRM-T425).
 - A message with no recipient name is addressed by the bare address (CRM-T425).
 - An employment event for a person whose merged contact a retention sweep has scrubbed still applies to the surviving contact (CRM-T428).
+- `contact-relationship-management-matcher` 0.2.4: names in Indic, Thai, Japanese and other scripts keep their vowel signs, `+44 (0)20` is read as `+44 20`, and `Mr Smith` gives a family name, so some duplicate scores change (CRM-T425, CRM-T429).
 - `rusty_paseto` 0.10.2, for RUSTSEC-2026-0714; the service does not use the part at fault (CRM-T422).
 
 ### Domain crate

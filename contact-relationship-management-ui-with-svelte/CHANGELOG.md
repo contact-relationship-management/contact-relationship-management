@@ -7,13 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-23
+
+### Security
+
+- **Low:** opening a sign-in link signed the browser in at once, so a mail scanner could use up the link, and someone could sign another person's browser in to an account of their own. The page now has a Sign in button (CRM-T424).
+
 ### Added
 
 - A draft, scheduled or running campaign can be cancelled, after a confirmation, and a running one can be run on where an earlier run stopped (CRM-T424). The strings are machine-written in 20 languages and unreviewed.
 
 ### Changed
 
-- A sign-in link opens a page with a Sign in button; pressing it signs in (CRM-T424).
 - The idle period is counted across all of a browser's tabs, so a tab left open no longer signs out the one in use. A computer that slept through the period is signed out at the next input (CRM-T424).
 - The unit tests' coverage counts every source file: 55.94% of lines, with a floor of 55% overall and 99% for the 37 files that meet it. The 99% given before counted only the files a test loaded (CRM-T424).
 

@@ -11,9 +11,16 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-23
+
+### Security
+
+- Ten vulnerabilities found by the project's own audit of 0.5.0, five of them high: consent, erasure, access to contacts, mail suppression, stored secrets, webhook addresses and sign-in links. The [service](contact-relationship-management-service-with-rust/CHANGELOG.md) and [front end](contact-relationship-management-ui-with-svelte/CHANGELOG.md) changelogs describe each (CRM-T424 to CRM-T428).
+- `rusty_paseto` 0.10.2, for RUSTSEC-2026-0714 (CRM-T422).
+
 ### Fixed
 
-- The findings of the [audit of 2026-12-22](docs/audits/2026-12-22.md): campaigns, consent, retention, tickets, the matcher, the web UI and the mobile apps (CRM-T422 to CRM-T428). The component changelogs list them. After upgrading, run `task repair_erasures`.
+- The findings of the [audit of 2026-12-22](docs/audits/2026-12-22.md): campaigns, consent, retention, tickets, the matcher, the web UI and the mobile apps (CRM-T422 to CRM-T428). The component changelogs list them. The service uses matcher 0.2.4 (CRM-T429). After upgrading, run `task repair_erasures`.
 - A release tag publishes nothing until CI has passed for that commit on `main` (CRM-T423).
 - The default pre-push run scans for secrets, and a renamed file is checked in the project it left as well as the one it joined (CRM-T423).
 - The weekly job smokes images built from the checkout rather than v0.3.0, and a scheduled job that has not run for days is reported as overdue. `scripts/image-smoke.sh` and `scripts/ui-image-smoke.sh` need an image argument (CRM-T423).
