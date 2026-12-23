@@ -78,9 +78,13 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     // Only 2000::/3 is global unicast. Loopback, unique local, link-local, site-local, multicast and
     // locally used NAT64 are all outside it.
     (s[0] & 0xe000) == 0x2000
-        && !((s[0] == 0x2001 && s[1] < 0x0200) // IETF protocol assignments, Teredo among them
-            || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
-            || (s[0] == 0x3fff && s[1] < 0x1000)) // documentation
+        && match s[0] {
+            // IETF protocol assignments, Teredo among them, and documentation.
+            0x2001 => s[1] >= 0x0200 && s[1] != 0x0db8,
+            // Documentation.
+            0x3fff => s[1] >= 0x1000,
+            _ => true,
+        }
 }
 
 /// Check a subscription address. Returns the address to store, or what is wrong.
