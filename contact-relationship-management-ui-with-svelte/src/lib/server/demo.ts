@@ -5338,11 +5338,26 @@ function demoTags(): Tag[] {
 function recordTags(pid: string, method: string, body: unknown) {
   if (method === "GET") return ok(state.tagged[pid] ?? []);
   if (method === "PUT") {
-    const tags = ((bodyOf(body).tags ?? []) as unknown[]).map((t) =>
-      String(t).trim().replace(/\s+/g, " "),
-    );
+    const tidy = (names: unknown) =>
+      ((names ?? []) as unknown[]).map((t) =>
+        String(t).trim().replace(/\s+/g, " "),
+      );
+    const { tags: asked, from } = bodyOf(body);
+    let tags = tidy(asked);
     if (tags.some((n) => !n || n.length > 40))
       return problem(422, "a tag name is 1 to 40 characters");
+    if (from) {
+      const lower = (names: string[]) => names.map((n) => n.toLowerCase());
+      const seen = lower(tidy(from));
+      const kept = lower(tags);
+      tags = [
+        ...(state.tagged[pid] ?? []).filter(
+          (n) =>
+            kept.includes(n.toLowerCase()) || !seen.includes(n.toLowerCase()),
+        ),
+        ...tags.filter((n) => !seen.includes(n.toLowerCase())),
+      ];
+    }
     if (tags.length > 20) return problem(422, "a record has at most 20 tags");
     state.tagged[pid] = [...new Set(tags)];
     return ok(state.tagged[pid]);

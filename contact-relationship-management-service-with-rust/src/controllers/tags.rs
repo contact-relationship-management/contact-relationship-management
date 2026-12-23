@@ -36,6 +36,10 @@ pub(crate) struct TagPayload {
 pub(crate) struct RecordTagsPayload {
     /// The names the record should carry, at most 20. A name that is not yet a tag becomes one.
     tags: Vec<String>,
+    /// The names the caller saw. When given, only the difference between them and `tags` is applied,
+    /// so a change someone else made since stays; without it the set is replaced whole.
+    #[serde(default)]
+    from: Option<Vec<String>>,
 }
 
 /// One tag, with how many records carry it.
@@ -278,6 +282,20 @@ async fn put_tags(
     if !crate::models::rows::hold_live_subject(&mut txn, entity, pid).await? {
         return Err(Error::NotFound);
     }
+    // One change of a record's tags at a time, so each is applied to what the one before left.
+    sqlx::query_scalar!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('tags ' || $1, 434)) IS NULL AS locked",
+        pid.to_string(),
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    let wanted = match &payload.from {
+        Some(from) => {
+            let held = names_of(&mut *txn, pid).await?;
+            rules::merged(&held, from, &wanted).map_err(|why| unprocessable(&why))?
+        }
+        None => wanted,
+    };
     // Every name becomes a tag if it is not one yet.
     let mut keep = Vec::new();
     for name in &wanted {

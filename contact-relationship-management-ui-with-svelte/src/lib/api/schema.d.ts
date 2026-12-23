@@ -1536,7 +1536,7 @@ export interface paths {
                 };
             };
         };
-        /** Set the whole set of a account's tags (at most 20; a new name becomes a tag); answers the names */
+        /** Set the whole set of an account's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names */
         put: {
             parameters: {
                 query?: never;
@@ -6739,7 +6739,7 @@ export interface paths {
                 };
             };
         };
-        /** Set the whole set of a contact's tags (at most 20; a new name becomes a tag); answers the names */
+        /** Set the whole set of a contact's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names */
         put: {
             parameters: {
                 query?: never;
@@ -8393,7 +8393,7 @@ export interface paths {
                 };
             };
         };
-        /** Set the whole set of a deal's tags (at most 20; a new name becomes a tag); answers the names */
+        /** Set the whole set of a deal's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names */
         put: {
             parameters: {
                 query?: never;
@@ -12420,7 +12420,7 @@ export interface paths {
                 };
             };
         };
-        /** Set the whole set of a lead's tags (at most 20; a new name becomes a tag); answers the names */
+        /** Set the whole set of a lead's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names */
         put: {
             parameters: {
                 query?: never;
@@ -22148,6 +22148,12 @@ export interface components {
         };
         /** @description `PUT /api/{records}/{pid}/tags` body: the whole set of the record. */
         RecordTagsPayload: {
+            /**
+             * @description The names the caller saw. When given, only the difference between them and `tags` is applied,
+             *     so a change someone else made since stays; without it the set is replaced whole.
+             * @default null
+             */
+            from: string[] | null;
             /** @description The names the record should carry, at most 20. A name that is not yet a tag becomes one. */
             tags: string[];
         };

@@ -652,7 +652,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "put",
         "/api/contacts/{pid}/tags",
         "relationships",
-        "Set the whole set of a contact's tags (at most 20; a new name becomes a tag); answers the names",
+        "Set the whole set of a contact's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names",
         Kind::Ok,
     ),
     (
@@ -666,7 +666,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "put",
         "/api/accounts/{pid}/tags",
         "relationships",
-        "Set the whole set of a account's tags (at most 20; a new name becomes a tag); answers the names",
+        "Set the whole set of an account's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names",
         Kind::Ok,
     ),
     (
@@ -680,7 +680,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "put",
         "/api/leads/{pid}/tags",
         "relationships",
-        "Set the whole set of a lead's tags (at most 20; a new name becomes a tag); answers the names",
+        "Set the whole set of a lead's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names",
         Kind::Ok,
     ),
     (
@@ -694,7 +694,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "put",
         "/api/deals/{pid}/tags",
         "relationships",
-        "Set the whole set of a deal's tags (at most 20; a new name becomes a tag); answers the names",
+        "Set the whole set of a deal's tags (at most 20; a new name becomes a tag), or with `from`, the names the caller saw, only the difference; answers the names",
         Kind::Ok,
     ),
     (

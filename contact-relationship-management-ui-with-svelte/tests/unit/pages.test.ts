@@ -399,6 +399,11 @@ describe("the tags panel", () => {
     );
     await fireEvent.click(remove("B"));
     await waitFor(() => expect(held).toEqual(["C"]));
+    // Each change goes with the names it was made from (CRM-T434).
+    expect(sent("PUT", "/contacts/c1/tags").map((call) => call.body)).toEqual([
+      { tags: ["B", "C"], from: ["A", "B", "C"] },
+      { tags: ["C"], from: ["B", "C"] },
+    ]);
   });
 });
 

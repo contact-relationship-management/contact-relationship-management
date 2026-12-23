@@ -60,9 +60,57 @@ pub fn set_of(names: &[String]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// The set a record carries after one person's change (CRM-T434): what it `held`, without the names
+/// they took out of the set they saw (`from`) and with the ones they put in. Someone else's change
+/// since then stays.
+///
+/// # Errors
+///
+/// As [`set_of`], for any of the names or the result.
+pub fn merged(held: &[String], from: &[String], wanted: &[String]) -> Result<Vec<String>, String> {
+    let keys = |names: &[String]| names.iter().map(|n| key(n)).collect::<BTreeSet<_>>();
+    let (from, wanted) = (set_of(from)?, set_of(wanted)?);
+    let (seen, kept) = (keys(&from), keys(&wanted));
+    let stays = held.iter().filter(|name| {
+        let name = key(name);
+        kept.contains(&name) || !seen.contains(&name)
+    });
+    let added = wanted.iter().filter(|name| !seen.contains(&key(name)));
+    set_of(&stays.chain(added).cloned().collect::<Vec<_>>())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_keeps_what_someone_else_changed_since() {
+        let set = |names: &str| {
+            names
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        let after = |held: &str, from: &str, wanted: &str| {
+            merged(&set(held), &set(from), &set(wanted))
+                .unwrap()
+                .join(" ")
+        };
+        // Nobody else changed anything: the set is what was asked for.
+        assert_eq!(after("A B C", "A B C", "B C D"), "B C D");
+        // Someone else took A out and put E in.
+        assert_eq!(after("B C E", "A B C", "A B C D"), "B C E D");
+        // Both took A out, or both put D in.
+        assert_eq!(after("B C", "A B C", "B C"), "B C");
+        assert_eq!(after("A D", "A", "A d"), "A D");
+        // Case does not matter, and the held spelling stays.
+        assert_eq!(after("VIP press", "vip Press", "PRESS"), "press");
+        // Too many together, though neither list is.
+        let many: Vec<String> = (0..MAX_PER_RECORD).map(|i| format!("t{i}")).collect();
+        assert!(merged(&many, &[], &set("new")).is_err());
+        assert!(merged(&many, &[], &many).is_ok());
+        assert!(merged(&[], &set("ok"), &[String::new()]).is_err());
+    }
 
     #[test]
     fn a_name_is_made_tidy_or_refused() {

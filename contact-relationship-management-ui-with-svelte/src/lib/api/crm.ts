@@ -1846,13 +1846,17 @@ export function getRecordTags(
   return api(`/${kind}/${pid}/tags`, init);
 }
 
-/** Set the whole set of a record's tags; a new name becomes a tag. */
+/**
+ * Change a record's tags from the ones shown (`from`) to `tags`; a new name becomes a tag. The service
+ * applies only the difference, so a change someone else made since stays (CRM-T434).
+ */
 export function setRecordTags(
   kind: LinkKind,
   pid: string,
   tags: string[],
+  from: string[],
 ): Promise<string[]> {
-  return api(`/${kind}/${pid}/tags`, { method: "PUT", body: { tags } });
+  return api(`/${kind}/${pid}/tags`, { method: "PUT", body: { tags, from } });
 }
 
 /** What a report asks (CRM-R48). */

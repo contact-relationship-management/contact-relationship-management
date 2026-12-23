@@ -220,6 +220,13 @@ describe("the demo supports complete editing workflows", () => {
     succeeds("PUT", "contacts/con-1/tags", { tags: ["priority", "renewal"] });
     succeeds("GET", "contacts/con-1/tags");
     succeeds("GET", "contacts?tag=priority");
+    // Only the difference from what the caller saw is applied (CRM-T434).
+    expect(
+      succeeds("PUT", "contacts/con-1/tags", {
+        tags: ["Late"],
+        from: ["Priority"],
+      }),
+    ).toEqual(["renewal", "Late"]);
 
     const attachment = succeeds(
       "POST",
@@ -939,7 +946,7 @@ describe("the typed API can drive the complete demo", () => {
     await crm.getCustomFieldValues("contacts", "con-1");
     await crm.deleteCustomField(field.pid);
     await crm.listTags();
-    await crm.setRecordTags("contacts", "con-1", ["api"]);
+    await crm.setRecordTags("contacts", "con-1", ["api"], []);
     await crm.getRecordTags("contacts", "con-1");
   });
 

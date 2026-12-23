@@ -1,6 +1,7 @@
 <!--
-  Tags — the tags on one record (CRM-R47). The whole set is saved on each change. A masked reader
-  is refused by the service, and the panel then says nothing.
+  Tags — the tags on one record (CRM-R47). Each change is sent with the set it was made from, so the
+  service keeps what someone else changed meanwhile. A masked reader is refused by the service, and
+  the panel then says nothing.
 
   Props
     - kind  contacts | accounts | deals | leads
@@ -27,14 +28,13 @@
   let error = $state<string | null>(null);
   let saving = $state(false);
 
-  // One change at a time: each save sends the whole set, so a second one built on the names from
-  // before the first would undo it.
+  // One change at a time, each from the names on the screen.
   async function save(next: string[]) {
-    if (saving) return;
+    if (saving || names === null) return;
     saving = true;
     error = null;
     try {
-      await setRecordTags(kind, pid, next);
+      await setRecordTags(kind, pid, next, names);
       draft = "";
       await held.reload();
     } catch (cause) {

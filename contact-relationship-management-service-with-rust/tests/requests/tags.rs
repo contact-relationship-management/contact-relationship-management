@@ -344,3 +344,68 @@ async fn a_record_tagged_while_its_tag_is_deleted_keeps_no_orphan() {
     })
     .await;
 }
+
+/// CRM-T434: a caller who says which tags they saw changes only what they changed. Two people who both
+/// saw the same three tags, one removing one and one adding one, both get what they asked for.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_people_changing_one_records_tags_keep_each_others_changes() {
+    request::<App, _, _>(|request, ctx| async move {
+        let contact = seed_contact!(&request, "Tag Pair").await;
+        let path = format!("/api/contacts/{contact}/tags");
+        let seen = set_tags!(request, "contacts", contact, ["A", "B", "C"]);
+        assert_eq!(seen, ["A", "B", "C"]);
+        for (tags, after) in [
+            (json!(["b", "C"]), json!(["B", "C"])),
+            (json!(["A", "B", "C", "D"]), json!(["B", "C", "D"])),
+        ] {
+            let saved = request
+                .put(&path)
+                .json(&json!({ "tags": tags, "from": seen }))
+                .await;
+            saved.assert_status_ok();
+            assert_eq!(saved.json::<Value>(), after);
+        }
+
+        // The same at one moment: the first change is not committed when the second arrives.
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut first = other.begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('tags ' || $1, 434))")
+            .bind(&contact)
+            .execute(&mut *first)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO taggings (tag_pid, subject_kind, subject_pid) \
+             SELECT pid, 'contact', $1::uuid FROM tags WHERE name = 'A'",
+        )
+        .bind(&contact)
+        .execute(&mut *first)
+        .await
+        .unwrap();
+        let second = async {
+            request
+                .put(&path)
+                .json(&json!({ "tags": ["B", "C"], "from": ["B", "C", "D"] }))
+                .await
+                .json::<Value>()
+        };
+        let commit = super::commit_once_blocked(&other, first);
+        let (after, ()) = tokio::join!(second, commit);
+        assert_eq!(after, json!(["A", "B", "C"]));
+
+        // Without `from` the set is replaced whole, as ever.
+        assert_eq!(set_tags!(request, "contacts", contact, ["B"]), ["B"]);
+
+        // The limit is on what the record would carry, whatever the caller saw.
+        let many: Vec<String> = (0..20).map(|i| format!("tag {i}")).collect();
+        request
+            .put(&path)
+            .json(&json!({ "tags": many, "from": [] }))
+            .await
+            .assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    })
+    .await;
+}
