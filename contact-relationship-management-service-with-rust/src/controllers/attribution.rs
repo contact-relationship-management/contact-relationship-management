@@ -402,12 +402,18 @@ async fn touches_of(
     Ok(by_deal)
 }
 
-/// Names of the live campaigns, by id; a deleted one is named `(deleted campaign)` by the caller.
+/// Names of the live campaigns, and of the steps of live nurture sequences (the sequence's name and
+/// the step's place, CRM-T426), by id; a deleted one is named `(deleted campaign)` by the caller.
 async fn names_of(ctx: &AppContext, ids: &BTreeSet<Uuid>) -> Result<HashMap<Uuid, String>> {
     let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
     let rows = sqlx::query!(
-        "SELECT pid, name FROM campaigns \
-         WHERE deleted_at IS NULL AND pid IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)",
+        "SELECT pid AS \"pid!\", name AS \"name!\" FROM ( \
+           SELECT pid, name FROM campaigns WHERE deleted_at IS NULL \
+           UNION ALL \
+           SELECT s.pid, q.name || ' (step ' || (s.position + 1) || ')' \
+           FROM nurture_steps s JOIN nurture_sequences q ON q.pid = s.sequence_pid \
+           WHERE s.deleted_at IS NULL AND q.deleted_at IS NULL \
+         ) senders WHERE pid IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)",
         serde_json::json!(list),
     )
     .fetch_all(crate::db::pool(ctx))

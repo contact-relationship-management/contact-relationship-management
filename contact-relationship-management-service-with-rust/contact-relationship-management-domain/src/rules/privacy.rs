@@ -178,10 +178,14 @@ pub fn log_rules(max_attempts: i32) -> Vec<LogRule> {
         LogRule {
             table: "email_deliveries",
             horizon: Horizon::Mail,
-            // Sent, or failed for good, a long time ago, and of a campaign that cannot run again
-            // (or of no campaign: a nurture step). A running campaign may still send or retry.
+            // Of a campaign that cannot run again, any delivery, whatever state it ended in: none
+            // will be sent (CRM-T426). Of a nurture step, one that was sent, suppressed or failed
+            // for good: a sweep may still act on another. A running campaign may still send or retry.
             condition: format!(
-                "(state = 'sent' OR (state = 'failed' AND attempts >= {max_attempts})) \
+                "(state IN ('sent', 'suppressed') \
+                  OR (state = 'failed' AND (attempts >= {max_attempts} OR error LIKE 'permanent:%')) \
+                  OR NOT EXISTS (SELECT 1 FROM nurture_steps s \
+                                 WHERE s.pid = email_deliveries.campaign_pid AND s.deleted_at IS NULL)) \
                  AND COALESCE(sent_at, updated_at) < now() - interval '{{days}} days' \
                  AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.pid = email_deliveries.campaign_pid \
                                  AND c.status NOT IN ('completed', 'cancelled'))"
@@ -215,15 +219,15 @@ pub fn log_rules(max_attempts: i32) -> Vec<LogRule> {
             condition: "received_at < now() - interval '{days} days'".to_string(),
         },
         // The last hire or leave per person and organization (CRM-R93): a leave is needed only
-        // while a retry of an older hire may still arrive, and a hire only while a live contact
-        // carries the person (the employment it ordered is theirs).
+        // while a retry of an older hire may still arrive, and a hire only while a live contact, or
+        // one merged into another, carries the person (the employment it ordered is theirs).
         LogRule {
             table: "employment_last_events",
             horizon: Horizon::Event,
             condition: "applied_at < now() - interval '{days} days' AND (kind = 'left' \
                         OR NOT EXISTS (SELECT 1 FROM contacts c \
                         WHERE c.person_ref = employment_last_events.person_ref \
-                        AND c.deleted_at IS NULL))"
+                        AND (c.deleted_at IS NULL OR c.merged_into_pid IS NOT NULL)))"
                 .to_string(),
         },
     ]
@@ -429,9 +433,12 @@ mod tests {
                 .condition
                 .clone()
         };
-        // A delivery that may still be sent, retried or claimed is not matched.
-        assert!(by("email_deliveries").contains("state = 'sent'"));
+        // A delivery that may still be sent, retried or claimed is not matched: one of a campaign
+        // that can run, or of a nurture step.
+        assert!(by("email_deliveries").contains("state IN ('sent', 'suppressed')"));
         assert!(by("email_deliveries").contains("attempts >= 5"));
+        assert!(by("email_deliveries").contains("error LIKE 'permanent:%'"));
+        assert!(by("email_deliveries").contains("NOT EXISTS (SELECT 1 FROM nurture_steps"));
         assert!(by("email_deliveries").contains("NOT IN ('completed', 'cancelled')"));
         assert!(!by("email_deliveries").contains("'pending'"));
         // An event not yet published and fanned out is still owed.

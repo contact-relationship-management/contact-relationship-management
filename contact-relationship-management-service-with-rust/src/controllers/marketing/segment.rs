@@ -117,14 +117,7 @@ pub(super) async fn facts_of_all(
     {
         tags.entry(row.subject_pid).or_default().push(row.name);
     }
-    let employees: HashSet<Uuid> = sqlx::query_scalar!(
-        "SELECT DISTINCT contact_pid FROM contact_employments WHERE contact_pid = ANY($1)",
-        &pids,
-    )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .collect();
+    let employees: HashSet<Uuid> = crate::models::employments::employees_among(pool, &pids).await?;
     let consents: HashMap<Uuid, String> = if purpose == tokens::DEFAULT_PURPOSE {
         HashMap::new()
     } else {

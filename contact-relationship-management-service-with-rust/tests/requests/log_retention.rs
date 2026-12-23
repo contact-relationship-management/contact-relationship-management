@@ -55,10 +55,11 @@ async fn finished_delivery_and_event_rows_go_by_age_and_nothing_still_owed_does(
             (done, "sent", 1, 800),    // 1  goes
             (live, "sent", 1, 800),    // 2  stays: a running campaign
             (done, "failed", 5, 800),  // 3  goes: failed for good
-            (done, "failed", 2, 800),  // 4  stays: it can still be retried
-            (done, "pending", 0, 800), // 5  stays: still to send
+            (done, "failed", 2, 800),  // 4  goes: a completed campaign retries nothing (CRM-T426)
+            (done, "pending", 0, 800), // 5  goes: nor does it send what it had not (CRM-T426)
             (done, "sent", 1, 10),     // 6  stays: too recent
             (unknown, "sent", 1, 800), // 7  goes: a nurture step has no campaign
+            (live, "pending", 0, 800), // 8  stays: still to send
         ];
         for (campaign, state, attempts, days) in deliveries {
             exec(
@@ -138,7 +139,7 @@ async fn finished_delivery_and_event_rows_go_by_age_and_nothing_still_owed_does(
         assert_eq!(report["event_horizon_days"], 30, "{report}");
         assert_eq!(report["mail_horizon_days"], 730, "{report}");
         for (table, want) in [
-            ("email_deliveries", 3),
+            ("email_deliveries", 5),
             ("email_events", 1),
             ("event_outbox", 1),
             ("webhook_deliveries", 2),
@@ -153,7 +154,7 @@ async fn finished_delivery_and_event_rows_go_by_age_and_nothing_still_owed_does(
 
         // What stayed is exactly what something may still act on or what is recent.
         let mine = format!("campaign_pid IN ('{done}', '{live}', '{unknown}')");
-        assert_eq!(count(db, "email_deliveries", &mine).await, 4);
+        assert_eq!(count(db, "email_deliveries", &mine).await, 3);
         assert_eq!(
             count(db, "email_deliveries", &format!("{mine} AND state = 'pending'")).await,
             1
@@ -209,6 +210,80 @@ async fn finished_delivery_and_event_rows_go_by_age_and_nothing_still_owed_does(
             s.event_retention_days = None;
             s.mail_retention_days = None;
         });
+    })
+    .await;
+}
+
+/// CRM-T426: once a campaign has completed or been cancelled none of its deliveries can be sent again, so
+/// they all go by age, whatever state they ended in; so does a nurture step's delivery that failed
+/// for good or was suppressed. A nurture step still to be sent stays.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn every_delivery_of_a_finished_campaign_goes_by_age() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let (done, cancelled, live) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        for (pid, status) in [(done, "completed"), (cancelled, "cancelled"), (live, "running")] {
+            exec(
+                db,
+                format!(
+                    "INSERT INTO campaigns (pid, kind, name, status, currency) \
+                     VALUES ('{pid}', 'email', 'c', '{status}', 'GBP')"
+                ),
+            )
+            .await;
+        }
+        let step = Uuid::new_v4();
+        exec(
+            db,
+            format!(
+                "INSERT INTO nurture_steps (pid, sequence_pid, position, delay_hours, template_ref) \
+                 VALUES ('{step}', '{}', 0, 0, 't')",
+                Uuid::new_v4()
+            ),
+        )
+        .await;
+        let states = ["pending", "sending", "failed", "no_address", "suppressed", "sent"];
+        let mut rows: Vec<(Uuid, &str, &str, i64)> = Vec::new();
+        for owner in [done, cancelled, live, step] {
+            rows.extend(states.map(|state| (owner, state, "transient: x", 800)));
+        }
+        rows.push((step, "failed", "permanent: x", 800));
+        rows.push((live, "failed", "permanent: x", 800));
+        rows.push((done, "no_address", "x", 10));
+        for (owner, state, error, days) in rows {
+            exec(
+                db,
+                format!(
+                    "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid, state, attempts, \
+                     error, updated_at) VALUES (gen_random_uuid(), '{owner}', gen_random_uuid(), \
+                     '{state}', 1, '{error}', now() - interval '{days} days')"
+                ),
+            )
+            .await;
+        }
+        request
+            .post("/api/retention/sweep")
+            .await
+            .assert_status_ok();
+        let left = |owner: Uuid| async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT state FROM email_deliveries WHERE campaign_pid = $1 ORDER BY id",
+            )
+            .bind(owner)
+            .fetch_all(db)
+            .await
+            .unwrap()
+        };
+        assert_eq!(left(done).await, ["no_address"], "only the recent one");
+        assert!(left(cancelled).await.is_empty());
+        assert_eq!(left(live).await.len(), 7, "a running campaign may still send");
+        assert_eq!(
+            left(step).await,
+            ["pending", "sending", "failed", "no_address"],
+            "what a sweep may still act on"
+        );
     })
     .await;
 }

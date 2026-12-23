@@ -914,3 +914,43 @@ async fn time_decay_attribution_handles_deals_above_the_128_bit_weight_product_l
     })
     .await;
 }
+
+/// CRM-T426: mail sent by a nurture step is credited to its sequence and step by name, not to a "deleted
+/// campaign".
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_step_is_named_by_its_sequence() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let buyer = seed_contact!(&request, "Ada Lovelace").await;
+        request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "w1" },
+                { "delay_hours": 0, "template_ref": "w2" }] }))
+            .await
+            .assert_status_ok();
+        let step: String =
+            sqlx::query_scalar("SELECT pid::text FROM nurture_steps WHERE template_ref = 'w2'")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        sent(db, &step, &buyer, "sent", 3).await;
+        let (pipeline, stages) = seed_pipeline!(&request).await;
+        won_deal!(
+            &request,
+            pipeline,
+            stages,
+            json!({ "name": "D1", "amount_minor": 5_000, "currency": "USD",
+                    "primary_contact_pid": buyer })
+        );
+        let answer: Value = request.get("/api/attribution").await.json();
+        assert_eq!(
+            earned(&answer, "Welcome (step 2)", "USD"),
+            5_000,
+            "{answer}"
+        );
+    })
+    .await;
+}

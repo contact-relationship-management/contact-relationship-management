@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up(person_ref, merged_into_pid, deleted_at) AS ( SELECT person_ref, merged_into_pid, deleted_at FROM contacts WHERE deleted_at IS NULL OR merged_into_pid IS NOT NULL UNION SELECT up.person_ref, c.merged_into_pid, c.deleted_at FROM up JOIN contacts c ON c.pid = up.merged_into_pid ) SELECT DISTINCT person_ref AS \"person_ref!\" FROM up WHERE deleted_at IS NULL ORDER BY person_ref",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person_ref!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5fe2c38f8f6ca3d5ab7e32eb0ab6f089f424d8d97cf6dc2c9594aac3c566dabb"
+}
