@@ -133,11 +133,9 @@ async fn rename(
     let mut txn = db::pool(&ctx).begin().await?;
     let changed = sqlx::query!("UPDATE tags SET name = $2 WHERE pid = $1", pid, name)
         .execute(&mut *txn)
-        .await;
-    if changed.is_err() {
-        return Err(taken());
-    }
-    if changed.is_ok_and(|r| r.rows_affected() == 0) {
+        .await
+        .map_err(|error| super::unless_taken(error, taken))?;
+    if changed.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
     Audit::record_on(&mut txn, "tag", pid, "renamed", caller.actor(), None).await?;

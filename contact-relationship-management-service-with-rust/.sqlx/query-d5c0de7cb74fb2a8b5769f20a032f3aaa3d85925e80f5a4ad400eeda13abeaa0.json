@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals SET kanban_position = m.place FROM unnest($1::int[], $2::int[]) AS m (id, place) WHERE deals.id = m.id AND deals.deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5c0de7cb74fb2a8b5769f20a032f3aaa3d85925e80f5a4ad400eeda13abeaa0"
+}

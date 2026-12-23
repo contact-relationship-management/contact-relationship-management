@@ -123,8 +123,9 @@ fn place(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
 }
 
-/// The cards of a column, by `id`, whose stored place is not the one `order` gives them.
-fn moves(column: &[(i32, Uuid, i32)], pid: Uuid, position: i32) -> Result<Vec<(i32, i32)>> {
+/// The cards of a column, by `id`, whose stored place is not the one `order` gives them, and
+/// their new places, as the two lists one `UPDATE` takes.
+fn moves(column: &[(i32, Uuid, i32)], pid: Uuid, position: i32) -> Result<(Vec<i32>, Vec<i32>)> {
     let order: Vec<Uuid> = column.iter().map(|(_, p, _)| *p).collect();
     let next = new_order(&order, pid, position)
         .ok_or_else(|| super::unprocessable("position is outside the column"))?;
@@ -138,7 +139,25 @@ fn moves(column: &[(i32, Uuid, i32)], pid: Uuid, position: i32) -> Result<Vec<(i
                 .filter(|(_, _, at)| *at != place(index))
                 .map(|(id, _, _)| (*id, place(index)))
         })
-        .collect())
+        .unzip())
+}
+
+/// Hold the order of one column (`deal <stage>`, `lead <status>`, `ticket <status>`) until the
+/// transaction ends. A reorder takes this before it locks its card, so two in one column run one
+/// after the other: with the cards locked first, each then waited for the other's (CRM-T427).
+async fn hold_column(conn: &mut PgConnection, column: &str) -> Result<()> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 427)) IS NULL AS locked",
+        column,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(())
+}
+
+/// The answer to a reorder whose card left the column while the request waited for it.
+fn moved_away() -> Error {
+    unprocessable("this card has just moved to another column — reload the board")
 }
 
 /// The open deal `pid`, locked, that `caller` may change.
@@ -357,21 +376,26 @@ async fn deal_position(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let mut txn = pool.begin().await?;
+    let card = rows::deal(&mut *txn, pid).await?.ok_or(Error::NotFound)?;
+    hold_column(&mut txn, &format!("deal {}", card.stage_pid)).await?;
     let deal = open_deal_to_change(&mut txn, &caller, pid).await?;
+    if deal.stage_pid != card.stage_pid {
+        return Err(moved_away());
+    }
     let column: Vec<_> = rows::deal_column(&mut *txn, deal.stage_pid)
         .await?
         .into_iter()
         .map(|r| (r.id, r.pid, r.kanban_position))
         .collect();
-    for (id, at) in moves(&column, pid, payload.position)? {
-        sqlx::query!(
-            "UPDATE deals SET kanban_position = $2 WHERE id = $1 AND deleted_at IS NULL",
-            id,
-            at
-        )
-        .execute(&mut *txn)
-        .await?;
-    }
+    let (ids, places) = moves(&column, pid, payload.position)?;
+    sqlx::query!(
+        "UPDATE deals SET kanban_position = m.place FROM unnest($1::int[], $2::int[]) AS m (id, place) \
+         WHERE deals.id = m.id AND deals.deleted_at IS NULL",
+        &ids,
+        &places,
+    )
+    .execute(&mut *txn)
+    .await?;
     Audit::record_on(&mut txn, "deal", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
     let row = rows::deal(pool, pid).await?.ok_or(Error::NotFound)?;
@@ -389,6 +413,8 @@ async fn lead_position(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let mut txn = pool.begin().await?;
+    let card = rows::lead(&mut *txn, pid).await?.ok_or(Error::NotFound)?;
+    hold_column(&mut txn, &format!("lead {}", card.status)).await?;
     let lead = rows::lead_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
@@ -398,20 +424,23 @@ async fn lead_position(
         &auth::lead_resource_attrs(&lead),
     )
     .map_err(record_rejection)?;
+    if lead.status != card.status {
+        return Err(moved_away());
+    }
     let column: Vec<_> = rows::lead_column(&mut *txn, &lead.status)
         .await?
         .into_iter()
         .map(|r| (r.id, r.pid, r.board_position))
         .collect();
-    for (id, at) in moves(&column, pid, payload.position)? {
-        sqlx::query!(
-            "UPDATE leads SET board_position = $2 WHERE id = $1 AND deleted_at IS NULL",
-            id,
-            at
-        )
-        .execute(&mut *txn)
-        .await?;
-    }
+    let (ids, places) = moves(&column, pid, payload.position)?;
+    sqlx::query!(
+        "UPDATE leads SET board_position = m.place FROM unnest($1::int[], $2::int[]) AS m (id, place) \
+         WHERE leads.id = m.id AND leads.deleted_at IS NULL",
+        &ids,
+        &places,
+    )
+    .execute(&mut *txn)
+    .await?;
     Audit::record_on(&mut txn, "lead", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
     let row = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
@@ -428,24 +457,29 @@ async fn ticket_position(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let mut txn = pool.begin().await?;
+    let card = rows::ticket(&mut *txn, pid).await?.ok_or(Error::NotFound)?;
+    hold_column(&mut txn, &format!("ticket {}", card.status)).await?;
     let ticket = rows::ticket_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
     super::support::authorize_ticket(&caller, authentication_verifier::Action::Write, &ticket)?;
+    if ticket.status != card.status {
+        return Err(moved_away());
+    }
     let column: Vec<_> = rows::ticket_column(&mut *txn, &ticket.status)
         .await?
         .into_iter()
         .map(|r| (r.id, r.pid, r.board_position))
         .collect();
-    for (id, at) in moves(&column, pid, payload.position)? {
-        sqlx::query!(
-            "UPDATE tickets SET board_position = $2 WHERE id = $1 AND deleted_at IS NULL",
-            id,
-            at
-        )
-        .execute(&mut *txn)
-        .await?;
-    }
+    let (ids, places) = moves(&column, pid, payload.position)?;
+    sqlx::query!(
+        "UPDATE tickets SET board_position = m.place FROM unnest($1::int[], $2::int[]) AS m (id, place) \
+         WHERE tickets.id = m.id AND tickets.deleted_at IS NULL",
+        &ids,
+        &places,
+    )
+    .execute(&mut *txn)
+    .await?;
     Audit::record_on(&mut txn, "ticket", pid, "reordered", caller.actor(), None).await?;
     txn.commit().await?;
     let row = rows::ticket(pool, pid).await?.ok_or(Error::NotFound)?;

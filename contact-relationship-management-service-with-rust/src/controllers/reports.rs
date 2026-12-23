@@ -426,7 +426,7 @@ async fn replace(
     let me = owner_of(&caller)?;
     let mut txn = db::pool(&ctx).begin().await?;
     owned(&mut txn, pid, &me).await?;
-    let changed = sqlx::query!(
+    sqlx::query!(
         "UPDATE reports SET name = $2, spec = $3, shared = $4, updated_at = now() WHERE pid = $1",
         pid,
         payload.name.trim(),
@@ -434,10 +434,8 @@ async fn replace(
         payload.shared,
     )
     .execute(&mut *txn)
-    .await;
-    if changed.is_err() {
-        return Err(taken());
-    }
+    .await
+    .map_err(|error| super::unless_taken(error, taken))?;
     Audit::record_on(
         &mut txn,
         "report",

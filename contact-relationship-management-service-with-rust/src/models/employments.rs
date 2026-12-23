@@ -109,18 +109,30 @@ pub async fn settle_event<'e>(
     Ok(())
 }
 
-/// The live contacts that carry `person_ref`.
+/// The live contacts that carry `person_ref`, each held until the transaction ends
+/// ([`super::rows::hold_live_contact`]): one being erased or merged is waited for and left out, so
+/// no employment is written on a contact whose erasure has already deleted them (CRM-T427).
 ///
 /// # Errors
 ///
-/// When the query fails.
-pub async fn contacts_of<'e>(db: impl PgExecutor<'e>, person_ref: &str) -> Result<Vec<Uuid>> {
-    Ok(sqlx::query_scalar!(
+/// When a query fails.
+pub async fn hold_contacts_of(
+    conn: &mut sqlx::PgConnection,
+    person_ref: &str,
+) -> Result<Vec<Uuid>> {
+    let found = sqlx::query_scalar!(
         "SELECT pid FROM contacts WHERE person_ref = $1 AND deleted_at IS NULL ORDER BY id",
         person_ref,
     )
-    .fetch_all(db)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut held = Vec::with_capacity(found.len());
+    for pid in found {
+        if super::rows::hold_live_contact(&mut *conn, pid).await? {
+            held.push(pid);
+        }
+    }
+    Ok(held)
 }
 
 /// Mark the contact an employee of `organization_ref`. `false` when they already were (the first

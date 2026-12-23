@@ -502,6 +502,20 @@ async fn open_import(
     Ok(import)
 }
 
+/// Whether the import has not been undone, holding it until the transaction ends: an undo waits for
+/// the batch being saved and then removes it too, and a batch that comes after an undo is not saved
+/// (CRM-T427).
+async fn still_running(conn: &mut PgConnection, import: Uuid) -> Result<bool> {
+    let status = sqlx::query_scalar!(
+        "SELECT status FROM record_imports WHERE pid = $1 FOR UPDATE",
+        import,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(status == "running")
+}
+
+/// Mark the import completed, unless it was undone while it ran, and audit how it ended.
 async fn close_import(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
@@ -513,20 +527,26 @@ async fn close_import(
     let (rows, created, skipped_more, failed) = totals;
     let toi = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
     let mut txn = db::pool(ctx).begin().await?;
-    sqlx::query!(
-        "UPDATE record_imports SET status = 'completed', failed_count = $2, \
-         skipped_count = skipped_count + $3 WHERE pid = $1",
+    let status = sqlx::query_scalar!(
+        "UPDATE record_imports SET \
+         status = CASE WHEN status = 'running' THEN 'completed' ELSE status END, \
+         failed_count = $2, skipped_count = skipped_count + $3 WHERE pid = $1 RETURNING status",
         import,
         toi(failed),
         toi(skipped_more),
     )
-    .execute(&mut *txn)
+    .fetch_one(&mut *txn)
     .await?;
+    let ended = if status == "completed" {
+        "committed"
+    } else {
+        "stopped"
+    };
     Audit::record_on(
         &mut txn,
         "record_import",
         import,
-        &format!("{}_import_committed", kind.word()),
+        &format!("{}_import_{ended}", kind.word()),
         caller.actor(),
         Some(serde_json::json!({
             "rows": rows, "created": created, "skipped_existing": skipped_more,
@@ -640,7 +660,8 @@ fn select_rows<T>(
     (keep, skipped)
 }
 
-/// `POST /api/contact-imports`.
+/// `POST /api/contact-imports`. An import undone while it runs stops there and answers with its
+/// record, `undone`.
 #[debug_handler]
 async fn commit_contacts(
     State(ctx): State<AppContext>,
@@ -677,6 +698,9 @@ async fn commit_contacts(
             }
         }
         let mut txn = db::pool(&ctx).begin().await?;
+        if !still_running(&mut txn, import).await? {
+            break;
+        }
         let mut made = Vec::new();
         for (row, urn) in resolved {
             let held = sqlx::query_scalar!(
@@ -714,7 +738,7 @@ async fn commit_contacts(
     format::json(find_import(db::pool(&ctx), Kind::Contact, import).await?)
 }
 
-/// `POST /api/account-imports`.
+/// `POST /api/account-imports`; undone while it runs, it stops as a contact import does.
 #[debug_handler]
 async fn commit_accounts(
     State(ctx): State<AppContext>,
@@ -754,6 +778,9 @@ async fn commit_accounts(
             }
         }
         let mut txn = db::pool(&ctx).begin().await?;
+        if !still_running(&mut txn, import).await? {
+            break;
+        }
         let mut made = Vec::new();
         for (row, urn) in resolved {
             let held = sqlx::query_scalar!(

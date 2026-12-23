@@ -47,7 +47,10 @@ is hot.*
   carries the per-rule breakdown; `hot`/`warm` labels at fixed
   thresholds (70 and 40; no setting changes them or the weights); the lead queue sorts by score.
 - Conversion creates/links the Contact and optionally opens a Deal
-  in one transaction, emitting `lead_converted`.
+  in one transaction, emitting `lead_converted`. The deal is checked as `POST /api/deals` checks it
+  (name, currency, owner, amount; `422` naming `/deal/…`). A contact or a deal the conversion makes
+  has its own audit row, `created` or `deal_opened`, naming the lead, and the contact its `created`
+  event (CRM-T427).
 
 ## CRM-R4 — Pipelines & deals (Kanban)
 
@@ -62,8 +65,8 @@ truthfully.*
 - Stage moves validate pipeline membership, keep `kanban_position`,
   audit + emit; entering a terminal stage closes the deal (lost
   requires a reason); closed deals immutable except a reasoned
-  reopen to the prior stage; concurrent reorders serialize (one
-  winner).
+  reopen to the prior stage; concurrent reorders of one column run
+  one after the other, and both are kept (CRM-T427).
 - Stalled flag derived at N days (default 14) without stage move or
   activity (CRM-D20, CRM-T183, built 2026-10-31): an open deal is
   stalled when N × 24 hours have passed since the later of its last
@@ -925,7 +928,8 @@ and undo the whole import if it was a mistake.*
   (the date it was obtained), both required. It saves the valid rows in batches of 100 as leads with `source=import`, scored
   like any lead, and answers with the import's pid and counts. `skip_likely_duplicates` leaves out rows with advice. Invalid rows are
   never saved. The import record is written first and keeps the pid of every lead created as each batch commits, so an import that
-  stops half way can still be undone.
+  stops half way can still be undone. An import undone while it runs saves no further batch, stays `undone`, and answers `200` with
+  its record; contact and account imports (CRM-R43) do the same (CRM-T427).
 - **The CRM stores no email.** Like the web form, a lead keeps only the domain of the address; the address is used for the
   syntax check and then dropped.
 - **Consent is never inferred.** An imported lead is not a contact and has no consent of any kind; nothing is sent to it. What the
@@ -935,7 +939,7 @@ and undo the whole import if it was a mistake.*
   leads that have since been worked stay, and the answer says how many of each. Undoing twice is `422`.
 - `GET /api/lead-imports` and `GET /api/lead-imports/{pid}` list and show import records (counts, source, who, when, undone).
 - **Audit.** `lead_import_previewed` (counts), `lead_import_committed` (counts, source note, obtained date; never a name or
-  address), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
+  address; `lead_import_stopped` with the same when it was undone while it ran), each created lead's `lead_captured`, `lead_import_undone`, and `import_undone` on each removed lead.
 - Not built: contacts and accounts import, files over 500 rows, other delimiters or encodings, a column for the lead's source or
   score, updating existing leads, and a background import.
 - **A limited search says so** (CRM-T331): an import preview (leads, and contacts and accounts, CRM-R43) answers `duplicates_partial: true`, and the page warns, when not everyone was compared: more than 50,000 contacts (the oldest are looked through) or 50,000 leads (the newest), or a row sharing a name word with more than 200 of them, when those sharing most words are compared first. A row with no advice may then still match. An account import compares every account, by its exact name, so its answer is always `false`.
@@ -1300,7 +1304,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - **Admin only.** `/api/commission-plans`, `/api/quotas` and `GET /api/quotas/attainment` are for admin and service callers with any method, reads included: what a person is paid is neither theirs to set nor everyone's to read. Every write and every attainment read is audited.
 - **Plans.** `PUT /api/commission-plans` sets the plan of that name (unique in any case), replacing its tiers; `GET` lists them by name with how many quotas use each; `DELETE` removes one, `409` while a quota is paid under it. Tiers are **marginal**, like tax bands: 1 to 8, the first starting at `0`, each starting above the one before (at most 1000% of the quota), each paying a rate in **basis points** (`500` is 5%, at most `10000`) on the revenue between its start and the next one's.
-- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. The UI refuses a typed quota or clawback amount that it would have to round: one with more decimal places than the currency has, or above 2^53 − 1 minor units (CRM-T368). Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member. `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
+- **Quotas.** `PUT /api/quotas` sets a seller's quota for a period (at most 366 days, the end inclusive) in one currency, as an amount in minor units above zero, with an optional plan. The seller is named by `owner_ref`, a `person:<id>` URN whose id is their sign-in subject (CRM-D18), as deal owners are. The UI refuses a typed quota or clawback amount that it would have to round: one with more decimal places than the currency has, or above 2^53 − 1 minor units (CRM-T368). Setting the exact same period replaces it; a period that overlaps another of the same worker and currency is `422` naming the member, also when both are set at once (CRM-T427). `GET /api/quotas?owner_ref=` lists latest period first; `DELETE` removes one.
 - **Attainment.** `GET /api/quotas/attainment?owner_ref=&at=` gives, for each quota whose period contains `at` (today when absent), the worker's **won revenue in the quota's currency** from deals closed in the period, the deals counted, `revenue ÷ quota` as a ratio with both numbers, what remains (zero once met), the commission and each band's revenue and commission. **Other currencies are listed and never converted or added in.**
 - **Exact amounts (CRM-T398).** Every amount in these answers is also given as exact base-ten text beside the number, because a browser reads a JSON number as a double and loses integers above 2^53 − 1: `amount_minor_text` on a quota; `quota_minor_text`, `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text` (`null` without a plan) and `other_currencies_text` on a standing; the first three and `other_currencies_text` on a team's roll-up (CRM-R67); `revenue_minor_text` on a territory's revenue (CRM-R68). The numbers stay for clients with exact integers. The UI shows the text. A band's `revenue_minor` and `commission_minor` have no text form yet. These answers are admin only and are not masked, so there is no masked form to keep absent.
 - **Exact.** Tier thresholds are whole minor units of the quota (rounded down) so the bands tile with no gap and no overlap; commission is integer arithmetic, rounded half to even once per band.

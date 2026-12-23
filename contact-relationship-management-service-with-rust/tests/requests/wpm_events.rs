@@ -669,3 +669,50 @@ async fn a_hire_older_than_the_leave_after_it_changes_nothing() {
     })
     .await;
 }
+
+/// CRM-T427: a hire that arrives while a contact is being erased waits for the erasure and records
+/// nothing on them; the erasure has already deleted what was kept of their employment.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_hire_during_an_erasure_records_nothing() {
+    let _restore = Restore;
+    settings::update(|s| s.wpm_webhook_secret = Some(SECRET.to_string()));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let pid = seed_contact!(&request, "Erased While Hired").await;
+        let detail: Value = request.get(&format!("/api/contacts/{pid}")).await.json();
+        let person = detail["contact"]["person_ref"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let mut erasure = other.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM contacts WHERE pid = $1::uuid FOR UPDATE")
+            .bind(&pid)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&pid)
+            .execute(&mut *erasure)
+            .await
+            .unwrap();
+        let hire = async {
+            deliver!(&request, event("e-erased", "worker_hired", &person, true)).json::<Value>()
+        };
+        let (answer, ()) = tokio::join!(hire, super::commit_once_blocked(&other, erasure));
+        assert_eq!(
+            answer,
+            json!({ "result": "no_contact", "reason": null, "contacts": 0 })
+        );
+        for kept in [
+            "SELECT count(*) AS n FROM contact_employments",
+            "SELECT count(*) AS n FROM employment_last_events",
+        ] {
+            assert_eq!(count(pool, kept).await, 0, "{kept}");
+        }
+    })
+    .await;
+}

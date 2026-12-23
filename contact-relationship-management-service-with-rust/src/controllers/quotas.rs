@@ -275,6 +275,20 @@ async fn list_quotas(
     format::json(rows.into_iter().map(QuotaView::trimmed).collect::<Vec<_>>())
 }
 
+/// Hold the quotas of a seller in a currency until the transaction ends, so of two overlapping ones set
+/// at once the second sees the first (CRM-T427).
+async fn hold_quotas(conn: &mut PgConnection, owner_ref: &str, currency: &str) -> Result<()> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('quota ' || $1 || ' ' || $2, 427)) \
+         IS NULL AS locked",
+        owner_ref,
+        currency,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(())
+}
+
 /// `PUT /api/quotas` — set a quota; audited.
 #[debug_handler]
 async fn set_quota(
@@ -308,6 +322,7 @@ async fn set_quota(
 
     let who = owner_of(&caller)?;
     let mut txn = db::pool(&ctx).begin().await?;
+    hold_quotas(&mut txn, &payload.owner_ref, currency.as_str()).await?;
     let mut later = Problems::new();
     if let Some(plan) = payload.plan_pid
         && sqlx::query_scalar!(
@@ -487,7 +502,8 @@ async fn shares(conn: &mut PgConnection, deal: Uuid) -> Result<Vec<Share>> {
     .collect()
 }
 
-/// Check that `deal` exists and `caller` is allowed `action` on it; when `need_unmasked` is true,
+/// Check that `deal` exists and `caller` is allowed `action` on it, holding the deal for a write so
+/// that two changes to its split or clawbacks run one after the other (CRM-T427); when `need_unmasked` is true,
 /// also refuse callers whose read of the deal is masked (clawbacks expose/oracle deal amounts).
 async fn authorize_deal(
     conn: &mut PgConnection,
@@ -496,9 +512,12 @@ async fn authorize_deal(
     action: authentication_verifier::Action,
     need_unmasked: bool,
 ) -> Result<()> {
-    let deal = crate::models::rows::deal(&mut *conn, deal_pid)
-        .await?
-        .ok_or(Error::NotFound)?;
+    let deal = if action == authentication_verifier::Action::Write {
+        crate::models::rows::deal_for_update(&mut *conn, deal_pid).await?
+    } else {
+        crate::models::rows::deal(&mut *conn, deal_pid).await?
+    }
+    .ok_or(Error::NotFound)?;
     let attrs = crate::auth::deal_resource_attrs(&deal);
     let obligations =
         crate::auth::authorize_record(caller, action, &attrs).map_err(super::record_rejection)?;

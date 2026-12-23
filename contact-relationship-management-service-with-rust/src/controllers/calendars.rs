@@ -225,12 +225,9 @@ async fn replace(
         holidays_of(&payload),
     )
     .execute(&mut *txn)
-    .await;
-    // The only constraint a replace can break is the unique name.
-    if changed.is_err() {
-        return Err(taken());
-    }
-    if changed.is_ok_and(|r| r.rows_affected() == 0) {
+    .await
+    .map_err(|error| super::unless_taken(error, taken))?;
+    if changed.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
     Audit::record_on(

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE leads SET board_position = m.place FROM unnest($1::int[], $2::int[]) AS m (id, place) WHERE leads.id = m.id AND leads.deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0c38446e006319c050ae19f8d63620bc925ddce4c632c0a2863296da7f0eb59"
+}

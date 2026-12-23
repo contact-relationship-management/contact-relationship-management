@@ -151,6 +151,7 @@ also requires authentication on `/metrics.prom` and the OpenAPI paths.
 caller `env.break_glass=true` for the grant's life. A policy matches it with
 `"when": {"env.break_glass": ["true"]}`; the reference policy lifts the mask
 for reads and nothing else. Grants are audited, listed at
-`GET /api/break-glass`, and reviewed by someone other than the grantee at
+`GET /api/break-glass` (up to 200, those still to review first, with the
+count of all still to review), and reviewed once, the first review standing, by someone other than the grantee at
 `POST /api/break-glass/{pid}/review`. Other replicas honor a grant within 10
 seconds.

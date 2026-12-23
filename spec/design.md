@@ -67,9 +67,11 @@ in batches, through `mail::Sender` (simulated by default; SMTP with
 ## CRM-D9 — Transactional integrity
 
 Lead conversion, stage moves, consent changes, and every
-audit/outbox write share the mutation's transaction; Kanban
-reorders and close/reopen races serialize on the deal row lock
-(`FOR UPDATE`).
+audit/outbox write share the mutation's transaction; close/reopen
+races serialize on the deal row lock (`FOR UPDATE`). A board reorder
+first takes a transaction-scoped advisory lock on its column, then the
+card's row: with the row first, two reorders in one column each waited
+for the other's card (CRM-T427).
 
 ## CRM-D10 — Personas are policy, not code
 

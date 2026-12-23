@@ -300,7 +300,7 @@ async fn replace(
         return Err(unprocessable("a view cannot move to another list"));
     }
     let (sort_field, sort_direction) = sort_of(&payload);
-    let changed = sqlx::query!(
+    sqlx::query!(
         "UPDATE saved_views SET kind = $2, name = $3, filter = $4, sort_field = $5, \
          sort_direction = $6, columns = $7, shared = $8, updated_at = now() \
          WHERE pid = $1",
@@ -314,11 +314,8 @@ async fn replace(
         payload.shared,
     )
     .execute(&mut *txn)
-    .await;
-    if changed.is_err() {
-        // The only constraint a replace can break is the owner's unique name.
-        return Err(taken());
-    }
+    .await
+    .map_err(|error| super::unless_taken(error, taken))?;
     Audit::record_on(
         &mut txn,
         "view",

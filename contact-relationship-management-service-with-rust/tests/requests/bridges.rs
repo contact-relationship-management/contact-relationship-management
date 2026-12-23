@@ -615,3 +615,22 @@ async fn each_bridge_sends_its_own_token_when_it_has_one_and_none_when_it_has_no
     assert!(!why.contains("ppm-token"), "{why}");
     assert!(seen.lock().unwrap().is_empty());
 }
+
+/// CRM-T427: a department keeps its own name, whatever words are in it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_department_named_like_an_error_message_keeps_its_name() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let _restore = Restore;
+        let member = a_person();
+        let (base, _seen) = fake_wpm(vec![worker(Some(&member), Some("Data planning"))]).await;
+        settings::update(|s| {
+            s.upstream_mode = Mode::Http;
+            s.worker_service_url = Some(base.clone());
+        });
+        let done: Value = request.post("/api/bridges/wpm/teams-import").await.json();
+        assert_eq!(done["teams"][0]["name"], "Data planning", "{done}");
+    })
+    .await;
+}

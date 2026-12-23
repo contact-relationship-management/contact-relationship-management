@@ -49,6 +49,19 @@ pub mod views;
 pub mod webhooks;
 pub mod workflows;
 
+/// What a write that may meet a name already in use answers when the database refuses it: `taken` for
+/// a unique key already held, and any other failure as the error it is (CRM-T427).
+pub(crate) fn unless_taken(error: sqlx::Error, taken: fn() -> Error) -> Error {
+    if error
+        .as_database_error()
+        .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
+    {
+        taken()
+    } else {
+        error.into()
+    }
+}
+
 /// A `{pid}` reference response: the record a `POST` created.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Created")]

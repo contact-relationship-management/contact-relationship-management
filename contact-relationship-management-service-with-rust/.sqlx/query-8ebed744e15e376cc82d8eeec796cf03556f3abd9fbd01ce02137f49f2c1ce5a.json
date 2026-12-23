@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, subject, reason, granted_at, expires_at, reviewed_at, reviewed_by, review_note FROM break_glass_grants ORDER BY id DESC LIMIT 200",
+  "query": "SELECT pid, subject, reason, granted_at, expires_at, reviewed_at, reviewed_by, review_note FROM break_glass_grants ORDER BY (reviewed_at IS NULL) DESC, id DESC LIMIT 200",
   "describe": {
     "columns": [
       {
@@ -106,5 +106,5 @@
       true
     ]
   },
-  "hash": "5555fb4bd1390dd4bf03a3d8bd5941094aca86bc002759271242a178c5c7992a"
+  "hash": "8ebed744e15e376cc82d8eeec796cf03556f3abd9fbd01ce02137f49f2c1ce5a"
 }

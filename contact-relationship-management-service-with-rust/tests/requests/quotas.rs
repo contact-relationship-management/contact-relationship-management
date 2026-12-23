@@ -839,3 +839,144 @@ async fn quota_amounts_are_also_exact_text_past_two_to_the_fifty_third() {
     })
     .await;
 }
+
+/// CRM-T427: a territory past the 500 a list holds is still set, and its revenue still counted.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_territory_past_the_listed_ones_is_set_and_keeps_its_revenue() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (pipeline, stages) = seed_pipeline!(&request).await;
+        sqlx::raw_sql(
+            "DELETE FROM territories; \
+             INSERT INTO territories (pid, name, set_by) \
+             SELECT gen_random_uuid(), 'A ' || n, 'person:test' FROM generate_series(1, 500) n",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let org = format!("organization:{}", uuid::Uuid::new_v4());
+        let account: Value = request
+            .post("/api/accounts")
+            .json(&json!({ "organization_ref": org, "display_name": "Acme" }))
+            .await
+            .json();
+        let deal: Value = request
+            .post("/api/deals")
+            .json(
+                &json!({ "name": "D", "pipeline_pid": pipeline, "amount_minor": 30_000,
+                           "currency": "GBP", "account_pid": account["pid"] }),
+            )
+            .await
+            .json();
+        request
+            .post(&format!(
+                "/api/deals/{}/stage",
+                deal["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "stage_pid": stages[2] }))
+            .await
+            .assert_status_ok();
+        let set = request
+            .put("/api/quotas/territories")
+            .json(&json!({ "name": "Zeta", "accounts": [org] }))
+            .await;
+        assert_eq!(set.status_code(), 200, "{}", set.text());
+        assert_eq!(set.json::<Value>()["accounts"], json!([org]));
+        let report: Value = request.get("/api/quotas/territory-attainment").await.json();
+        let zeta = report["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == "Zeta")
+            .cloned();
+        sqlx::raw_sql("DELETE FROM territories")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            zeta.expect("listed")["currencies"][0]["revenue_minor"],
+            30_000
+        );
+    })
+    .await;
+}
+
+/// CRM-T427: two overlapping quotas set at once for one seller and currency: one is set, the other
+/// refused, as when they come one after the other.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_overlapping_quotas_set_at_once_do_not_both_stand() {
+    request::<App, _, _>(|_request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let server = super::concurrent_server(&ctx).await;
+        let seller = a_user();
+        let set = |from: &'static str, to: &'static str| {
+            let put = server.put("/api/quotas").json(
+                &json!({ "owner_ref": seller, "period_from": from, "period_to": to,
+                               "currency": "GBP", "amount_minor": 1_000 }),
+            );
+            async { put.await.status_code().as_u16() }
+        };
+        let held = super::gate(&other, "quotas", "INSERT").await;
+        let (first, second, ()) = tokio::join!(
+            set("2026-01-01", "2026-03-31"),
+            set("2026-03-01", "2026-05-31"),
+            super::commit_once_n_blocked(&other, held, 2)
+        );
+        super::ungate(&other, "quotas").await;
+        let mut answers = [first, second];
+        answers.sort_unstable();
+        assert_eq!(answers, [200, 422]);
+    })
+    .await;
+}
+
+/// CRM-T427: two splits of one deal set at once leave one of them, never both added together.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_splits_of_a_deal_set_at_once_leave_one() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let (pipeline, _) = seed_pipeline!(&request).await;
+        let deal: Value = request
+            .post("/api/deals")
+            .json(
+                &json!({ "name": "D", "pipeline_pid": pipeline, "amount_minor": 30_000,
+                           "currency": "GBP" }),
+            )
+            .await
+            .json();
+        let deal = deal["pid"].as_str().unwrap().to_string();
+        let server = super::concurrent_server(&ctx).await;
+        let split = |owner: String| {
+            let put = server
+                .put(&format!("/api/quotas/splits/{deal}"))
+                .json(&json!({ "shares": [{ "owner_ref": owner, "share_bps": 10_000 }] }));
+            async { put.await.status_code().as_u16() }
+        };
+        let held = super::gate(&other, "deal_splits", "INSERT").await;
+        let (first, second, ()) = tokio::join!(
+            split(a_user()),
+            split(a_user()),
+            super::commit_once_n_blocked(&other, held, 2)
+        );
+        super::ungate(&other, "deal_splits").await;
+        assert_eq!((first, second), (200, 200));
+        let standing: Value = request
+            .get(&format!("/api/quotas/splits/{deal}"))
+            .await
+            .json();
+        assert_eq!(
+            standing["shares"].as_array().unwrap().len(),
+            1,
+            "{standing}"
+        );
+    })
+    .await;
+}

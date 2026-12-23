@@ -18,7 +18,7 @@ See also [tests/optimizations/index.md](tests/optimizations/index.md) for the no
   exits nurture and blocks the next send); the support journey
   (open → first response stamps → resolve; priority change
   re-derives; breach sweep emits once); Kanban reorder race
-  (`FOR UPDATE`, one winner); nurture scheduler idempotency (rerun
+  (column lock, both kept); nurture scheduler idempotency (rerun
   ⇒ no double-send); unknown-pid 404s (family lesson, pinned from
   day one).
 - **One integration-test binary** (CRM-T263): `tests/main.rs` declares every suite as a module

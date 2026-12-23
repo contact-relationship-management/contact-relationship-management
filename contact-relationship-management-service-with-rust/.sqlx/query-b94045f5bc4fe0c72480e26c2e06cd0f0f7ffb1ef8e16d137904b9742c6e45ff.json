@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_imports SET status = CASE WHEN status = 'running' THEN 'completed' ELSE status END, failed_count = $2, skipped_count = skipped_count + $3 WHERE pid = $1 RETURNING status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "record_imports",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b94045f5bc4fe0c72480e26c2e06cd0f0f7ffb1ef8e16d137904b9742c6e45ff"
+}

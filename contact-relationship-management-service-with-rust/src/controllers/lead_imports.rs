@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use axa::prelude::*;
 use contact_relationship_management_matcher::{Contact as MatchContact, Verdict};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::paging::Page;
@@ -465,7 +465,21 @@ async fn find_import(pool: &PgPool, pid: Uuid) -> Result<ImportRecord> {
     Ok(row.into())
 }
 
-/// `POST /api/lead-imports` — save the valid rows as leads, in batches.
+/// Whether the import has not been undone, holding it until the transaction ends: an undo waits for
+/// the batch being saved and then removes it too, and a batch that comes after an undo is not saved
+/// (CRM-T427).
+async fn still_running(conn: &mut PgConnection, import: Uuid) -> Result<bool> {
+    let status = sqlx::query_scalar!(
+        "SELECT status FROM lead_imports WHERE pid = $1 FOR UPDATE",
+        import,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(status == "running")
+}
+
+/// `POST /api/lead-imports` — save the valid rows as leads, in batches. An import undone while it runs
+/// stops there and answers with its record, `undone`.
 #[debug_handler]
 async fn commit(
     State(ctx): State<AppContext>,
@@ -510,8 +524,12 @@ async fn commit(
     )
     .execute(pool)
     .await?;
+    let mut created = 0_usize;
     for batch in to_save.chunks(rules::BATCH) {
         let mut txn = pool.begin().await?;
+        if !still_running(&mut txn, import).await? {
+            break;
+        }
         let mut made = Vec::with_capacity(batch.len());
         for row in batch {
             let (lead, _) = capture_lead(
@@ -537,22 +555,29 @@ async fn commit(
         .execute(&mut *txn)
         .await?;
         txn.commit().await?;
+        created = created.tally(made.len());
     }
     let mut txn = pool.begin().await?;
-    sqlx::query!(
-        "UPDATE lead_imports SET status = 'completed' WHERE pid = $1",
+    let completed = sqlx::query!(
+        "UPDATE lead_imports SET status = 'completed' WHERE pid = $1 AND status = 'running'",
         import,
     )
     .execute(&mut *txn)
-    .await?;
+    .await?
+    .rows_affected()
+        == 1;
     Audit::record_on(
         &mut txn,
         "lead_import",
         import,
-        "lead_import_committed",
+        if completed {
+            "lead_import_committed"
+        } else {
+            "lead_import_stopped"
+        },
         caller.actor(),
         Some(serde_json::json!({
-            "rows": table.rows.len(), "created": to_save.len(), "invalid": invalid,
+            "rows": table.rows.len(), "created": created, "invalid": invalid,
             "skipped": skipped, "source_note": payload.source_note.trim(),
             "obtained_on": payload.obtained_on,
         })),
