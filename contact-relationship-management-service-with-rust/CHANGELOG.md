@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-23
+
 ### Security
 
-- **High:** with Mailgun, a complaint or bounce that met a database failure or an outage of more than five minutes could be refused when Mailgun sent it again, so the address was not suppressed and the consent not withdrawn. Mailgun does not say whether it signs a retry again; if it does, nothing was lost. A callback is now used up only once its event is stored, and one up to nine hours old is accepted (CRM-T431). Affects 0.6.0 and earlier, only with Mailgun.
+- **High:** with Mailgun, a complaint or bounce that met a database failure or an outage of more than five minutes could be refused when Mailgun sent it again, so the address was not suppressed and the consent not withdrawn. Mailgun does not say whether it signs a retry again; if it does, nothing was lost. A callback is now used up only once its event is stored, and one up to nine hours old is accepted (CRM-T431). Affects 0.6.0 and earlier, only with Mailgun. [GHSA-pc73-wq9h-cm9p](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-pc73-wq9h-cm9p)
 
 ## [0.6.0] — 2026-12-23
 

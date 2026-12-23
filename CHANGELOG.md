@@ -11,6 +11,12 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-23
+
+### Security
+
+- **High:** with Mailgun, a complaint or bounce sent again after a failure could be refused, so the person could be mailed again. The [service changelog](contact-relationship-management-service-with-rust/CHANGELOG.md) describes it (CRM-T431). [GHSA-pc73-wq9h-cm9p](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-pc73-wq9h-cm9p)
+
 ## [0.6.0] — 2026-12-23
 
 ### Security
