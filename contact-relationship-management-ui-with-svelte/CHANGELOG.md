@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Low:** opening a sign-in link signed the browser in at once, so a mail scanner could use up the link, and someone could sign another person's browser in to an account of their own. The page now has a Sign in button (CRM-T424).
+- **Low:** opening a sign-in link signed the browser in at once, so a mail scanner could use up the link, and someone could sign another person's browser in to an account of their own. The page now has a Sign in button (CRM-T424). Affects 0.5.0 and earlier. [GHSA-5ggm-5qw2-7h2q](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-5ggm-5qw2-7h2q)
 
 ### Added
 
