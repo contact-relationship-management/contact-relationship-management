@@ -78,3 +78,41 @@ async fn a_name_the_table_would_refuse_is_refused_before_it_is_written() {
     })
     .await;
 }
+
+/// CRM-T427: a worker process and a task refuse a setting a server refuses. Neither builds the
+/// routes, where the only check was.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_worker_and_a_task_refuse_a_setting_a_server_refuses() {
+    use axa::queue::{Queue, QueueOptions};
+    use clap::Parser as _;
+    use contact_relationship_management::settings::{self, Settings};
+    const SETTING: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS";
+
+    let ctx = boot_test::<App>().await.unwrap().app_context;
+    let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+    let mut queue = Queue::connect(&uri, QueueOptions::default()).await.unwrap();
+    // SAFETY: `#[serial]` keeps every other test in this binary from reading the environment.
+    unsafe { std::env::set_var(SETTING, "junk") };
+    settings::install(Settings::from_env());
+    let worker = App::connect_workers(&ctx, &mut queue);
+    let task = App::run(axa::cli::Cli::parse_from([
+        "crm",
+        "--environment",
+        "test",
+        "task",
+        "restore_suppressions",
+    ]))
+    .await;
+    // SAFETY: as above.
+    unsafe { std::env::remove_var(SETTING) };
+    settings::install(Settings::from_env());
+    for (who, outcome) in [("the worker", worker), ("the task", task)] {
+        let why = outcome.expect_err(who).to_string();
+        assert!(
+            why.contains(SETTING) && !why.contains("junk"),
+            "{who}: {why}"
+        );
+    }
+}
