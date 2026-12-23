@@ -112,7 +112,8 @@ rate limiter counts the same client; nothing else of the original request is. Th
 stack (version check, abuse guard, sign-in, access policy, insight cache and audit, idempotency, problem rendering), so a
 tool call is refused, masked,
 rate-limited and audited exactly as the REST call it is. The endpoint adds only the protocol, an argument check against a
-closed schema, the `mcp_tool_called` audit row (written first), the data notice, and the cut at 200 KB.
+closed schema, the `mcp_tool_called` audit row (written first), the data notice, the next page's
+cursor read from the list's `Link` header, and the cut at 200 KB (a cut answer gives no cursor).
 
 Settings: `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES` (off) lists `add_activity`; `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_ALLOWED_ORIGINS` (none) lists browser origins. A new tool is
 one entry in `src/mcp/tools.rs`; a test fails if it names a route that is not documented, if a non-GET tool is neither a

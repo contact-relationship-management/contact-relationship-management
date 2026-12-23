@@ -712,6 +712,11 @@ see what it did.*
   values. Where sign-in is required, a caller with no valid token is answered HTTP `401`
   before discovery or any tool (a tool call still carries the `401` in its result), so the
   address lockout counts it.
+- **Long lists are read in pages (CRM-T427).** The tools for contacts, accounts, leads, deals,
+  tickets, activities and knowledge-base search take the `limit` and `cursor` of the list they stand
+  for. When there is more, the text ends with the next cursor; a `2026-07-28` result also has it in
+  `_meta` as `contact-relationship-management/nextCursor`. The older versions take only an object as
+  structured content, so for them a list is `{"items": […], "next_cursor": …}`, `null` on the last page.
 - **Read-only by default.** The tools are lookups: contacts, accounts, leads, deals,
   pipelines, forecast, tickets, activities, campaigns, segments (with the consent purpose to
   gate on), knowledge-base search, follow-ups, stale deals, a contact's consent states, and

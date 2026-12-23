@@ -471,3 +471,56 @@ async fn a_request_that_is_too_large_or_not_a_request_is_refused_and_a_legacy_cl
     })
     .await;
 }
+
+/// CRM-T427: a list tool takes a page size and hands on where the next page starts, and a client of an
+/// older protocol version, whose structured content must be an object, gets one.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_list_tool_pages_and_an_older_client_gets_an_object() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for name in ["Paged One", "Paged Two", "Paged Three"] {
+            let _ = seed_contact!(&request, name).await;
+        }
+        let first = tool!(request, "list_contacts", json!({ "limit": 2 }));
+        assert_eq!(first["result"]["isError"], false, "{first}");
+        let page = first["result"]["structuredContent"].as_array().unwrap();
+        assert_eq!(page.len(), 2, "{first}");
+        let cursor = first["result"]["_meta"]["contact-relationship-management/nextCursor"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let text = first["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(&cursor), "the model is told too: {text}");
+        let second = tool!(
+            request,
+            "list_contacts",
+            json!({ "limit": 2, "cursor": cursor })
+        );
+        let rest = second["result"]["structuredContent"].as_array().unwrap();
+        assert_eq!(rest.len(), 1, "{second}");
+        assert!(page.iter().all(|c| c["pid"] != rest[0]["pid"]), "{second}");
+        assert!(second["result"].get("_meta").is_none(), "{second}");
+        let refused = tool!(request, "list_contacts", json!({ "limit": 0 }));
+        assert_eq!(refused["result"]["isError"], true, "{refused}");
+
+        for version in ["2025-11-25", "2025-06-18"] {
+            let old = |arguments: Value| {
+                request
+                    .post("/mcp")
+                    .add_header("mcp-protocol-version", version)
+                    .json(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                   "params": { "name": "list_contacts", "arguments": arguments } }))
+            };
+            let page: Value = old(json!({ "limit": 2 })).await.json();
+            let structured = &page["result"]["structuredContent"];
+            assert_eq!(structured["items"].as_array().unwrap().len(), 2, "{page}");
+            let cursor = structured["next_cursor"].as_str().unwrap();
+            let last: Value = old(json!({ "limit": 2, "cursor": cursor })).await.json();
+            let structured = &last["result"]["structuredContent"];
+            assert_eq!(structured["items"].as_array().unwrap().len(), 1, "{last}");
+            assert!(structured["next_cursor"].is_null(), "{last}");
+        }
+    })
+    .await;
+}
