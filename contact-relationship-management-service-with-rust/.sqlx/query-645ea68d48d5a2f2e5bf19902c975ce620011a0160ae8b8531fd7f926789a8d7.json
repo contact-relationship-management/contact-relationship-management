@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE nurture_enrollments t SET deleted_at = r.deleted_at, status = CASE WHEN r.status = 'active' AND other.active THEN 'exited' ELSE r.status END, next_due_at = CASE WHEN r.status = 'active' AND other.active THEN NULL ELSE r.next_due_at END FROM jsonb_populate_record(NULL::nurture_enrollments, $1::jsonb) r, LATERAL (SELECT EXISTS (SELECT 1 FROM nurture_enrollments o WHERE o.contact_pid = $2 AND o.sequence_pid = r.sequence_pid AND o.pid <> r.pid AND o.status = 'active' AND o.deleted_at IS NULL) AS active) other WHERE t.pid = r.pid AND t.contact_pid = $2 RETURNING t.pid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nurture_enrollments",
+            "name": "pid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "645ea68d48d5a2f2e5bf19902c975ce620011a0160ae8b8531fd7f926789a8d7"
+}

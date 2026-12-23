@@ -108,11 +108,21 @@ impl ApiSender {
     /// [`SendError::Permanent`] when the provider rejects this message,
     /// [`SendError::Transient`] for an outage, a limit, or an account problem
     /// (a bad key or credit would fail every message, so those are retried
-    /// rather than counted against the contact).
+    /// rather than counted against the contact), and [`SendError::Unknown`]
+    /// when the connection was made and the answer was lost: the provider may
+    /// have taken the message (CRM-T426).
     pub async fn send(&self, message: &Message) -> Result<Option<String>, SendError> {
-        let transient = |e: reqwest::Error| SendError::Transient(e.without_url().to_string());
         let request = self.request(message)?;
-        let response = request.send().await.map_err(transient)?;
+        let response = request.send().await.map_err(|e| {
+            // Not connected, or never made into a request: nothing was sent.
+            let not_sent = e.is_connect() || e.is_builder();
+            let why = e.without_url().to_string();
+            if not_sent {
+                SendError::Transient(why)
+            } else {
+                SendError::Unknown(why)
+            }
+        })?;
         let status = response.status().as_u16();
         let error_type = response
             .headers()
@@ -120,7 +130,15 @@ impl ApiSender {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
-        let text = response.text().await.map_err(transient)?;
+        let text = match response.text().await {
+            Ok(text) => text,
+            // Accepted, and the rest of the answer was lost: whatever it said, the provider has it.
+            Err(e) if (200..300).contains(&status) => {
+                return Err(SendError::Unknown(e.without_url().to_string()));
+            }
+            // A refusal is known by its status alone.
+            Err(_) => String::new(),
+        };
         match self.kind {
             Kind::Brevo => interpret_brevo(status, &text).map(|()| None),
             Kind::Mailjet => interpret_mailjet(status, &text).map(|()| None),
@@ -362,6 +380,7 @@ pub fn configure(
         return Err("the mail API URL must be https in production".to_string());
     }
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
@@ -1196,8 +1215,23 @@ mod sent_tests {
         );
     }
 
+    /// A server on this machine that reads the start of one request, writes `answer` and closes.
+    async fn cut_off_after(answer: &'static str) -> std::net::SocketAddr {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut taken = [0_u8; 16_384];
+            assert!(stream.read(&mut taken).await.unwrap() > 0);
+            stream.write_all(answer.as_bytes()).await.unwrap();
+            stream.shutdown().await.unwrap();
+        });
+        address
+    }
+
     #[tokio::test]
-    async fn a_refusal_is_permanent_an_outage_is_transient_and_so_is_no_answer() {
+    async fn a_refusal_is_permanent_an_outage_transient_and_a_lost_answer_unknown() {
         let brevo = [("CONTACT_RELATIONSHIP_MANAGEMENT_BREVO_API_KEY", "k")];
         let (refused, _) = one(
             Kind::Brevo,
@@ -1224,6 +1258,23 @@ mod sent_tests {
             Err(SendError::Transient(why)) => assert!(!why.contains(&address.to_string()), "{why}"),
             other => panic!("{other:?}"),
         }
+        // The request read and no answer given, or an acceptance cut short: the provider may have
+        // the message (CRM-T426).
+        for answer in ["", "HTTP/1.1 201 Created\r\ncontent-length: 99\r\n\r\n{"] {
+            let address = cut_off_after(answer).await;
+            let lost = sender(Kind::Brevo, &format!("http://{address}/x"), &brevo)
+                .send(&message())
+                .await;
+            assert!(
+                matches!(lost, Err(SendError::Unknown(_))),
+                "{answer:?}: {lost:?}"
+            );
+        }
+        let address = cut_off_after("HTTP/1.1 503 No\r\ncontent-length: 99\r\n\r\n{").await;
+        let cut = sender(Kind::Brevo, &format!("http://{address}/x"), &brevo)
+            .send(&message())
+            .await;
+        assert!(matches!(cut, Err(SendError::Transient(_))), "{cut:?}");
         // An API URL that does not parse is refused before anything is sent, for a signed provider.
         let mut bad = sender(
             Kind::Ses,

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pid AS \"pid!\", name AS \"name!\" FROM ( SELECT pid, name FROM campaigns WHERE deleted_at IS NULL UNION ALL SELECT s.pid, q.name || ' (step ' || (s.position + 1) || ')' FROM nurture_steps s JOIN nurture_sequences q ON q.pid = s.sequence_pid WHERE s.deleted_at IS NULL AND q.deleted_at IS NULL ) senders WHERE pid IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6c92e1a8d3da54c754c9071f59ad3baf622a379c4c4db7f45aa304838d5a8204"
+}

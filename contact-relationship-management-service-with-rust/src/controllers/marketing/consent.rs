@@ -53,16 +53,22 @@ pub(super) async fn record_consent(
     problems.require_text("source", &payload.source);
     problems.token_opt("purpose", tokens::PURPOSES, payload.purpose.as_deref());
     problems.finish()?;
-    let pool = db::pool(&ctx);
-    let contact = find_contact(pool, pid).await?;
+    let mut txn = db::pool(&ctx).begin().await?;
+    // Locked, and followed through a merge committed meanwhile, as the public pages do it: a
+    // withdrawal reaches the contact that is left (CRM-T426). Anything but a withdrawal is for the
+    // contact named, so one merged away is `404`.
+    let contact = rows::live_or_merged_contact_for_update(&mut txn, pid)
+        .await?
+        .filter(|contact| contact.pid == pid || payload.action == "withdrawn")
+        .ok_or(Error::NotFound)?;
     crate::auth::authorize_record(
         &caller,
         authentication_verifier::Action::Write,
         &crate::auth::contact_resource_attrs(&contact),
     )
     .map_err(crate::controllers::record_rejection)?;
-    apply_consent(
-        pool,
+    apply_consent_in(
+        &mut txn,
         contact,
         payload
             .purpose
@@ -73,29 +79,14 @@ pub(super) async fn record_consent(
         caller.actor(),
     )
     .await?;
+    txn.commit().await?;
     format::empty_json()
 }
 
-/// Record one consent change in a single transaction: append the
-/// `ConsentEvent`, set the purpose's state, exit the enrolments of that purpose
-/// on a withdrawal, audit, and emit. Shared by the authenticated endpoint, the
-/// public unsubscribe link, the confirmation link and the preference page, so
-/// all leave the same evidence.
-pub(super) async fn apply_consent(
-    pool: &PgPool,
-    contact: contacts::Model,
-    purpose: &str,
-    action: &str,
-    source: &str,
-    actor: Option<&str>,
-) -> Result<()> {
-    let mut txn = pool.begin().await?;
-    apply_consent_in(&mut txn, contact, purpose, action, source, actor).await?;
-    txn.commit().await?;
-    Ok(())
-}
-
-/// The body of [`apply_consent`], inside the caller's transaction. `action` is the
+/// Record one consent change in the caller's transaction: append the `ConsentEvent`, set the
+/// purpose's state, end what a withdrawal ends, audit, and emit. Shared by the authenticated
+/// endpoint, the public unsubscribe link, the confirmation link and the preference page, so all
+/// leave the same evidence. `contact` is the row as locked by the caller. `action` is the
 /// new state: `granted`, `withdrawn` or `pending`.
 pub(crate) async fn apply_consent_in(
     txn: &mut PgConnection,
@@ -133,7 +124,8 @@ pub(crate) async fn apply_consent_in(
         crate::consents::set_other(&mut *txn, contact_pid, purpose, action, now).await?;
     }
     if action == "withdrawn" {
-        // Exit every active enrolment in a sequence sent under this purpose.
+        // Exit every active enrolment in a sequence sent under this purpose, and spend the
+        // confirmation links asked for before now.
         crate::consents::exit_enrolments(&mut *txn, contact_pid, purpose).await?;
     }
     let kind = format!("consent_{action}");
@@ -192,7 +184,8 @@ pub(super) async fn consent_purposes(
 #[schemars(rename = "ConsentRequested")]
 pub(crate) struct ConsentRequested {
     purpose: String,
-    /// Always `pending`: nothing is sent until the person confirms.
+    /// `pending`, or `withdrawn` when the person had withdrawn, which stays in force: nothing is sent
+    /// until the person confirms.
     state: &'static str,
     /// The page to put in the confirmation message. It changes nothing until its button
     /// is pressed.
@@ -212,7 +205,8 @@ fn unsubscriber() -> Result<std::sync::Arc<crate::unsubscribe::Unsubscriber>> {
 }
 
 /// `POST /api/contacts/{pid}/consent/request` — start a double opt-in: the purpose
-/// becomes `pending` (which never allows a send) and a confirmation link is made.
+/// becomes `pending` (which never allows a send) and a confirmation link is made. A withdrawn
+/// purpose stays `withdrawn` until the person confirms (CRM-T426).
 /// Sending the message that carries it is the caller's job (CRM-R29).
 #[debug_handler]
 pub(super) async fn request_consent(
@@ -226,21 +220,6 @@ pub(super) async fn request_consent(
     problems.require_text("source", &payload.source);
     problems.finish()?;
     let signer = unsubscriber()?;
-    let pool = db::pool(&ctx);
-    let contact = find_contact(pool, pid).await?;
-    crate::auth::authorize_record(
-        &caller,
-        authentication_verifier::Action::Write,
-        &crate::auth::contact_resource_attrs(&contact),
-    )
-    .map_err(crate::controllers::record_rejection)?;
-    let state = {
-        let mut conn = pool.acquire().await?;
-        crate::consents::state_of(&mut *conn, &contact, &payload.purpose).await?
-    };
-    if state == "granted" {
-        return Err(unprocessable("that purpose is already granted"));
-    }
     let index = tokens::PURPOSES
         .iter()
         .position(|p| *p == payload.purpose)
@@ -249,21 +228,58 @@ pub(super) async fn request_consent(
     let expires_at = crate::clock::now()
         .checked_add_days(CONFIRM_DAYS)
         .or_overflow("expires_at")?;
-    apply_consent(
-        pool,
-        contact,
-        &payload.purpose,
-        "pending",
-        &payload.source,
-        caller.actor(),
+    // The contact is locked, so a merge or a withdrawal is before all of this or after it, and the
+    // link is made with the change (CRM-T426).
+    let mut txn = db::pool(&ctx).begin().await?;
+    let contact = rows::contact_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
+    let state = crate::consents::state_of(&mut *txn, &contact, &payload.purpose).await?;
+    if state == "granted" {
+        return Err(unprocessable("that purpose is already granted"));
+    }
+    let state = if state == "withdrawn" {
+        // Only asked: the withdrawal stays in force until the person confirms, so no consent event.
+        Audit::record_on(
+            &mut txn,
+            "contact",
+            pid,
+            "consent_confirmation_requested",
+            caller.actor(),
+            Some(serde_json::json!({ "source": payload.source, "purpose": payload.purpose })),
+        )
+        .await?;
+        "withdrawn"
+    } else {
+        apply_consent_in(
+            &mut txn,
+            contact,
+            &payload.purpose,
+            "pending",
+            &payload.source,
+            caller.actor(),
+        )
+        .await?;
+        "pending"
+    };
+    let token = crate::link_tokens::issue(
+        &mut *txn,
+        crate::link_tokens::CONFIRM,
+        pid,
+        index,
+        expires_at,
     )
     .await?;
-    let token =
-        crate::link_tokens::issue(pool, crate::link_tokens::CONFIRM, pid, index, expires_at)
-            .await?;
+    txn.commit().await?;
     format::json(ConsentRequested {
         purpose: payload.purpose,
-        state: "pending",
+        state,
         confirm_url: signer.link("confirm", &token),
         expires_at,
     })

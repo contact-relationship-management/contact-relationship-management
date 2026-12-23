@@ -3,8 +3,8 @@
 //! The form is configured (`CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS`), the caller's `Origin` must be on its list, and
 //! each form is rate limited per client and in all. The address goes to the person service
 //! (the CRM stores none); the CRM keeps a contact for the returned person, a `source=web`
-//! lead, and the consent purpose as `pending` until the visitor confirms by the link in the
-//! one mail sent. A nurture sequence the form names is started on that confirmation, not
+//! lead, and the consent purpose as `pending` (or `withdrawn`, if it was) until the visitor
+//! confirms by the link in the one mail sent. A nurture sequence the form names is started on that confirmation, not
 //! before. Every accepted or ignored submission gets the same answer.
 
 use std::net::IpAddr;
@@ -299,7 +299,9 @@ async fn accept(
     let contact = find_or_create_contact(&mut txn, &person_ref, name, &actor).await?;
     let lead_pid = find_or_create_lead(&mut txn, &contact, name, email, &actor).await?;
     let state = crate::consents::state_of(&mut *txn, &contact, &form.purpose).await?;
-    if state != "pending" && state != "granted" {
+    // A withdrawal stays in force until the person confirms: anyone can type this address, so the
+    // form only asks (CRM-T426).
+    if !matches!(state.as_str(), "pending" | "granted" | "withdrawn") {
         apply_consent_in(
             &mut txn,
             contact.clone(),
@@ -469,7 +471,8 @@ async fn clear_sent_mark(pool: &PgPool, submission: Uuid) {
 /// Send the confirmation to the address in the request, in `text`'s language, with a link that
 /// opens the confirmation page in the same language (`?lang=`; CRM-T180). It is not marketing
 /// and carries no unsubscribe link, nor the name on the form: whoever filled it in may not be the
-/// person at that address (CRM-R31). Returns whether it went out; a failure is logged and not shown.
+/// person at that address (CRM-R31). Returns whether it went out, or may have; a failure is logged
+/// and not shown.
 async fn send_confirmation(
     pool: &PgPool,
     form: &WebForm,
@@ -527,6 +530,11 @@ async fn send_confirmation(
     };
     match sender.send(&message).await {
         Ok(_) => true,
+        // It may have gone, so it counts: a second within the hour could be a second copy.
+        Err(error @ mail::SendError::Unknown(_)) => {
+            tracing::warn!(form = %form.slug, error = %error.describe(), "web form: confirmation may not have been sent");
+            true
+        }
         Err(error) => {
             tracing::warn!(form = %form.slug, error = %error.describe(), "web form: confirmation not sent");
             false

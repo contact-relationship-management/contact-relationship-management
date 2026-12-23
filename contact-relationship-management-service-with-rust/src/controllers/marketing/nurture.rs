@@ -51,6 +51,9 @@ pub(crate) struct EnrollPayload {
     contact_pid: Uuid,
 }
 
+/// The longest delay a step may have, in hours: a year of 365 days (CRM-T426).
+const MAX_DELAY_HOURS: i32 = 8_760;
+
 /// `POST /api/nurture-sequences` — create with ordered steps.
 #[debug_handler]
 pub(super) async fn create_sequence(
@@ -73,6 +76,11 @@ pub(super) async fn create_sequence(
         }
         if step.delay_hours < 0_i32 {
             problems.push("delay_hours must be non-negative".to_string());
+        }
+        if step.delay_hours > MAX_DELAY_HOURS {
+            problems.push(format!(
+                "delay_hours must be at most {MAX_DELAY_HOURS} (a year)"
+            ));
         }
         if let Some(subject) = &step.subject
             && (subject.contains(['\r', '\n']) || subject.len() > 998)
@@ -163,6 +171,13 @@ pub(super) async fn enroll(
     let contact = rows::contact(pool, payload.contact_pid)
         .await?
         .ok_or(Error::NotFound)?;
+    // Before the consent answer, which would say what the contact consented to (CRM-T426).
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(crate::controllers::record_rejection)?;
     let mut txn = pool.begin().await?;
     if crate::consents::state_of(&mut *txn, &contact, &sequence.purpose).await? != "granted" {
         return Err(unprocessable(&format!(
@@ -170,23 +185,39 @@ pub(super) async fn enroll(
             sequence.purpose
         )));
     }
-    let pid = enrol_in(&mut txn, &sequence, contact.pid, caller.actor())
-        .await?
-        .ok_or_else(|| unprocessable("sequence has no steps"))?;
+    let pid = match enrol_in(&mut txn, &sequence, contact.pid, caller.actor()).await? {
+        Enrolled::Made(pid) => pid,
+        Enrolled::NoSteps => return Err(unprocessable("sequence has no steps")),
+        Enrolled::AlreadyActive => {
+            return Err(unprocessable(
+                "contact is already enrolled in this sequence",
+            ));
+        }
+    };
     txn.commit().await?;
     format::json(PidRef {
         pid: pid.to_string(),
     })
 }
 
+/// What [`enrol_in`] did.
+pub(crate) enum Enrolled {
+    /// A new enrolment, by its pid.
+    Made(Uuid),
+    /// Nothing: the sequence has no steps.
+    NoSteps,
+    /// Nothing: the contact is in the sequence already (CRM-T426).
+    AlreadyActive,
+}
+
 /// Start `contact` on `sequence`, due after its first step's delay, inside the caller's
-/// transaction. The caller has checked consent. `None` when the sequence has no steps.
+/// transaction, unless they are in it already. The caller has checked consent.
 pub(crate) async fn enrol_in(
     txn: &mut PgConnection,
     sequence: &nurture_sequences::Model,
     contact: Uuid,
     actor: Option<&str>,
-) -> Result<Option<Uuid>> {
+) -> Result<Enrolled> {
     // The contact must be live, and stays so until the enrolment is saved: an erasure under way
     // waits for it, then sees it active and is refused (CRM-T409).
     if !rows::hold_live_contact(&mut *txn, contact).await? {
@@ -197,7 +228,7 @@ pub(crate) async fn enrol_in(
         .into_iter()
         .next()
     else {
-        return Ok(None);
+        return Ok(Enrolled::NoSteps);
     };
     let due = crate::clock::now()
         .checked_add(jiff::SignedDuration::from_hours(i64::from(
@@ -205,9 +236,11 @@ pub(crate) async fn enrol_in(
         )))
         .or_overflow("due")?;
     let pid = Uuid::new_v4();
-    sqlx::query!(
+    let made = sqlx::query!(
         "INSERT INTO nurture_enrollments (pid, sequence_pid, contact_pid, current_step, \
-         next_due_at, status) VALUES ($1, $2, $3, 0, $4, 'active')",
+         next_due_at, status) VALUES ($1, $2, $3, 0, $4, 'active') \
+         ON CONFLICT (sequence_pid, contact_pid) WHERE status = 'active' AND deleted_at IS NULL \
+         DO NOTHING",
         pid,
         sequence.pid,
         contact,
@@ -215,14 +248,17 @@ pub(crate) async fn enrol_in(
     )
     .execute(&mut *txn)
     .await?;
+    if made.rows_affected() == 0 {
+        return Ok(Enrolled::AlreadyActive);
+    }
     Audit::record_on(txn, "nurture_enrollment", pid, "created", actor, None).await?;
-    Ok(Some(pid))
+    Ok(Enrolled::Made(pid))
 }
 
 /// What Phase 1 (claim inside a short transaction) produced for a real nurture-step send.
 enum PreparedSend {
-    /// Already recorded as sent on an earlier attempt before the enrolment advanced.
-    AlreadySent(String),
+    /// This contact was sent this step before (an earlier enrolment in the sequence).
+    AlreadySent,
     /// Claimed for delivery; ready to execute network I/O after the transaction commits.
     Ready(Claim),
     /// An earlier attempt may or may not have reached the provider: not sent again.
@@ -245,6 +281,8 @@ enum DispatchedSend {
         permanent: bool,
         detail: String,
     },
+    /// The provider's answer was lost, so the message may have gone (CRM-T426).
+    Unknown(String),
 }
 
 /// Whether a delivery row may be claimed.
@@ -294,9 +332,9 @@ async fn prepare_step_send(
     step: &nurture_steps::Model,
     basis: &serde_json::Value,
 ) -> Result<PreparedSend> {
-    let (row_id, state, message_id) = deliveries::row_for(txn, step.pid, contact.pid).await?;
-    if let (true, Some(id)) = (state == "sent", message_id) {
-        return Ok(PreparedSend::AlreadySent(id));
+    let (row_id, state, _) = deliveries::row_for(txn, step.pid, contact.pid).await?;
+    if state == "sent" {
+        return Ok(PreparedSend::AlreadySent);
     }
     // Judged before this transaction touches the row: any update renews its lease (CRM-T366).
     match claim_state(txn, row_id).await? {
@@ -373,14 +411,14 @@ async fn prepare_step_send(
 
 /// Settle eligibility at the hand-off (CRM-T365). The address lookup can take seconds with no lock
 /// held, and in that time consent can be withdrawn, the mailbox suppressed, or the enrolment or
-/// contact ended. Returns the contact as it stands when the step may still go; otherwise settles the
-/// claimed delivery and says what the sweep did. What changes after this commits, while the provider
+/// contact ended. Returns the contact as it stands when the step may still go, the hand-off of
+/// `message_id` recorded; otherwise settles the claimed delivery and says what the sweep did. What changes after this commits, while the provider
 /// is being called, is not caught.
 async fn recheck_at_hand_off(
     pool: &sqlx::PgPool,
     row: &nurture_enrollments::Model,
-    row_id: i32,
-    attempt: i32,
+    (row_id, attempt): (i32, i32),
+    message_id: &str,
     now: DateTimeWithTimeZone,
 ) -> Result<std::result::Result<contacts::Model, Step>> {
     let mut txn = pool.begin().await?;
@@ -401,16 +439,18 @@ async fn recheck_at_hand_off(
                 match send_gate(&mut txn, &contact, current.sequence_pid, now).await? {
                     Gate::Go(_) => {
                         // From here a stopped process leaves the outcome unknown.
-                        deliveries::settle(
-                            &mut *txn,
-                            row_id,
-                            "sending",
-                            None,
-                            Some(deliveries::HANDED_OFF),
-                        )
-                        .await?;
+                        let claim = deliveries::Claimed {
+                            id: row_id,
+                            contact_pid: contact.pid,
+                            attempt,
+                        };
+                        let held = deliveries::hold(&mut *txn, &claim, message_id).await?;
                         txn.commit().await?;
-                        return Ok(Ok(contact));
+                        return Ok(if held {
+                            Ok(contact)
+                        } else {
+                            Err(Step::Skipped)
+                        });
                     }
                     Gate::Hold => ("pending", "held before the hand-off", Step::Held),
                     Gate::Exit => {
@@ -443,6 +483,7 @@ async fn dispatch_step_send(
     subject: String,
     text: String,
     unsubscribe_url: Option<String>,
+    message_id: String,
 ) -> DispatchedSend {
     let message = mail::Message {
         to: address,
@@ -450,13 +491,14 @@ async fn dispatch_step_send(
         subject,
         text,
         unsubscribe_url,
-        message_id: sender.new_message_id(),
+        message_id,
     };
     match sender.send(&message).await {
         Ok(provider_id) => DispatchedSend::Sent {
             message_id: message.message_id,
             provider_id,
         },
+        Err(mail::SendError::Unknown(why)) => DispatchedSend::Unknown(why),
         Err(error) => DispatchedSend::Failed {
             permanent: matches!(error, mail::SendError::Permanent(_)),
             detail: error.describe(),
@@ -514,6 +556,21 @@ async fn move_to_next_step(
     .execute(&mut *txn)
     .await?;
     Ok(finished)
+}
+
+/// Pass over the current step with no touch, event or count, because no message went for it now.
+async fn pass_over(
+    txn: &mut PgConnection,
+    row: &nurture_enrollments::Model,
+    steps: &[nurture_steps::Model],
+    now: DateTimeWithTimeZone,
+) -> Result<Step> {
+    let finished = move_to_next_step(txn, row, steps, now).await?;
+    Ok(if finished {
+        Step::Completed
+    } else {
+        Step::Skipped
+    })
 }
 
 /// The touch activity for a nurture step that went out. `summary` is sealed: binding
@@ -588,7 +645,8 @@ pub(super) fn advance_enrollment(
 pub(crate) struct NurtureSweep {
     sent: u64,
     completed: u64,
-    /// Steps the mail sender could not send this time; they are tried again on a later sweep.
+    /// Steps that did not go this time, because the mail sender could not send them, the contact is
+    /// paused, or the enrolment could not be advanced; they are tried again on a later sweep.
     held: u64,
 }
 
@@ -667,7 +725,16 @@ pub(super) async fn advance_nurture(
     let mut completed = 0_u64;
     let mut held = 0_u64;
     for enrollment in due {
-        match advance_one(pool, &sender, &caller, enrollment, now).await? {
+        // One enrolment that cannot be advanced does not stop the others (CRM-T426): what it had
+        // under way is rolled back, and a later sweep tries it again.
+        let step = match advance_one(pool, &sender, &caller, enrollment, now).await {
+            Ok(step) => step,
+            Err(error) => {
+                tracing::error!(enrolment = %enrollment, %error, "nurture enrolment not advanced");
+                Step::Held
+            }
+        };
+        match step {
             Step::Sent { finished } => {
                 sent = sent.tally(1);
                 completed = completed.tally(u64::from(finished));
@@ -775,7 +842,8 @@ async fn lock_active_enrollment(
     .await?)
 }
 
-/// Record a simulated (non-network) nurture delivery and return its message id.
+/// Record a simulated (non-network) nurture delivery and return its message id; `None` when the
+/// contact was sent this step before.
 async fn record_simulated_delivery(
     txn: &mut PgConnection,
     sender: &mail::Sender,
@@ -783,9 +851,9 @@ async fn record_simulated_delivery(
     contact_pid: Uuid,
     basis: &serde_json::Value,
 ) -> Result<Option<String>> {
-    let (row_id, state, message_id) = deliveries::row_for(txn, step_pid, contact_pid).await?;
+    let (row_id, state, _) = deliveries::row_for(txn, step_pid, contact_pid).await?;
     if state == "sent" {
-        return Ok(message_id);
+        return Ok(None);
     }
     let id = sender.new_message_id();
     deliveries::note_basis(&mut *txn, row_id, basis).await?;
@@ -851,6 +919,19 @@ async fn settle_dispatched_step(
                 Ok(Step::Held)
             }
         }
+        DispatchedSend::Unknown(why) => {
+            // As for a claim abandoned at the hand-off (CRM-T366): not sent again, and no touch.
+            let why = format!("permanent: outcome unknown: {why}");
+            deliveries::settle(&mut *txn, row_id, "failed", None, Some(&why)).await?;
+            let current = lock_active_enrollment(&mut txn, row.pid).await?;
+            let step = match current.filter(|r| r.current_step == row.current_step) {
+                Some(current) => pass_over(&mut txn, &current, steps, now).await?,
+                None => Step::Skipped,
+            };
+            txn.commit().await?;
+            tracing::warn!(enrolment = %row.pid, "nurture step outcome unknown; not sent again");
+            Ok(step)
+        }
         DispatchedSend::Sent {
             message_id,
             provider_id,
@@ -901,10 +982,20 @@ async fn send_claimed(
     claim: Claim,
     now: DateTimeWithTimeZone,
 ) -> Result<std::result::Result<DispatchedSend, Step>> {
-    let Some(address) = clients::email_address(&contact.person_ref).await else {
-        return Ok(Ok(DispatchedSend::NoAddress));
+    let address = match clients::look_up_address(&contact.person_ref).await {
+        Ok(Some(address)) => address,
+        Ok(None) => return Ok(Ok(DispatchedSend::NoAddress)),
+        // No answer is not "no address": it is tried again (CRM-T426).
+        Err(why) => {
+            return Ok(Ok(DispatchedSend::Failed {
+                permanent: false,
+                detail: format!("transient: address lookup: {why}"),
+            }));
+        }
     };
-    let current = match recheck_at_hand_off(pool, row, claim.row_id, claim.attempt, now).await? {
+    let message_id = sender.new_message_id();
+    let ids = (claim.row_id, claim.attempt);
+    let current = match recheck_at_hand_off(pool, row, ids, &message_id, now).await? {
         Ok(current) => current,
         Err(step) => return Ok(Err(step)),
     };
@@ -915,6 +1006,7 @@ async fn send_claimed(
         claim.subject,
         claim.text,
         claim.unsubscribe_url,
+        message_id,
     )
     .await))
 }
@@ -955,9 +1047,11 @@ async fn advance_one(
         return Ok(Step::Skipped); // another sweep advanced it already
     }
     // Send-time consent re-check (CRM-D6).
-    let contact = rows::contact(&mut *txn, row.contact_pid)
-        .await?
-        .ok_or(Error::NotFound)?;
+    let Some(contact) = rows::contact(&mut *txn, row.contact_pid).await? else {
+        exit_enrollment(&row, &mut txn).await?;
+        txn.commit().await?;
+        return Ok(Step::Skipped);
+    };
     let basis = match send_gate(&mut txn, &contact, row.sequence_pid, now).await? {
         Gate::Go(basis) => basis,
         Gate::Hold => {
@@ -979,7 +1073,7 @@ async fn advance_one(
     // The real sender claims the row, commits before network I/O, sends, and settles in Phase 3.
     let message_id = if sender.needs_address() {
         match prepare_step_send(&mut txn, &contact, &step, &basis).await? {
-            PreparedSend::AlreadySent(id) => Some(id),
+            PreparedSend::AlreadySent => None,
             PreparedSend::Ready(claim) => {
                 txn.commit().await?;
                 let ids = (claim.row_id, claim.attempt);
@@ -1002,10 +1096,10 @@ async fn advance_one(
                 .await;
             }
             PreparedSend::Unknown => {
-                move_to_next_step(&mut txn, &row, &steps, now).await?;
+                let passed = pass_over(&mut txn, &row, &steps, now).await?;
                 txn.commit().await?;
                 tracing::warn!(enrolment = %row.pid, "nurture step outcome unknown; not sent again");
-                return Ok(Step::Skipped);
+                return Ok(passed);
             }
             PreparedSend::Retry(why) => {
                 txn.commit().await?;
@@ -1021,6 +1115,12 @@ async fn advance_one(
     } else {
         record_simulated_delivery(&mut txn, sender, step.pid, contact.pid, &basis).await?
     };
+    if message_id.is_none() {
+        // Sent before: nothing goes now, so no second touch, event or count (CRM-T426).
+        let passed = pass_over(&mut txn, &row, &steps, now).await?;
+        txn.commit().await?;
+        return Ok(passed);
+    }
     let finished = finish_sent_step(
         &mut txn,
         &row,

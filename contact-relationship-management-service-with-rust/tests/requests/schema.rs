@@ -221,3 +221,94 @@ async fn a_database_with_part_of_the_history_is_refused() {
     pool.close().await;
     behind.drop_now().await;
 }
+
+/// CRM-T426: the migrations that end what the older rules allowed: a confirmation link made before a
+/// withdrawal is spent, and of a contact's active enrolments in one sequence the furthest along
+/// stays and the others are kept as `exited`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn older_links_and_duplicate_enrolments_are_ended_and_kept() {
+    const RULES: i64 = 20_261_222_042_600;
+    let scratch = Scratch::new().await;
+    let pool = scratch.pool().await;
+    let mut before = sqlx::migrate::Migrator {
+        migrations: schema::MIGRATOR
+            .iter()
+            .filter(|m| m.version < RULES)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into(),
+        ..sqlx::migrate::Migrator::DEFAULT
+    };
+    before.set_ignore_missing(true);
+    before.run(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+           marketing_consent) VALUES \
+           ('00000000-0000-4000-8000-000000000001', 'person:1', 'A', 'active', 'email', 'withdrawn'), \
+           ('00000000-0000-4000-8000-000000000002', 'person:2', 'B', 'active', 'email', 'pending'); \
+         INSERT INTO consent_events (pid, contact_pid, action, source, purpose, occurred_at) VALUES \
+           (gen_random_uuid(), '00000000-0000-4000-8000-000000000002', 'withdrawn', 's', 'events', now()); \
+         INSERT INTO link_tokens (token_hash, kind, contact_pid, detail, expires_at, created_at) VALUES \
+           (repeat('a', 64), 'confirm', '00000000-0000-4000-8000-000000000001', 0, now(), now()), \
+           (repeat('b', 64), 'preferences', '00000000-0000-4000-8000-000000000001', 0, now(), now()), \
+           (repeat('c', 64), 'confirm', '00000000-0000-4000-8000-000000000002', 0, now(), now()), \
+           (repeat('d', 64), 'confirm', '00000000-0000-4000-8000-000000000002', 2, now(), \
+             now() - interval '1 hour'), \
+           (repeat('e', 64), 'confirm', '00000000-0000-4000-8000-000000000002', 2, now(), \
+             now() + interval '1 hour'); \
+         INSERT INTO nurture_enrollments (pid, sequence_pid, contact_pid, current_step, next_due_at, \
+           status, deleted_at) \
+         SELECT gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', c::uuid, step, now(), \
+           status, CASE WHEN gone THEN now() END \
+         FROM (VALUES \
+           ('00000000-0000-4000-8000-000000000001', 0, 'active', false), \
+           ('00000000-0000-4000-8000-000000000001', 2, 'active', false), \
+           ('00000000-0000-4000-8000-000000000001', 2, 'active', false), \
+           ('00000000-0000-4000-8000-000000000001', 3, 'completed', false), \
+           ('00000000-0000-4000-8000-000000000001', 4, 'active', true), \
+           ('00000000-0000-4000-8000-000000000002', 0, 'active', false)) v (c, step, status, gone)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    schema::MIGRATOR.run(&pool).await.unwrap();
+    let live: Vec<String> = sqlx::query_scalar(
+        "SELECT left(token_hash, 1) FROM link_tokens WHERE used_at IS NULL ORDER BY token_hash",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live, ["b", "c", "e"]);
+    let rows: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT status, next_due_at IS NOT NULL FROM nurture_enrollments ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let rows: Vec<(&str, bool)> = rows.iter().map(|(s, due)| (s.as_str(), *due)).collect();
+    assert_eq!(
+        rows,
+        [
+            ("exited", false),
+            ("active", true),
+            ("exited", false),
+            ("completed", true),
+            ("active", true),
+            ("active", true),
+        ]
+    );
+    let ended_together: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM nurture_enrollments \
+         WHERE status = 'exited' AND updated_at > created_at \
+         AND updated_at = (SELECT max(updated_at) FROM nurture_enrollments)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ended_together, 2);
+    pool.close().await;
+    scratch.drop_now().await;
+}

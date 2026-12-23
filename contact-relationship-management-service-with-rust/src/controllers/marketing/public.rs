@@ -569,9 +569,9 @@ pub(super) async fn confirm_page_get(
     )
 }
 
-/// `POST /confirm/{token}` — move `pending` to `granted`. Only a `pending` purpose can be
-/// confirmed: if the person withdrew since, the link no longer grants anything. Idempotent
-/// once granted.
+/// `POST /confirm/{token}` — move `pending`, or a `withdrawn` the person was asked about since, to
+/// `granted`. If the person withdrew after the link was made, the withdrawal spent the link and it
+/// grants nothing. Idempotent once granted.
 #[debug_handler]
 pub(super) async fn confirm_post(
     State(ctx): State<AppContext>,
@@ -586,10 +586,22 @@ pub(super) async fn confirm_post(
     };
     let path = safe_token_path("confirm", &token);
     // The token is spent in the same transaction as the confirmation, so a failure leaves it
-    // usable and a second request, even a simultaneous one, finds it spent (CRM-R79).
+    // usable and a second request, even a simultaneous one, finds it spent (CRM-R79). The contact
+    // is locked first, as a withdrawal locks it before it spends the outstanding links, so the two
+    // never wait on each other and the link is judged after the withdrawal (CRM-T426).
     let mut purpose = "";
     let outcome: Result<Option<bool>> = async {
         let mut txn = db::pool(&ctx).begin().await?;
+        let Some(target) =
+            crate::link_tokens::peek(&mut *txn, crate::link_tokens::CONFIRM, &token).await?
+        else {
+            return Ok(None);
+        };
+        let Some(contact) =
+            rows::live_or_merged_contact_for_update(&mut txn, target.contact).await?
+        else {
+            return Ok(None);
+        };
         let Some(spent) =
             crate::link_tokens::consume(&mut *txn, crate::link_tokens::CONFIRM, &token).await?
         else {
@@ -599,11 +611,6 @@ pub(super) async fn confirm_post(
             return Ok(None);
         };
         purpose = named;
-        let Some(contact) =
-            rows::live_or_merged_contact_for_update(&mut txn, spent.contact).await?
-        else {
-            return Ok(None);
-        };
         let contact_pid = contact.pid;
         let state = crate::consents::state_of(&mut *txn, &contact, purpose).await?;
         let result = match state.as_str() {
@@ -613,7 +620,9 @@ pub(super) async fn confirm_post(
                 crate::middleware::write_audit::nothing_changed();
                 Some(true)
             }
-            "pending" => {
+            // Asked of a contact since merged into one that has withdrawn: no confirmation of theirs.
+            "withdrawn" if spent.contact != contact_pid => None,
+            "pending" | "withdrawn" => {
                 apply_consent_in(&mut txn, contact, purpose, "granted", "double_opt_in", None)
                     .await?;
                 // A web form may have asked for a nurture sequence to start on confirmation (CRM-R31).

@@ -201,12 +201,19 @@ async fn restore_dropped(
     };
     let mut enrolments = 0;
     for row in rows("nurture_enrollments") {
-        // The row as the merge dropped it, deleted or not: its own `deleted_at` is put back.
+        // The row as the merge dropped it, deleted or not: its own `deleted_at` is put back. One
+        // from before a contact could be in a sequence only once (CRM-T426) comes back as exited
+        // when another of theirs is active.
         enrolments = enrolments.tally(
             sqlx::query_scalar!(
-                "UPDATE nurture_enrollments t SET deleted_at = r.deleted_at, status = r.status, \
-             next_due_at = r.next_due_at \
-             FROM jsonb_populate_record(NULL::nurture_enrollments, $1::jsonb) r \
+                "UPDATE nurture_enrollments t SET deleted_at = r.deleted_at, \
+             status = CASE WHEN r.status = 'active' AND other.active THEN 'exited' ELSE r.status END, \
+             next_due_at = CASE WHEN r.status = 'active' AND other.active THEN NULL \
+               ELSE r.next_due_at END \
+             FROM jsonb_populate_record(NULL::nurture_enrollments, $1::jsonb) r, \
+               LATERAL (SELECT EXISTS (SELECT 1 FROM nurture_enrollments o \
+                 WHERE o.contact_pid = $2 AND o.sequence_pid = r.sequence_pid AND o.pid <> r.pid \
+                 AND o.status = 'active' AND o.deleted_at IS NULL) AS active) other \
              WHERE t.pid = r.pid AND t.contact_pid = $2 RETURNING t.pid",
                 row,
                 ledger.merged_pid,

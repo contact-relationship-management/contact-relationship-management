@@ -158,6 +158,12 @@ async fn a_display_name_is_looked_up_once_and_kept_and_a_failed_lookup_is_none()
     let (url, _) = answering(200, r#"{"other":"x"}"#).await;
     env.set(PERSON, &url);
     assert_eq!(display_name(&grace).await, None, "no name field, no name");
+    // An error answer's `title` is the error's name, not the person's (CRM-T426).
+    for status in [404, 500] {
+        let (url, _) = answering(status, r#"{"title":"Not Found","status":404}"#).await;
+        env.set(PERSON, &url);
+        assert_eq!(display_name(&grace).await, None, "{status}");
+    }
 }
 
 #[tokio::test]

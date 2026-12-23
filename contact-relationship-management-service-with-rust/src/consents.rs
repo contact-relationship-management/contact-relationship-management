@@ -130,16 +130,45 @@ pub async fn set_other<'e>(
     .map(|_| ())
 }
 
-/// Exit the contact's active nurture enrolments in sequences sent under `purpose`.
+/// Whether the last thing the person decided about `purpose` on `channel` was to withdraw it: the
+/// newest `granted` or `withdrawn` event is a withdrawal. A `pending` recorded after it is only a
+/// question, so the withdrawal is still in force (CRM-T426).
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn exit_enrolments<'e>(
+pub async fn withdrawal_in_force<'e>(
     db: impl PgExecutor<'e>,
     contact: Uuid,
     purpose: &str,
+    channel: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT action = 'withdrawn' AS \"withdrawn!\" FROM consent_events \
+         WHERE contact_pid = $1 AND purpose = $2 AND channel = $3 \
+         AND action IN ('granted', 'withdrawn') ORDER BY occurred_at DESC, id DESC LIMIT 1",
+        contact,
+        purpose,
+        channel,
+    )
+    .fetch_optional(db)
+    .await?
+    .unwrap_or(false))
+}
+
+/// End what a withdrawal of `purpose` ends: the contact's active nurture enrolments in sequences
+/// sent under it, and the confirmation links asked for before it (CRM-T426). Returns how many
+/// enrolments were exited.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn exit_enrolments(
+    db: &mut PgConnection,
+    contact: Uuid,
+    purpose: &str,
 ) -> Result<u64, sqlx::Error> {
+    crate::link_tokens::void_confirmations(&mut *db, contact, purpose).await?;
     // A deleted sequence's enrolments are exited too, as before: the withdrawal covers them.
     sqlx::query!(
         "UPDATE nurture_enrollments SET status = 'exited', next_due_at = NULL \
@@ -149,7 +178,7 @@ pub async fn exit_enrolments<'e>(
         contact,
         purpose,
     )
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map(|r| r.rows_affected())
 }

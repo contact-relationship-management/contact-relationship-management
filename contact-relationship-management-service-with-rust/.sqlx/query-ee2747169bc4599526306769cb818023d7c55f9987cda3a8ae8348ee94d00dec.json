@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE held(pid) AS ( SELECT contact_pid FROM contact_employments UNION SELECT c.merged_into_pid FROM held JOIN contacts c ON c.pid = held.pid WHERE c.merged_into_pid IS NOT NULL /* deleted_at set: a merged contact */ ) SELECT pid AS \"pid!\" FROM held WHERE pid = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ee2747169bc4599526306769cb818023d7c55f9987cda3a8ae8348ee94d00dec"
+}

@@ -917,3 +917,108 @@ async fn every_public_page_refuses_a_malformed_language_header() {
     })
     .await;
 }
+
+/// CRM-T426: asking someone who withdrew to confirm changes nothing until they do. A link made before the
+/// withdrawal stays dead afterwards, however the withdrawal came about.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn asking_again_leaves_a_withdrawal_in_force_until_the_person_confirms() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (_recorder, _restore) = recording();
+        let pid = seed_contact!(&request, "Second Thoughts").await;
+        let early = request_consent!(request, pid, "events");
+        let early = path_of(early["confirm_url"].as_str().unwrap());
+        set_consent!(request, pid, "events", "withdrawn");
+
+        let asked = request_consent!(request, pid, "events");
+        assert_eq!(asked["state"], "withdrawn", "{asked}");
+        assert_eq!(state!(request, pid, "events"), "withdrawn");
+        let audited: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_logs WHERE entity_pid = $1::uuid \
+             AND action = 'consent_confirmation_requested' AND snapshot->>'purpose' = 'events'",
+        )
+        .bind(&pid)
+        .fetch_one(contact_relationship_management::db::pool(&ctx))
+        .await
+        .unwrap();
+        assert_eq!(audited, 1);
+        request
+            .post(&early)
+            .await
+            .assert_status(StatusCode::NOT_FOUND);
+        assert_eq!(state!(request, pid, "events"), "withdrawn");
+        request
+            .post(&path_of(asked["confirm_url"].as_str().unwrap()))
+            .await
+            .assert_status_ok();
+        assert_eq!(state!(request, pid, "events"), "granted");
+
+        // A merge that brings a withdrawal ends the survivor's outstanding link too.
+        let other = seed_contact!(&request, "Same Person").await;
+        set_consent!(request, other, "product_updates", "withdrawn");
+        let asked = request_consent!(request, pid, "product_updates");
+        request
+            .post(&format!("/api/contacts/{other}/merge"))
+            .json(&json!({ "into_pid": pid, "reason": "duplicate" }))
+            .await
+            .assert_status_ok();
+        assert_eq!(state!(request, pid, "product_updates"), "withdrawn");
+        request
+            .post(&path_of(asked["confirm_url"].as_str().unwrap()))
+            .await
+            .assert_status(StatusCode::NOT_FOUND);
+        assert_eq!(state!(request, pid, "product_updates"), "withdrawn");
+    })
+    .await;
+}
+
+/// CRM-T426: a withdrawal recorded by staff while the contact is being merged reaches the surviving
+/// contact; a grant does not, and is refused.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_withdrawal_recorded_during_a_merge_reaches_the_survivor() {
+    request::<App, _, _>(|request, ctx| async move {
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        for action in ["withdrawn", "granted"] {
+            let survivor = seed_contact!(&request, "Ada Lovelace").await;
+            let merged = seed_contact!(&request, "Ada Byron").await;
+            if action == "granted" {
+                set_consent!(request, survivor, "marketing", "withdrawn");
+            }
+            // The merge, on a second connection (the app's test pool has one), as the service's does.
+            let mut merge = other.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM contacts WHERE pid IN ($1::uuid, $2::uuid) ORDER BY id FOR UPDATE")
+                .bind(&survivor)
+                .bind(&merged)
+                .execute(&mut *merge)
+                .await
+                .unwrap();
+            sqlx::query(
+                "UPDATE contacts SET deleted_at = now(), merged_into_pid = $1::uuid WHERE pid = $2::uuid",
+            )
+            .bind(&survivor)
+            .bind(&merged)
+            .execute(&mut *merge)
+            .await
+            .unwrap();
+            let record = async {
+                request
+                    .post(&format!("/api/contacts/{merged}/consent"))
+                    .json(&json!({ "action": action, "source": "phone" }))
+                    .await
+                    .status_code()
+            };
+            let (status, ()) = tokio::join!(record, super::commit_once_blocked(&other, merge));
+            assert_eq!(
+                status,
+                if action == "granted" { StatusCode::NOT_FOUND } else { StatusCode::OK },
+                "{action}"
+            );
+            assert_eq!(state!(request, survivor, "marketing"), "withdrawn", "{action}");
+        }
+    })
+    .await;
+}

@@ -27,19 +27,21 @@ address a web form or import gave it).
 | `aged` | A delivery or event log. Rows that are **finished with** are hard-deleted by the same sweep once they are older than their own horizon; a row something may still act on is never touched (see below). | `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` for the event outbox, webhook deliveries, the worker service's event ids and the last hire or leave per person (**30 by default, never below 7**); `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` for email deliveries and events (**730 by default, never below 400**: attribution looks back 365 days) |
 | `gap` | Holds personal data or identifiers and **has no deletion path today**. | None: a deployer must archive or delete these by its own means until a task closes the gap |
 
-**What `aged` deletes, and what it never does** (CRM-R81). Email deliveries: only a delivery
-that was sent, or failed for good (five attempts), of a campaign that has completed or been
-cancelled, or of no campaign (a nurture step); a pending, retryable or running-campaign delivery
+**What `aged` deletes, and what it never does** (CRM-R81). Email deliveries: any
+delivery of a campaign that has completed or been cancelled, since none can be sent any more, and
+one of a nurture step that was sent, suppressed or failed for good (five attempts, or a permanent
+failure); a delivery of a campaign that may still run, or one a nurture sweep may still send,
 stays. Email events: any older than the horizon. The event outbox: only an event that has been
 published **and** handed to the webhooks; one still owed stays. Webhook deliveries: any that is no
 longer pending. The worker service's event ids (`wpm_events`): any older than the horizon; WPM
 stops retrying an event within about two days, so an id is no longer needed by then. The last hire
 or leave per person and organization (`employment_last_events`, CRM-R93): a leave older than the
-horizon, and a hire older than it whose person no live contact carries; a hire of a live contact
-stays, since it orders the employment that pauses their marketing. A row is never deleted for being old alone if something may still act on it.
+horizon, and a hire older than it whose person no live contact carries, nor one merged into
+another; a hire of a live contact stays, since it orders the employment that pauses their marketing. A row is never deleted for being old alone if something may still act on it.
 
 `contact_employments` has no period of its own: a row lives while the worker service says the
-person is employed, and goes when WPM sends the leave, or when the contact is erased. A row the
+person is employed, and goes when WPM sends the leave, or when the contact is erased. It stays with
+the record of a contact merged into another, and counts for the one that is left. A row the
 employment check made (CRM-R94) goes the same ways; a later check that says "no" does not delete it. If WPM never
 sends the leave (a subscription removed, a delivery that gave up), the row stays and the contact
 stays out of marketing: the failure is the safe way round, and a person can see it on the contact.
@@ -87,7 +89,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `deal_splits` | The sellers' `person:` references (CRM-D18) and shares | Reps | `manual` | Not applicable |
 | `deals` | Name (may name a customer), amount, owner reference, primary contact pid, lost reason (free text) | Contacts, reps | `swept` | Kept: revenue records, keyed to a pid that no longer identifies anyone |
 | `deployment` | None: the deployment's name (`CONTACT_RELATIONSHIP_MANAGEMENT_DEPLOYMENT_ID`) and when it was first written (CRM-R105) | — | `evidence` | Not applicable; the row cannot be changed or deleted, only a database owner's `TRUNCATE` removes it |
-| `email_deliveries` | Contact pid, message id, provider id, send state and error text, the basis the message was sent on (CRM-T166) | Contacts | `aged` | Kept |
+| `email_deliveries` | Contact pid, message id and those of earlier copies, provider id, send state and error text, the basis the message was sent on (CRM-T166) | Contacts | `aged` | Kept |
 | `email_events` | Message id and the provider event (delivered, bounced, opened, clicked) | Contacts, through the message id | `aged` | Kept |
 | `email_suppressions` | Contact pid and the reason a mailbox is suppressed | Contacts | `manual` | Kept: a suppression must survive |
 | `email_templates` | None (template text) | — | `manual` | Not applicable |

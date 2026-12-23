@@ -117,8 +117,9 @@ impl Loaded {
 }
 
 /// The evidence a looser regime may rest on for `contact` (decisions 5 and 6): won deals naming the contact as
-/// primary contact (`won_deal`, at the close), web-form submissions (`inquiry`, for the form's purpose) and tickets
-/// the contact is on (`inquiry`, any purpose, at the opening).
+/// primary contact (`won_deal`, at the close), web-form submissions the person confirmed (`inquiry`, for the form's
+/// purpose) and tickets the contact is on (`inquiry`, any purpose, at the opening). Anyone can send a form with
+/// someone else's address, so one nobody confirmed is no evidence (CRM-T426).
 ///
 /// # Errors
 ///
@@ -132,7 +133,8 @@ pub async fn evidence<'e>(
            NULL::varchar AS purpose FROM deals \
            WHERE primary_contact_pid = $1 AND won AND closed_at IS NOT NULL AND deleted_at IS NULL \
          UNION ALL \
-         SELECT 'inquiry', pid, created_at, purpose FROM form_submissions WHERE contact_pid = $1 \
+         SELECT 'inquiry', pid, created_at, purpose FROM form_submissions \
+           WHERE contact_pid = $1 AND confirmed_at IS NOT NULL \
          UNION ALL \
          SELECT 'inquiry', pid, opened_at, NULL FROM tickets \
            WHERE contact_pid = $1 AND deleted_at IS NULL",
@@ -299,8 +301,10 @@ pub async fn state_on<'e>(
 }
 
 /// Decide whether a message for `purpose` on `channel` may go to `contact`, sent under `send_code` (the campaign's
-/// or sequence's), at `now` (`as_of` its day in the organization's zone). Evidence is read only when the regime is
-/// looser than opt-in and the state is one evidence can help.
+/// or sequence's), at `now` (`as_of` its day in the organization's zone). A purpose the person withdrew and has not
+/// granted since counts as `withdrawn` whatever its state says, under every regime: before CRM-T426 a form or a staff
+/// request turned a withdrawal into `pending`. Evidence is read only when the regime is looser than opt-in and the
+/// state is one evidence can help.
 ///
 /// # Errors
 ///
@@ -319,7 +323,12 @@ pub async fn decide(
     now: Timestamp,
     as_of: Date,
 ) -> Result<Decision, sqlx::Error> {
-    let state = state_on(&mut *db, contact, purpose, channel).await?;
+    let mut state = state_on(&mut *db, contact, purpose, channel).await?;
+    if matches!(state.as_str(), "never" | "pending")
+        && crate::consents::withdrawal_in_force(&mut *db, contact.pid, purpose, channel).await?
+    {
+        state = "withdrawn".to_string();
+    }
     let code = regime::applicable_code(contact.consent_jurisdiction.as_deref(), send_code)
         .map(ToString::to_string);
     let rules = loaded.rules(channel, code.as_deref(), as_of);

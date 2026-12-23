@@ -3111,3 +3111,61 @@ async fn activity_counts_leave_out_records_the_caller_may_not_read() {
     })
     .await;
 }
+
+/// CRM-T426: enrolling a contact in a nurture sequence needs write access to that contact, checked
+/// before its consent, so a refusal does not say what the contact consented to.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn enrolling_a_contact_needs_write_access_to_it() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "deny", "actions": ["write"], "when": { "resource.status": ["inactive"] } },
+                { "effect": "allow", "actions": ["read", "write"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let writer = sign_as(&kid, "writer-user", &[("access", &["write"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let bearer = format!("Bearer {writer}");
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .add_header("authorization", bearer.clone())
+            .json(&json!({ "name": "Drip", "steps": [{ "delay_hours": 0, "template_ref": "t" }] }))
+            .await
+            .json();
+        let path = format!(
+            "/api/nurture-sequences/{}/enrollments",
+            sequence["pid"].as_str().unwrap()
+        );
+        for (status, consent, expected) in [
+            ("inactive", "granted", 403),
+            ("inactive", "never", 403),
+            ("active", "granted", 200),
+        ] {
+            let pid = uuid::Uuid::new_v4();
+            sqlx::query(
+                "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+                 marketing_consent) VALUES ($1, 'person:' || gen_random_uuid(), 'C', $2, 'email', $3)",
+            )
+            .bind(pid)
+            .bind(status)
+            .bind(consent)
+            .execute(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+            let answer = request
+                .post(&path)
+                .add_header("authorization", bearer.clone())
+                .json(&json!({ "contact_pid": pid }))
+                .await;
+            assert_eq!(answer.status_code(), expected, "{status} {consent}: {}", answer.text());
+        }
+    })
+    .await;
+}

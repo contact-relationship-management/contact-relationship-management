@@ -410,7 +410,13 @@ async fn a_run_that_loses_its_claim_neither_sends_nor_settles_what_it_lost() {
             .unwrap();
             assert_eq!(state, "sending", "{moment}: the later run's to settle");
             assert_eq!(attempts, 2, "{moment}: the later run's attempt stands");
-            assert_eq!(message, None, "{moment}: this run recorded no message");
+            // The id of what was handed off is on the row, so an event for it finds the contact
+            // though this run settles nothing (CRM-T426).
+            let handed_off = recorder.sent().first().map(|m| m.message_id.clone());
+            assert_eq!(
+                message, handed_off,
+                "{moment}: the message handed off, if any"
+            );
             let touches: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM activities WHERE subject_pid = $1::uuid \
                  AND summary LIKE '%Autumn news%'",
@@ -452,7 +458,11 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         assert_eq!(first.len(), 1);
         let first = first[0];
         // The live claim holds the row, and holding it again is fine.
-        assert!(deliveries::hold(pool, &first).await.unwrap());
+        assert!(
+            deliveries::hold(pool, &first, "<first@example.test>")
+                .await
+                .unwrap()
+        );
 
         // The first run stalls past the abandonment time; a second run takes the row up.
         sqlx::query(
@@ -480,7 +490,11 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
                 .await
                 .unwrap()
         );
-        assert!(!deliveries::hold(pool, &first).await.unwrap());
+        assert!(
+            !deliveries::hold(pool, &first, "<stale@example.test>")
+                .await
+                .unwrap()
+        );
         assert!(
             !deliveries::settle_claim(pool, &first, "sent", Some("<stale@example.test>"), None)
                 .await
@@ -495,7 +509,11 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
         assert_eq!(state, "sending", "the stale run changed the row");
 
         // The second run sends and settles, once.
-        assert!(deliveries::hold(pool, &second).await.unwrap());
+        assert!(
+            deliveries::hold(pool, &second, "<live@example.test>")
+                .await
+                .unwrap()
+        );
         assert!(
             deliveries::settle_claim(pool, &second, "sent", Some("<live@example.test>"), None)
                 .await
@@ -2742,7 +2760,8 @@ async fn an_unknown_outcome_is_sent_again_only_when_the_campaign_resends() {
             let claims = claim_due(pool, campaign, 10).await;
             assert_eq!(claims.len(), 3);
             for claim in claims.iter().filter(|c| c.contact_pid != people[2]) {
-                assert!(deliveries::hold(pool, claim).await.unwrap());
+                let id = format!("<{}@example.test>", claim.contact_pid);
+                assert!(deliveries::hold(pool, claim, &id).await.unwrap());
             }
             sqlx::query(
                 "UPDATE email_deliveries SET updated_at = now() - interval '11 minutes' \
@@ -3239,4 +3258,445 @@ async fn an_expired_claim_is_not_sent_again_when_the_campaign_does_not_resend() 
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn an_expired_claim_is_sent_again_once_when_the_campaign_resends() {
     an_expired_claim_with_both_runs_alive("resend", 2, 1, "sent").await;
+}
+
+/// A stand-in for Brevo's API on this machine. It reads each message and answers `201`, except the
+/// first `lost`, whose answer never comes: the connection closes, as when it is cut after the
+/// provider took the message. Gives the sender to install and the bodies it was sent.
+async fn provider_losing_answers(
+    lost: usize,
+) -> (Sender, std::sync::Arc<std::sync::Mutex<Vec<Value>>>) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    contact_relationship_management::tls::install_provider();
+    let taken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v3/smtp/email", listener.local_addr().unwrap());
+    let seen = taken.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut raw = Vec::new();
+            let body = loop {
+                let mut chunk = [0_u8; 4096];
+                let read = stream.read(&mut chunk).await.unwrap();
+                raw.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&raw).to_string();
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length: usize = head
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(str::to_string)
+                    })
+                    .unwrap()
+                    .trim()
+                    .parse()
+                    .unwrap();
+                if body.len() >= length {
+                    break body.to_string();
+                }
+            };
+            let count = {
+                let mut all = seen.lock().unwrap();
+                all.push(serde_json::from_str(&body).unwrap());
+                all.len()
+            };
+            if count > lost {
+                stream
+                    .write_all(
+                        b"HTTP/1.1 201 Created\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+                    )
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    let sender = mail::from_settings(
+        &|name| match name.trim_start_matches("CONTACT_RELATIONSHIP_MANAGEMENT_") {
+            "MAIL_MODE" => Some("brevo".to_string()),
+            "MAIL_FROM" => Some("CRM <crm@example.test>".to_string()),
+            "BREVO_API_KEY" => Some("key".to_string()),
+            "MAIL_API_URL" => Some(url.clone()),
+            _ => None,
+        },
+        false,
+    )
+    .unwrap();
+    (sender, taken)
+}
+
+/// The `Message-ID` a body sent to the stand-in carries, as the events name it.
+fn message_id_in(body: &Value) -> String {
+    format!("<{}>", body["tags"][0].as_str().unwrap())
+}
+
+/// CRM-T426: the provider took the message and its answer was lost. That is an unknown outcome, not a
+/// failure to try again: a campaign that does not resend leaves it, and one that resends sends it
+/// again. A complaint about any copy, the first included, finds the contact.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_lost_provider_answer_is_an_unknown_outcome_and_its_complaint_still_counts() {
+    settings::update(|s| s.webhook_secret = Some(WEBHOOK_SECRET.to_string()));
+    for rule in ["do_not_resend", "resend"] {
+        request::<App, _, _>(|request, ctx| async move {
+            let (_recorder, _restore) = recording();
+            let (sender, taken) = provider_losing_answers(1).await;
+            mail::set(sender);
+            let ada = seed_contact!(&request, "Ada Lovelace").await;
+            give_address!(&request, ada, "ada@example.test");
+            let campaign = scheduled_campaign!(&request, Some("Hello"));
+            request
+                .put(&format!("/api/campaigns/{campaign}/unknown-outcome"))
+                .json(&json!({ "unknown_outcome": rule }))
+                .await
+                .assert_status_ok();
+            let run = || request.post(&format!("/api/campaigns/{campaign}/run"));
+
+            let first: Value = run().await.json();
+            let (state, error) =
+                first_delivery(contact_relationship_management::db::pool(&ctx)).await;
+            assert_eq!(state, "failed", "{rule}");
+            let error = error.unwrap();
+            if rule == "do_not_resend" {
+                assert!(error.starts_with("permanent: outcome unknown"), "{error}");
+                assert_eq!(first["status"], "completed", "{first}");
+            } else {
+                assert!(error.starts_with("unknown:"), "{error}");
+                assert_eq!(first["status"], "running", "{first}");
+                let second: Value = run().await.json();
+                assert_eq!(second["status"], "completed", "{second}");
+            }
+            let bodies = taken.lock().unwrap().clone();
+            assert_eq!(bodies.len(), if rule == "resend" { 2 } else { 1 }, "{rule}");
+
+            let report: Value =
+                provider_event!(&request, &message_id_in(&bodies[0]), "complaint").json();
+            assert_eq!(report["result"], "recorded", "{rule}: {report}");
+            let after: Value = request.get(&format!("/api/contacts/{ada}")).await.json();
+            assert_eq!(after["contact"]["marketing_consent"], "withdrawn", "{rule}");
+        })
+        .await;
+    }
+    settings::update(|s| s.webhook_secret = None);
+}
+
+/// CRM-T426: the same for a nurture step, which is never sent again: the enrolment goes on to its
+/// next step, no touch is recorded, and a bounce of the message suppresses the mailbox.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_step_whose_answer_was_lost_is_not_sent_again_and_its_bounce_counts() {
+    settings::update(|s| s.webhook_secret = Some(WEBHOOK_SECRET.to_string()));
+    request::<App, _, _>(|request, ctx| async move {
+        let (_recorder, _restore) = recording();
+        let (sender, taken) = provider_losing_answers(1).await;
+        mail::set(sender);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        give_address!(&request, ada, "ada@example.test");
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1", "body": "One" },
+                { "delay_hours": 1, "template_ref": "welcome-2", "body": "Two" } ] }))
+            .await
+            .json();
+        request
+            .post(&format!(
+                "/api/nurture-sequences/{}/enrollments",
+                sequence["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+        for _ in 0..2 {
+            let swept: Value = request.post("/api/nurture/advance").await.json();
+            assert_eq!(swept["sent"], 0, "{swept}");
+        }
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (state, error) = first_delivery(pool).await;
+        assert_eq!(state, "failed");
+        let error = error.unwrap();
+        assert!(error.starts_with("permanent: outcome unknown"), "{error}");
+        let (step, status): (i32, String) =
+            sqlx::query_as("SELECT current_step, status FROM nurture_enrollments")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!((step, status.as_str()), (1, "active"));
+        let touches: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM activities WHERE kind = 'email'")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(touches, 0);
+        let bodies = taken.lock().unwrap().clone();
+        assert_eq!(bodies.len(), 1);
+        let report: Value =
+            provider_event!(&request, &message_id_in(&bodies[0]), "bounce_hard").json();
+        assert_eq!(report["result"], "recorded", "{report}");
+        let found: Value = request
+            .get(&format!("/api/contacts/{ada}/email-suppression"))
+            .await
+            .json();
+        assert_eq!(found["suppressed"], true, "{found}");
+    })
+    .await;
+    settings::update(|s| s.webhook_secret = None);
+}
+
+/// CRM-T426: the person service is down during a run. The contact has not been found to have no
+/// address: the delivery is retried when the service is back, and the campaign waits for it. A
+/// person the service does not know has no address.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_address_lookup_that_failed_is_retried_and_the_campaign_stays_open() {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    let status = std::sync::Arc::new(AtomicU16::new(503));
+    let answers = status.clone();
+    let app = axum::Router::new().fallback(move || {
+        let status = StatusCode::from_u16(answers.load(Ordering::SeqCst)).unwrap();
+        async move { (status, axum::Json(json!({ "email": "ada@example.test" }))) }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1", "body": "One" }] }))
+            .await
+            .json();
+        request
+            .post(&format!(
+                "/api/nurture-sequences/{}/enrollments",
+                sequence["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let gone = scheduled_campaign!(&request, Some("Hello again"));
+        let run = |pid: &str| request.post(&format!("/api/campaigns/{pid}/run"));
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http;
+        });
+
+        let down: Value = run(&campaign).await.json();
+        let swept: Value = request.post("/api/nurture/advance").await.json();
+        let during: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT state, error FROM email_deliveries ORDER BY id")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        status.store(200, Ordering::SeqCst);
+        let up: Value = run(&campaign).await.json();
+        let sent = recorder.sent().len();
+        let swept_again: Value = request.post("/api/nurture/advance").await.json();
+        status.store(404, Ordering::SeqCst);
+        let unknown: Value = run(&gone).await.json();
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Stub;
+        });
+
+        assert_eq!(down["status"], "running", "{down}");
+        assert_eq!(swept["held"], 1, "{swept}");
+        assert_eq!(during.len(), 2);
+        for (state, error) in &during {
+            assert_eq!(state, "failed", "{during:?}");
+            assert!(
+                error.as_deref().unwrap().starts_with("transient:"),
+                "{during:?}"
+            );
+        }
+        assert_eq!(up["status"], "completed", "{up}");
+        assert_eq!(sent, 1, "sent once the service was back");
+        assert_eq!(swept_again["sent"], 1, "{swept_again}");
+        assert_eq!(unknown["status"], "completed", "{unknown}");
+        let progress: Value = request
+            .get(&format!("/api/campaigns/{gone}/deliveries"))
+            .await
+            .json();
+        assert_eq!(progress["by_state"]["no_address"], 1, "{progress}");
+    })
+    .await;
+}
+
+/// CRM-T426: a failed delivery is tried again before the ones with no address, which a run would
+/// otherwise list for ever in its place when there are more of them than a batch holds.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_failed_delivery_is_retried_before_more_than_a_batch_with_no_address() {
+    settings::update(|s| s.mail_batch = 2);
+    request::<App, _, _>(|request, _ctx| async move {
+        let (recorder, _restore) = recording();
+        for name in ["No Address One", "No Address Two", "No Address Three"] {
+            let _ = seed_contact!(&request, name).await;
+        }
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        give_address!(&request, ada, "ada@example.test");
+        recorder.fail_for("ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let first: Value = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .json();
+        assert_eq!(first["status"], "running", "{first}");
+        recorder.heal("ada@example.test");
+        let second: Value = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .json();
+        assert_eq!(recorder.sent().len(), 1, "{second}");
+        assert_eq!(second["status"], "completed", "{second}");
+    })
+    .await;
+    settings::update(|s| s.mail_batch = 200);
+}
+
+/// CRM-T426: a contact is in a sequence once at a time. One who finished it may start again, and a
+/// step already sent to them is passed over: not sent, and no second touch for a message that did not go.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_contact_is_in_a_sequence_once_and_a_step_already_sent_leaves_no_second_touch() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = recording();
+        for (simulated, name) in [(true, "Ada Lovelace"), (false, "Grace Hopper")] {
+            let pid = seed_contact!(&request, name).await;
+            give_address!(&request, pid, &format!("{}@example.test", Uuid::new_v4()));
+            let sequence: Value = request
+                .post("/api/nurture-sequences")
+                .json(&json!({ "name": "Welcome", "steps": [
+                    { "delay_hours": 0, "template_ref": "welcome-1", "body": "One" }] }))
+                .await
+                .json();
+            let path = format!(
+                "/api/nurture-sequences/{}/enrollments",
+                sequence["pid"].as_str().unwrap()
+            );
+            let enrol = || request.post(&path).json(&json!({ "contact_pid": pid }));
+            enrol().await.assert_status_ok();
+            enrol()
+                .await
+                .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+            if simulated {
+                mail::set(Sender::Simulated);
+            } else {
+                mail::set(Sender::Recording(recorder.clone()));
+            }
+            let first: Value = request.post("/api/nurture/advance").await.json();
+            assert_eq!(first["sent"], 1, "{name}: {first}");
+
+            enrol().await.assert_status_ok();
+            let again: Value = request.post("/api/nurture/advance").await.json();
+            assert_eq!(again["sent"], 0, "{name}: {again}");
+            let touches: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM activities WHERE kind = 'email' AND subject_pid = $1::uuid",
+            )
+            .bind(&pid)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(touches, 1, "{name}");
+            let active: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM nurture_enrollments WHERE status = 'active'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(active, 0, "{name}");
+        }
+        assert_eq!(recorder.sent().len(), 1);
+    })
+    .await;
+}
+
+/// CRM-T426: an enrolment the sweep cannot advance is held and logged, and the others go on; one
+/// whose contact is gone ends.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn one_bad_enrolment_does_not_stop_the_sweep() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "welcome-1" }] }))
+            .await
+            .json();
+        let path = format!(
+            "/api/nurture-sequences/{}/enrollments",
+            sequence["pid"].as_str().unwrap()
+        );
+        let mut people = Vec::new();
+        for name in ["Broken", "Gone", "Ada Lovelace"] {
+            let pid = seed_contact!(&request, name).await;
+            request
+                .post(&path)
+                .json(&json!({ "contact_pid": pid }))
+                .await
+                .assert_status_ok();
+            people.push(pid);
+        }
+        sqlx::query(
+            "UPDATE nurture_enrollments SET current_step = -1 WHERE contact_pid = $1::uuid",
+        )
+        .bind(&people[0])
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE contacts SET deleted_at = now() WHERE pid = $1::uuid")
+            .bind(&people[1])
+            .execute(pool)
+            .await
+            .unwrap();
+        let answer = request.post("/api/nurture/advance").await;
+        answer.assert_status_ok();
+        let swept: Value = answer.json();
+        assert_eq!(
+            (swept["sent"].as_u64(), swept["held"].as_u64()),
+            (Some(1), Some(1)),
+            "{swept}"
+        );
+        let states: Vec<String> =
+            sqlx::query_scalar("SELECT status FROM nurture_enrollments ORDER BY id")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        assert_eq!(states, ["active", "exited", "completed"]);
+    })
+    .await;
+}
+
+/// CRM-T426: a step's delay is at most a year; a longer one is refused, not shortened.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_nurture_delay_over_a_year_is_refused() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for (hours, expected) in [(8_760, 200), (8_761, 422), (i32::MAX, 422)] {
+            let answer = request
+                .post("/api/nurture-sequences")
+                .json(&json!({ "name": "Slow", "steps": [
+                    { "delay_hours": hours, "template_ref": "t" }] }))
+                .await;
+            assert_eq!(answer.status_code(), expected, "{hours}: {}", answer.text());
+        }
+    })
+    .await;
 }

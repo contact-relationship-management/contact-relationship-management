@@ -6,7 +6,13 @@
 //! `employment_last_events`, the last hire or leave applied per person and organization, which
 //! orders the events (CRM-R93).
 //!
+//! An employment stays on the contact it was recorded for when that contact is merged into another,
+//! and counts for the one that is left (CRM-T426): the readers here follow `merged_into_pid` up from
+//! the few contacts employed. An unmerge so gives it back, and a leave for the merged person ends it.
+//!
 //! On `sqlx` since CRM-T216 (CRM-D24): each function is one statement on any executor.
+
+use std::collections::HashSet;
 
 use axa::prelude::*;
 use serde::Serialize;
@@ -23,21 +29,44 @@ pub struct Employment {
     pub since: crate::time::Date,
 }
 
-/// Whether the contact is an employee of any organization (their marketing is paused).
+/// Which of `contacts` are employees of any organization, themselves or by a contact merged into
+/// them (their marketing is paused).
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn employees_among<'e>(
+    db: impl PgExecutor<'e>,
+    contacts: &[Uuid],
+) -> Result<HashSet<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "WITH RECURSIVE held(pid) AS ( \
+           SELECT contact_pid FROM contact_employments \
+           UNION \
+           SELECT c.merged_into_pid FROM held JOIN contacts c ON c.pid = held.pid \
+           WHERE c.merged_into_pid IS NOT NULL /* deleted_at set: a merged contact */ \
+         ) \
+         SELECT pid AS \"pid!\" FROM held WHERE pid = ANY($1)",
+        contacts,
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// Whether the contact is an employee of any organization, themselves or by a contact merged into
+/// them.
 ///
 /// # Errors
 ///
 /// When the query fails.
 pub async fn is_employee<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Result<bool> {
-    Ok(sqlx::query_scalar!(
-        "SELECT EXISTS (SELECT 1 FROM contact_employments WHERE contact_pid = $1) AS \"found!\"",
-        contact_pid,
-    )
-    .fetch_one(db)
-    .await?)
+    Ok(!employees_among(db, &[contact_pid]).await?.is_empty())
 }
 
-/// The contact's employments, by organization.
+/// The contact's employments, with those of the contacts merged into it, by organization; the
+/// earliest day when two name one organization.
 ///
 /// # Errors
 ///
@@ -45,8 +74,15 @@ pub async fn is_employee<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Resu
 pub async fn of_contact<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Result<Vec<Employment>> {
     Ok(sqlx::query_as!(
         Employment,
-        "SELECT organization_ref, since FROM contact_employments \
-         WHERE contact_pid = $1 ORDER BY organization_ref",
+        "WITH RECURSIVE held(pid, organization_ref, since) AS ( \
+           SELECT contact_pid, organization_ref, since FROM contact_employments \
+           UNION \
+           SELECT c.merged_into_pid, held.organization_ref, held.since \
+           FROM held JOIN contacts c ON c.pid = held.pid \
+           WHERE c.merged_into_pid IS NOT NULL /* deleted_at set: a merged contact */ \
+         ) \
+         SELECT organization_ref AS \"organization_ref!\", min(since) AS \"since!: crate::time::Date\" \
+         FROM held WHERE pid = $1 GROUP BY organization_ref ORDER BY organization_ref",
         contact_pid,
     )
     .fetch_all(db)
@@ -109,14 +145,21 @@ pub async fn settle_event<'e>(
     Ok(())
 }
 
-/// The live contacts that carry `person_ref`.
+/// The contacts that carry `person_ref`: the live ones, and those merged into a contact that is
+/// live now.
 ///
 /// # Errors
 ///
 /// When the query fails.
 pub async fn contacts_of<'e>(db: impl PgExecutor<'e>, person_ref: &str) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "SELECT pid FROM contacts WHERE person_ref = $1 AND deleted_at IS NULL ORDER BY id",
+        "WITH RECURSIVE up(carrier, id, merged_into_pid, deleted_at) AS ( \
+           SELECT pid, id, merged_into_pid, deleted_at FROM contacts WHERE person_ref = $1 \
+           UNION \
+           SELECT up.carrier, up.id, c.merged_into_pid, c.deleted_at \
+           FROM up JOIN contacts c ON c.pid = up.merged_into_pid \
+         ) \
+         SELECT carrier AS \"carrier!\" FROM up WHERE deleted_at IS NULL ORDER BY id",
         person_ref,
     )
     .fetch_all(db)
@@ -324,15 +367,23 @@ pub async fn last_kind<'e>(
     .await?)
 }
 
-/// The distinct person references of the live contacts, sorted (for the employment check,
-/// CRM-R94).
+/// The distinct person references of the live contacts and of those merged into them, sorted (for
+/// the employment check, CRM-R94).
 ///
 /// # Errors
 ///
 /// When the query fails.
 pub async fn live_person_refs<'e>(db: impl PgExecutor<'e>) -> Result<Vec<String>> {
     Ok(sqlx::query_scalar!(
-        "SELECT DISTINCT person_ref FROM contacts WHERE deleted_at IS NULL ORDER BY person_ref"
+        "WITH RECURSIVE up(person_ref, merged_into_pid, deleted_at) AS ( \
+           SELECT person_ref, merged_into_pid, deleted_at FROM contacts \
+           WHERE deleted_at IS NULL OR merged_into_pid IS NOT NULL \
+           UNION \
+           SELECT up.person_ref, c.merged_into_pid, c.deleted_at \
+           FROM up JOIN contacts c ON c.pid = up.merged_into_pid \
+         ) \
+         SELECT DISTINCT person_ref AS \"person_ref!\" FROM up WHERE deleted_at IS NULL \
+         ORDER BY person_ref"
     )
     .fetch_all(db)
     .await?)

@@ -771,16 +771,17 @@ async fn enrol(
     contact: &contacts::Model,
     sequence_pid: Uuid,
 ) -> Result<(&'static str, String)> {
+    use crate::controllers::marketing::nurture::{Enrolled, enrol_in};
     let sequence = match enrolment_blocker(&mut *txn, contact, sequence_pid).await? {
         Ok(sequence) => sequence,
         Err(why) => return Ok(("skipped", why)),
     };
-    let made =
-        crate::controllers::marketing::nurture::enrol_in(txn, &sequence, contact.pid, Some(ctx.by))
-            .await?;
+    let made = enrol_in(txn, &sequence, contact.pid, Some(ctx.by)).await?;
     Ok(match made {
-        Some(_) => ("done", "enrolled".to_string()),
-        None => ("skipped", "the sequence has no steps".to_string()),
+        Enrolled::Made(_) => ("done", "enrolled".to_string()),
+        Enrolled::NoSteps => ("skipped", "the sequence has no steps".to_string()),
+        // Enrolled by someone else since the check above.
+        Enrolled::AlreadyActive => ("skipped", "already enrolled in that sequence".to_string()),
     })
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT contact_pid, campaign_pid, message_id FROM email_deliveries WHERE message_id = $1 OR provider_id = $1 LIMIT 1",
+  "query": "SELECT contact_pid, campaign_pid FROM email_deliveries WHERE message_id = $1 OR provider_id = $1 OR past_message_ids @> ARRAY[$1::varchar] LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -24,17 +24,6 @@
             "name": "campaign_pid"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "message_id",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "email_deliveries",
-            "name": "message_id"
-          }
-        }
       }
     ],
     "parameters": {
@@ -44,9 +33,8 @@
     },
     "nullable": [
       false,
-      false,
-      true
+      false
     ]
   },
-  "hash": "4b5d9589b30f750b80010996b4ec0bb7a05b51d15d19003269b6ce8021825e76"
+  "hash": "5855d904d53e805516a07f60548b9bf8218e69478fe3ad4a6b789c8dfb36bd09"
 }

@@ -321,6 +321,8 @@ pub(super) struct RunOutcome {
     failed: u64,
     no_address: u64,
     suppressed: u64,
+    /// Of the failed, those the provider may have taken and that are not sent again.
+    unknown_not_resent: u64,
 }
 
 /// The body with the unsubscribe line every message ends with.
@@ -482,10 +484,21 @@ pub(super) async fn deliver_one(
         // The lookup can take seconds. No connection is held through it, and what was decided
         // before it is decided again after it: consent can be withdrawn meanwhile (CRM-T365).
         drop(conn);
-        let address = clients::email_address(&contact.person_ref).await;
+        let address = clients::look_up_address(&contact.person_ref).await;
         conn = pool.acquire().await?;
         let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
             return Ok(true);
+        };
+        let address = match address {
+            Ok(address) => address,
+            Err(why) => {
+                // No answer is not "no address": it is tried again (CRM-T426).
+                let why = format!("transient: address lookup: {why}");
+                if settle(&mut conn, &item, "failed", Some(&why)).await? {
+                    outcome.failed = outcome.failed.tally(1);
+                }
+                return Ok(true);
+            }
         };
         let Some(address) = address else {
             if settle(&mut conn, &item, "no_address", Some("no address on file")).await? {
@@ -609,7 +622,7 @@ async fn send_mail(
     };
     // The hand-off: only the live claim sends, and the row's clock starts again here, so a slow
     // address lookup does not leave the row looking abandoned (CRM-T395).
-    if !deliveries::hold(&mut *conn, item).await? {
+    if !deliveries::hold(&mut *conn, item, &message.message_id).await? {
         lost_claim(item);
         return Ok(None);
     }
@@ -618,8 +631,17 @@ async fn send_mail(
         Ok(provider_id) => Ok(Some((message.message_id, provider_id))),
         Err(error) => {
             let mut conn = pool.acquire().await?;
-            if settle(&mut conn, item, "failed", Some(&error.describe())).await? {
+            let mut why = error.describe();
+            // The provider may have the message (CRM-T426): a campaign that does not resend an
+            // unknown outcome (CRM-T380) leaves it there; one that does tries it again.
+            let given_up = matches!(error, mail::SendError::Unknown(_))
+                && campaign.unknown_outcome == tokens::DEFAULT_UNKNOWN_OUTCOME;
+            if given_up {
+                why = format!("permanent: outcome {why}; the campaign does not resend");
+            }
+            if settle(&mut conn, item, "failed", Some(&why)).await? {
                 outcome.failed = outcome.failed.tally(1);
+                outcome.unknown_not_resent = outcome.unknown_not_resent.tally(u64::from(given_up));
             }
             Ok(None)
         }
@@ -878,7 +900,8 @@ pub(super) async fn run_batch(
             Some(serde_json::json!({
                 "sent": outcome.sent, "failed": outcome.failed,
                 "no_address": outcome.no_address, "suppressed": outcome.suppressed,
-                "remaining": remaining, "unknown_not_resent": unknown_not_resent,
+                "remaining": remaining,
+                "unknown_not_resent": unknown_not_resent.tally(outcome.unknown_not_resent),
             })),
         )
         .await?;

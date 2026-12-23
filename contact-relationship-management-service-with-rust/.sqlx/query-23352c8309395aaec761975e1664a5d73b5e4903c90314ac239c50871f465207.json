@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries SET error = $3, updated_at = now(), message_id = $4, past_message_ids = CASE WHEN message_id <> $4::varchar THEN array_append(past_message_ids, message_id) ELSE past_message_ids END WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23352c8309395aaec761975e1664a5d73b5e4903c90314ac239c50871f465207"
+}

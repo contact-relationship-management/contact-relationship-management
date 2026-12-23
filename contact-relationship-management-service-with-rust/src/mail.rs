@@ -88,8 +88,11 @@ pub enum SendError {
     /// The server or the address will never accept this (a `5xx`, a bad
     /// address). Not retried.
     Permanent(String),
-    /// A timeout, a connection failure or a `4xx`. Worth retrying.
+    /// A connection failure or a `4xx`: the message was not taken. Worth retrying.
     Transient(String),
+    /// The connection was lost, or no answer came, after the message may have been handed over: it
+    /// may have gone (CRM-T426). The caller decides whether a second copy may be sent.
+    Unknown(String),
 }
 
 impl SendError {
@@ -99,6 +102,7 @@ impl SendError {
         match self {
             Self::Permanent(text) => format!("permanent: {}", clip(text)),
             Self::Transient(text) => format!("transient: {}", clip(text)),
+            Self::Unknown(text) => format!("unknown: {}", clip(text)),
         }
     }
 }
@@ -258,7 +262,8 @@ impl Sender {
     /// # Errors
     ///
     /// [`SendError::Permanent`] for an address or server refusal that retrying
-    /// cannot fix, [`SendError::Transient`] otherwise.
+    /// cannot fix, [`SendError::Transient`] when the message was not taken, and
+    /// [`SendError::Unknown`] when it may have been.
     pub async fn send(&self, message: &Message) -> Result<Option<String>, SendError> {
         match self {
             Self::Simulated => Ok(None),
@@ -367,9 +372,31 @@ impl SmtpSender {
         let wire = self.build(message)?;
         match self.transport.send(wire).await {
             Ok(_) => Ok(()),
-            Err(error) if error.is_permanent() => Err(SendError::Permanent(error.to_string())),
-            Err(error) => Err(SendError::Transient(error.to_string())),
+            Err(error) => Err(smtp_failure(&error)),
         }
+    }
+}
+
+/// What an SMTP failure means for the message. A reply code, a failure to connect or to agree TLS,
+/// and a refusal by this client are before the server took it. Anything else (the connection lost,
+/// a timeout, an answer that is not SMTP) may be after the text was sent, and `lettre` does not
+/// say, so the outcome is unknown.
+fn smtp_failure(error: &lettre::transport::smtp::Error) -> SendError {
+    let text = error.to_string();
+    if error.is_permanent() {
+        return SendError::Permanent(text);
+    }
+    // `lettre` has a kind for a failed connection but no question for it, only its text; a test
+    // pins that text.
+    let not_taken = error.is_transient()
+        || error.is_client()
+        || error.is_tls()
+        || error.is_transport_shutdown()
+        || text.starts_with("Connection error");
+    if not_taken {
+        SendError::Transient(text)
+    } else {
+        SendError::Unknown(text)
     }
 }
 
@@ -750,6 +777,10 @@ mod tests {
         let text = SendError::Permanent(long).describe();
         assert!(text.starts_with("permanent: "));
         assert!(text.len() <= 211);
+        assert_eq!(
+            SendError::Unknown("no answer".into()).describe(),
+            "unknown: no answer"
+        );
         assert!(
             SendError::Transient("timeout".into())
                 .describe()
@@ -791,6 +822,15 @@ mod tests {
     /// A scripted SMTP server on a free local port: it answers `rcpt` to `RCPT TO` and keeps the
     /// message text it is given. Plain text, so the sender is configured with `SMTP_TLS=none`.
     async fn smtp_server(rcpt: &'static str) -> (u16, Arc<Mutex<String>>) {
+        smtp_server_answering(rcpt, "250 queued\r\n").await
+    }
+
+    /// The same, with its answer to the message text; when that is empty it closes the connection
+    /// instead of answering.
+    async fn smtp_server_answering(
+        rcpt: &'static str,
+        taken: &'static str,
+    ) -> (u16, Arc<Mutex<String>>) {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -808,7 +848,10 @@ mod tests {
                         if in_data {
                             if line == "." {
                                 in_data = false;
-                                write.write_all(b"250 queued\r\n").await.unwrap();
+                                if taken.is_empty() {
+                                    break;
+                                }
+                                write.write_all(taken.as_bytes()).await.unwrap();
                             } else {
                                 lock(&data).push_str(&line);
                                 lock(&data).push('\n');
@@ -912,6 +955,27 @@ mod tests {
             sender.send(&a_message(&sender)).await,
             Err(SendError::Transient(_))
         ));
+    }
+
+    /// Nothing listening: the message was not taken, so it is tried again. The connection lost once
+    /// the text was sent: it may have been, so the outcome is unknown (CRM-T426).
+    #[tokio::test]
+    async fn a_failure_to_connect_is_transient_and_a_lost_answer_unknown() {
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let sender = plain_smtp(port);
+        let refused = sender.send(&a_message(&sender)).await;
+        assert!(
+            matches!(refused, Err(SendError::Transient(_))),
+            "{refused:?}"
+        );
+
+        let (port, kept) = smtp_server_answering("250 ok\r\n", "").await;
+        let sender = plain_smtp(port);
+        let lost = sender.send(&a_message(&sender)).await;
+        assert!(matches!(lost, Err(SendError::Unknown(_))), "{lost:?}");
+        assert!(!lock(&kept).is_empty(), "the server had the text");
     }
 
     /// A provider's API sender, implicit TLS on its own port, and the settings that are refused.

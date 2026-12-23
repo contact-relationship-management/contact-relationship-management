@@ -119,7 +119,9 @@ pub struct Due {
     pub attempts: i32,
 }
 
-/// List up to `limit` rows that still need a send, pending ones first. Nothing is claimed: each is
+/// List up to `limit` rows that still need a send: pending ones first, then those a send failed for,
+/// then those with no address or a reason not to send, each kind by the longest since it was last
+/// tried, so that none waits for ever behind a full batch of others (CRM-T426). Nothing is claimed: each is
 /// claimed at its own turn with [`claim`], so a run that is lost or slow holds one row, not a batch
 /// (CRM-T395).
 ///
@@ -142,7 +144,8 @@ pub async fn due<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid, limit: i64) ->
                AND updated_at < now() - make_interval(mins => $4) \
                AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c \
                     WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
-         ORDER BY (state = 'pending') DESC, id LIMIT $2",
+         ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'failed' THEN 1 WHEN 'sending' THEN 1 \
+           ELSE 2 END, CASE WHEN state <> 'pending' THEN updated_at END, id LIMIT $2",
         campaign_pid,
         limit,
         MAX_ATTEMPTS,
@@ -192,8 +195,9 @@ pub async fn claim<'e>(
 }
 
 /// Settle as failed every delivery of a `do_not_resend` campaign whose claim was abandoned at or
-/// after its hand-off: the message may have gone, so it is not sent again (CRM-T380). Returns how
-/// many. A `resend` campaign's are left for [`claim`] to take up.
+/// after its hand-off, or whose provider's answer was lost while the rule was still `resend`
+/// (CRM-T426): the message may have gone, so it is not sent again (CRM-T380). Returns how many. A
+/// `resend` campaign's are left for [`claim`] to take up.
 ///
 /// # Errors
 ///
@@ -204,8 +208,9 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
          FROM campaigns c \
          WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'do_not_resend' \
            AND d.campaign_pid = $1 AND d.superseded_by_merge_pid IS NULL \
-           AND d.state = 'sending' AND d.updated_at < now() - make_interval(mins => $2) \
-           AND d.error IS DISTINCT FROM $4",
+           AND ((d.state = 'sending' AND d.updated_at < now() - make_interval(mins => $2) \
+                 AND d.error IS DISTINCT FROM $4) \
+                OR (d.state = 'failed' AND d.error LIKE 'unknown:%'))",
         campaign_pid,
         ABANDONED_MINUTES,
         UNKNOWN_NOT_RESENT,
@@ -216,8 +221,9 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
     Ok(given_up.rows_affected())
 }
 
-/// Say that this claim is about to hand its message to the provider: the row records the hand-off
-/// ([`HANDED_OFF`]), so that if the run is lost from here its outcome is known to be unknown
+/// Say that this claim is about to hand the message `message_id` to the provider: the row records
+/// the hand-off ([`HANDED_OFF`]) and the id, keeping the id of a copy handed over before, so that an
+/// event for any of them finds the delivery whatever becomes of this run (CRM-T426), and so that if the run is lost from here its outcome is known to be unknown
 /// (CRM-T380), and its abandonment clock starts again from now, so the time the address lookup took does not
 /// count against the send. `false` when the claim is no longer the live one (a later run took the row up,
 /// or it was settled or released): the message must then not be sent by this run (CRM-T395).
@@ -225,20 +231,24 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
 /// # Errors
 ///
 /// When the statement fails.
-pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed) -> Result<bool> {
+pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed, message_id: &str) -> Result<bool> {
     let held = sqlx::query!(
-        "UPDATE email_deliveries SET error = $3, updated_at = now() \
+        "UPDATE email_deliveries SET error = $3, updated_at = now(), message_id = $4, \
+           past_message_ids = CASE WHEN message_id <> $4::varchar \
+             THEN array_append(past_message_ids, message_id) ELSE past_message_ids END \
          WHERE id = $1 AND attempts = $2 AND state = 'sending'",
         claim.id,
         claim.attempt,
         HANDED_OFF,
+        message_id,
     )
     .execute(db)
     .await?;
     Ok(held.rows_affected() == 1)
 }
 
-/// Record the outcome of a campaign's claimed row, if this claim is still the live one. `false`
+/// Record the outcome of a campaign's claimed row, if this claim is still the live one. With no
+/// `message_id` the row keeps the one of its last hand-off. `false`
 /// when it is not: a later run holds the row, and nothing was written (CRM-T395).
 ///
 /// # Errors
@@ -252,7 +262,7 @@ pub async fn settle_claim<'e>(
     error: Option<&str>,
 ) -> Result<bool> {
     let settled = sqlx::query!(
-        "UPDATE email_deliveries SET state = $3, message_id = $4, error = $5, \
+        "UPDATE email_deliveries SET state = $3, message_id = COALESCE($4, message_id), error = $5, \
            sent_at = CASE WHEN $6 THEN now() ELSE sent_at END, updated_at = now() \
          WHERE id = $1 AND attempts = $2 AND state = 'sending'",
         claim.id,
@@ -268,7 +278,8 @@ pub async fn settle_claim<'e>(
 }
 
 /// Record the outcome of one row by its id alone, as a nurture step does (it carries its own
-/// attempt check). A campaign run uses [`settle_claim`].
+/// attempt check). With no `message_id` the row keeps the one of its last hand-off. A campaign run
+/// uses [`settle_claim`].
 ///
 /// # Errors
 ///
@@ -281,7 +292,7 @@ pub async fn settle<'e>(
     error: Option<&str>,
 ) -> Result<()> {
     sqlx::query!(
-        "UPDATE email_deliveries SET state = $2, message_id = $3, error = $4, \
+        "UPDATE email_deliveries SET state = $2, message_id = COALESCE($3, message_id), error = $4, \
            sent_at = CASE WHEN $5 THEN now() ELSE sent_at END, updated_at = now() \
          WHERE id = $1",
         id,
@@ -452,8 +463,8 @@ pub enum EventEffect {
     },
 }
 
-/// Record one provider event once. Returns what it matched; the caller applies
-/// the consequences in the same transaction.
+/// Record one provider event once, for any copy handed over (CRM-T426). Returns what it matched;
+/// the caller applies the consequences in the same transaction.
 ///
 /// # Errors
 ///
@@ -464,8 +475,10 @@ pub async fn record_event(
     event: &str,
 ) -> Result<EventEffect> {
     let Some(found) = sqlx::query!(
-        "SELECT contact_pid, campaign_pid, message_id FROM email_deliveries \
-         WHERE message_id = $1 OR provider_id = $1 LIMIT 1",
+        "SELECT contact_pid, campaign_pid, \
+           CASE WHEN provider_id = $1 THEN COALESCE(message_id, $1) ELSE $1 END AS \"message_id!\" \
+         FROM email_deliveries \
+         WHERE message_id = $1 OR provider_id = $1 OR past_message_ids @> ARRAY[$1::varchar] LIMIT 1",
         message_id,
     )
     .fetch_optional(&mut *conn)
@@ -529,8 +542,8 @@ pub async fn suppress<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid, reason: &s
     Ok(())
 }
 
-/// The contact and the campaign (or nurture step) a message was sent for, by our message id or the
-/// provider's.
+/// The contact and the campaign (or nurture step) a message was sent for, by our message id (of any
+/// copy handed over) or the provider's.
 ///
 /// # Errors
 ///
@@ -541,7 +554,7 @@ pub async fn find_message<'e>(
 ) -> Result<Option<(Uuid, Uuid)>> {
     Ok(sqlx::query!(
         "SELECT contact_pid, campaign_pid FROM email_deliveries \
-         WHERE message_id = $1 OR provider_id = $1 LIMIT 1",
+         WHERE message_id = $1 OR provider_id = $1 OR past_message_ids @> ARRAY[$1::varchar] LIMIT 1",
         message_id,
     )
     .fetch_optional(db)

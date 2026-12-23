@@ -669,3 +669,81 @@ async fn a_hire_older_than_the_leave_after_it_changes_nothing() {
     })
     .await;
 }
+
+/// CRM-T426: merging a contact who is an employee pauses marketing to the surviving contact, and the leave
+/// event for the merged person, which still names them, lifts it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_employment_pause_follows_a_merge_and_a_leave_still_ends_it() {
+    let _restore = Restore;
+    settings::update(|s| s.wpm_webhook_secret = Some(SECRET.to_string()));
+    request::<App, _, _>(|request, _ctx| async move {
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let twin = seed_contact!(&request, "Ada Byron").await;
+        let detail: Value = request.get(&format!("/api/contacts/{twin}")).await.json();
+        let person = detail["contact"]["person_ref"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let hired: Value =
+            deliver!(&request, event("m-hire", "worker_hired", &person, true)).json();
+        assert_eq!(hired["contacts"], 1, "{hired}");
+        request
+            .post(&format!("/api/contacts/{twin}/merge"))
+            .json(&json!({ "into_pid": ada, "reason": "duplicate" }))
+            .await
+            .assert_status_ok();
+        let segment: Value = request
+            .post("/api/segments")
+            .json(&json!({ "name": "Everyone", "filter": {} }))
+            .await
+            .json();
+        let path = format!("/api/segments/{}/preview", segment["pid"].as_str().unwrap());
+        let count = || async { request.get(&path).await.json::<Value>()["count"].clone() };
+        assert_eq!(count().await, 0, "the survivor is an employee");
+        let survivor: Value = request.get(&format!("/api/contacts/{ada}")).await.json();
+        assert_eq!(
+            survivor["employments"],
+            json!([{ "organization_ref": ORG, "since": "2026-11-02" }])
+        );
+        // A nurture step waits for them too.
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Drip", "steps": [{ "delay_hours": 0, "template_ref": "t" }] }))
+            .await
+            .json();
+        request
+            .post(&format!(
+                "/api/nurture-sequences/{}/enrollments",
+                sequence["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "contact_pid": ada }))
+            .await
+            .assert_status_ok();
+        let swept: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(
+            (&swept["sent"], &swept["held"]),
+            (&json!(0), &json!(1)),
+            "{swept}"
+        );
+
+        let left: Value = deliver!(
+            &request,
+            event_at(
+                "m-left",
+                "worker_terminated",
+                &person,
+                true,
+                "2026-12-01T12:00:00Z",
+                "2026-12-01"
+            )
+        )
+        .json();
+        assert_eq!(left["contacts"], 1, "{left}");
+        assert_eq!(count().await, 1, "the pause has ended");
+        let swept: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(swept["sent"], 1, "{swept}");
+    })
+    .await;
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries SET state = $2, message_id = COALESCE($3, message_id), error = $4, sent_at = CASE WHEN $5 THEN now() ELSE sent_at END, updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8538c1e9c1b123efe82de4b4b0fad8255d1f13f9ef9e2af515034877a8ed571f"
+}
