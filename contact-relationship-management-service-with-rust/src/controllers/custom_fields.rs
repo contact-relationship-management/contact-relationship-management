@@ -645,14 +645,14 @@ record_routes!(deal_values, set_deal_values, "deal");
 pub(crate) async fn export_for(
     conn: &mut PgConnection,
     contact: Uuid,
+    chain: &[Uuid],
 ) -> Result<Vec<serde_json::Value>> {
     let defs = defs(&mut *conn, None).await?;
     let rows = sqlx::query!(
         "SELECT field_pid, subject_pid, value FROM custom_field_values WHERE subject_pid IN (SELECT \
-         pid FROM leads WHERE contact_pid = $1 /* deleted_at set or not */) OR subject_pid IN (WITH RECURSIVE chain(pid) AS (\
-           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
-           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain) ORDER BY id",
+         pid FROM leads WHERE contact_pid = $1 /* deleted_at set or not */) OR subject_pid = ANY($2) ORDER BY id",
         contact,
+        chain,
     )
     .fetch_all(&mut *conn)
     .await?;

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE link (pid, into_pid) AS ( SELECT pid, merged_into_pid FROM contacts WHERE merged_into_pid IS NOT NULL /* deleted_at set or not: merged duplicates */ UNION ALL SELECT merged_pid, survivor_pid FROM contact_merges WHERE unmerged_at IS NULL ), below (root, pid) AS ( SELECT pid, pid FROM contacts WHERE person_ref = $1 AND merged_into_pid IS NULL /* deleted_at set or not: an erased contact is deleted */ UNION SELECT m.survivor_pid, m.survivor_pid FROM contact_merges m WHERE m.unmerged_at IS NULL AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.pid = m.survivor_pid /* deleted_at set or not: one a sweep deleted has no row */) AND NOT EXISTS (SELECT 1 FROM contact_merges up WHERE up.merged_pid = m.survivor_pid AND up.unmerged_at IS NULL) UNION SELECT below.root, link.pid FROM link JOIN below ON link.into_pid = below.pid ), holding (pid) AS ( SELECT subject_pid FROM attachments WHERE subject_kind = 'contact' UNION ALL SELECT subject_pid FROM taggings WHERE subject_kind = 'contact' UNION ALL SELECT subject_pid FROM notifications WHERE subject_kind = 'contact' UNION ALL SELECT subject_pid FROM external_links WHERE subject_kind = 'contact' UNION ALL SELECT subject_pid FROM workflow_runs WHERE subject_kind = 'contact' UNION ALL SELECT contact_pid FROM form_submissions UNION ALL SELECT contact_pid FROM contact_employments UNION ALL SELECT contact_pid FROM working_group_members UNION ALL SELECT contact_pid FROM link_tokens UNION ALL SELECT contact_pid FROM email_suppressions UNION ALL SELECT v.subject_pid FROM custom_field_values v JOIN custom_field_defs d ON d.pid = v.field_pid WHERE d.entity = 'contact' AND d.sensitivity <> 'business' ) SELECT below.root AS \"root!\", COUNT(*) AS \"contacts!\" FROM below LEFT JOIN contacts c ON c.pid = below.pid WHERE c.person_ref <> $1 OR c.display_name <> $2 OR below.pid IN (SELECT pid FROM holding) /* deleted_at set or not */ GROUP BY below.root ORDER BY below.root",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "root!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "contacts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8a04821d89c980a475a34803cc8b427de4be65df7c7efa221a7522948b2ca796"
+}

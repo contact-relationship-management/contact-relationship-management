@@ -331,9 +331,9 @@ data, and show that data past its retention horizon does not linger.*
   deal, an open support ticket, or an active nurture enrolment
   ([design.md](design.md) CRM-D14): the field that gates this is
   **not** `Contact::status`, which no endpoint ever transitions.
-  `task repair_erasures` lists the erased contacts whose merge chain an earlier
-  erasure missed, and with `apply:yes` scrubs them as an erasure does now, each audited
-  as `erasure_repaired` (CRM-T377).
+  `task repair_erasures` lists the erased contacts about whom an earlier erasure left
+  something, on them or on a contact merged into them, and with `apply:yes` scrubs them as an
+  erasure does now, each audited as `erasure_repaired` (CRM-T377, CRM-T427).
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).
   A write that names the contact while it is being erased waits and is refused (`404`), so nothing it writes outlives
@@ -343,7 +343,8 @@ data, and show that data past its retention horizon does not linger.*
   refusal above, never missed. A deal's `primary_contact_pid` must name a live contact (`404`).
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the
-  matching hard-delete sweep across every soft-deleting table, plus a
+  matching hard-delete sweep across every soft-deleting table (a contact
+  merged into one that is still kept is scrubbed instead, CRM-R26), plus a
   read-only count of contacts whose consent has stood withdrawn since
   before the horizon (informational — never auto-scrubbed, since a
   contact always carries the erasure gate above). Destructive-classified;
@@ -555,8 +556,13 @@ cannot expose anyone to marketing they have refused.*
 - Refused: a contact that was never merged or already unmerged (409), a missing
   one (404), an erased survivor or contact (422), a survivor that was itself
   merged away (409: unmerge that first), a merge made before the undo record
-  existed (422), a non-admin caller (403). After the retention horizon the merged
-  contact's row is gone and the merge can no longer be undone.
+  existed (422), a non-admin caller (403).
+- Past the retention horizon the sweep (CRM-R20) takes the merged contact's name, person
+  reference and other declared fields, counted as `merged_contacts_scrubbed`, and the merge can no
+  longer be undone (422). The row stays, naming nobody, while the contact it was merged into has
+  one: files, tags, custom field values, form submissions and employments stay on the merged
+  contact, and the survivor's export and erasure find them through it. Where an earlier sweep
+  deleted that row they go by the merge ledger (CRM-T427).
 - A contact can be merged again after it is unmerged.
 - Erasing a survivor (CRM-R20) also scrubs the identity of every contact merged
   into it, and the person reference the ledger kept: they are the same person.

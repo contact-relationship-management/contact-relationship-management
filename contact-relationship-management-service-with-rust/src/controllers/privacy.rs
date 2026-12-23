@@ -78,7 +78,8 @@ pub(crate) struct SubjectAccessExport {
 /// erasure deletes from that a merge does not move to the survivor.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 struct AcrossMerges {
-    /// The records of the contacts merged into this one, through any number of merges.
+    /// The records of the contacts merged into this one, through any number of merges. One merged
+    /// longer ago than the retention horizon has no name or person reference any more.
     merged_contacts: Vec<contacts::Model>,
     /// The employments the worker service told the CRM of (CRM-R92): the organization and the date.
     employments: Vec<crate::models::employments::Employment>,
@@ -127,17 +128,51 @@ struct WorkflowRunAbout {
     reason: String,
 }
 
-/// The contact's pid and that of every contact merged into it, through any number of merges.
+/// The contact's pid and that of every contact merged into it, through any number of merges: by the
+/// merged contact's own row, and by the merge ledger where a sweep made before CRM-T427 deleted it.
 async fn merge_chain(conn: &mut PgConnection, contact: Uuid) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "WITH RECURSIVE chain(pid) AS (\
-           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
-           /* deleted_at set or not: a merged duplicate is the subject's */) \
+        "WITH RECURSIVE link (pid, into_pid) AS (\
+           SELECT pid, merged_into_pid FROM contacts WHERE merged_into_pid IS NOT NULL \
+           /* deleted_at set or not: a merged duplicate is the subject's */ \
+           UNION ALL SELECT merged_pid, survivor_pid FROM contact_merges WHERE unmerged_at IS NULL), \
+         chain (pid) AS (\
+           SELECT $1::uuid UNION SELECT link.pid FROM link JOIN chain ON link.into_pid = chain.pid) \
          SELECT pid AS \"pid!\" FROM chain",
         contact,
     )
     .fetch_all(conn)
     .await?)
+}
+
+/// The person references the merge ledger keeps for the merged contacts among `chain`: a contact's
+/// own row loses its reference when the sweep scrubs it.
+async fn merged_person_refs(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT DISTINCT merged_person_ref FROM contact_merges WHERE merged_pid = ANY($1)",
+        chain,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Write an erased, deleted row, merged into `into`, for each of `pids` whose contact row a sweep
+/// made before CRM-T427 deleted, so that the statements that look a merged contact up by its row find
+/// what is still kept on it.
+async fn stand_in(conn: &mut PgConnection, pids: &[Uuid], into: Option<Uuid>) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
+         marketing_consent, deleted_at, merged_into_pid) \
+         SELECT missing.pid, $2, $3, 'active', $3, 'withdrawn', now(), $4 \
+         FROM unnest($1::uuid[]) AS missing (pid) ON CONFLICT (pid) DO NOTHING",
+        pids,
+        TOMBSTONE_PERSON,
+        ERASED,
+        into,
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 async fn across_merges(
@@ -170,6 +205,7 @@ async fn across_merges(
         .fetch_all(&mut *conn)
         .await?,
     );
+    person_refs.extend(merged_person_refs(&mut *conn, chain).await?);
     let form_submissions = sqlx::query_as!(
         FormSubmission,
         "SELECT created_at, form, purpose, confirmation_sent_at, confirmed_at \
@@ -276,9 +312,9 @@ async fn subject_access(
         nurture_enrollments: rows::all_enrollments_of_contacts(&mut *conn, &chain).await?,
         email_deliveries: rows::all_deliveries_of_contact(&mut *conn, cpid).await?,
         external_links: rows::all_links_of_subject(&mut *conn, cpid).await?,
-        custom_fields: super::custom_fields::export_for(&mut conn, cpid).await?,
-        attachments: super::attachments::export_for(&mut *conn, cpid).await?,
-        tags: super::tags::export_for(&mut *conn, cpid).await?,
+        custom_fields: super::custom_fields::export_for(&mut conn, cpid, &chain).await?,
+        attachments: super::attachments::export_for(&mut *conn, cpid, &chain).await?,
+        tags: super::tags::export_for(&mut *conn, cpid, &chain).await?,
         across_merges: across_merges(&mut conn, cpid, &chain).await?,
         exclusions: [
             "campaign delivery/open/click counters: aggregate counters. Which messages were \
@@ -617,6 +653,8 @@ async fn scrub_person(
     contact: &contacts::Model,
 ) -> Result<(serde_json::Value, Vec<Uuid>)> {
     let cpid = contact.pid;
+    let chain = merge_chain(&mut *txn, cpid).await?;
+    stand_in(&mut *txn, &chain, Some(cpid)).await?;
     // A duplicate of a duplicate is this person too (CRM-T362). Point every contact of the chain at
     // this one, first, so that each "merged into it" lookup below and in the other modules reaches
     // them all. None of them can be unmerged afterwards.
@@ -645,6 +683,7 @@ async fn scrub_person(
         .fetch_all(&mut *txn)
         .await?,
     );
+    person_refs.extend(merged_person_refs(&mut *txn, &chain).await?);
     let employment_events_deleted =
         crate::models::employments::forget_last_events(&mut *txn, &person_refs).await?;
     // Identity fields scrubbed in place; the row soft-deleted.
@@ -721,19 +760,22 @@ async fn scrub_person(
     Ok((counts, files))
 }
 
-/// An erased contact with contacts merged into it that still name the person (CRM-T377).
+/// An erased contact about whom something is still kept that an erasure deletes (CRM-T377).
 #[derive(Debug)]
 pub struct Missed {
     /// The erased contact.
     pub erased: Uuid,
-    /// How many contacts merged into it still hold a name or a person reference.
+    /// How many contacts, it and those merged into it, still hold a name, a person reference or a
+    /// record such as a file, a tag or a form submission.
     pub contacts: i64,
     /// Attachment files still on disk after a repair.
     pub files_not_removed: usize,
 }
 
-/// Find what erasures made before CRM-T362 missed (a duplicate of a duplicate kept its name and
-/// person reference), and with `apply` scrub it as an erasure does now, one transaction and one
+/// Find what earlier erasures missed (before CRM-T362 a duplicate of a duplicate kept its name and
+/// person reference; before CRM-T427 a duplicate whose row a sweep had deleted kept its files, tags,
+/// custom field values, form submissions and employments, and a hire told during an erasure was
+/// kept), and with `apply` scrub it as an erasure does now, one transaction and one
 /// `erasure_repaired` audit row per erased contact. Without `apply` nothing changes.
 ///
 /// # Errors
@@ -745,16 +787,41 @@ pub async fn repair_missed_erasures(
     actor: Option<&str>,
 ) -> Result<Vec<Missed>> {
     let found = sqlx::query!(
-        "WITH RECURSIVE below (root, pid) AS ( \
+        "WITH RECURSIVE link (pid, into_pid) AS ( \
+             SELECT pid, merged_into_pid FROM contacts WHERE merged_into_pid IS NOT NULL \
+             /* deleted_at set or not: merged duplicates */ \
+             UNION ALL SELECT merged_pid, survivor_pid FROM contact_merges WHERE unmerged_at IS NULL \
+         ), below (root, pid) AS ( \
              SELECT pid, pid FROM contacts WHERE person_ref = $1 AND merged_into_pid IS NULL \
              /* deleted_at set or not: an erased contact is deleted */ \
              UNION \
-             SELECT below.root, c.pid FROM contacts c JOIN below ON c.merged_into_pid = below.pid \
-             /* deleted_at set or not: merged duplicates */ \
+             SELECT m.survivor_pid, m.survivor_pid FROM contact_merges m \
+             WHERE m.unmerged_at IS NULL AND NOT EXISTS \
+               (SELECT 1 FROM contacts c WHERE c.pid = m.survivor_pid \
+               /* deleted_at set or not: one a sweep deleted has no row */) \
+             AND NOT EXISTS (SELECT 1 FROM contact_merges up \
+               WHERE up.merged_pid = m.survivor_pid AND up.unmerged_at IS NULL) \
+             UNION \
+             SELECT below.root, link.pid FROM link JOIN below ON link.into_pid = below.pid \
+         ), holding (pid) AS ( \
+             SELECT subject_pid FROM attachments WHERE subject_kind = 'contact' \
+             UNION ALL SELECT subject_pid FROM taggings WHERE subject_kind = 'contact' \
+             UNION ALL SELECT subject_pid FROM notifications WHERE subject_kind = 'contact' \
+             UNION ALL SELECT subject_pid FROM external_links WHERE subject_kind = 'contact' \
+             UNION ALL SELECT subject_pid FROM workflow_runs WHERE subject_kind = 'contact' \
+             UNION ALL SELECT contact_pid FROM form_submissions \
+             UNION ALL SELECT contact_pid FROM contact_employments \
+             UNION ALL SELECT contact_pid FROM working_group_members \
+             UNION ALL SELECT contact_pid FROM link_tokens \
+             UNION ALL SELECT contact_pid FROM email_suppressions \
+             UNION ALL SELECT v.subject_pid FROM custom_field_values v \
+             JOIN custom_field_defs d ON d.pid = v.field_pid \
+             WHERE d.entity = 'contact' AND d.sensitivity <> 'business' \
          ) \
          SELECT below.root AS \"root!\", COUNT(*) AS \"contacts!\" \
-         FROM below JOIN contacts c ON c.pid = below.pid \
+         FROM below LEFT JOIN contacts c ON c.pid = below.pid \
          WHERE c.person_ref <> $1 OR c.display_name <> $2 \
+         OR below.pid IN (SELECT pid FROM holding) \
          /* deleted_at set or not */ GROUP BY below.root ORDER BY below.root",
         TOMBSTONE_PERSON,
         ERASED,
@@ -766,6 +833,7 @@ pub async fn repair_missed_erasures(
         let mut files_not_removed = 0;
         if apply {
             let mut txn = pool.begin().await?;
+            stand_in(&mut txn, &[row.root], None).await?;
             let contact = sqlx::query_as!(
                 contacts::Model,
                 "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, \
@@ -885,8 +953,11 @@ pub(crate) struct Erased {
 pub(crate) struct RetentionReport {
     as_of: crate::time::Timestamp,
     horizon_days: i64,
-    /// Rows past the horizon, by table (tables with none are left out).
+    /// Rows past the horizon that the sweep would delete, by table (tables with none are left out).
     soft_deleted_past_horizon: std::collections::BTreeMap<String, i64>,
+    /// Contacts merged into another longer ago than the horizon that still have a name or a person
+    /// reference: the sweep takes these from them.
+    merged_contacts_past_horizon: i64,
     withdrawn_consent_past_horizon: usize,
     /// Days the event outbox and webhook deliveries are kept (`CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS`, CRM-R81).
     event_horizon_days: i64,
@@ -951,6 +1022,10 @@ pub(crate) struct RetentionSweep {
     horizon_days: i64,
     /// Rows deleted, by table (tables with none are left out).
     deleted: std::collections::BTreeMap<String, u64>,
+    /// Merged contacts whose name and person reference were removed. Their rows stay, naming nobody,
+    /// while the contact they were merged into has one: its export and erasure find through them
+    /// what is still kept on the merged contact.
+    merged_contacts_scrubbed: u64,
     /// Delivery and event rows deleted for their age, by table (CRM-R81).
     logs_deleted: std::collections::BTreeMap<String, u64>,
     event_horizon_days: i64,
@@ -996,6 +1071,42 @@ fn log_condition(rule: &rules::LogRule) -> Result<String> {
         .replace("{days}", &log_horizon(rule.horizon)?.to_string()))
 }
 
+/// The `WHERE` of the rows of `table` the sweep deletes. A merged contact's row stays while the
+/// contact it was merged into, through any number of merges, has one: files, tags, custom field
+/// values, form submissions and employments stay on the merged contact, and the survivor's export and
+/// erasure reach them only through that row (CRM-T427). The horizon is an integer, never text.
+fn sweep_condition(table: &str, days: i64) -> String {
+    let past = format!("deleted_at < now() - interval '{days} days'");
+    if table != "contacts" {
+        return past;
+    }
+    format!(
+        "{past} AND pid NOT IN (WITH RECURSIVE kept (pid) AS (\
+           SELECT c.pid FROM contacts c JOIN contacts s ON s.pid = c.merged_into_pid \
+           WHERE s.deleted_at IS NULL OR s.deleted_at >= now() - interval '{days} days' \
+           UNION SELECT c.pid FROM contacts c JOIN kept ON c.merged_into_pid = kept.pid) \
+         SELECT pid FROM kept)"
+    )
+}
+
+/// Take the name, the person reference and the other declared fields from the merged contacts past the
+/// horizon whose rows the sweep left. How many had them.
+async fn scrub_merged(txn: &mut PgConnection, days: i64) -> Result<u64> {
+    Ok(sqlx::query!(
+        "UPDATE contacts SET display_name = $1, person_ref = $2, job_title = NULL, \
+         given_name = NULL, family_name = NULL, preferred_channel = $1, stakeholder_role = NULL, \
+         influence = NULL, interest = NULL, consent_jurisdiction = NULL \
+         WHERE merged_into_pid IS NOT NULL AND (display_name <> $1 OR person_ref <> $2) \
+         AND deleted_at < now() - make_interval(days => $3::bigint::int)",
+        ERASED,
+        TOMBSTONE_PERSON,
+        days,
+    )
+    .execute(txn)
+    .await?
+    .rows_affected())
+}
+
 /// `GET /api/retention` — the report: per table, soft-deleted rows
 /// older than the horizon, plus a count of contacts whose marketing
 /// consent has stood `withdrawn` since before the horizon. That count
@@ -1014,7 +1125,8 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
     for table in rules::SOFT_DELETED_TABLES {
         // Built from the list at run time; reviewed by hand (see the module documentation).
         let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM {table} WHERE deleted_at < now() - interval '{days} days'"
+            "SELECT COUNT(*) FROM {table} WHERE {}",
+            sweep_condition(table, days)
         )))
         .fetch_one(pool)
         .await?;
@@ -1022,6 +1134,17 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
             tables.insert((*table).to_string(), count);
         }
     }
+    // Past the horizon and named, less those whose rows go.
+    let merged_contacts_past_horizon: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM contacts WHERE merged_into_pid IS NOT NULL \
+         AND (display_name <> $1 OR person_ref <> $2) \
+         AND deleted_at < now() - interval '{days} days' AND NOT ({})",
+        sweep_condition("contacts", days)
+    )))
+    .bind(ERASED)
+    .bind(TOMBSTONE_PERSON)
+    .fetch_one(pool)
+    .await?;
     let horizon = crate::clock::now()
         .checked_sub_days(days)
         .or_overflow("consent_horizon")?;
@@ -1052,13 +1175,15 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
         as_of: crate::clock::now(),
         horizon_days: days,
         soft_deleted_past_horizon: tables,
+        merged_contacts_past_horizon,
         withdrawn_consent_past_horizon,
         event_horizon_days: log_horizon(rules::Horizon::Event)?,
         mail_horizon_days: log_horizon(rules::Horizon::Mail)?,
         logs_past_horizon: logs,
         horizon_basis: horizon_basis()?,
         derivation: "soft-deleted rows older than the horizon are hard-deleted by the \
-                     sweep; contacts with marketing_consent = withdrawn since before the \
+                     sweep; a contact merged into one that is still kept loses its name and \
+                     person reference instead (CRM-R26); contacts with marketing_consent = withdrawn since before the \
                      horizon are reported (not auto-scrubbed — each still needs the \
                      /erase gate, CRM-R20); the horizon floors at 30 days (CRM-D14); delivery \
                      and event rows that are finished with are deleted by their own, separate \
@@ -1068,8 +1193,9 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
 }
 
 /// `POST /api/retention/sweep` — hard-delete soft-deleted rows past
-/// the horizon across every soft-deleting table. Destructive-classified;
-/// audited with counts.
+/// the horizon across every soft-deleting table, and take the identity from
+/// a merged contact whose row has to stay. Destructive-classified; audited
+/// with counts.
 #[debug_handler]
 async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> Result<Response> {
     let days = horizon_days()?;
@@ -1079,7 +1205,8 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
     for table in rules::SOFT_DELETED_TABLES {
         // Built from the list at run time; reviewed by hand (see the module documentation).
         let result = sqlx::raw_sql(AssertSqlSafe(format!(
-            "DELETE FROM {table} WHERE deleted_at < now() - interval '{days} days'"
+            "DELETE FROM {table} WHERE {}",
+            sweep_condition(table, days)
         )))
         .execute(&mut *txn)
         .await?;
@@ -1088,6 +1215,7 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
             total = total.tally(result.rows_affected());
         }
     }
+    let merged_contacts_scrubbed = scrub_merged(&mut txn, days).await?;
     // Delivery and event logs that are finished with, on their own horizons (CRM-R81).
     let mut logs_deleted = std::collections::BTreeMap::new();
     for rule in rules::log_rules(crate::models::deliveries::MAX_ATTEMPTS) {
@@ -1116,6 +1244,7 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
         Some(serde_json::json!({
             "horizon_days": days,
             "rows_deleted": total,
+            "merged_contacts_scrubbed": merged_contacts_scrubbed,
             "logs_deleted": logs_deleted,
             "event_horizon_days": event_horizon_days,
             "mail_horizon_days": mail_horizon_days,
@@ -1126,6 +1255,7 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
     format::json(RetentionSweep {
         horizon_days: days,
         deleted,
+        merged_contacts_scrubbed,
         logs_deleted,
         event_horizon_days,
         mail_horizon_days,

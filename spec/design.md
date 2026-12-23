@@ -125,7 +125,10 @@ text, soft-deleted row) rather than deletes, mirroring WPM-D22's
 reporting and compliance-evidence continuity, keyed to a pid that no
 longer identifies anyone, and the retention sweep (floored horizon,
 `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`) is the separate, generic hard-delete path for
-soft-deleted rows past that horizon — it never bulk-anonymises a
+soft-deleted rows past that horizon, except that a contact merged into
+one still kept is scrubbed and its row left, because the survivor's
+export and erasure reach the merged contact's records through it
+(CRM-T427) — it never bulk-anonymises a
 contact, because a contact carries the erasure gate above and the
 sweep has no way to evaluate it per row.
 

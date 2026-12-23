@@ -1004,3 +1004,258 @@ async fn a_lead_made_from_a_contact_during_an_erasure_is_refused() {
     })
     .await;
 }
+
+/// What is kept on a contact that a merge does not move to the survivor, one row in each place, and
+/// the last hire told of `person`. The tag's name is returned.
+async fn hold_records(pool: &sqlx::PgPool, contact: &str, person: &str) -> String {
+    let tag = format!("tag {contact}");
+    for sql in [
+        "INSERT INTO attachments (pid, subject_kind, subject_pid, name, content_type, size_bytes, \
+         sha256) VALUES (gen_random_uuid(), 'contact', $1::uuid, 'cv.pdf', 'application/pdf', 1, 'x')",
+        "INSERT INTO custom_field_defs (pid, entity, key, label, kind, sensitivity) \
+         SELECT gen_random_uuid(), 'contact', 'swept_note', 'Note', 'text', 'personal' \
+         WHERE $1 <> '' ON CONFLICT DO NOTHING",
+        "INSERT INTO custom_field_values (field_pid, subject_pid, value) \
+         SELECT pid, $1::uuid, 'left-handed' FROM custom_field_defs WHERE key = 'swept_note'",
+        "INSERT INTO tags (pid, name) VALUES (gen_random_uuid(), 'tag ' || $1)",
+        "INSERT INTO taggings (tag_pid, subject_kind, subject_pid) \
+         SELECT pid, 'contact', $1::uuid FROM tags WHERE name = 'tag ' || $1",
+        "INSERT INTO form_submissions (pid, form, contact_pid, lead_pid, purpose) \
+         VALUES (gen_random_uuid(), 'newsletter', $1::uuid, gen_random_uuid(), 'marketing')",
+        "INSERT INTO contact_employments (contact_pid, person_ref, organization_ref, since, \
+         source_event_id) VALUES ($1::uuid, 'person:kept', 'organization:o', '2026-01-01', 'e-' || $1)",
+    ] {
+        sqlx::query(sql).bind(contact).execute(pool).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO employment_last_events (person_ref, organization_ref, kind, occurred_at, \
+         effective_on, event_id) VALUES ($1, 'organization:o', 'hired', now(), '2026-01-01', 'e')",
+    )
+    .bind(person)
+    .execute(pool)
+    .await
+    .unwrap();
+    tag
+}
+
+/// How many rows [`hold_records`] made for `contact` and `person` are left.
+async fn records_left(pool: &sqlx::PgPool, contact: &str, person: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM attachments WHERE subject_pid = $1::uuid) \
+         + (SELECT count(*) FROM custom_field_values WHERE subject_pid = $1::uuid) \
+         + (SELECT count(*) FROM taggings WHERE subject_pid = $1::uuid) \
+         + (SELECT count(*) FROM form_submissions WHERE contact_pid = $1::uuid) \
+         + (SELECT count(*) FROM contact_employments WHERE contact_pid = $1::uuid) \
+         + (SELECT count(*) FROM employment_last_events WHERE person_ref = $2)",
+    )
+    .bind(contact)
+    .bind(person)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Assert that the export of a survivor lists what [`hold_records`] kept on a duplicate of it.
+fn assert_exported(export: &Value, tag: &str) {
+    assert_eq!(export["attachments"][0]["name"], "cv.pdf", "{export}");
+    assert_eq!(
+        export["custom_fields"][0]["value"], "left-handed",
+        "{export}"
+    );
+    assert_eq!(export["tags"], json!([tag]), "{export}");
+    assert_eq!(
+        export["form_submissions"][0]["form"], "newsletter",
+        "{export}"
+    );
+    assert_eq!(
+        export["employments"].as_array().unwrap().len(),
+        1,
+        "{export}"
+    );
+    assert_eq!(
+        export["employment_last_events"].as_array().unwrap().len(),
+        1,
+        "{export}"
+    );
+}
+
+/// The person reference of the contact `pid`.
+async fn person_of(pool: &sqlx::PgPool, pid: &str) -> String {
+    sqlx::query_scalar("SELECT person_ref FROM contacts WHERE pid = $1::uuid")
+        .bind(pid)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// CRM-T427: the sweep takes a merged duplicate's identity but keeps the row that says whose it was,
+/// so the survivor's export still lists what the duplicate held and its erasure still deletes it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_swept_duplicate_is_still_exported_and_erased_with_its_survivor() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let first = seed_contact!(&request, "Ada Quill").await;
+        let second = seed_contact!(&request, "A. Quill").await;
+        let kept = seed_contact!(&request, "Ada Q.").await;
+        let person = person_of(pool, &first).await;
+        let tag = hold_records(pool, &first, &person).await;
+        for (merged, into) in [(&first, &second), (&second, &kept)] {
+            request
+                .post(&format!("/api/contacts/{merged}/merge"))
+                .json(&json!({ "into_pid": into, "reason": "same person", "dry_run": false }))
+                .await
+                .assert_status_ok();
+        }
+        sqlx::query("UPDATE contacts SET deleted_at = now() - interval '400 days' WHERE deleted_at IS NOT NULL")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let report: Value = request.get("/api/retention").await.json();
+        assert_eq!(report["merged_contacts_past_horizon"], 2, "{report}");
+        assert_eq!(report["soft_deleted_past_horizon"], json!({}), "{report}");
+        let sweep: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(sweep["merged_contacts_scrubbed"], 2, "{sweep}");
+        assert_eq!(sweep["rows_deleted"], 0, "{sweep}");
+        let named: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM contacts WHERE display_name LIKE '%Quill' OR person_ref = $1",
+        )
+        .bind(&person)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(named, 0, "the sweep left a merged contact's identity");
+        // Once swept they are not counted again, and the merge cannot be undone.
+        let again: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(again["merged_contacts_scrubbed"], 0, "{again}");
+        request
+            .post(&format!("/api/contacts/{second}/unmerge"))
+            .json(&json!({ "reason": "try", "dry_run": false }))
+            .await
+            .assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+
+        let export: Value = request
+            .get(&format!("/api/contacts/{kept}/subject-access"))
+            .await
+            .json();
+        assert_exported(&export, &tag);
+        request
+            .post(&format!("/api/contacts/{kept}/erase"))
+            .await
+            .assert_status_ok();
+        assert_eq!(records_left(pool, &first, &person).await, 0);
+
+        // When the survivor's own row goes, the rows that pointed at it go with it.
+        sqlx::query("UPDATE contacts SET deleted_at = now() - interval '400 days'")
+            .execute(pool)
+            .await
+            .unwrap();
+        let last: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(last["deleted"]["contacts"], 3, "{last}");
+    })
+    .await;
+}
+
+/// CRM-T427: a sweep made before this deleted the merged duplicate's row. The merge ledger still says
+/// whose it was, so the export and the erasure go by that too.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_duplicate_an_earlier_sweep_deleted_is_exported_and_erased() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let merged = seed_contact!(&request, "A. Quill").await;
+        let kept = seed_contact!(&request, "Ada Quill").await;
+        let person = person_of(pool, &merged).await;
+        let tag = hold_records(pool, &merged, &person).await;
+        request
+            .post(&format!("/api/contacts/{merged}/merge"))
+            .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        sqlx::query("DELETE FROM contacts WHERE pid = $1::uuid")
+            .bind(&merged)
+            .execute(pool)
+            .await
+            .unwrap();
+        let export: Value = request
+            .get(&format!("/api/contacts/{kept}/subject-access"))
+            .await
+            .json();
+        assert_exported(&export, &tag);
+        request
+            .post(&format!("/api/contacts/{kept}/erase"))
+            .await
+            .assert_status_ok();
+        assert_eq!(records_left(pool, &merged, &person).await, 0);
+    })
+    .await;
+}
+
+/// CRM-T427: an erasure made after such a sweep missed what the duplicate held. The repair task finds
+/// it, also when the erased survivor's own row has been swept since.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_erasure_that_missed_a_swept_duplicate_is_repaired() {
+    use contact_relationship_management::controllers::privacy::repair_missed_erasures;
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut held = Vec::new();
+        for survivor_swept in [false, true] {
+            let merged = seed_contact!(&request, "A. Quill").await;
+            let kept = seed_contact!(&request, "Ada Quill").await;
+            request
+                .post(&format!("/api/contacts/{merged}/merge"))
+                .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+                .await
+                .assert_status_ok();
+            request
+                .post(&format!("/api/contacts/{kept}/erase"))
+                .await
+                .assert_status_ok();
+            let person = format!("person:of-{merged}");
+            hold_records(pool, &merged, &person).await;
+            sqlx::query("DELETE FROM contacts WHERE pid = $1::uuid OR ($3 AND pid = $2::uuid)")
+                .bind(&merged)
+                .bind(&kept)
+                .bind(survivor_swept)
+                .execute(pool)
+                .await
+                .unwrap();
+            held.push((merged, person));
+        }
+        assert_eq!(
+            repair_missed_erasures(pool, false, None)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            records_left(pool, &held[0].0, "").await,
+            5,
+            "a listing changes nothing"
+        );
+        assert_eq!(
+            repair_missed_erasures(pool, true, None)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+        for (merged, _) in &held {
+            assert_eq!(records_left(pool, merged, "").await, 0);
+        }
+        assert!(
+            repair_missed_erasures(pool, true, None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    })
+    .await;
+}

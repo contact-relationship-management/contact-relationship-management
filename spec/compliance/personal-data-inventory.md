@@ -78,8 +78,8 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `consent_purposes` | None (the purposes' keys, names and descriptions per locale, and flags; CRM-T166) | Administrators | `manual` | Not applicable |
 | `contact_consents` | Contact pid, purpose, channel, state | Contacts | `manual` | Every purpose withdrawn; rows kept |
 | `contact_employments` | Contact pid, person reference, employer's organization reference, first day (or the day of the employment check), the WPM event id or `overlap:<check id>` (CRM-R92, CRM-R94) | Contacts who are employees | `manual` | Rows of the contact deleted |
-| `contact_merges` | Surviving and merged contact pids, the merged person reference, actor | Contacts, reps | `manual` | The merged person reference is replaced by a tombstone |
-| `contacts` | Person reference, display, given and family name, job title, owner, preferred channel, marketing consent, consent jurisdiction code, stakeholder role | Contacts | `swept` | Identity fields scrubbed to a tombstone and the row soft-deleted |
+| `contact_merges` | Surviving and merged contact pids, the merged person reference, actor | Contacts, reps | `manual` | The merged person reference is replaced by a tombstone; until then it is kept past the retention horizon, because the erasure finds the merged person's employment order by it |
+| `contacts` | Person reference, display, given and family name, job title, owner, preferred channel, marketing consent, consent jurisdiction code, stakeholder role | Contacts | `swept` | Identity fields scrubbed to a tombstone and the row soft-deleted. The sweep scrubs a merged contact the same way and keeps its row while the contact it was merged into has one (CRM-R26) |
 | `custom_field_defs` | Labels the deployer chose; may be set to sensitive | — | `manual` | Not applicable |
 | `custom_field_values` | Whatever the deployer's fields hold, by subject | Contacts, accounts | `manual` | Values of the contact deleted |
 | `deal_clawbacks` | The seller's `person:` reference (CRM-D18), amount, reason, who set it | Reps | `manual` | Not applicable: a rep, not a contact |

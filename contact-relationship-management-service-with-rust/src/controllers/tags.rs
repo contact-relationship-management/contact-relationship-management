@@ -372,16 +372,16 @@ record_routes!(deal_tags, set_deal_tags, "deal");
 pub(crate) async fn export_for<'e>(
     db: impl sqlx::PgExecutor<'e>,
     contact: Uuid,
+    chain: &[Uuid],
 ) -> Result<Vec<String>> {
     Ok(sqlx::query_scalar!(
         "SELECT DISTINCT t.name FROM taggings g JOIN tags t ON t.pid = g.tag_pid \
-         WHERE ((g.subject_kind = 'contact' AND g.subject_pid IN (WITH RECURSIVE chain(pid) AS (\
-           SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid \
-           /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain)) \
+         WHERE ((g.subject_kind = 'contact' AND g.subject_pid = ANY($2)) \
      OR (g.subject_kind = 'lead' AND g.subject_pid IN \
            (SELECT pid FROM leads WHERE contact_pid = $1))) \
          /* whatever deleted_at holds: a merged duplicate and a lead are the subject's */ ORDER BY t.name",
         contact,
+        chain,
     )
     .fetch_all(db)
     .await?)

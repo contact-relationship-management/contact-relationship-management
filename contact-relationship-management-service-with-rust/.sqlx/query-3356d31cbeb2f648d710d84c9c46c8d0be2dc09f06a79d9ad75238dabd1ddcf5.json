@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT field_pid, subject_pid, value FROM custom_field_values WHERE subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1 /* deleted_at set or not */) OR subject_pid IN (WITH RECURSIVE chain(pid) AS (SELECT $1::uuid UNION SELECT c.pid FROM contacts c JOIN chain ON c.merged_into_pid = chain.pid /* deleted_at set or not: a merged duplicate is the subject's */) SELECT pid FROM chain) ORDER BY id",
+  "query": "SELECT field_pid, subject_pid, value FROM custom_field_values WHERE subject_pid IN (SELECT pid FROM leads WHERE contact_pid = $1 /* deleted_at set or not */) OR subject_pid = ANY($2) ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -39,7 +39,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -48,5 +49,5 @@
       false
     ]
   },
-  "hash": "19c4ad6e4ae97dbf4a8b7894c371be7275171e9bd94dabcb0eb007eee73d7dc0"
+  "hash": "3356d31cbeb2f648d710d84c9c46c8d0be2dc09f06a79d9ad75238dabd1ddcf5"
 }
