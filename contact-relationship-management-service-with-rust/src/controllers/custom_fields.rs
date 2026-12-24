@@ -21,7 +21,6 @@ use crate::crypto;
 use crate::db;
 use crate::json::Json;
 use crate::models::audit_logs::Model as Audit;
-use crate::models::rows;
 use crate::rules::custom_fields as rules;
 use crate::validation::Problems;
 
@@ -395,6 +394,7 @@ async fn remove(
 }
 
 /// Check the record exists and the caller may act on it; says whether the caller's read is masked.
+/// An account's never is: a mask hides nothing of an account's own.
 pub(super) async fn subject(
     pool: &sqlx::PgPool,
     caller: &MaybeAuthUser,
@@ -402,26 +402,11 @@ pub(super) async fn subject(
     pid: Uuid,
     action: authentication_verifier::Action,
 ) -> Result<bool> {
-    let attrs = match entity {
-        "contact" => Some(auth::contact_resource_attrs(
-            &rows::contact(pool, pid).await?.ok_or(Error::NotFound)?,
-        )),
-        "deal" => Some(auth::deal_resource_attrs(
-            &rows::deal(pool, pid).await?.ok_or(Error::NotFound)?,
-        )),
-        "account" => {
-            rows::account(pool, pid).await?.ok_or(Error::NotFound)?;
-            None
-        }
-        _ => Some(auth::lead_resource_attrs(
-            &rows::lead(pool, pid).await?.ok_or(Error::NotFound)?,
-        )),
-    };
-    let Some(attrs) = attrs else {
-        return Ok(false);
-    };
+    let attrs = crate::notifications::subject_attrs(pool, entity, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
     let obligations = auth::authorize_record(caller, action, &attrs).map_err(record_rejection)?;
-    Ok(obligations.iter().any(|o| o == "mask"))
+    Ok(entity != "account" && obligations.iter().any(|o| o == "mask"))
 }
 
 /// The values stored for the record, by field pid, opened.

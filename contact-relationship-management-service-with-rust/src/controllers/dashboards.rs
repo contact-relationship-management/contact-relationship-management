@@ -547,6 +547,11 @@ async fn account_clv(
     let account = crate::models::rows::account(crate::db::pool(&ctx), pid)
         .await?
         .ok_or(Error::NotFound)?;
+    super::relationships::authorize_account(
+        &caller,
+        authentication_verifier::Action::Read,
+        &account,
+    )?;
     let won = crate::models::rows::won_deals_of_account(crate::db::pool(&ctx), account.pid).await?;
     // A deal the caller may not read is left out (CRM-T321).
     let won = crate::auth::readable_deal_rows(&caller, won);

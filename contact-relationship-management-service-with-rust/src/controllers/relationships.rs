@@ -210,6 +210,34 @@ async fn find_account<'e>(db: impl sqlx::PgExecutor<'e>, pid: Uuid) -> Result<ac
     rows::account(db, pid).await?.ok_or(Error::NotFound)
 }
 
+/// Refuse `caller` `action` on `account` when the policy denies it, by its owner or tier (CRM-T403).
+pub(super) fn authorize_account(
+    caller: &MaybeAuthUser,
+    action: authentication_verifier::Action,
+    account: &accounts::Model,
+) -> Result<()> {
+    auth::authorize_record(caller, action, &auth::account_resource_attrs(account))
+        .map_err(record_rejection)?;
+    Ok(())
+}
+
+/// A changed account as the answer to the write shows it: see [`auth::mask_written`].
+pub(super) fn written_account(
+    caller: &MaybeAuthUser,
+    row: &accounts::Model,
+) -> Result<serde_json::Value> {
+    Ok(auth::mask_written(
+        caller,
+        &auth::account_resource_attrs(row),
+        serde_json::to_value(row).map_err(Error::wrap)?,
+        &auth::Hidden {
+            nulled: &[],
+            masked: &[],
+            names: &["display_name"],
+        },
+    ))
+}
+
 /// `POST /api/contacts` — create the wrapper (consent starts `never`).
 #[debug_handler]
 async fn create_contact(
@@ -1109,6 +1137,7 @@ async fn update_account(
     let mut problems = Problems::new();
     if let Some(name) = &change.display_name {
         problems.require_text("display_name", name);
+        problems.not_masked("display_name", name);
     }
     if let Some(tier) = &change.tier {
         problems.require_token("tier", tokens::ACCOUNT_TIERS, tier);
@@ -1120,6 +1149,7 @@ async fn update_account(
     let account = rows::account_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
+    authorize_account(&caller, authentication_verifier::Action::Write, &account)?;
     problems.finish()?;
     // The row is locked, so each column is written from it or from the change.
     let mut changed = Vec::new();
@@ -1176,10 +1206,10 @@ async fn update_account(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(written_account(&caller, &row)?)
 }
 
-/// `GET /api/accounts`.
+/// `GET /api/accounts`: those the caller may read (CRM-T403).
 #[debug_handler]
 async fn list_accounts(
     State(ctx): State<AppContext>,
@@ -1188,23 +1218,35 @@ async fn list_accounts(
     uri: axum::http::Uri,
 ) -> Result<Response> {
     let page = Page::new(&uri, 500)?;
-    let (limit, offset) = page.bounds();
     let pool = db::pool(&ctx);
     let tagged: Option<Vec<Uuid>> = super::tags::filter_pids(db::pool(&ctx), "account", &tag)
         .await?
         .map(|pids| pids.into_iter().collect());
-    let rows = rows::accounts_page(pool, tagged.as_deref(), limit, offset).await?;
-    let (rows, more) = page.split(rows);
+    let (tagged, caller_ref) = (tagged.as_deref(), &caller);
+    // Filled from rows the caller may read, as the list of contacts is (CRM-T326).
+    let filled = page
+        .fill(|limit, offset| async move {
+            let rows = rows::accounts_page(pool, tagged, limit, offset).await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| {
+                    authorize_account(caller_ref, authentication_verifier::Action::Read, &row)
+                        .is_ok()
+                        .then_some(row)
+                })
+                .collect())
+        })
+        .await?;
     Audit::record_read_on(
         pool,
         "account",
         Uuid::nil(),
         "account_list_read",
         caller.actor(),
-        Some(serde_json::json!({ "returned": rows.len() })),
+        Some(serde_json::json!({ "returned": filled.rows.len() })),
     )
     .await?;
-    page.respond(rows, more)
+    page.respond_filled(filled)
 }
 
 /// `GET /api/accounts/{pid}` — account + its contacts and deals.
@@ -1216,6 +1258,7 @@ async fn get_account(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
+    authorize_account(&caller, authentication_verifier::Action::Read, &account)?;
     let contact_rows = rows::contacts_of_account(pool, account.pid).await?;
     let deal_rows = rows::deals_of_account(pool, account.pid).await?;
     // The bundled contacts and deals follow the same record-level decisions

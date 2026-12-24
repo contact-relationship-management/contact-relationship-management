@@ -164,7 +164,8 @@ pub(super) async fn consent_by_account(
     let window = days_or(query.days, 30)?;
     let now = crate::clock::now();
     let since = now.checked_sub_days(window).or_overflow("since")?;
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let contact_rows: Vec<contacts::Model> = live!(contacts, &ctx)
         .into_iter()
         .filter(|contact| {

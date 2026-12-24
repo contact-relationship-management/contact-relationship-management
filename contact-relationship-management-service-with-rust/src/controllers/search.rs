@@ -103,9 +103,9 @@ async fn search(
     page.respond_filled(filled)
 }
 
-/// One hit as `caller` may see it, or `None` when it may not read the record. Only contacts,
-/// deals and tickets carry record-level attributes; the rest are decided on the entity, which the
-/// blanket guard has already done. A ticket read masked shows no title, as its own read would not
+/// One hit as `caller` may see it, or `None` when it may not read the record. Contacts, accounts,
+/// deals, tickets and leads carry record-level attributes; the rest are decided on the entity, which
+/// the blanket guard has already done. A ticket read masked shows no title, as its own read would not
 /// (CRM-T321); a contact's or deal's mask does not cover its name.
 async fn shown_hit(
     pool: &sqlx::PgPool,
@@ -117,7 +117,11 @@ async fn shown_hit(
 ) -> Result<Option<SearchHit>> {
     let mut title = title;
     let mut detail = detail;
-    if matches!(kind.as_str(), "contact" | "deal" | "ticket" | "lead") && auth::require_auth() {
+    if matches!(
+        kind.as_str(),
+        "contact" | "account" | "deal" | "ticket" | "lead"
+    ) && auth::require_auth()
+    {
         let Some(attrs) = crate::notifications::subject_attrs(pool, &kind, pid).await? else {
             return Ok(None);
         };

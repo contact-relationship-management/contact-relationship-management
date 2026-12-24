@@ -21,7 +21,6 @@ use crate::auth::{self, MaybeAuthUser};
 use crate::db;
 use crate::models::_entities::external_links;
 use crate::models::audit_logs::Model as Audit;
-use crate::models::rows;
 use crate::rules::external_links as rules;
 use crate::validation::Problems;
 
@@ -43,8 +42,7 @@ pub(crate) struct LinkPayload {
     pub external_id: Option<String>,
 }
 
-/// Check the record exists and is live. For a contact, also apply the
-/// per-record access policy.
+/// Check the record exists and is live, and that the per-record access policy allows `action`.
 async fn check_subject(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
@@ -52,40 +50,10 @@ async fn check_subject(
     pid: Uuid,
     action: authentication_verifier::Action,
 ) -> Result<()> {
-    let pool = db::pool(ctx);
-    // One checked statement per table, in place of a table name written into the SQL.
-    let found = match kind {
-        "contact" => {
-            let contact = rows::contact(pool, pid).await?.ok_or(Error::NotFound)?;
-            auth::authorize_record(caller, action, &auth::contact_resource_attrs(&contact))
-                .map_err(record_rejection)?;
-            return Ok(());
-        }
-        "account" => {
-            sqlx::query_scalar!(
-                "SELECT EXISTS (SELECT 1 FROM accounts WHERE pid = $1 AND deleted_at IS NULL) \
-             AS \"found!\"",
-                pid,
-            )
-            .fetch_one(pool)
-            .await?
-        }
-        "deal" => {
-            let deal = rows::deal(pool, pid).await?.ok_or(Error::NotFound)?;
-            auth::authorize_record(caller, action, &auth::deal_resource_attrs(&deal))
-                .map_err(record_rejection)?;
-            return Ok(());
-        }
-        _ => {
-            let lead = rows::lead(pool, pid).await?.ok_or(Error::NotFound)?;
-            auth::authorize_record(caller, action, &auth::lead_resource_attrs(&lead))
-                .map_err(record_rejection)?;
-            return Ok(());
-        }
-    };
-    if !found {
-        return Err(Error::NotFound);
-    }
+    let attrs = crate::notifications::subject_attrs(db::pool(ctx), kind, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    auth::authorize_record(caller, action, &attrs).map_err(record_rejection)?;
     Ok(())
 }
 
@@ -245,42 +213,11 @@ async fn remove(
         "deal" => "deal",
         _ => "lead",
     };
-    match kind {
-        "contact" => {
-            let contact = rows::contact(&mut *txn, link.subject_pid)
-                .await?
-                .ok_or(Error::NotFound)?;
-            auth::authorize_record(
-                &caller,
-                authentication_verifier::Action::Write,
-                &auth::contact_resource_attrs(&contact),
-            )
-            .map_err(record_rejection)?;
-        }
-        "deal" => {
-            let deal = rows::deal(&mut *txn, link.subject_pid)
-                .await?
-                .ok_or(Error::NotFound)?;
-            auth::authorize_record(
-                &caller,
-                authentication_verifier::Action::Write,
-                &auth::deal_resource_attrs(&deal),
-            )
-            .map_err(record_rejection)?;
-        }
-        "lead" => {
-            let lead = rows::lead(&mut *txn, link.subject_pid)
-                .await?
-                .ok_or(Error::NotFound)?;
-            auth::authorize_record(
-                &caller,
-                authentication_verifier::Action::Write,
-                &auth::lead_resource_attrs(&lead),
-            )
-            .map_err(record_rejection)?;
-        }
-        _ => {}
-    }
+    let attrs = crate::notifications::subject_attrs(&mut *txn, kind, link.subject_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    auth::authorize_record(&caller, authentication_verifier::Action::Write, &attrs)
+        .map_err(record_rejection)?;
     sqlx::query!("DELETE FROM external_links WHERE id = $1", link.id)
         .execute(&mut *txn)
         .await?;

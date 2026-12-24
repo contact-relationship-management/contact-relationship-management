@@ -1,8 +1,8 @@
 //! Per-record decisions: resource attributes, masking, request attributes, break-glass.
 
 use super::{
-    Action, BTreeMap, Claims, ENTITY, MaybeAuthUser, StatusCode, contacts, deals, leads, policy,
-    require_auth, tickets,
+    Action, BTreeMap, Claims, ENTITY, MaybeAuthUser, StatusCode, accounts, contacts, deals, leads,
+    policy, require_auth, tickets,
 };
 
 /// The `owner` and `owner_ref` attributes of a record owned by the person `owner_ref` (a `person:`
@@ -70,6 +70,38 @@ pub fn contact_resource_attrs(contact: &contacts::Model) -> BTreeMap<String, Vec
     let mut attrs = owner_attrs(contact.owner_ref.as_deref());
     attrs.insert("status".to_string(), vec![contact.status.clone()]);
     attrs
+}
+
+/// Record-level resource attributes of an **account** (CRM-T403; the owner's decision, 2026-12-24):
+/// `resource.owner` and `resource.owner_ref` (when owned) and `resource.tier`.
+#[must_use]
+pub fn account_resource_attrs(account: &accounts::Model) -> BTreeMap<String, Vec<String>> {
+    record_attrs_of(
+        account.owner_ref.as_deref(),
+        &[("tier", Some(&account.tier))],
+    )
+}
+
+/// Whether `caller` may read an account with this owner and tier, for a query that does not load the
+/// account (CRM-T403). Always true with enforcement off.
+#[must_use]
+pub fn may_read_account(caller: &MaybeAuthUser, owner_ref: Option<&str>, tier: &str) -> bool {
+    let attrs = record_attrs_of(owner_ref, &[("tier", Some(tier))]);
+    authorize_record(caller, Action::Read, &attrs).is_ok()
+}
+
+/// The accounts of `rows` that `caller` may read: what a list or a view of accounts shows
+/// (CRM-T403).
+#[must_use]
+pub fn readable_account_rows(
+    caller: &MaybeAuthUser,
+    rows: Vec<accounts::Model>,
+) -> Vec<accounts::Model> {
+    rows.into_iter()
+        .filter(|account| {
+            authorize_record(caller, Action::Read, &account_resource_attrs(account)).is_ok()
+        })
+        .collect()
 }
 
 /// Record-level resource attributes of a **lead** (AG-18): `resource.owner` / `resource.owner_ref`

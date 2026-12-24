@@ -12,6 +12,7 @@ use axa_test::prelude::*;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use contact_relationship_management::app::App;
+use contact_relationship_management::rules;
 use ed25519_dalek::SigningKey;
 use rusty_paseto::core::{Footer, Key, Paseto, PasetoAsymmetricPrivateKey, Payload, Public, V4};
 use serde_json::{Value, json};
@@ -3616,6 +3617,284 @@ async fn stored_forecasts_are_refused_to_a_caller_who_may_not_read_every_deal() 
         let (status, series) = send("GET", trends, &service, json!({})).await;
         assert_eq!(status, 200);
         assert_eq!(series["series"].as_array().unwrap().len(), 1);
+    })
+    .await;
+}
+
+/// CRM-T403: an account is read and written by its owner and tier, wherever it is shown.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn accounts_are_decided_by_owner_and_tier_wherever_they_are_shown() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.min_cell_size = 0;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read", "write"],
+                  "when": { "resource.owner": [hidden] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.tier": ["partner"] } },
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "boss": ["true"] } }
+            ] })
+            .to_string(),
+        );
+    });
+    let boss = sign_as(&kid, "account-boss", &[("boss", &["true"])]);
+    let service = sign_as(&kid, "account-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, _ctx| async move {
+        let send = |method: &'static str, path: String, token: &str, body: Value| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
+                let call = request
+                    .method(method.clone(), &path)
+                    .add_header("authorization", format!("Bearer {token}"));
+                let answer = if body.is_null() {
+                    call.await
+                } else {
+                    call.json(&body).await
+                };
+                (answer.status_code().as_u16(), answer.text())
+            }
+        };
+        let open = format!("person:{}", uuid::Uuid::new_v4());
+        let secret = format!("person:{hidden}");
+        let mut pids = Vec::new();
+        let (status, said) = send(
+            "POST",
+            "/api/custom-fields".into(),
+            &service,
+            json!({ "entity": "account", "key": "size", "label": "Size", "kind": "text",
+                    "sensitivity": "business", "choices": [] }),
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        let mut partnerships = Vec::new();
+        let mut links = Vec::new();
+        for (name, owner, tier) in [
+            ("Visible Wexford", &open, "customer"),
+            ("Hidden Wexford Owner", &secret, "customer"),
+            ("Hidden Wexford Tier", &open, "partner"),
+        ] {
+            let (status, made) = send(
+                "POST",
+                "/api/accounts".into(),
+                &service,
+                json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                        "display_name": name, "owner_ref": owner, "tier": tier }),
+            )
+            .await;
+            assert_eq!(status, 200, "{made}");
+            let made: Value = serde_json::from_str(&made).unwrap();
+            let pid = made["pid"].as_str().unwrap().to_string();
+            for (method, path, body) in [
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/stakeholder"),
+                    json!({ "role": rules::engagement::STAKEHOLDER_ROLES[0] }),
+                ),
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/membership"),
+                    json!({ "joined_on": "2020-01-01", "status": "lapsed" }),
+                ),
+                (
+                    "POST",
+                    "/api/activities".into(),
+                    json!({ "subject_kind": "account", "subject_pid": pid, "kind": "note",
+                            "summary": format!("About {name}") }),
+                ),
+            ] {
+                let (status, said) = send(method, path.clone(), &service, body).await;
+                assert_eq!(status, 200, "{path}: {said}");
+            }
+            let (status, made) = send(
+                "POST",
+                format!("/api/accounts/{pid}/partnerships"),
+                &service,
+                json!({ "kind": rules::engagement::PARTNERSHIP_KINDS[0], "summary": name }),
+            )
+            .await;
+            assert_eq!(status, 200, "{made}");
+            let made: Value = serde_json::from_str(&made).unwrap();
+            partnerships.push(made["pid"].as_str().unwrap().to_string());
+            let (status, made) = send(
+                "POST",
+                format!("/api/accounts/{pid}/external-links"),
+                &service,
+                json!({ "system": "salesforce", "label": "First",
+                        "url": "https://example.my.salesforce.com/000" }),
+            )
+            .await;
+            assert_eq!(status, 200, "{made}");
+            let made: Value = serde_json::from_str(&made).unwrap();
+            links.push(made["pid"].as_str().unwrap().to_string());
+            pids.push(pid);
+        }
+
+        // Each account's own reads.
+        for (at, expected) in [(0, 200), (1, 403), (2, 403)] {
+            for tail in [
+                "",
+                "/clv",
+                "/partnerships",
+                "/external-links",
+                "/custom-fields",
+                "/tags",
+                "/attachments",
+            ] {
+                let path = format!("/api/accounts/{}{tail}", pids[at]);
+                let (status, said) = send("GET", path.clone(), &boss, Value::Null).await;
+                assert_eq!(status, expected, "{path}: {said}");
+            }
+        }
+
+        // Every list and view: the visible account, and no other.
+        let preview = json!({ "csv": "Company\nVisible Wexford\nHidden Wexford Owner\n",
+                              "mapping": { "display_name": "Company" } });
+        let report = json!({ "kind": "account", "group_by": "tier", "measure": "count" });
+        for (method, path, body) in [
+            ("GET", "/api/accounts", Value::Null),
+            ("GET", "/api/insights/stakeholders", Value::Null),
+            ("GET", "/api/insights/partnerships", Value::Null),
+            ("GET", "/api/insights/memberships", Value::Null),
+            ("GET", "/api/insights/members", Value::Null),
+            ("GET", "/api/insights/consent-by-account", Value::Null),
+            ("GET", "/api/search?q=wexford", Value::Null),
+            ("GET", "/api/activities", Value::Null),
+        ] {
+            let (status, all) = send(method, path.into(), &service, body.clone()).await;
+            assert_eq!(status, 200, "{path}: {all}");
+            assert!(
+                all.contains("Hidden Wexford"),
+                "{path} seeds nothing: {all}"
+            );
+            let (status, said) = send(method, path.into(), &boss, body).await;
+            assert_eq!(status, 200, "{path}: {said}");
+            assert!(said.contains("Visible Wexford"), "{path}: {said}");
+            assert!(!said.contains("Hidden Wexford"), "{path}: {said}");
+        }
+        for (token, likely) in [(&service, 2), (&boss, 1)] {
+            let (status, said) = send(
+                "POST",
+                "/api/account-imports/preview".into(),
+                token,
+                preview.clone(),
+            )
+            .await;
+            assert_eq!(status, 200, "{said}");
+            let said: Value = serde_json::from_str(&said).unwrap();
+            assert_eq!(said["likely_duplicates"], likely, "{said}");
+        }
+        for (token, counted) in [(&service, 3), (&boss, 1)] {
+            let (status, said) =
+                send("POST", "/api/reports/run".into(), token, report.clone()).await;
+            assert_eq!(status, 200, "{said}");
+            let said: Value = serde_json::from_str(&said).unwrap();
+            let total: i64 = said["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["value"].as_i64().unwrap())
+                .sum();
+            assert_eq!(total, counted, "{said}");
+        }
+        for (path, member) in [
+            ("/api/insights/partnerships", "by_kind"),
+            ("/api/dashboards/activity", "by_kind"),
+        ] {
+            let (_, said) = send("GET", path.into(), &boss, Value::Null).await;
+            let said: Value = serde_json::from_str(&said).unwrap();
+            let total: i64 = said[member]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|n| n.as_i64().unwrap())
+                .sum();
+            assert_eq!(total, 1, "{path}: {said}");
+        }
+
+        // Writes: refused for the hidden owner; for the hidden tier, allowed without naming it.
+        let writes = |at: usize| {
+            let pid = &pids[at];
+            [
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}"),
+                    json!({ "industry": "farming" }),
+                ),
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/stakeholder"),
+                    json!({ "role": null }),
+                ),
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/membership"),
+                    json!({ "joined_on": "2021-01-01" }),
+                ),
+                (
+                    "POST",
+                    format!("/api/accounts/{pid}/partnerships"),
+                    json!({ "kind": rules::engagement::PARTNERSHIP_KINDS[0], "summary": "New" }),
+                ),
+                (
+                    "POST",
+                    format!("/api/partnerships/{}/stage", partnerships[at]),
+                    json!({ "to": "retired" }),
+                ),
+                (
+                    "DELETE",
+                    format!("/api/external-links/{}", links[at]),
+                    Value::Null,
+                ),
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/tags"),
+                    json!({ "tags": [] }),
+                ),
+                (
+                    "PUT",
+                    format!("/api/accounts/{pid}/custom-fields"),
+                    json!({ "values": { "size": "ten" } }),
+                ),
+                (
+                    "POST",
+                    format!("/api/accounts/{pid}/external-links"),
+                    json!({ "system": "salesforce",
+                            "url": "https://example.my.salesforce.com/001", "label": "There" }),
+                ),
+                (
+                    "POST",
+                    "/api/activities".into(),
+                    json!({ "subject_kind": "account", "subject_pid": pid, "kind": "note",
+                            "summary": "Note" }),
+                ),
+            ]
+        };
+        for (at, refused) in [(1, true), (0, false)] {
+            for (method, path, body) in writes(at) {
+                let (status, said) = send(method, path.clone(), &boss, body).await;
+                assert_eq!(status == 403, refused, "{method} {path}: {status} {said}");
+                assert!(refused || status == 200, "{method} {path}: {status} {said}");
+            }
+        }
+        for (method, path, body) in writes(2).into_iter().take(2) {
+            let (status, said) = send(method, path.clone(), &boss, body).await;
+            assert_eq!(status, 200, "{path}: {said}");
+            assert!(!said.contains("Hidden Wexford"), "{path}: {said}");
+        }
+        // The placeholder a hidden name is shown as is not taken for a name.
+        let renamed = json!({ "display_name": contact_relationship_management::auth::MASKED });
+        let (status, said) =
+            send("PUT", format!("/api/accounts/{}", pids[2]), &boss, renamed).await;
+        assert_eq!(status, 422, "{said}");
     })
     .await;
 }

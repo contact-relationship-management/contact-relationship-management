@@ -57,7 +57,7 @@ message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T
 | Any real mail | `lettre` 0.11.26 for five advisories, among them SMTP command and header injection (CRM-T400) | The two-day publish-age window, which ends 2026-12-11, or the owner's override |
 | Any real mail | What erasure does to a suppression (CRM-T379); consent purposes for care messages (CRM-T330) | The owner's decision for the first; a deployer's legal review for the second |
 | Any real mail | A real provider, a processor agreement and the lawful-basis review (CRM-T39, CRM-G2) | A vendor and legal work, not code |
-| Any real personal data | Record-level access on tickets (CRM-T321, CRM-T326) and on accounts (CRM-T403) | Tickets: engineering. Accounts: the owner's decision on the attributes |
+| Any real personal data | The rest of record-level access (CRM-T321, CRM-T326); accounts are done since 2026-12-24 (CRM-T403) | Engineering |
 | Any real personal data | Federated sign-in with MFA (CRM-T277), the persona matrix over every route (CRM-T278), the remaining sealed columns and KMS keys (CRM-T279), the reader's address on audit rows (CRM-T281; the stream to a SIEM is built and not tried with a real one; every `GET` route now writes an audit row or is listed with why not, and the two notification reads are open) | Engineering, then a deployment's own evidence (CRM-G1) |
 | Any real personal data on a phone | Android binds server, token and session together (CRM-T387) and guards sign-in discovery (CRM-T390) | Engineering |
 | A regulated buyer | Independent penetration test and risk analysis (CRM-T42); manual accessibility audit with assistive technology (CRM-T48); intended-use statement and clinical safety pack (CRM-T338) | People outside the project |

@@ -164,7 +164,8 @@ pub(super) async fn cadence(
     let threshold = days_or(query.days, 30)?;
     let now = crate::clock::now();
     let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let touches = super::rollup::touches(crate::db::pool(&ctx)).await?;
 
     let mut last_contact_touch: std::collections::BTreeMap<Uuid, crate::time::Timestamp> =
@@ -456,7 +457,8 @@ pub(super) async fn members(
 ) -> Result<Response> {
     let threshold = days_or(query.days, 30)?;
     let now = crate::clock::now();
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
     let touches = super::rollup::touches(crate::db::pool(&ctx)).await?;
     // A ticket the caller may not read is not counted (CRM-T321).

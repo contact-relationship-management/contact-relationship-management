@@ -4470,11 +4470,25 @@ published crate.
       tour on: Node reports 26.15.0, the user is `nonroot`, and `/`, `/signin` and `/tour` answer 200.
       - **Not done:** `scripts/image-smoke.sh` exercises the service image, not this one, so it was not the check
       used; no sign-in, upload or proxied API call was made through the container; `linux/amd64` was not built.
-- [ ] CRM-T403 **Record-level access on accounts (AG-18, medium; CRM-R8).** Leads, contacts, deals, tickets, activities
+- [x] CRM-T403 **Record-level access on accounts (AG-18, medium; CRM-R8).** Leads, contacts, deals, tickets, activities
       and insights check each record; accounts do not, and no account resource attributes exist. The audit pointed at
       CRM-T321, which is about tickets. Decide the attributes (owner, tier?) in the spec, then enforce on read, write and
       the lists that embed accounts, with a request test under a policy that denies one account. The owner's decision
       on the attributes comes first. (M)
+      - **Decided by the owner 2026-12-24:** owner and tier.
+      - **Done 2026-12-24:** `auth::account_resource_attrs` gives `owner`, `owner_ref` and `tier`. They decide an account's
+      own reads and writes, its partnerships, membership, stakeholder role, value, tags, custom fields, files, links and
+      activities; and the list, search, the stakeholder, partnership, membership, member, cadence and consent-by-account
+      views, activity counts, account reports and the import preview leave out an account the caller may not read.
+      Removing an external link from an account asked no decision at all; it does now. The answer to a write does not
+      name an account the caller may not read. `accounts_are_decided_by_owner_and_tier_wherever_they_are_shown` walks
+      these routes under a policy that hides one owner and one tier.
+      - **For a deployment with its own policy:** a rule on `resource.owner` now reaches accounts too. The reference policy
+      gives every caller what it gave before.
+      - **Not done:** a report of contacts by account tier and a segment by tier still use every account's tier; a
+      message made from a template still names the contact's account; an import still says how many rows matched an
+      organization already on file. As before, a masked read hides nothing of an account's own, its personal custom
+      fields included, and putting a contact, deal or ticket on an account asks no decision on that account.
 - [x] CRM-T404 **A bill of materials for every part (AG-14, low).** The `supply-chain` stage writes CycloneDX files for
       the service and the UI only; the matcher, the site and the two mobile apps have none. (S)
       - **Partly done 2026-12-10:** the stage also writes `sbom/matcher.cdx.json` (`cargo cyclonedx`) and
@@ -4890,7 +4904,7 @@ finding was checked again before it was changed.
       - **Cost:** on 500,000 made-up tickets with 1,200 combinations, one connection and no parallel workers, the two
       statements took 0.32 s and 0.62 s where the one before took 0.08 s. Nothing changes with sign-in off.
       - **Not done:** reports of contacts and leads still count records the caller may not read, as do the dashboards'
-      counts of leads: the owner has decided on tickets and deals only. Accounts have no record-level decision (CRM-T403).
+      counts of leads: the owner has decided on tickets and deals only. Accounts are decided since (CRM-T403).
       A deal read masked is still added up, as in the other totals. Stored forecast snapshots and quota credit are unchanged.
 - [x] CRM-T444 **Counts of leads and contacts leave out those the caller may not read.** Decided by the owner on
       2026-12-24, as for tickets, activities and deals before. (CRM-R8; M)
@@ -4900,7 +4914,7 @@ finding was checked again before it was changed.
       swept is decided as an unowned record's. `lead_and_contact_counts_leave_out_what_the_caller_may_not_read` failed on
       the code before.
       - **Not done:** how many records carry a tag, a workflow's dry run and the retention report still count everything:
-      each says what an action would do to all the data. Reports of accounts wait on CRM-T403.
+      each says what an action would do to all the data. Reports of accounts: done since, CRM-T403.
 - [x] CRM-T445 **Quota standings are refused when they would credit a deal the caller may not read.** Decided by the owner
       on 2026-12-24 ("reject page"): a commission that left the deal out would be wrong. (CRM-R59, CRM-R67; S)
       - **Done 2026-12-24:** `GET /api/quotas/attainment` and `/api/quotas/team-attainment` answer `403` with the error

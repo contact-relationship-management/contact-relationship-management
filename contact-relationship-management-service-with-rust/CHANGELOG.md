@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quota and team attainment are refused (`403`, error `hidden_deals`) when they would credit a deal the caller may not read, and the quotas page says so instead of showing a figure (CRM-T445).
 - Stored forecast snapshots and their trend are refused (`403`, error `hidden_deals`) to a caller who may not read every deal (CRM-T446).
 - A campaign's audience is fixed at its first run: a contact who becomes eligible while it is running waits for the next campaign (CRM-T399). Consent is still checked before each message.
+- An account is read and changed by its owner and tier (`resource.owner`, `resource.owner_ref`, `resource.tier`), as contacts and deals are by theirs, in its own routes and in every list, view, report and search that shows accounts (CRM-T403). A deployment whose policy has a rule on `resource.owner` should check it: the rule now reaches accounts. The reference policy behaves as before.
 
 ## [0.6.5] — 2026-12-24
 

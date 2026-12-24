@@ -30,8 +30,7 @@ pub struct Outcome {
 }
 
 /// The attributes the policy matches on for the record a notification is about, or `None` when
-/// the record is gone. Only contacts, deals and tickets carry record-level attributes; the others are
-/// decided on the entity alone.
+/// the record is gone.
 ///
 /// # Errors
 ///
@@ -42,7 +41,6 @@ pub async fn subject_attrs<'e>(
     pid: Uuid,
 ) -> Result<Option<BTreeMap<String, Vec<String>>>, sqlx::Error> {
     // One checked statement per kind, in place of a table name written into the SQL.
-    let live = |found: bool| found.then(BTreeMap::new);
     Ok(match kind {
         "contact" => rows::contact(db, pid)
             .await?
@@ -50,15 +48,9 @@ pub async fn subject_attrs<'e>(
         "deal" => rows::deal(db, pid)
             .await?
             .map(|d| crate::auth::deal_resource_attrs(&d)),
-        "account" => live(
-            sqlx::query_scalar!(
-                "SELECT EXISTS (SELECT 1 FROM accounts WHERE pid = $1 AND deleted_at IS NULL) \
-                 AS \"found!\"",
-                pid,
-            )
-            .fetch_one(db)
-            .await?,
-        ),
+        "account" => rows::account(db, pid)
+            .await?
+            .map(|a| crate::auth::account_resource_attrs(&a)),
         "lead" => rows::lead(db, pid)
             .await?
             .map(|l| crate::auth::lead_resource_attrs(&l)),

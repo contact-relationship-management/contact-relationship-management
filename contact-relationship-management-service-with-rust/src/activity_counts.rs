@@ -29,10 +29,11 @@ pub async fn by_kind(
         "SELECT a.kind, \
            (c.pid IS NOT NULL OR d.pid IS NOT NULL OR l.pid IS NOT NULL OR t.pid IS NOT NULL \
              OR o.pid IS NOT NULL) AS \"found!\", \
-           COALESCE(c.owner_ref, d.owner_ref, l.owner_ref, t.assignee_ref) AS owner_ref, \
+           COALESCE(c.owner_ref, d.owner_ref, l.owner_ref, t.assignee_ref, o.owner_ref) AS owner_ref, \
            COALESCE(c.status, l.status, t.status, CASE WHEN d.pid IS NULL THEN NULL \
              WHEN d.closed_at IS NULL THEN 'open' WHEN d.won THEN 'won' ELSE 'lost' END) AS status, \
            l.source AS \"source?\", t.priority AS \"priority?\", t.channel AS \"channel?\", \
+           o.tier AS \"tier?\", \
            count(*) AS \"n!\" \
          FROM activities a \
          LEFT JOIN contacts c ON a.subject_kind = 'contact' AND c.pid = a.subject_pid \
@@ -47,7 +48,7 @@ pub async fn by_kind(
            AND o.deleted_at IS NULL \
          WHERE a.deleted_at IS NULL AND a.occurred_at >= $1 \
            AND ($2::timestamptz IS NULL OR a.occurred_at <= $2) \
-         GROUP BY 1, 2, 3, 4, 5, 6, 7",
+         GROUP BY 1, 2, 3, 4, 5, 6, 7, 8",
         from,
         to as _,
     )
@@ -64,6 +65,7 @@ pub async fn by_kind(
                     ("source", row.source.as_deref()),
                     ("priority", row.priority.as_deref()),
                     ("channel", row.channel.as_deref()),
+                    ("tier", row.tier.as_deref()),
                 ],
             );
             let may_read = row.found

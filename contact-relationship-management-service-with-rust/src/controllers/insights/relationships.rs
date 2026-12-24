@@ -114,7 +114,8 @@ pub(super) async fn stakeholders(
             .is_ok()
         })
         .collect();
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let last_touch: std::collections::BTreeMap<Uuid, crate::time::Timestamp> =
         super::rollup::touches(crate::db::pool(&ctx))
             .await?
@@ -189,14 +190,18 @@ pub(super) async fn stakeholders(
 #[debug_handler]
 pub(super) async fn partnerships_register(
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let rows: Vec<partnerships::Model> = live!(partnerships, &ctx);
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let names: std::collections::BTreeMap<Uuid, &str> = account_rows
         .iter()
         .map(|a| (a.pid, a.display_name.as_str()))
         .collect();
+    // Those of an account the caller may not read are neither listed nor counted (CRM-T403).
+    let mut rows: Vec<partnerships::Model> = live!(partnerships, &ctx);
+    rows.retain(|row| names.contains_key(&row.account_pid));
     let mut by_kind: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut by_stage: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for row in &rows {
@@ -244,6 +249,7 @@ pub(super) async fn partnerships_register(
 pub(super) async fn memberships_view(
     axa::extract::Query(query): axa::extract::Query<DaysQuery>,
     State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
     headers: HeaderMap,
 ) -> Result<Response> {
     let window = days_or(query.days, 90)?;
@@ -251,12 +257,15 @@ pub(super) async fn memberships_view(
     let today =
         crate::controllers::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     let horizon = today.checked_add_days(window).or_overflow("horizon")?;
-    let rows: Vec<memberships::Model> = live!(memberships, &ctx);
-    let account_rows: Vec<accounts::Model> = live!(accounts, &ctx);
+    let account_rows: Vec<accounts::Model> =
+        crate::auth::readable_account_rows(&caller, live!(accounts, &ctx));
     let names: std::collections::BTreeMap<Uuid, &str> = account_rows
         .iter()
         .map(|a| (a.pid, a.display_name.as_str()))
         .collect();
+    // Those of an account the caller may not read are neither listed nor counted (CRM-T403).
+    let mut rows: Vec<memberships::Model> = live!(memberships, &ctx);
+    rows.retain(|row| names.contains_key(&row.account_pid));
     let view = |m: &memberships::Model| MembershipRow {
         pid: m.pid,
         account_pid: m.account_pid,

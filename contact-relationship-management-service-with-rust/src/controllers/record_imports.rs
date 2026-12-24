@@ -266,6 +266,7 @@ async fn analyse_contacts(
 /// the same name.
 async fn analyse_accounts(
     ctx: &AppContext,
+    caller: &MaybeAuthUser,
     table: &csv_rules::Table,
     mapping: &AccountMapping,
 ) -> Result<(Vec<RowReport>, Vec<Option<AccountRow>>)> {
@@ -280,7 +281,7 @@ async fn analyse_accounts(
         .flatten()
         .map(|r| rules::account_key(&r.name))
         .collect();
-    let known = accounts_named(db::pool(ctx), &wanted).await?;
+    let known = accounts_named(db::pool(ctx), caller, &wanted).await?;
     let mut earlier: HashMap<String, usize> = HashMap::new();
     let mut reports = Vec::with_capacity(table.rows.len());
     let mut rows = Vec::with_capacity(table.rows.len());
@@ -330,16 +331,19 @@ async fn analyse_accounts(
 }
 
 /// The live accounts whose name is one of `wanted` (as `account_key` gives it). Every account is
-/// read, a page at a time, and only those named are kept (CRM-T331).
+/// read, a page at a time, and only those named are kept (CRM-T331), of those the caller may read
+/// (CRM-T403): a preview does not name an account its own read would refuse.
 async fn accounts_named(
     pool: &PgPool,
+    caller: &MaybeAuthUser,
     wanted: &HashSet<String>,
 ) -> Result<HashMap<String, (Uuid, String)>> {
     let mut known = HashMap::new();
     let mut after = 0_i32;
     while !wanted.is_empty() {
         let page = sqlx::query!(
-            "SELECT id, pid, display_name FROM accounts WHERE deleted_at IS NULL AND id > $1 \
+            "SELECT id, pid, display_name, owner_ref, tier FROM accounts \
+             WHERE deleted_at IS NULL AND id > $1 \
              ORDER BY id LIMIT $2",
             after,
             ACCOUNT_PAGE,
@@ -352,7 +356,13 @@ async fn accounts_named(
         after = last;
         for account in page {
             let key = rules::account_key(&account.display_name);
-            if wanted.contains(&key) {
+            if wanted.contains(&key)
+                && crate::auth::may_read_account(
+                    caller,
+                    account.owner_ref.as_deref(),
+                    &account.tier,
+                )
+            {
                 known.insert(key, (account.pid, account.display_name));
             }
         }
@@ -434,7 +444,7 @@ async fn preview_accounts(
 ) -> Result<Response> {
     let table = read(&payload.csv)?;
     let report = match &payload.mapping {
-        Some(mapping) => Some(analyse_accounts(&ctx, &table, mapping).await?.0),
+        Some(mapping) => Some(analyse_accounts(&ctx, &caller, &table, mapping).await?.0),
         None => None,
     };
     let (valid, invalid, likely) = counts(report.as_ref());
@@ -749,7 +759,7 @@ async fn commit_accounts(
     let today = super::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
     check_commit(&payload.source_note, payload.obtained_on, today)?;
     let table = read(&payload.csv)?;
-    let (reports, judged) = analyse_accounts(&ctx, &table, &payload.mapping).await?;
+    let (reports, judged) = analyse_accounts(&ctx, &caller, &table, &payload.mapping).await?;
     let invalid = reports.iter().filter(|r| r.status == "invalid").count();
     let (to_save, skipped) = select_rows(&reports, judged, payload.skip_likely_duplicates);
     let import = open_import(

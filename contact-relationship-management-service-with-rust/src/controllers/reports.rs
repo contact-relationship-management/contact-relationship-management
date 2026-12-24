@@ -177,8 +177,7 @@ fn problems_of(found: Vec<(String, String)>) -> Result<()> {
 }
 
 /// The combinations of attributes that `caller` may read among the live records of `kind`, or `None`
-/// to count them whole: with enforcement off, and for accounts, which have no decision of their
-/// own (CRM-T443, CRM-T444). One decision for each combination serves however many records there are.
+/// to count them whole, with enforcement off (CRM-T443, CRM-T444, CRM-T403). One decision for each combination serves however many records there are.
 async fn readable(
     ctx: &AppContext,
     caller: &MaybeAuthUser,

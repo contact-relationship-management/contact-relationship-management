@@ -49,6 +49,7 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 | contact | `owner`, `owner_ref`, `status` | channel details |
 | deal | `owner`, `owner_ref`, `status` (`open`, `won`, `lost`) | amounts |
 | lead (AG-18) | `owner`, `owner_ref`, `status`, `source` | email address and its domain |
+| account (CRM-T403) | `owner`, `owner_ref`, `tier` (`prospect`, `customer`, `partner`, `former`) | nothing of its own |
 | ticket (CRM-T321) | `owner` and `owner_ref` from the assignee, `status`, `priority`, `channel` | title, activity summaries |
 
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
@@ -66,8 +67,13 @@ record but is denied reading it is not told its name either: the name fields com
 2026-12-19; CRM-T278), and a change that sends that placeholder as a name is refused (`422`). The record's other fields
 (its status, owner reference, job title, stage and dates) are still in the answer.
 
-Other records (accounts, campaigns, articles) are decided on the entity alone; no record-level attribute,
-`resource.tier` included, is derived for them. The `mask` obligation also redacts forecast values and campaign
+An **account** is decided by its owner and tier (owner's decision, 2026-12-24; CRM-T403) on its own reads and writes, on its
+partnerships, membership, tags, custom fields, files, links and activities, and in every list and view that shows accounts: the
+list, search, the stakeholder, partnership, membership, member, cadence and consent views, account reports and the import
+preview. Its contacts and deals keep their own decisions. A write answered to a caller who may not read the account does
+not name it.
+
+Other records (campaigns, articles) are decided on the entity alone; no record-level attribute is derived for them. The `mask` obligation also redacts forecast values and campaign
 costs/ROI, while leaving structure (stages, counts, statuses) visible.
 
 ## Sensitivity map
@@ -129,14 +135,17 @@ config tweak:
 **Limits a deployment must plan around** (rewritten 2026-12-18; the earlier text described the service before
 CRM-T24, CRM-T32 and CRM-T321):
 
-- **Ownership rules reach contacts, deals, leads and tickets**, and what hangs off them, through the record-level
-  decisions above. Accounts, campaigns and articles are decided by the coarse guard alone (the method and the route),
-  so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
+- **Ownership rules reach contacts, accounts, deals, leads and tickets**, and what hangs off them, through the record-level
+  decisions above. Campaigns and articles are decided by the coarse guard alone (the method and the route), so anyone
+  who may write one may write any of them.
+- **An account's tier can still be inferred** from a report of contacts grouped by account tier, and from which contacts a
+  segment by tier holds; a message made from a template names the contact's account whoever sends it. An account
+  reference on a contact, deal or ticket the caller may read is shown, without the account's name.
 - **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
   `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
-- **Some figures still include records the caller is denied** (CRM-T321): reports of accounts, which have no
-  decision of their own; how many records carry a tag; what a workflow's dry run would do; and the retention report. A
-  masked caller is shown no amount in reports, snapshots or the trend.
+- **Some figures still include records the caller is denied** (CRM-T321): how many records carry a tag; what a
+  workflow's dry run would do; and the retention report. A masked caller is shown no amount in reports, snapshots or the
+  trend.
 - **Stored forecasts open only for a caller who may read every deal** (CRM-T446), judged by each deal's owner and status
   now. A snapshot does not record whose deals it added up, so a deal purged since, or moved to another owner, is not
   seen by that check.

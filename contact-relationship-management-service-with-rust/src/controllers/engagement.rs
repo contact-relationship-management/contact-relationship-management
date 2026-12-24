@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use super::relationships::{authorize_account, written_account};
 use super::unprocessable;
 use crate::models::_entities::{
     accounts, activities, contacts, memberships, partnerships, working_groups,
@@ -27,6 +28,7 @@ use crate::models::records;
 use crate::models::rows;
 use crate::rules::engagement as rules;
 use crate::validation::Problems;
+use authentication_verifier::Action;
 
 /// The auth extractor (actor stamping only).
 use crate::auth::MaybeAuthUser;
@@ -131,6 +133,10 @@ async fn declare_account_stakeholder(
     problems.token_opt("role", rules::STAKEHOLDER_ROLES, payload.role.as_deref());
     problems.finish()?;
     let mut txn = db::pool(&ctx).begin().await?;
+    let account = rows::account_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    authorize_account(&caller, Action::Write, &account)?;
     let row = sqlx::query_as!(
         accounts::Model,
         "UPDATE accounts SET stakeholder_role = $2 WHERE pid = $1 AND deleted_at IS NULL \
@@ -152,7 +158,7 @@ async fn declare_account_stakeholder(
     )
     .await?;
     txn.commit().await?;
-    format::json(row)
+    format::json(written_account(&caller, &row)?)
 }
 
 /// `POST /api/accounts/{pid}/partnerships` body.
@@ -181,6 +187,7 @@ async fn create_partnership(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Write, &account)?;
     let mut txn = pool.begin().await?;
     // Held until the partnership is saved, so an import's undo cannot remove it meanwhile (CRM-T410).
     if !rows::hold_live_account(&mut txn, account.pid).await? {
@@ -217,10 +224,12 @@ async fn create_partnership(
 #[debug_handler]
 async fn list_partnerships(
     State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Read, &account)?;
     format::json(rows::partnerships_of_account(pool, account.pid).await?)
 }
 
@@ -237,6 +246,10 @@ async fn partnership_stage(
     let row = rows::partnership_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;
+    let account = rows::account(&mut *txn, row.account_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    authorize_account(&caller, Action::Write, &account)?;
     rules::partnership_transition(&row.stage, &payload.to)
         .map_err(|reason| unprocessable(&reason.to_string()))?;
     let updated = sqlx::query_as!(
@@ -290,6 +303,7 @@ async fn upsert_membership(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Write, &account)?;
     let mut txn = pool.begin().await?;
     // Held until the membership is saved, so an import's undo cannot remove it meanwhile (CRM-T410).
     if !rows::hold_live_account(&mut txn, account.pid).await? {

@@ -221,10 +221,11 @@ fn table(kind: &str) -> Option<Table> {
 }
 
 /// What a decision to read a record of `kind` looks at, as `(attribute, SQL expression)`, the owner
-/// first (CRM-T443, CRM-T444). Accounts have no decision of their own, so they are counted whole.
+/// first (CRM-T443, CRM-T444, CRM-T403).
 fn decided(kind: &str) -> &'static [(&'static str, &'static str)] {
     match kind {
         "contact" => &[("owner_ref", "c.owner_ref"), ("status", "c.status")],
+        "account" => &[("owner_ref", "a.owner_ref"), ("tier", "a.tier")],
         "lead" => &[
             ("owner_ref", "l.owner_ref"),
             ("status", "l.status"),
@@ -248,7 +249,7 @@ fn decided(kind: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// The attributes a decision to read a record of `kind` looks at, in the order [`decision_query`]
-/// lists their values. Empty for a kind that is counted whole.
+/// lists their values. Empty for an unknown kind.
 #[must_use]
 pub fn decided_by(kind: &str) -> Vec<&'static str> {
     decided(kind).iter().map(|(name, _)| *name).collect()
@@ -262,7 +263,7 @@ fn combination(kind: &str) -> Option<String> {
 
 /// The query for every combination of those attributes that live records of `kind` have, each the
 /// text of a JSON array in a column `combination`: one decision for each serves however many records
-/// there are. `None` for a kind that is counted whole.
+/// there are. `None` for an unknown kind.
 #[must_use]
 pub fn decision_query(kind: &str) -> Option<String> {
     let (table, combination) = (table(kind)?, combination(kind)?);
@@ -1101,7 +1102,8 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_but_an_account_is_decided_by_its_attributes() {
+    fn every_kind_is_decided_by_its_attributes() {
+        assert_eq!(decided_by("account"), ["owner_ref", "tier"]);
         assert_eq!(decided_by("contact"), ["owner_ref", "status"]);
         assert_eq!(decided_by("lead"), ["owner_ref", "status", "source"]);
         assert_eq!(decided_by("deal"), ["owner_ref", "status"]);
@@ -1109,18 +1111,11 @@ mod tests {
             decided_by("ticket"),
             ["owner_ref", "status", "priority", "channel"]
         );
-        for kind in ["contact", "lead", "deal", "ticket"] {
+        for kind in KINDS {
             let sql = decision_query(kind).unwrap();
             assert!(sql.contains("deleted_at IS NULL"), "{sql}");
         }
-        for kind in ["account", "unknown"] {
-            assert!(decided_by(kind).is_empty(), "{kind}");
-            assert_eq!(decision_query(kind), None, "{kind}");
-        }
-        let whole = spec("account", "tier");
-        assert_eq!(
-            plan_readable(&whole, &Periods::default(), &[]).unwrap(),
-            plan(&whole).unwrap()
-        );
+        assert!(decided_by("unknown").is_empty());
+        assert_eq!(decision_query("unknown"), None);
     }
 }
