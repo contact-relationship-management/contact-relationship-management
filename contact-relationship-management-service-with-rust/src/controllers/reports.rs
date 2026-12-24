@@ -176,14 +176,51 @@ fn problems_of(found: Vec<(String, String)>) -> Result<()> {
     problems.finish()
 }
 
+/// The combinations of attributes that `caller` may read among the live records of `kind`, or `None`
+/// to count them whole: with enforcement off, and for a kind other than deals and tickets
+/// (CRM-T443). One decision for each combination serves however many records there are.
+async fn readable(
+    ctx: &AppContext,
+    caller: &MaybeAuthUser,
+    kind: &str,
+) -> Result<Option<Vec<String>>> {
+    let Some(sql) = rules::decision_query(kind).filter(|_| auth::require_auth()) else {
+        return Ok(None);
+    };
+    let attributes = rules::decided_by(kind);
+    let found: Vec<String> = sqlx::query_scalar(AssertSqlSafe(sql))
+        .fetch_all(db::pool(ctx))
+        .await?;
+    let mut readable = Vec::with_capacity(found.len());
+    for combination in found {
+        let values: Vec<Option<String>> = serde_json::from_str(&combination)
+            .map_err(|_| Error::string("a record's attributes do not read"))?;
+        let named: Vec<(&str, Option<&str>)> = attributes
+            .iter()
+            .copied()
+            .zip(values.iter().map(Option::as_deref))
+            .collect();
+        // The owner comes first; the rest are named attributes.
+        let Some(((_, owner_ref), rest)) = named.split_first() else {
+            continue;
+        };
+        let attrs = auth::record_attrs_of(*owner_ref, rest);
+        if auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs).is_ok() {
+            readable.push(combination);
+        }
+    }
+    Ok(Some(readable))
+}
+
 /// Answer a specification as the caller.
 async fn answer(ctx: &AppContext, caller: &MaybeAuthUser, spec: Spec) -> Result<ReportResult> {
     // Months, fiscal quarters and years in the organization's calendar (CRM-T171).
     let periods = super::organization::periods(crate::db::pool(ctx)).await?;
-    let plan = rules::plan_in(&spec, &periods).map_err(|found| match problems_of(found) {
+    let refused = |found| match problems_of(found) {
         Err(error) => error,
         Ok(()) => unprocessable("the report cannot be run"),
-    })?;
+    };
+    let mut plan = rules::plan_in(&spec, &periods).map_err(refused)?;
     // A caller whose collection read is masked sees counts, but not money or what is said by tags.
     let masked = auth::aggregate_masked(caller).map_err(record_rejection)?;
     if masked && (plan.uses_money || plan.uses_tags) {
@@ -191,6 +228,9 @@ async fn answer(ctx: &AppContext, caller: &MaybeAuthUser, spec: Spec) -> Result<
             axum::http::StatusCode::FORBIDDEN,
             "a report on amounts or tags needs an unmasked read".to_string(),
         )));
+    }
+    if let Some(readable) = readable(ctx, caller, &spec.kind).await? {
+        plan = rules::plan_readable(&spec, &periods, &readable).map_err(refused)?;
     }
     let mut query = sqlx::query(AssertSqlSafe(plan.sql.as_str()));
     for bind in &plan.binds {
@@ -263,7 +303,8 @@ async fn answer(ctx: &AppContext, caller: &MaybeAuthUser, spec: Spec) -> Result<
         suppressed,
         note: "counted over the records that exist now; a record with several tags is in each \
                tag's group; sums are per currency and never added across currencies; a group \
-               with fewer records than min_cell_size is left out, never shown as a small number",
+               with fewer records than min_cell_size is left out, never shown as a small number; \
+               deals and tickets you may not read are left out",
     })
 }
 

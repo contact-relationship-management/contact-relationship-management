@@ -3314,7 +3314,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       dashboard with its win rate, the live forecast and the executive pack leave out a deal the caller may not read, in
       the money and in the count of deals beside it; so does territory revenue, which had the same gap. The persona matrix
       asks each as a caller denied one owner's deals: the denied amount is absent, and the others are still added up.
-      **Not done:** reports, stored forecast snapshots and quota credit still include them, as do the counts of leads and
+      **Not done:** reports (done since, CRM-T443), stored forecast snapshots and quota credit still include them, as do the counts of leads and
       consent withdrawals. Attribution picks its newest deals before leaving any out, so a report cut at its limit may
       hold fewer. The cost with many deals was not measured.
       - **Done 2026-11-26 (the check):** tickets carry record-level attributes (`resource.owner` and `owner_ref` from the
@@ -4877,3 +4877,16 @@ finding was checked again before it was changed.
       cover through clock changes at midnight in Santiago and Havana, where it must equal the time that passed.
       - **Not done:** calendars already stored with `23:59` are left as they are. A service older than this one cannot read a
       calendar that has `24:00`: it counts that policy's targets round the clock.
+- [x] CRM-T443 **Reports leave out the deals and tickets the caller may not read.** The report builder counted and summed
+      every live record, so a reader kept from a ticket or a deal could still see it in a total, and its amount when it
+      was the only one: the gap CRM-T321 recorded as not done. (CRM-R48, CRM-R8; M)
+      - **Done 2026-12-24:** neither choice noted under CRM-T326 (load every row, or refuse such reports) was needed. The
+      service reads the distinct combinations of the columns a decision looks at, asks the policy once for each, and
+      counts only the allowed ones; one that appears in between is left out. This applies the owner's decisions on ticket
+      counts (2026-11-26) and totals of deals (2026-12-19). `reports_leave_out_deals_and_tickets_the_caller_may_not_read`
+      asks counts, sums, a filter naming the hidden records and a shared report; it failed on the code before.
+      - **Cost:** on 500,000 made-up tickets with 1,200 combinations, one connection and no parallel workers, the two
+      statements took 0.32 s and 0.62 s where the one before took 0.08 s. Nothing changes with sign-in off.
+      - **Not done:** reports of contacts and leads still count records the caller may not read, as do the dashboards'
+      counts of leads: the owner has decided on tickets and deals only. Accounts have no record-level decision (CRM-T403).
+      A deal read masked is still added up, as in the other totals. Stored forecast snapshots and quota credit are unchanged.

@@ -2702,6 +2702,142 @@ async fn ticket_counts_leave_out_what_the_caller_may_not_read() {
     .await;
 }
 
+/// A report of tickets or deals leaves out those the caller may not read (CRM-T443; the owner's
+/// decisions of 2026-11-26 on ticket counts and 2026-12-19 on totals of deals), a saved report that
+/// someone else shared included. One that no one owns is still counted.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+async fn reports_leave_out_deals_and_tickets_the_caller_may_not_read() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.min_cell_size = 0;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.priority": ["urgent"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [hidden] } },
+                { "effect": "allow", "actions": ["read"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let reader = sign_as(&kid, "report-reader", &[]);
+    let service = sign_as(&kid, "report-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, _ctx| async move {
+        let post = |path: &'static str, token: &str, body: Value| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let answer = request
+                    .post(path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .json(&body)
+                    .await;
+                assert_eq!(answer.status_code(), 200, "{path}: {}", answer.text());
+                answer.json::<Value>()
+            }
+        };
+        let rows = |answer: &Value| -> Vec<(String, i64)> {
+            let mut rows: Vec<(String, i64)> = answer["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| {
+                    (
+                        r["group"].as_str().unwrap().to_string(),
+                        r["value"].as_i64().unwrap(),
+                    )
+                })
+                .collect();
+            rows.sort();
+            rows
+        };
+        let owner = format!("person:{hidden}");
+        let other = format!("person:{}", uuid::Uuid::new_v4());
+
+        for (priority, assignee) in [
+            ("urgent", None),
+            ("normal", None),
+            ("normal", Some(&other)),
+            ("low", Some(&owner)),
+        ] {
+            post(
+                "/api/tickets",
+                &service,
+                json!({ "title": "Counted", "priority": priority, "assignee_ref": assignee }),
+            )
+            .await;
+        }
+        let by_priority = json!({ "kind": "ticket", "group_by": "priority" });
+        let all = post("/api/reports/run", &service, by_priority.clone()).await;
+        assert_eq!(
+            rows(&all),
+            [
+                ("low".into(), 1),
+                ("normal".into(), 2),
+                ("urgent".into(), 1)
+            ]
+        );
+        let some = post("/api/reports/run", &reader, by_priority.clone()).await;
+        assert_eq!(rows(&some), [("normal".into(), 2)], "{some}");
+        // Asking for the hidden ones by name shows nothing either.
+        let mut urgent = by_priority.clone();
+        urgent["filter"] = json!({ "priority": ["urgent"] });
+        let none = post("/api/reports/run", &reader, urgent).await;
+        assert_eq!(rows(&none), [], "{none}");
+        assert_eq!(none["suppressed"], 0, "{none}");
+        // A shared report is the read of whoever runs it.
+        let saved = post(
+            "/api/reports",
+            &service,
+            json!({ "name": "By priority", "spec": by_priority, "shared": true }),
+        )
+        .await;
+        let shared: Value = request
+            .get(&format!(
+                "/api/reports/{}/run",
+                saved["pid"].as_str().unwrap()
+            ))
+            .add_header("authorization", format!("Bearer {reader}"))
+            .await
+            .json();
+        assert_eq!(rows(&shared), [("normal".into(), 2)], "{shared}");
+
+        let pipeline = post(
+            "/api/pipelines",
+            &service,
+            json!({ "name": "Reports", "stages": [
+                { "name": "Open", "probability_percent": 50 },
+                { "name": "Won", "probability_percent": 100, "is_won": true } ] }),
+        )
+        .await;
+        for (amount, owner) in [(1_000, Some(&owner)), (200, Some(&other)), (30, None)] {
+            post(
+                "/api/deals",
+                &service,
+                json!({ "name": "Summed", "pipeline_pid": pipeline["pid"], "amount_minor": amount,
+                        "currency": "GBP", "owner_ref": owner }),
+            )
+            .await;
+        }
+        let sum = json!({ "kind": "deal", "group_by": "state", "measure": "sum_amount" });
+        let all = post("/api/reports/run", &service, sum.clone()).await;
+        assert_eq!(rows(&all), [("open".into(), 1_230)]);
+        let some = post("/api/reports/run", &reader, sum).await;
+        assert_eq!(rows(&some), [("open".into(), 230)], "{some}");
+        let by_owner = json!({ "kind": "deal", "group_by": "owner" });
+        let some = post("/api/reports/run", &reader, by_owner).await;
+        let mut expected = vec![("(none)".to_string(), 1), (other.clone(), 1)];
+        expected.sort();
+        assert_eq!(rows(&some), expected, "{some}");
+    })
+    .await;
+}
+
 /// CRM-T359: a sign-in token as long as one signed with ML-DSA-65 would be (a 3,309-byte
 /// signature is 4,412 characters in base64url) passes every layer of the service. The signature
 /// here is Ed25519 and the length comes from a long claim.

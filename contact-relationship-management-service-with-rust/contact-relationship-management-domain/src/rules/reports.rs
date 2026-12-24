@@ -220,6 +220,52 @@ fn table(kind: &str) -> Option<Table> {
     })
 }
 
+/// What a decision to read a record of `kind` looks at, as `(attribute, SQL expression)`, the owner
+/// first: for the kinds whose totals leave out what the caller may not read (CRM-T443).
+fn decided(kind: &str) -> &'static [(&'static str, &'static str)] {
+    match kind {
+        "deal" => &[
+            ("owner_ref", "d.owner_ref"),
+            (
+                "status",
+                "CASE WHEN d.closed_at IS NULL THEN 'open' WHEN d.won THEN 'won' ELSE 'lost' END",
+            ),
+        ],
+        "ticket" => &[
+            ("owner_ref", "k.assignee_ref"),
+            ("status", "k.status"),
+            ("priority", "k.priority"),
+            ("channel", "k.channel"),
+        ],
+        _ => &[],
+    }
+}
+
+/// The attributes a decision to read a record of `kind` looks at, in the order [`decision_query`]
+/// lists their values. Empty for a kind that is counted whole.
+#[must_use]
+pub fn decided_by(kind: &str) -> Vec<&'static str> {
+    decided(kind).iter().map(|(name, _)| *name).collect()
+}
+
+/// One record's values of [`decided`], as the text of a JSON array.
+fn combination(kind: &str) -> Option<String> {
+    let columns: Vec<&str> = decided(kind).iter().map(|(_, expr)| *expr).collect();
+    (!columns.is_empty()).then(|| format!("jsonb_build_array({})::text", columns.join(", ")))
+}
+
+/// The query for every combination of those attributes that live records of `kind` have, each the
+/// text of a JSON array in a column `combination`: one decision for each serves however many records
+/// there are. `None` for a kind that is counted whole.
+#[must_use]
+pub fn decision_query(kind: &str) -> Option<String> {
+    let (table, combination) = (table(kind)?, combination(kind)?);
+    Some(format!(
+        "SELECT DISTINCT {combination} AS combination FROM {} WHERE {}",
+        table.from, table.live
+    ))
+}
+
 /// The fields a report on `kind` can group or filter by (and `tag`, where records carry tags).
 #[must_use]
 pub fn fields(kind: &str) -> Vec<&'static str> {
@@ -382,8 +428,31 @@ pub fn plan(spec: &Spec) -> Result<Plan, Vec<(String, String)>> {
 /// # Errors
 ///
 /// Every problem found.
-#[expect(clippy::too_many_lines, reason = "one linear build of the query")]
 pub fn plan_in(spec: &Spec, periods: &Periods) -> Result<Plan, Vec<(String, String)>> {
+    build(spec, periods, None)
+}
+
+/// [`plan_in`] over only the records whose combination (see [`decision_query`]) is one of
+/// `readable`. It names what may be read, not what may not, so a record that comes to have a
+/// combination no one decided on is left out.
+///
+/// # Errors
+///
+/// Every problem found.
+pub fn plan_readable(
+    spec: &Spec,
+    periods: &Periods,
+    readable: &[String],
+) -> Result<Plan, Vec<(String, String)>> {
+    build(spec, periods, Some(readable))
+}
+
+#[expect(clippy::too_many_lines, reason = "one linear build of the query")]
+fn build(
+    spec: &Spec,
+    periods: &Periods,
+    readable: Option<&[String]>,
+) -> Result<Plan, Vec<(String, String)>> {
     let Some(table) = table(&spec.kind) else {
         return Err(vec![(
             "kind".to_string(),
@@ -404,6 +473,13 @@ pub fn plan_in(spec: &Spec, periods: &Periods) -> Result<Plan, Vec<(String, Stri
     };
     let mut binds = Vec::new();
     let mut conditions = vec![table.live.to_string()];
+    if let (Some(readable), Some(combination)) = (readable, combination(&spec.kind)) {
+        binds.push(Bind::List(readable.to_vec()));
+        conditions.push(format!(
+            "{combination} IN (SELECT jsonb_array_elements_text(${}::jsonb))",
+            binds.len()
+        ));
+    }
     for (field, values) in &spec.filter {
         binds.push(Bind::List(values.clone()));
         let n = binds.len();
@@ -990,5 +1066,53 @@ mod tests {
             .insert("created_fiscal_year".into(), vec!["2026".into()]);
         assert!(plan(&filtered).is_err());
         assert!(fields("unknown_kind").is_empty());
+    }
+
+    // CRM-T443: a total of deals or tickets is over those the caller may read.
+    #[test]
+    fn a_readable_plan_binds_what_may_be_read_before_the_filters() {
+        let mut asked = spec("ticket", "status");
+        asked
+            .filter
+            .insert("priority".into(), vec!["urgent".into()]);
+        let readable = vec![r#"[null, "open", "urgent", "web"]"#.to_string()];
+        let p = plan_readable(&asked, &Periods::default(), &readable).unwrap();
+        assert_eq!(p.binds[0], Bind::List(readable));
+        assert_eq!(p.binds[1], Bind::List(vec!["urgent".into()]));
+        assert!(
+            p.sql.contains(
+                "jsonb_build_array(k.assignee_ref, k.status, k.priority, k.channel)::text \
+                 IN (SELECT jsonb_array_elements_text($1::jsonb))"
+            ),
+            "{}",
+            p.sql
+        );
+        assert!(p.sql.contains("($2::jsonb)"), "{}", p.sql);
+        // Nothing readable is a condition nothing meets, not the absence of one.
+        let none = plan_readable(&asked, &Periods::default(), &[]).unwrap();
+        assert_eq!(none.sql, p.sql);
+        assert_eq!(none.binds[0], Bind::List(Vec::new()));
+    }
+
+    #[test]
+    fn deals_and_tickets_are_decided_by_their_attributes_and_the_rest_counted_whole() {
+        assert_eq!(decided_by("deal"), ["owner_ref", "status"]);
+        assert_eq!(
+            decided_by("ticket"),
+            ["owner_ref", "status", "priority", "channel"]
+        );
+        for kind in ["deal", "ticket"] {
+            let sql = decision_query(kind).unwrap();
+            assert!(sql.contains("deleted_at IS NULL"), "{sql}");
+        }
+        for kind in ["contact", "account", "lead", "unknown"] {
+            assert!(decided_by(kind).is_empty(), "{kind}");
+            assert_eq!(decision_query(kind), None, "{kind}");
+        }
+        let whole = spec("lead", "source");
+        assert_eq!(
+            plan_readable(&whole, &Periods::default(), &[]).unwrap(),
+            plan(&whole).unwrap()
+        );
     }
 }

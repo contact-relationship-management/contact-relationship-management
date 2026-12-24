@@ -53,10 +53,10 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
 containing record's. A list the policy filters row by row fills each page from rows the caller may see, reading on up to ten pages' worth
-a request (CRM-T326), so a short page does not say that rows were hidden. A count of tickets (dashboards and insights, the executive pack's resolved tickets included; not yet the report builder) leaves out the tickets the caller may not read; the service's
+a request (CRM-T326), so a short page does not say that rows were hidden. A count of tickets (dashboards and insights, the executive pack's resolved tickets included, and the report builder: CRM-T443) leaves out the tickets the caller may not read; the service's
 own `tickets_open` metric does not. A total of deals leaves out the deals the caller may not read, and so does the count beside it (owner's decision,
-2026-12-19): account CLV, attribution, the campaign funnel, the sales dashboard with its win rate, the live forecast, the executive pack and
-territory revenue. The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
+2026-12-19): account CLV, attribution, the campaign funnel, the sales dashboard with its win rate, the live forecast, the executive pack,
+territory revenue and the report builder (CRM-T443). The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
 
 The answer to a write on a contact, deal or lead hides what the caller's own read of it would. A caller who may write the

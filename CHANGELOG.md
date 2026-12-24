@@ -11,6 +11,10 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Fixed
+
+- A report of deals or tickets leaves out the ones the caller may not read, in counts and in sums, as the dashboards already did (CRM-T443). Reports of contacts and leads still count them all.
+
 ## [0.6.4] — 2026-12-24
 
 ### Added
