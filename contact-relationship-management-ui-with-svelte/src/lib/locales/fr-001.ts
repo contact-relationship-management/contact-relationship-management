@@ -302,7 +302,7 @@ export default {
   "breakGlass.reviewedBy": "Examiné par",
   "jobs.title": "Tâches en attente de vérification",
   "jobs.intro":
-    "Une tâche d’arrière-plan dont le processus a été perdu n’est pas relancée d’elle-même. Elle attend ici jusqu’à ce qu’une personne intervienne. Sélectionnez une tâche pour la relancer ou la retirer.",
+    "Une tâche d’arrière-plan dont le processus a été perdu, ou un envoi de campagne qui a échoué, n’est pas relancé automatiquement. La tâche attend ici jusqu’à ce qu’une personne intervienne. Sélectionnez une tâche pour la relancer ou la retirer.",
   "jobs.none": "Aucune tâche n’est en attente.",
   "jobs.notRead":
     "Cette base de données n’a pas de file de tâches : il n’y a rien à lister.",

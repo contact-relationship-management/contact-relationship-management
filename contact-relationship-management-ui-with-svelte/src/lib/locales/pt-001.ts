@@ -299,7 +299,7 @@ export default {
   "breakGlass.reviewedBy": "Revisado por",
   "jobs.title": "Tarefas à espera de revisão",
   "jobs.intro":
-    "Uma tarefa em segundo plano cujo processo se perdeu não volta a ser executada por si só. Fica aqui à espera até que uma pessoa atue. Selecione uma tarefa para a executar novamente ou a remover.",
+    "Uma tarefa em segundo plano cujo processo se perdeu, ou um envio de campanha que falhou, não volta a ser executado por si só. Fica aqui à espera até que uma pessoa atue. Selecione uma tarefa para a executar novamente ou a remover.",
   "jobs.none": "Nenhuma tarefa está em espera.",
   "jobs.notRead":
     "Esta base de dados não tem fila de tarefas, por isso não há nada a listar.",

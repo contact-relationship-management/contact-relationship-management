@@ -277,7 +277,7 @@ export default {
   "breakGlass.reviewedBy": "Người xem xét",
   "jobs.title": "Tác vụ chờ xem xét",
   "jobs.intro":
-    "Một tác vụ nền bị mất tiến trình xử lý sẽ không tự chạy lại. Tác vụ chờ ở đây cho đến khi có người xử lý. Chọn một tác vụ để chạy lại hoặc xóa.",
+    "Một tác vụ nền bị mất tiến trình xử lý, hoặc một lần gửi chiến dịch bị lỗi, sẽ không tự chạy lại. Tác vụ chờ ở đây cho đến khi có người xử lý. Chọn một tác vụ để chạy lại hoặc xóa.",
   "jobs.none": "Không có tác vụ nào đang chờ.",
   "jobs.notRead":
     "Cơ sở dữ liệu này không có hàng đợi tác vụ nên không có gì để liệt kê.",

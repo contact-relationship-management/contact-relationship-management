@@ -288,7 +288,7 @@ export default {
   "breakGlass.reviewedBy": "Granskad av",
   "jobs.title": "Jobb som väntar på granskning",
   "jobs.intro":
-    "Ett bakgrundsjobb vars worker gick förlorad körs inte igen av sig självt. Det väntar här tills en person agerar. Välj ett jobb för att köra det igen eller ta bort det.",
+    "Ett bakgrundsjobb vars worker gick förlorad, eller ett kampanjutskick som misslyckades, körs inte igen av sig självt. Det väntar här tills en person agerar. Välj ett jobb för att köra det igen eller ta bort det.",
   "jobs.none": "Inga jobb väntar.",
   "jobs.notRead":
     "Den här databasen har ingen jobbkö, så det finns inget att lista.",

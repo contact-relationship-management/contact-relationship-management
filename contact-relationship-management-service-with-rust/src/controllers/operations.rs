@@ -73,7 +73,10 @@ struct WaitingJob {
     campaign_name: Option<String>,
     /// Runs so far.
     attempts: i32,
-    /// Why it waits, as the queue recorded it, cut to 500 characters.
+    /// `needs_review` when its worker was lost, `failed` when its last try failed.
+    status: String,
+    /// Why it waits: as the queue recorded it, cut to 500 characters, or for a failed job a fixed
+    /// sentence, because an error's own text can hold what a record said.
     reason: Option<String>,
     /// When it was queued (RFC 3339, UTC).
     queued_at: String,
@@ -100,7 +103,9 @@ const WAITING_LIMIT: usize = 200;
 const WAITING_READ: i64 = 201;
 
 /// `GET /api/operations/jobs/waiting`: the jobs the queue stopped after losing their worker and
-/// keeps for a person (`needs_review`), oldest first (CRM-T384). Of a job's arguments only the
+/// keeps for a person (`needs_review`), and those that failed their last try, oldest first (CRM-T384,
+/// CRM-T437). A failed job that is safe to repeat, such as the minute's sweep, is left out: the next
+/// one does its work. Of a job's arguments only the
 /// campaign is shown. [`release_job`] and [`clear_job`] act on one.
 #[debug_handler]
 async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
@@ -114,12 +119,15 @@ async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
     if exists {
         jobs = sqlx::query_as(
             "SELECT j.id, j.name, c.pid AS campaign_pid, c.name AS campaign_name, j.attempts, \
-                    left(j.error, 500) AS reason, \
+                    j.status, \
+                    CASE j.status WHEN 'failed' THEN 'the run failed: the service log has the error' \
+                         ELSE left(j.error, 500) END AS reason, \
                     to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS queued_at, \
                     to_char(j.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS waiting_since \
              FROM axa_queue j LEFT JOIN campaigns c ON j.name = 'CampaignSendWorker' \
                   AND c.pid::text = j.args->>'campaign_pid' AND c.deleted_at IS NULL \
-             WHERE j.status = 'needs_review' ORDER BY j.updated_at, j.id LIMIT $1",
+             WHERE j.status = 'needs_review' OR (j.status = 'failed' AND NOT j.safe_to_repeat) \
+             ORDER BY j.updated_at, j.id LIMIT $1",
         )
         .bind(WAITING_READ)
         .fetch_all(pool)
@@ -156,13 +164,16 @@ async fn hold_waiting(
     if !exists {
         return Err(Error::NotFound);
     }
-    let (name, args, status): (String, serde_json::Value, String) =
-        sqlx::query_as("SELECT name, args, status FROM axa_queue WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or(Error::NotFound)?;
-    if status != "needs_review" {
+    let (name, args, status, waits): (String, serde_json::Value, String, bool) = sqlx::query_as(
+        "SELECT name, args, status, \
+                status = 'needs_review' OR (status = 'failed' AND NOT safe_to_repeat) \
+         FROM axa_queue WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if !waits {
         return Err(conflict(&format!(
             "the job is {status}: it no longer waits for review"
         )));

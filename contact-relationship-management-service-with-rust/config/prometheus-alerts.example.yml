@@ -54,7 +54,9 @@ groups:
         annotations:
           summary: A job failed.
           description: >-
-            A failed job stays counted until retention deletes it. The service log has the error.
+            The service log has the error. A failed campaign send is listed at /jobs in the web UI,
+            where an administrator runs it again or clears it. Another job stays counted until
+            retention deletes it.
 
       - alert: CrmJobCountsNotRead
         expr: job_queue_counts_read == 0

@@ -289,7 +289,7 @@ export default {
   "breakGlass.reviewedBy": "Gennemgået af",
   "jobs.title": "Job, der venter på gennemgang",
   "jobs.intro":
-    "Et baggrundsjob, hvis worker gik tabt, køres ikke igen af sig selv. Det venter her, indtil en person handler. Vælg et job for at køre det igen eller fjerne det.",
+    "Et baggrundsjob, hvis worker gik tabt, eller en kampagneudsendelse, der mislykkedes, køres ikke igen af sig selv. Det venter her, indtil en person handler. Vælg et job for at køre det igen eller fjerne det.",
   "jobs.none": "Ingen job venter.",
   "jobs.notRead": "Denne database har ingen jobkø, så der er intet at vise.",
   "jobs.worker": "Worker",

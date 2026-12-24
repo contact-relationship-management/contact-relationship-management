@@ -186,7 +186,8 @@ table owner, so keep the owner role out of day-to-day use.
   (admin) lists what waits and since when, and the campaign it is for. To go on with the campaign, release the job on
   `/jobs` in the web UI or with `POST /api/operations/jobs/{pid}/release`: contacts already marked sent are not sent
   again. If the campaign was run again meanwhile, or can no longer be run, clear the job instead
-  (`POST /api/operations/jobs/{pid}/clear`). Both are audited. One whose
+  (`POST /api/operations/jobs/{pid}/clear`). Both are audited. A campaign send that failed is listed there too
+  (CRM-T437): the service log has the error; release the job once its cause is gone. One whose
   delivery was handed to the provider when the worker was lost is sent again only if the campaign's
   `unknown_outcome` is `resend`; otherwise it is recorded as failed and counted in the run's audit row
   as `unknown_not_resent` (CRM-T380). Campaigns that existed before that setting

@@ -282,7 +282,7 @@ export default {
   "breakGlass.reviewedBy": "Reviewed by",
   "jobs.title": "Jobs waiting for review",
   "jobs.intro":
-    "A background job whose worker was lost is not run again by itself. It waits here until a person acts. Select a job to run it again or to clear it.",
+    "A background job whose worker was lost, or a campaign send that failed, is not run again by itself. It waits here until a person acts. Select a job to run it again or to clear it.",
   "jobs.none": "No job is waiting.",
   "jobs.notRead":
     "This database has no job queue, so there is nothing to list.",

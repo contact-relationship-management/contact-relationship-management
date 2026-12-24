@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Waiting jobs** names the campaign, and an administrator can run a job again or clear it there (CRM-T384).
+- **Waiting jobs** names the campaign, and an administrator can run a job again or clear it there (CRM-T384). Campaign sends that failed are listed too (CRM-T437).
 
 ## [0.6.2] — 2026-12-23
 

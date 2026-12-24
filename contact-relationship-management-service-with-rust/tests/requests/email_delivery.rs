@@ -2317,6 +2317,47 @@ async fn a_waiting_job_is_released_or_cleared_by_a_person() {
         let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
         assert_eq!(listed["jobs"].as_array().unwrap().len(), 0, "{listed}");
 
+        // A send that failed waits too, without the error's own text; a failed sweep does not, as the
+        // next one does its work (CRM-T437).
+        for (name, safe) in [
+            ("CampaignSendWorker", false),
+            ("NotificationSweepWorker", true),
+        ] {
+            sqlx::query(
+                "INSERT INTO axa_queue (id, name, args, status, attempts, error, safe_to_repeat) \
+                 VALUES (gen_random_uuid(), $1, $2, 'failed', 1, 'key (ada@example.test)', $3)",
+            )
+            .bind(name)
+            .bind(json!({ "campaign_pid": campaign, "actor": null }))
+            .bind(safe)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        let jobs = listed["jobs"].as_array().unwrap();
+        assert_eq!(jobs.len(), 1, "{listed}");
+        assert_eq!(jobs[0]["name"], "CampaignSendWorker");
+        assert_eq!(jobs[0]["status"], "failed");
+        assert!(!listed.to_string().contains("ada@example.test"), "{listed}");
+        let sweep: uuid::Uuid = sqlx::query_scalar(
+            "SELECT id FROM axa_queue WHERE status = 'failed' AND safe_to_repeat",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(act(sweep, "clear").await.status_code().as_u16(), 409);
+        let failed: uuid::Uuid = jobs[0]["id"].as_str().unwrap().parse().unwrap();
+        // Its campaign can be run once more, as when the cause of the failure is gone.
+        sqlx::query("UPDATE campaigns SET status = 'running' WHERE pid = $1::uuid")
+            .bind(&campaign)
+            .execute(pool)
+            .await
+            .unwrap();
+        act(failed, "release").await.assert_status_ok();
+        assert_eq!(state(failed).await, "queued");
+        assert_eq!(acts(failed).await, ["retried"]);
+
         // A job that is not there, and a database with no queue, are both `404`.
         let none = uuid::Uuid::from_u128(384);
         assert_eq!(act(none, "release").await.status_code().as_u16(), 404);

@@ -281,7 +281,7 @@ export default {
   "breakGlass.reviewedBy": "Ditinjau oleh",
   "jobs.title": "Pekerjaan yang menunggu peninjauan",
   "jobs.intro":
-    "Pekerjaan latar belakang yang kehilangan pekerjanya tidak dijalankan lagi dengan sendirinya. Pekerjaan itu menunggu di sini sampai seseorang bertindak. Pilih pekerjaan untuk menjalankannya kembali atau menghapusnya.",
+    "Pekerjaan latar belakang yang kehilangan pekerjanya, atau pengiriman kampanye yang gagal, tidak dijalankan lagi dengan sendirinya. Pekerjaan itu menunggu di sini sampai seseorang bertindak. Pilih pekerjaan untuk menjalankannya kembali atau menghapusnya.",
   "jobs.none": "Tidak ada pekerjaan yang menunggu.",
   "jobs.notRead":
     "Basis data ini tidak memiliki antrean pekerjaan, jadi tidak ada yang dapat ditampilkan.",

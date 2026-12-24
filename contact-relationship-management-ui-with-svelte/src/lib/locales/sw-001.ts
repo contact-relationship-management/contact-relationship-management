@@ -288,7 +288,7 @@ export default {
   "breakGlass.reviewedBy": "Imekaguliwa na",
   "jobs.title": "Kazi zinazosubiri mapitio",
   "jobs.intro":
-    "Kazi ya usuli ambayo mtekelezaji wake amepotea haiendeshwi tena yenyewe. Inasubiri hapa hadi mtu achukue hatua. Chagua kazi ili kuiendesha tena au kuiondoa.",
+    "Kazi ya usuli ambayo mtekelezaji wake amepotea, au utumaji wa kampeni ulioshindwa, hauendeshwi tena wenyewe. Inasubiri hapa hadi mtu achukue hatua. Chagua kazi ili kuiendesha tena au kuiondoa.",
   "jobs.none": "Hakuna kazi inayosubiri.",
   "jobs.notRead":
     "Hifadhidata hii haina foleni ya kazi, kwa hiyo hakuna cha kuorodhesha.",

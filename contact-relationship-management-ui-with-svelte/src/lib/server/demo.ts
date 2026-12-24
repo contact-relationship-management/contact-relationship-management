@@ -985,6 +985,7 @@ function build(): State {
         name: "CampaignSendWorker",
         campaign_pid: "camp-2",
         campaign_name: "Customer webinar series",
+        status: "needs_review",
         attempts: 1,
         reason: "abandoned by its worker",
         queued_at: `${day(-1)}T08:00:00Z`,

@@ -327,7 +327,7 @@ export default {
   "breakGlass.reviewedBy": "Adolygwyd gan",
   "jobs.title": "Tasgau sy'n aros am adolygiad",
   "jobs.intro":
-    "Nid yw tasg gefndir a gollodd ei gweithiwr yn cael ei rhedeg eto ar ei phen ei hun. Mae'n aros yma nes bod person yn gweithredu. Dewiswch dasg i'w rhedeg eto neu i'w chlirio.",
+    "Nid yw tasg gefndir a gollodd ei gweithiwr, nac anfoniad ymgyrch a fethodd, yn cael ei rhedeg eto ar ei phen ei hun. Mae'n aros yma nes bod person yn gweithredu. Dewiswch dasg i'w rhedeg eto neu i'w chlirio.",
   "jobs.none": "Nid oes tasg yn aros.",
   "jobs.notRead":
     "Nid oes ciw tasgau yn y gronfa ddata hon, felly nid oes dim i'w restru.",

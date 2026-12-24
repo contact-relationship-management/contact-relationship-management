@@ -294,7 +294,7 @@ export default {
   "breakGlass.reviewedBy": "Geprüft von",
   "jobs.title": "Aufträge, die auf Prüfung warten",
   "jobs.intro":
-    "Ein Hintergrundauftrag, dessen Worker verloren ging, wird nicht von selbst erneut ausgeführt. Er wartet hier, bis eine Person handelt. Wählen Sie einen Auftrag aus, um ihn erneut auszuführen oder zu entfernen.",
+    "Ein Hintergrundauftrag, dessen Worker verloren ging, oder ein fehlgeschlagener Kampagnenversand wird nicht von selbst erneut ausgeführt. Er wartet hier, bis eine Person handelt. Wählen Sie einen Auftrag aus, um ihn erneut auszuführen oder zu entfernen.",
   "jobs.none": "Kein Auftrag wartet.",
   "jobs.notRead":
     "Diese Datenbank hat keine Auftragswarteschlange, daher gibt es nichts aufzulisten.",

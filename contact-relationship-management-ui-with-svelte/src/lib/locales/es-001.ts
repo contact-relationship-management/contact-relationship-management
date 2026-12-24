@@ -299,7 +299,7 @@ export default {
   "breakGlass.reviewedBy": "Revisado por",
   "jobs.title": "Trabajos en espera de revisión",
   "jobs.intro":
-    "Un trabajo en segundo plano cuyo proceso se perdió no vuelve a ejecutarse por sí solo. Espera aquí hasta que una persona actúe. Seleccione un trabajo para volver a ejecutarlo o retirarlo.",
+    "Un trabajo en segundo plano cuyo proceso se perdió, o un envío de campaña que falló, no vuelve a ejecutarse por sí solo. Espera aquí hasta que una persona actúe. Seleccione un trabajo para volver a ejecutarlo o retirarlo.",
   "jobs.none": "No hay ningún trabajo en espera.",
   "jobs.notRead":
     "Esta base de datos no tiene cola de trabajos, así que no hay nada que enumerar.",

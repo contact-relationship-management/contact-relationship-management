@@ -228,7 +228,9 @@ themselves.*
   scrape. `job_queue_counts_read` is 1 when they were read and 0 when the process has no queue or the
   read failed; then they are zero and say nothing. `GET /api/operations/jobs/waiting` (admin) lists the
   waiting jobs, oldest first, at most 200: the worker, the campaign a send is for, the runs so far, why it waits
-  and since when, and no other argument; `read` is false when the database has no queue table (CRM-T384).
+  and since when, and no other argument; `read` is false when the database has no queue table (CRM-T384). A campaign
+  send that failed its last try is listed too, with a fixed reason and not the error's own text, which can hold what a
+  record said. A failed job that is safe to repeat is not, as the next one does its work (CRM-T437).
 - An administrator decides what becomes of a waiting job (CRM-T384). `POST /api/operations/jobs/{pid}/release` queues
   it again: a campaign's send goes on where it stopped, under the campaign's rule for an unknown outcome (CRM-T380);
   one whose campaign can no longer be run is refused (`422`). `POST /api/operations/jobs/{pid}/clear` gives it up, and

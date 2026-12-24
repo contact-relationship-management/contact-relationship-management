@@ -567,6 +567,7 @@ describe("the waiting jobs page (CRM-T384)", () => {
     name: "CampaignSendWorker",
     campaign_pid: "c1",
     campaign_name: "Autumn news",
+    status: "needs_review",
     attempts: 1,
     reason: "abandoned by its worker",
     queued_at: "2026-12-01T08:00:00Z",

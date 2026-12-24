@@ -293,7 +293,7 @@ export default {
   "breakGlass.reviewedBy": "Beoordeeld door",
   "jobs.title": "Taken die op beoordeling wachten",
   "jobs.intro":
-    "Een achtergrondtaak waarvan de worker verloren ging, wordt niet vanzelf opnieuw uitgevoerd. De taak wacht hier tot een persoon iets doet. Selecteer een taak om die opnieuw uit te voeren of te verwijderen.",
+    "Een achtergrondtaak waarvan de worker verloren ging, of een campagneverzending die is mislukt, wordt niet vanzelf opnieuw uitgevoerd. De taak wacht hier tot een persoon iets doet. Selecteer een taak om die opnieuw uit te voeren of te verwijderen.",
   "jobs.none": "Er wacht geen taak.",
   "jobs.notRead":
     "Deze database heeft geen takenwachtrij, dus er is niets te tonen.",

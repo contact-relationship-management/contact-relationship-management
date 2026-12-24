@@ -302,7 +302,7 @@ export default {
   "breakGlass.reviewedBy": "Verificato da",
   "jobs.title": "Attività in attesa di revisione",
   "jobs.intro":
-    "Un’attività in background il cui processo è andato perso non viene rieseguita da sola. Attende qui finché una persona non interviene. Seleziona un’attività per rieseguirla o rimuoverla.",
+    "Un’attività in background il cui processo è andato perso, o un invio di campagna non riuscito, non viene rieseguito da solo. Attende qui finché una persona non interviene. Seleziona un’attività per rieseguirla o rimuoverla.",
   "jobs.none": "Nessuna attività è in attesa.",
   "jobs.notRead":
     "Questo database non ha una coda di attività, quindi non c’è nulla da elencare.",

@@ -13209,7 +13209,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Jobs the queue stopped after losing their worker and keeps for a person, oldest first, with the campaign a send is for and no other argument (CRM-T384); admin only */
+        /** Jobs whose worker was lost and campaign sends that failed, which wait for a person, oldest first, with the campaign a send is for and no other argument (CRM-T384); admin only */
         get: {
             parameters: {
                 query?: never;

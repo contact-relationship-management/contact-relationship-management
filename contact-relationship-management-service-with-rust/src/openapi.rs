@@ -291,7 +291,7 @@ mod tests {
     ];
 
     /// `POST`/`PUT` operations that deliberately take no body.
-    const BODYLESS: [&str; 23] = [
+    const BODYLESS: [&str; 25] = [
         "post /api/bridges/ppm/deals/{}",
         "post /api/bridges/wpm/teams-import",
         "post /api/bridges/wpm/employment-check",
@@ -315,6 +315,8 @@ mod tests {
         "put /api/notifications/{}/read",
         "post /api/contacts/{}/preferences-link",
         "post /api/webhook-subscriptions/{}/rotate-secret",
+        "post /api/operations/jobs/{}/release",
+        "post /api/operations/jobs/{}/clear",
     ];
 
     fn mounted() -> BTreeMap<String, BTreeSet<String>> {

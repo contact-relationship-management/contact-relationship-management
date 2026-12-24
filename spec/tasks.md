@@ -4165,7 +4165,7 @@ Assessment, 2026-12-04:
       a second job of that campaign was refused, then cleared, and did not run. The lost jobs were rows put in the queue.
       - **Not done / not verified:** the seven new strings and two changed ones are machine-written in 20 languages and not
       reviewed. A process started without `WORKER_MODE=BackgroundQueue` can release a job when the database has a queue;
-      the job then waits as ready until a worker runs. Failed jobs are counted, and still neither listed nor retried.
+      the job then waits as ready until a worker runs.
 
 ### Defect audit of 2026-12-07
 
@@ -4841,3 +4841,9 @@ finding was checked again before it was changed.
       - **Held back by the cooldown:** SvelteKit 3.7.0, both adapters, `marked` 18.4.4, thiserror 2.0.24, uuid 1.30.0, croner 5.1.1 and two axa parts. **Not taken:** TypeScript 7, which svelte-check could not load on 2026-12-10, and axa 0.28. The mobile apps' Lily commit was not moved.
 - [x] CRM-T436 **Release 0.6.2.** Asked for by the product owner on 2026-12-23. The service, the domain crate and the UI go from 0.6.1 to 0.6.2. (S)
       - **Not done:** the mobile apps are not released.
+- [x] CRM-T437 **List a campaign send that failed, and run it again or clear it.** Found while doing CRM-T384: a failed job was
+      only a number on `/metrics.prom`, so the campaign stayed `running` with nobody told which one. (CRM-R8; S)
+      - **Done 2026-12-24:** the waiting-jobs list, its page and its two actions take in a job that failed its last try, unless
+      it is safe to repeat (the minute's sweep). The list gives a fixed reason, as an error's text can hold what a record
+      said. The request test of CRM-T384 covers both kinds.
+      - **Not done:** the alert for failed jobs still counts failed sweeps, which are not listed.

@@ -1498,6 +1498,8 @@ export interface WaitingJob {
   /** The campaign a send is for; null for another worker's job. */
   campaign_pid: string | null;
   campaign_name: string | null;
+  /** `needs_review` when its worker was lost, `failed` when its last try failed. */
+  status: string;
   attempts: number;
   reason: string | null;
   queued_at: string;
