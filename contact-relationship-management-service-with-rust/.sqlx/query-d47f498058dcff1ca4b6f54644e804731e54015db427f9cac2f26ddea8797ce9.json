@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.owner_ref AS \"owner_ref?\", c.status AS \"status?\", COUNT(*) AS \"n!\" FROM consent_events e LEFT JOIN contacts c ON c.pid = e.contact_pid /* deleted_at set or not: the withdrawal happened either way */ WHERE e.action = 'withdrawn' AND e.occurred_at >= $1 AND ($2::timestamptz IS NULL OR e.occurred_at <= $2) GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_ref?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "d47f498058dcff1ca4b6f54644e804731e54015db427f9cac2f26ddea8797ce9"
+}

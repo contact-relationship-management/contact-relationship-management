@@ -28,6 +28,7 @@ import Jobs from "../../src/routes/jobs/+page.svelte";
 import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
 import Leads from "../../src/routes/leads/+page.svelte";
 import Notifications from "../../src/routes/notifications/+page.svelte";
+import Quotas from "../../src/routes/quotas/+page.svelte";
 import Reports from "../../src/routes/reports/+page.svelte";
 import SlaPolicies from "../../src/routes/sla-policies/+page.svelte";
 import Workflows from "../../src/routes/workflows/+page.svelte";
@@ -879,5 +880,35 @@ describe("business calendars (CRM-T441)", () => {
     expect(sent("PUT", "/sla-policies/s1/calendar")[1]!.body).toEqual({
       calendar_pid: "b1",
     });
+  });
+});
+
+describe("the quotas page", () => {
+  it("is refused as a whole when it would credit a deal the reader may not open (CRM-T445)", async () => {
+    stubApi({
+      "GET /quotas/attainment": () => ({
+        status: 403,
+        json: { error: "hidden_deals", description: "written for a developer" },
+      }),
+    });
+    render(Quotas);
+    const said = await screen.findByTestId("quota-refused");
+    expect(said.textContent).toContain("deals you do not have access to");
+    expect(screen.queryByTestId("quota-form")).toBeNull();
+    expect(screen.queryByTestId("quota-standing-none")).toBeNull();
+  });
+
+  it("says that the standings failed, not that no quota covers today", async () => {
+    stubApi({
+      "GET /quotas/attainment": () => ({
+        status: 403,
+        json: { error: "forbidden" },
+      }),
+    });
+    render(Quotas);
+    await screen.findByTestId("quota-standing-error");
+    expect(screen.queryByTestId("quota-standing-none")).toBeNull();
+    expect(screen.queryByTestId("quota-refused")).toBeNull();
+    expect(screen.getByTestId("quota-form")).toBeTruthy();
   });
 });

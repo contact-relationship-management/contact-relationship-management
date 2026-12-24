@@ -278,7 +278,7 @@ async fn team_attainment(
         None => super::organization::caller_today(crate::db::pool(&ctx), &headers).await?,
     };
     let teams = all_teams(&ctx).await?;
-    let standing = standings(crate::db::pool(&ctx), at, None).await?;
+    let standing = standings(crate::db::pool(&ctx), &caller, at, None).await?;
     let mut rows = Vec::with_capacity(teams.len());
     for team in teams {
         let mine: Vec<_> = standing

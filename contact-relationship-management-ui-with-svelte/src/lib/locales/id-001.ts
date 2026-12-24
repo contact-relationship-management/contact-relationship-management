@@ -830,6 +830,8 @@ export default {
     "Apa yang harus dimenangkan tiap pekerja dalam suatu periode, rencana bertingkat yang membayar atasnya, dan posisi tiap pekerja saat ini. Pencapaian hanya menghitung pendapatan yang dimenangkan dalam mata uang kuota; mata uang lain ditampilkan dan tidak pernah dikonversi.",
   "quota.standing": "Posisi semua orang hari ini",
   "quota.standingNone": "Tidak ada kuota yang berlaku hari ini.",
+  "quota.hiddenDeals":
+    "Halaman ini menghitung kesepakatan yang tidak dapat Anda akses, jadi tidak ditampilkan. Administrator yang dapat melihat semua kesepakatan dapat membukanya.",
   "quota.quotas": "Kuota",
   "quota.plans": "Rencana",
   "quota.owner": "Pekerja",

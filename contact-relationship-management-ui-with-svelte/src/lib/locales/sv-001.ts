@@ -829,6 +829,8 @@ export default {
     "Vad varje medarbetare ska vinna under en period, den stegvisa plan som ger ersättning för det, och var varje medarbetare ligger i dag. Måluppfyllelsen räknar bara vunnen intäkt i kvotens valuta; andra valutor visas men räknas aldrig om.",
   "quota.standing": "Var alla ligger i dag",
   "quota.standingNone": "Ingen kvot gäller i dag.",
+  "quota.hiddenDeals":
+    "Den här sidan räknar med affärer som du inte har åtkomst till och visas därför inte. En administratör som kan se alla affärer kan öppna den.",
   "quota.quotas": "Kvoter",
   "quota.plans": "Planer",
   "quota.owner": "Medarbetare",

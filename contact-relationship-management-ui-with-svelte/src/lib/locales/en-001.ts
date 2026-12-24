@@ -821,6 +821,8 @@ export default {
     "What each worker is to win in a period, the tiered plan that pays on it, and where each worker stands today. Attainment counts only won revenue in the quota's currency; other currencies are shown and never converted.",
   "quota.standing": "Where everyone stands today",
   "quota.standingNone": "No quota covers today.",
+  "quota.hiddenDeals":
+    "This page counts deals you do not have access to, so it is not shown. An administrator who can see every deal can open it.",
   "quota.quotas": "Quotas",
   "quota.plans": "Plans",
   "quota.owner": "Worker",

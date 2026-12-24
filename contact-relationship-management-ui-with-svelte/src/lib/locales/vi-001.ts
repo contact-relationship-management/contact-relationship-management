@@ -817,6 +817,8 @@ export default {
     "Mỗi nhân viên phải thắng bao nhiêu trong một kỳ, chính sách theo bậc chi trả cho phần đó, và hiện nay mỗi nhân viên đang ở đâu. Mức hoàn thành chỉ tính doanh thu thắng bằng tiền tệ của chỉ tiêu; các loại tiền khác được hiển thị và không bao giờ quy đổi.",
   "quota.standing": "Hiện nay mọi người đang ở đâu",
   "quota.standingNone": "Không có chỉ tiêu nào áp dụng cho hôm nay.",
+  "quota.hiddenDeals":
+    "Trang này tính cả những giao dịch bạn không có quyền truy cập nên không được hiển thị. Quản trị viên xem được mọi giao dịch có thể mở trang.",
   "quota.quotas": "Chỉ tiêu",
   "quota.plans": "Chính sách",
   "quota.owner": "Nhân viên",

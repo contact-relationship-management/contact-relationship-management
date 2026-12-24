@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.account_pid AS \"account_pid!\", c.owner_ref, c.status, COUNT(*) AS \"n!\" FROM consent_events e JOIN contacts c ON c.pid = e.contact_pid AND c.deleted_at IS NULL AND c.account_pid IS NOT NULL WHERE e.action = 'withdrawn' AND e.occurred_at >= $1 GROUP BY c.account_pid, c.owner_ref, c.status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_pid!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "account_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "497e814ec01a721e8d6c9ffc0fa7a5ecc5cd4ce9f601a225d3fc99a33a2074aa"
+}

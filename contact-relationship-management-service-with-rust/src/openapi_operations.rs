@@ -848,7 +848,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/quotas/team-attainment",
         "insights",
-        "Each team's workers' quotas and credited won revenue added per currency for the quotas containing ?at= (today when absent), attainment as a ratio, what remains, and the members with no quota; currencies listed, never converted (CRM-R67). An audited read. Admin only",
+        "Each team's workers' quotas and credited won revenue added per currency for the quotas containing ?at= (today when absent), attainment as a ratio, what remains, and the members with no quota; currencies listed, never converted (CRM-R67). An audited read. Admin only; 403 with the error hidden_deals when it would credit a deal the caller may not read",
         Kind::Ok,
     ),
     (
@@ -953,7 +953,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/quotas/attainment",
         "insights",
-        "Each quota whose period contains ?at= (today when absent), optionally ?owner_ref=: the revenue of the worker's won deals closed in the period in the quota's currency (other currencies listed apart, never converted), attainment as a ratio, what remains, and the commission its plan pays band by band; a statement, not a payment. An audited read. Admin only",
+        "Each quota whose period contains ?at= (today when absent), optionally ?owner_ref=: the revenue of the worker's won deals closed in the period in the quota's currency (other currencies listed apart, never converted), attainment as a ratio, what remains, and the commission its plan pays band by band; a statement, not a payment. An audited read. Admin only; 403 with the error hidden_deals when it would credit a deal the caller may not read",
         Kind::Ok,
     ),
     (

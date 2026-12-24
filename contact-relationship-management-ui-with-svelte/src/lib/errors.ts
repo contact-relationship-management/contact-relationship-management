@@ -25,6 +25,16 @@ function statusOf(cause: unknown): number | null {
 }
 
 /**
+ * Whether the service refused quota standings because they credit a deal the reader may not open
+ * (CRM-T445), told by its fixed code, never by the description.
+ */
+export function hidesDeals(cause: unknown): boolean {
+  if (statusOf(cause) !== 403) return false;
+  const body = (cause as { body?: unknown } | null)?.body;
+  return (body as { error?: unknown } | null)?.error === "hidden_deals";
+}
+
+/**
  * The text a page shows for a failed call: **never the service's own words**. What the service
  * says in `description` or in a problem's `detail` is written for a developer, in English, and can
  * name a record, a rule or a person; it is kept out of the page. The reader gets a fixed,

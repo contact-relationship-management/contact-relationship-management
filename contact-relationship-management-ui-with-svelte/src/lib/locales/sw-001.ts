@@ -830,6 +830,8 @@ export default {
     "Kile ambacho kila mfanyakazi anatakiwa kushinda katika kipindi, mpango wa ngazi unaolipa juu yake, na kila mfanyakazi yuko wapi leo. Kufikia lengo kunahesabu mapato yaliyoshinda tu katika sarafu ya kiwango; sarafu nyingine huonyeshwa na hazibadilishwi kamwe.",
   "quota.standing": "Kila mtu yuko wapi leo",
   "quota.standingNone": "Hakuna kiwango kinachohusu leo.",
+  "quota.hiddenDeals":
+    "Ukurasa huu unahesabu mikataba ambayo huna ruhusa ya kuiona, kwa hiyo hauonyeshwi. Msimamizi anayeweza kuona mikataba yote anaweza kuufungua.",
   "quota.quotas": "Viwango vya mauzo",
   "quota.plans": "Mipango",
   "quota.owner": "Mfanyakazi",

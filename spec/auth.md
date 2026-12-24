@@ -56,7 +56,9 @@ containing record's. A list the policy filters row by row fills each page from r
 a request (CRM-T326), so a short page does not say that rows were hidden. A count of tickets (dashboards and insights, the executive pack's resolved tickets included, and the report builder: CRM-T443) leaves out the tickets the caller may not read; the service's
 own `tickets_open` metric does not. A total of deals leaves out the deals the caller may not read, and so does the count beside it (owner's decision,
 2026-12-19): account CLV, attribution, the campaign funnel, the sales dashboard with its win rate, the live forecast, the executive pack,
-territory revenue and the report builder (CRM-T443). The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
+territory revenue and the report builder (CRM-T443). A count of leads or contacts leaves out those the caller may not read (owner's decision, 2026-12-24; CRM-T444): reports, the
+executive pack's new leads, the campaign funnel, and consent events and withdrawals wherever they are counted. Quota and team attainment are not totals to shorten: they state what a worker is paid, so they are refused (`403`, error
+`hidden_deals`) to a caller they would credit with a deal it may not read (owner's decision, 2026-12-24; CRM-T445). The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
 
 The answer to a write on a contact, deal or lead hides what the caller's own read of it would. A caller who may write the
@@ -132,10 +134,10 @@ CRM-T24, CRM-T32 and CRM-T321):
   so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
 - **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
   `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
-- **Some figures still include records the caller is denied** (CRM-T321): reports, which leave out small groups but not
-  denied records; stored forecast snapshots and their trend, which are the organization's; quota attainment and
-  commission, which are a worker's credit; and the counts of leads and consent withdrawals in the executive pack and of
-  leads in the campaign funnel. A masked caller is shown no amount in reports, snapshots or the trend.
+- **Some figures still include records the caller is denied** (CRM-T321): stored forecast snapshots and their trend,
+  which are the organization's; reports of accounts, which have no decision of their own; how many records carry a tag;
+  what a workflow's dry run would do; and the retention report. A masked caller is shown no amount in reports, snapshots
+  or the trend.
 - **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
   policy, but for three it lists as not exercised, with the MCP read tools and four reads sent as `POST`. Answers to
   writes and a deployment's own policy are not in it.

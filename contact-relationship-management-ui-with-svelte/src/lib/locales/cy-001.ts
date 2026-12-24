@@ -868,6 +868,8 @@ export default {
     "Beth y mae pob gweithiwr i’w ennill mewn cyfnod, y cynllun haenog sy’n talu arno, a ble mae pawb heddiw. Mae cyflawni’n cyfrif refeniw a enillwyd yn arian y cwota yn unig; dangosir arian eraill ond ni chânt eu trosi.",
   "quota.standing": "Ble mae pawb heddiw",
   "quota.standingNone": "Nid oes cwota’n cwmpasu heddiw.",
+  "quota.hiddenDeals":
+    "Mae’r dudalen hon yn cyfrif bargeinion nad oes gennych fynediad atynt, felly nid yw’n cael ei dangos. Gall gweinyddwr sy’n gweld pob bargen ei hagor.",
   "quota.quotas": "Cwotâu",
   "quota.plans": "Cynlluniau",
   "quota.owner": "Gweithiwr",

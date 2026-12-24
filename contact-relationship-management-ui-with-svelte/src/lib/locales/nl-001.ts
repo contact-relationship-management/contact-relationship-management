@@ -838,6 +838,8 @@ export default {
     "Wat elke medewerker in een periode moet winnen, het gestaffelde plan dat daarover uitbetaalt en waar elke medewerker vandaag staat. De realisatie telt alleen gewonnen omzet in de valuta van het quotum; andere valuta’s worden getoond en nooit omgerekend.",
   "quota.standing": "Waar iedereen vandaag staat",
   "quota.standingNone": "Geen quotum dekt vandaag.",
+  "quota.hiddenDeals":
+    "Deze pagina telt deals mee waartoe u geen toegang hebt en wordt daarom niet getoond. Een beheerder die alle deals kan zien, kan de pagina openen.",
   "quota.quotas": "Quota",
   "quota.plans": "Plannen",
   "quota.owner": "Medewerker",

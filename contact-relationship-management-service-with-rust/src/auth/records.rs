@@ -156,6 +156,35 @@ pub fn may_read_deal(caller: &MaybeAuthUser, owner_ref: Option<&str>, status: &s
     authorize_record(caller, Action::Read, &attrs).is_ok()
 }
 
+/// Whether `caller` may read a contact with this owner and status, for a count that does not load the
+/// contacts (CRM-T444; the owner's decision, 2026-12-24). One that is gone has neither, and is
+/// decided as an unowned record. Always true with enforcement off.
+#[must_use]
+pub fn may_read_contact(
+    caller: &MaybeAuthUser,
+    owner_ref: Option<&str>,
+    status: Option<&str>,
+) -> bool {
+    let attrs = record_attrs_of(owner_ref, &[("status", status)]);
+    authorize_record(caller, Action::Read, &attrs).is_ok()
+}
+
+/// Whether `caller` may read a lead with this owner, status and source, for a count that does not
+/// load the leads (CRM-T444; the owner's decision, 2026-12-24). Always true with enforcement off.
+#[must_use]
+pub fn may_read_lead(
+    caller: &MaybeAuthUser,
+    owner_ref: Option<&str>,
+    status: &str,
+    source: &str,
+) -> bool {
+    let attrs = record_attrs_of(
+        owner_ref,
+        &[("status", Some(status)), ("source", Some(source))],
+    );
+    authorize_record(caller, Action::Read, &attrs).is_ok()
+}
+
 /// The deals of `rows` that `caller` may read: what a total of deals adds up (CRM-T321).
 #[must_use]
 pub fn readable_deal_rows(caller: &MaybeAuthUser, rows: Vec<deals::Model>) -> Vec<deals::Model> {

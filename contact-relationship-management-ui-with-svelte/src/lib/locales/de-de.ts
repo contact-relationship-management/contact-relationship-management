@@ -842,6 +842,8 @@ export default {
     "Was jede Person in einem Zeitraum gewinnen soll, der gestufte Plan, der darauf zahlt, und wo jede Person heute steht. Erreichung zählt nur gewonnenen Umsatz in der Währung der Quote; andere Währungen werden gezeigt und nie umgerechnet.",
   "quota.standing": "Wo alle heute stehen",
   "quota.standingNone": "Heute gilt keine Quote.",
+  "quota.hiddenDeals":
+    "Diese Seite zählt Deals mit, auf die Sie keinen Zugriff haben, und wird deshalb nicht angezeigt. Administratoren, die alle Deals sehen, können sie öffnen.",
   "quota.quotas": "Quoten",
   "quota.plans": "Pläne",
   "quota.owner": "Person",

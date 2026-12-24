@@ -1,10 +1,11 @@
 <!--
   Quotas and commission (`/quotas`): what each worker is to win in a period, the tiered plan
   that pays on it, and where each worker stands today (CRM-R59). Attainment is the worker's won
-  revenue in the quota's currency; other currencies are shown, never converted.
+  revenue in the quota's currency; other currencies are shown, never converted. The page is refused
+  to a reader it would show credit for a deal they may not open (CRM-T445).
 -->
 <script lang="ts">
-  import { PageError, errorMessage } from "#lib/errors.js";
+  import { PageError, errorMessage, hidesDeals } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import { ratioPercent } from "#lib/format.js";
   import {
@@ -164,7 +165,19 @@
 
   const plans = resource(listCommissionPlans);
   const quotas = resource(listQuotas);
-  const standing = resource(() => quotaAttainment());
+  // Standings that credit a deal the reader may not open are refused, and the page with them
+  // (CRM-T445): a commission without that deal would be wrong.
+  let refused = $state(false);
+  const standing = resource(async () => {
+    try {
+      const report = await quotaAttainment();
+      refused = false;
+      return report;
+    } catch (cause) {
+      refused = hidesDeals(cause);
+      throw cause;
+    }
+  });
   const planList = $derived(plans.value ?? []);
   const quotaList = $derived(quotas.value ?? []);
   const rows = $derived(standing.value?.rows ?? []);
@@ -224,6 +237,9 @@
 </script>
 
 <h1>{t("quota.title")}</h1>
+{#if refused}
+<p class="error" role="alert" data-testid="quota-refused">{t("quota.hiddenDeals")}</p>
+{:else}
 <p class="muted">{t("quota.hint")}</p>
 
 {#if error}<p class="error" role="alert" data-testid="quota-error">{error}</p>{/if}
@@ -235,7 +251,9 @@
     <p class="muted small" data-testid="quota-zone">{tf("days.countedIn", { zone: standing.value.time_zone })}</p>
   {/if}
 {/if}
-{#if rows.length === 0}
+{#if standing.error}
+<p class="error" role="alert" data-testid="quota-standing-error">{standing.error}</p>
+{:else if rows.length === 0}
   <p class="muted" data-testid="quota-standing-none">{t("quota.standingNone")}</p>
 {:else}
   <div class="table-scroll">
@@ -671,4 +689,5 @@
       </tbody>
     </table>
   </div>
+{/if}
 {/if}

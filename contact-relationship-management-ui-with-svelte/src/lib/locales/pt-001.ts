@@ -842,6 +842,8 @@ export default {
     "O que cada colaborador deve ganhar em um período, o plano escalonado que paga sobre isso e como cada colaborador está hoje. O atingimento conta apenas a receita ganha na moeda da meta; outras moedas são exibidas e nunca convertidas.",
   "quota.standing": "Como todos estão hoje",
   "quota.standingNone": "Nenhuma meta cobre hoje.",
+  "quota.hiddenDeals":
+    "Esta página conta negócios aos quais não tem acesso, por isso não é mostrada. Um administrador que veja todos os negócios pode abri-la.",
   "quota.quotas": "Metas",
   "quota.plans": "Planos",
   "quota.owner": "Colaborador",

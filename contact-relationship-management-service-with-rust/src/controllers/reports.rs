@@ -177,8 +177,8 @@ fn problems_of(found: Vec<(String, String)>) -> Result<()> {
 }
 
 /// The combinations of attributes that `caller` may read among the live records of `kind`, or `None`
-/// to count them whole: with enforcement off, and for a kind other than deals and tickets
-/// (CRM-T443). One decision for each combination serves however many records there are.
+/// to count them whole: with enforcement off, and for accounts, which have no decision of their
+/// own (CRM-T443, CRM-T444). One decision for each combination serves however many records there are.
 async fn readable(
     ctx: &AppContext,
     caller: &MaybeAuthUser,
@@ -304,7 +304,7 @@ async fn answer(ctx: &AppContext, caller: &MaybeAuthUser, spec: Spec) -> Result<
         note: "counted over the records that exist now; a record with several tags is in each \
                tag's group; sums are per currency and never added across currencies; a group \
                with fewer records than min_cell_size is left out, never shown as a small number; \
-               deals and tickets you may not read are left out",
+               contacts, leads, deals and tickets you may not read are left out",
     })
 }
 

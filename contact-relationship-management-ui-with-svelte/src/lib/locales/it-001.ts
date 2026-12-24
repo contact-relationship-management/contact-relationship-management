@@ -847,6 +847,8 @@ export default {
     "Quanto deve vincere ogni collaboratore in un periodo, il piano a scaglioni che lo retribuisce e a che punto è ciascuno oggi. Il raggiungimento conta solo il fatturato vinto nella valuta dell'obiettivo; le altre valute sono mostrate ma mai convertite.",
   "quota.standing": "A che punto è ciascuno oggi",
   "quota.standingNone": "Nessun obiettivo copre la data odierna.",
+  "quota.hiddenDeals":
+    "Questa pagina conteggia trattative a cui non ha accesso, quindi non viene mostrata. Un amministratore che vede tutte le trattative può aprirla.",
   "quota.quotas": "Obiettivi",
   "quota.plans": "Piani",
   "quota.owner": "Collaboratore",

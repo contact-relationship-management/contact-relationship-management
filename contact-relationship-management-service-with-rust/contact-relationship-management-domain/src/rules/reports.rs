@@ -221,9 +221,15 @@ fn table(kind: &str) -> Option<Table> {
 }
 
 /// What a decision to read a record of `kind` looks at, as `(attribute, SQL expression)`, the owner
-/// first: for the kinds whose totals leave out what the caller may not read (CRM-T443).
+/// first (CRM-T443, CRM-T444). Accounts have no decision of their own, so they are counted whole.
 fn decided(kind: &str) -> &'static [(&'static str, &'static str)] {
     match kind {
+        "contact" => &[("owner_ref", "c.owner_ref"), ("status", "c.status")],
+        "lead" => &[
+            ("owner_ref", "l.owner_ref"),
+            ("status", "l.status"),
+            ("source", "l.source"),
+        ],
         "deal" => &[
             ("owner_ref", "d.owner_ref"),
             (
@@ -1095,21 +1101,23 @@ mod tests {
     }
 
     #[test]
-    fn deals_and_tickets_are_decided_by_their_attributes_and_the_rest_counted_whole() {
+    fn every_kind_but_an_account_is_decided_by_its_attributes() {
+        assert_eq!(decided_by("contact"), ["owner_ref", "status"]);
+        assert_eq!(decided_by("lead"), ["owner_ref", "status", "source"]);
         assert_eq!(decided_by("deal"), ["owner_ref", "status"]);
         assert_eq!(
             decided_by("ticket"),
             ["owner_ref", "status", "priority", "channel"]
         );
-        for kind in ["deal", "ticket"] {
+        for kind in ["contact", "lead", "deal", "ticket"] {
             let sql = decision_query(kind).unwrap();
             assert!(sql.contains("deleted_at IS NULL"), "{sql}");
         }
-        for kind in ["contact", "account", "lead", "unknown"] {
+        for kind in ["account", "unknown"] {
             assert!(decided_by(kind).is_empty(), "{kind}");
             assert_eq!(decision_query(kind), None, "{kind}");
         }
-        let whole = spec("lead", "source");
+        let whole = spec("account", "tier");
         assert_eq!(
             plan_readable(&whole, &Periods::default(), &[]).unwrap(),
             plan(&whole).unwrap()

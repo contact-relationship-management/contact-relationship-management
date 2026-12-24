@@ -2838,6 +2838,244 @@ async fn reports_leave_out_deals_and_tickets_the_caller_may_not_read() {
     .await;
 }
 
+/// Counts of leads and contacts leave out those the caller may not read (CRM-T444; the owner's
+/// decision, 2026-12-24): reports, the executive pack, the campaign funnel, and the consent events
+/// and withdrawals of the data-protection views.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+#[allow(clippy::too_many_lines)] // one planted estate, then one walk over every count
+async fn lead_and_contact_counts_leave_out_what_the_caller_may_not_read() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.min_cell_size = 0;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [hidden] } },
+                { "effect": "allow", "actions": ["read"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let reader = sign_as(&kid, "people-reader", &[]);
+    let service = sign_as(&kid, "people-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let send = |method: &'static str, path: String, token: &str, body: Value| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let builder = if method == "GET" {
+                    request.get(&path)
+                } else {
+                    request.post(&path).json(&body)
+                };
+                let answer = builder
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .await;
+                assert_eq!(answer.status_code(), 200, "{path}: {}", answer.text());
+                answer.json::<Value>()
+            }
+        };
+        let make = |path: &str, body: Value| send("POST", path.to_string(), &service, body);
+        let owner = format!("person:{hidden}");
+        let account = make(
+            "/api/accounts",
+            json!({ "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Counted" }),
+        )
+        .await["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let campaign = make(
+            "/api/campaigns",
+            json!({ "name": "Counted", "currency": "GBP", "cost_minor": 1, "subject": "Hi",
+                    "body": "Hi" }),
+        )
+        .await["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // One of each kind the caller may not read, and one of each they may.
+        for (owned, source) in [(true, "hidden form"), (false, "open form")] {
+            let contact = make(
+                "/api/contacts",
+                json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                        "display_name": "Counted", "account_pid": account,
+                        "owner_ref": owned.then_some(&owner) }),
+            )
+            .await;
+            let contact = contact["pid"].as_str().unwrap();
+            make(
+                &format!("/api/contacts/{contact}/consent"),
+                json!({ "action": "withdrawn", "source": source }),
+            )
+            .await;
+            let lead = make(
+                "/api/leads",
+                json!({ "display_name": "Counted", "source": "web", "campaign_pid": campaign,
+                        "email": format!("{owned}@example.org") }),
+            )
+            .await;
+            let lead = lead["pid"]
+                .as_str()
+                .or_else(|| lead["lead"]["pid"].as_str())
+                .unwrap();
+            sqlx::query("UPDATE leads SET owner_ref = $2 WHERE pid = $1::uuid")
+                .bind(lead)
+                .bind(owned.then_some(&owner))
+                .execute(contact_relationship_management::db::pool(&ctx))
+                .await
+                .unwrap();
+        }
+        for (token, sees, who) in [(&service, 2, "service"), (&reader, 1, "reader")] {
+            let get = |path: String| send("GET", path, token, Value::Null);
+            let pack = get("/api/insights/executive".into()).await;
+            assert_eq!(pack["new_leads"], sees, "{who} {pack}");
+            assert_eq!(pack["consent_withdrawals"], sees, "{who} {pack}");
+            let funnel = get(format!("/api/campaigns/{campaign}/funnel")).await;
+            assert_eq!(funnel["leads"], sees, "{who} {funnel}");
+            let dpo = get("/api/insights/dpo".into()).await;
+            assert_eq!(dpo["withdrawals_in_window"], sees, "{who} {dpo}");
+            let sources = &dpo["consent_events_by_source"];
+            assert_eq!(sources["open form"], 1, "{who} {dpo}");
+            assert_eq!(sources["hidden form"].is_null(), sees == 1, "{who} {dpo}");
+            let by_account = get("/api/insights/consent-by-account".into()).await;
+            assert_eq!(
+                by_account["accounts"][0]["withdrawals_in_window"], sees,
+                "{who}: withdrawals by account"
+            );
+            for (kind, group_by) in [("contact", "status"), ("lead", "source")] {
+                let report = send(
+                    "POST",
+                    "/api/reports/run".into(),
+                    token,
+                    json!({ "kind": kind, "group_by": group_by }),
+                )
+                .await;
+                assert_eq!(report["rows"][0]["value"], sees, "{who} {report}");
+            }
+        }
+    })
+    .await;
+}
+
+/// Quota standings that credit a deal the caller may not read are refused, not shown short
+/// (CRM-T445; the owner's decision, 2026-12-24): a commission without it would be wrong.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+async fn quota_standings_that_credit_an_unreadable_deal_are_refused() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [hidden] } },
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "boss": ["true"] } }
+            ] })
+            .to_string(),
+        );
+    });
+    let boss = sign_as(&kid, "standing-boss", &[("boss", &["true"])]);
+    let service = sign_as(&kid, "standing-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, _ctx| async move {
+        let send = |method: &'static str, path: String, body: Value| {
+            let (request, token) = (&request, service.clone());
+            async move {
+                let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
+                let answer = request
+                    .method(method, &path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .json(&body)
+                    .await;
+                assert_eq!(answer.status_code(), 200, "{path}: {}", answer.text());
+                answer.json::<Value>()
+            }
+        };
+        let get = |path: String, token: &str| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let answer = request
+                    .get(&path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .await;
+                (answer.status_code().as_u16(), answer.json::<Value>())
+            }
+        };
+        let secret = format!("person:{hidden}");
+        let open = format!("person:{}", uuid::Uuid::new_v4());
+        let pipeline = send(
+            "POST",
+            "/api/pipelines".into(),
+            json!({ "name": "Standings", "stages": [
+                { "name": "Open", "probability_percent": 50 },
+                { "name": "Won", "probability_percent": 100, "is_won": true } ] }),
+        )
+        .await;
+        for owner in [&secret, &open] {
+            send(
+                "PUT",
+                "/api/quotas".into(),
+                json!({ "owner_ref": owner, "period_from": "2026-01-01",
+                        "period_to": "2026-12-31", "currency": "GBP", "amount_minor": 1_000 }),
+            )
+            .await;
+        }
+        send(
+            "PUT",
+            "/api/quotas/teams".into(),
+            json!({ "name": "Everyone", "members": [secret, open] }),
+        )
+        .await;
+        let win = |owner: String| {
+            let (send, pipeline) = (&send, &pipeline);
+            async move {
+                let deal = send(
+                    "POST",
+                    "/api/deals".into(),
+                    json!({ "name": "Credited", "pipeline_pid": pipeline["pid"],
+                            "amount_minor": 500, "currency": "GBP", "owner_ref": owner }),
+                )
+                .await;
+                send(
+                    "POST",
+                    format!("/api/deals/{}/stage", deal["pid"].as_str().unwrap()),
+                    json!({ "stage_pid": pipeline["stage_pids"][1] }),
+                )
+                .await;
+            }
+        };
+        // Nothing won by the hidden worker yet: there is no deal to hide.
+        win(open.clone()).await;
+        let (status, seen) = get("/api/quotas/attainment".into(), &boss).await;
+        assert_eq!(status, 200, "{seen}");
+        assert_eq!(seen["rows"].as_array().unwrap().len(), 2, "{seen}");
+        win(secret.clone()).await;
+        for path in ["/api/quotas/attainment", "/api/quotas/team-attainment"] {
+            let (status, refused) = get(path.into(), &boss).await;
+            assert_eq!(status, 403, "{path} {refused}");
+            assert_eq!(refused["error"], "hidden_deals", "{path} {refused}");
+            assert!(!refused.to_string().contains("500"), "{path} {refused}");
+            assert_eq!(get(path.into(), &service).await.0, 200, "{path}");
+        }
+        // A worker whose deals the caller may all read is still shown.
+        let (status, one) = get(format!("/api/quotas/attainment?owner_ref={open}"), &boss).await;
+        assert_eq!(status, 200, "{one}");
+        assert_eq!(one["rows"][0]["revenue_minor"], 500, "{one}");
+    })
+    .await;
+}
+
 /// CRM-T359: a sign-in token as long as one signed with ML-DSA-65 would be (a 3,309-byte
 /// signature is 4,412 characters in base64url) passes every layer of the service. The signature
 /// here is Ed25519 and the length comes from a long claim.

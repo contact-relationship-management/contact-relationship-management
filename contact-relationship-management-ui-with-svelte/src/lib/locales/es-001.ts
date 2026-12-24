@@ -843,6 +843,8 @@ export default {
     "Lo que cada persona debe ganar en un periodo, el plan por tramos que lo remunera y en qué punto está hoy cada una. El logro cuenta solo los ingresos ganados en la moneda de la cuota; otras monedas se muestran y nunca se convierten.",
   "quota.standing": "Dónde está cada persona hoy",
   "quota.standingNone": "Ninguna cuota cubre hoy.",
+  "quota.hiddenDeals":
+    "Esta página cuenta oportunidades a las que no tiene acceso, por lo que no se muestra. Un administrador que pueda ver todas las oportunidades puede abrirla.",
   "quota.quotas": "Cuotas",
   "quota.plans": "Planes",
   "quota.owner": "Persona",

@@ -3314,7 +3314,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       dashboard with its win rate, the live forecast and the executive pack leave out a deal the caller may not read, in
       the money and in the count of deals beside it; so does territory revenue, which had the same gap. The persona matrix
       asks each as a caller denied one owner's deals: the denied amount is absent, and the others are still added up.
-      **Not done:** reports (done since, CRM-T443), stored forecast snapshots and quota credit still include them, as do the counts of leads and
+      **Not done:** reports (done since, CRM-T443), stored forecast snapshots and quota credit (refused since, CRM-T445) still include them, as do the counts of leads and
       consent withdrawals. Attribution picks its newest deals before leaving any out, so a report cut at its limit may
       hold fewer. The cost with many deals was not measured.
       - **Done 2026-11-26 (the check):** tickets carry record-level attributes (`resource.owner` and `owner_ref` from the
@@ -4728,9 +4728,8 @@ below is open and keeps its own detail above; this list says what to pick up and
   chain covers it, who reads it).
 - CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
   the delivery ledger stays the record of who was mailed.
-- CRM-T321: whether the counts of leads and consent withdrawals (the executive pack, the campaign funnel), reports, stored
-  forecast snapshots and quota credit also leave out records the caller may not read, as totals of deals do since
-  2026-12-19 and counts of tickets and activities before.
+- CRM-T321: who may open the stored forecast snapshots, which hold finished totals no deal can be taken out of. (The
+  rest of this question was decided on 2026-12-24: CRM-T444, CRM-T445.)
 - CRM-T279: whether ticket titles are sealed. The notes on a ticket are sealed already; a sealed title cannot be found by
   the search index. Recommended to the owner 2026-12-19: leave titles in the clear, and tell staff to keep personal
   details out of them.
@@ -4890,3 +4889,21 @@ finding was checked again before it was changed.
       - **Not done:** reports of contacts and leads still count records the caller may not read, as do the dashboards'
       counts of leads: the owner has decided on tickets and deals only. Accounts have no record-level decision (CRM-T403).
       A deal read masked is still added up, as in the other totals. Stored forecast snapshots and quota credit are unchanged.
+- [x] CRM-T444 **Counts of leads and contacts leave out those the caller may not read.** Decided by the owner on
+      2026-12-24, as for tickets, activities and deals before. (CRM-R8; M)
+      - **Done 2026-12-24:** reports of contacts and leads; the executive pack's new leads and consent withdrawals; the
+      campaign funnel's leads; the data-protection view's withdrawals and consent events by source, and withdrawals by
+      account. Each is one statement grouped by the columns a decision reads. A consent event whose contact has been
+      swept is decided as an unowned record's. `lead_and_contact_counts_leave_out_what_the_caller_may_not_read` failed on
+      the code before.
+      - **Not done:** how many records carry a tag, a workflow's dry run and the retention report still count everything:
+      each says what an action would do to all the data. Reports of accounts wait on CRM-T403.
+- [x] CRM-T445 **Quota standings are refused when they would credit a deal the caller may not read.** Decided by the owner
+      on 2026-12-24 ("reject page"): a commission that left the deal out would be wrong. (CRM-R59, CRM-R67; S)
+      - **Done 2026-12-24:** `GET /api/quotas/attainment` and `/api/quotas/team-attainment` answer `403` with the error
+      `hidden_deals`; asked for one worker whose deals are all readable, attainment still answers. The `/quotas` page is
+      then not shown and says why, and other failures of the standings are no longer shown as "No quota covers today".
+      `quota_standings_that_credit_an_unreadable_deal_are_refused` failed on the code before; two page tests.
+      - **Not done:** an administrator refused the page cannot set quotas, teams or plans in the web UI either; the API
+      still lets them. Territory revenue still leaves the deals out, as decided on 2026-12-19. One string in 21 locales,
+      machine-written and not reviewed.

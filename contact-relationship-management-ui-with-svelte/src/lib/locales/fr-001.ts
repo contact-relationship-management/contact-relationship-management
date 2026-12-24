@@ -850,6 +850,8 @@ export default {
     "Ce que chacun doit gagner sur une période, le barème par paliers qui le rémunère et où chacun en est aujourd’hui. L’atteinte ne compte que le chiffre d’affaires gagné dans la devise du quota ; les autres devises sont affichées, jamais converties.",
   "quota.standing": "Où en est chacun aujourd’hui",
   "quota.standingNone": "Aucun quota ne couvre aujourd’hui.",
+  "quota.hiddenDeals":
+    "Cette page compte des affaires auxquelles vous n’avez pas accès ; elle n’est donc pas affichée. Un administrateur qui voit toutes les affaires peut l’ouvrir.",
   "quota.quotas": "Quotas",
   "quota.plans": "Barèmes",
   "quota.owner": "Personne",

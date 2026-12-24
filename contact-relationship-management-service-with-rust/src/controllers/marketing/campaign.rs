@@ -1190,12 +1190,18 @@ pub(super) async fn campaign_funnel(
         crate::auth::aggregate_masked(&caller).map_err(crate::controllers::record_rejection)?;
     let pool = db::pool(&ctx);
     let campaign = find_campaign(pool, pid).await?;
-    let leads = sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"n!\" FROM leads WHERE campaign_pid = $1 AND deleted_at IS NULL",
+    // A lead the caller may not read is left out (CRM-T444).
+    let leads = sqlx::query!(
+        "SELECT owner_ref, status, source, COUNT(*) AS \"n!\" FROM leads \
+         WHERE campaign_pid = $1 AND deleted_at IS NULL GROUP BY owner_ref, status, source",
         campaign.pid,
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .filter(|l| crate::auth::may_read_lead(&caller, l.owner_ref.as_deref(), &l.status, &l.source))
+    .try_fold(0_i64, |sum, l| sum.checked_add(l.n))
+    .or_overflow("campaign_leads")?;
     // A deal the caller may not read is left out (CRM-T321).
     let attributed_deals = crate::auth::readable_deal_rows(
         &caller,

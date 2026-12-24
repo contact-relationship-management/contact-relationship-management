@@ -8,7 +8,8 @@
 //!
 //! On `sqlx` (CRM-D24, CRM-T207).
 
-use crate::arith::OrOverflow;
+use crate::arith::{OrOverflow, Tally};
+use crate::auth::{self, MaybeAuthUser};
 use crate::time::Timestamp;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -82,59 +83,85 @@ pub(super) async fn engagement_counts(
     .await?)
 }
 
-/// How many consent events each `source` has recorded, ever.
+/// How many consent events each `source` has recorded, ever, leaving out those of a contact the
+/// caller may not read (CRM-T444).
 pub(super) async fn consent_events_by_source(
     pool: &PgPool,
+    caller: &MaybeAuthUser,
 ) -> Result<std::collections::BTreeMap<String, usize>> {
-    let rows =
-        sqlx::query!("SELECT source, COUNT(*) AS \"n!\" FROM consent_events GROUP BY source")
-            .fetch_all(pool)
-            .await?;
-    rows.into_iter()
-        .map(|row| {
-            Ok((
-                row.source,
-                usize::try_from(row.n).ok().or_overflow("consent_events")?,
-            ))
-        })
-        .collect()
+    let rows = sqlx::query!(
+        "SELECT e.source, c.owner_ref AS \"owner_ref?\", c.status AS \"status?\", \
+                COUNT(*) AS \"n!\" \
+         FROM consent_events e LEFT JOIN contacts c ON c.pid = e.contact_pid \
+         /* deleted_at set or not: the event is kept either way */ \
+         GROUP BY 1, 2, 3"
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut counts = std::collections::BTreeMap::new();
+    for row in rows {
+        if auth::may_read_contact(caller, row.owner_ref.as_deref(), row.status.as_deref()) {
+            let slot: &mut usize = counts.entry(row.source).or_default();
+            *slot = slot.tally(usize::try_from(row.n).ok().or_overflow("consent_events")?);
+        }
+    }
+    Ok(counts)
 }
 
-/// How many withdrawals happened since `since`, estate-wide.
-pub(super) async fn withdrawals_since(pool: &PgPool, since: Timestamp) -> Result<usize> {
-    let n = sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"n!\" FROM consent_events \
-         WHERE action = 'withdrawn' AND occurred_at >= $1",
+/// How many withdrawals happened from `since` up to `until` (or without end), estate-wide, leaving
+/// out those of a contact the caller may not read (CRM-T444).
+pub(super) async fn withdrawals_between(
+    pool: &PgPool,
+    caller: &MaybeAuthUser,
+    since: Timestamp,
+    until: Option<Timestamp>,
+) -> Result<usize> {
+    let rows = sqlx::query!(
+        "SELECT c.owner_ref AS \"owner_ref?\", c.status AS \"status?\", COUNT(*) AS \"n!\" \
+         FROM consent_events e LEFT JOIN contacts c ON c.pid = e.contact_pid \
+         /* deleted_at set or not: the withdrawal happened either way */ \
+         WHERE e.action = 'withdrawn' AND e.occurred_at >= $1 \
+           AND ($2::timestamptz IS NULL OR e.occurred_at <= $2) \
+         GROUP BY 1, 2",
         since,
+        until as _,
     )
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await?;
-    usize::try_from(n).ok().or_overflow("withdrawals")
+    let mut total = 0usize;
+    for row in rows {
+        if auth::may_read_contact(caller, row.owner_ref.as_deref(), row.status.as_deref()) {
+            total = total.tally(usize::try_from(row.n).ok().or_overflow("withdrawals")?);
+        }
+    }
+    Ok(total)
 }
 
 /// Withdrawals since `since` by the account of the contact (live contacts that
-/// have an account; a withdrawal for any other contact is not counted).
+/// have an account; a withdrawal for any other contact, or for one the caller may not read, is not
+/// counted).
 pub(super) async fn withdrawals_by_account(
     pool: &PgPool,
+    caller: &MaybeAuthUser,
     since: Timestamp,
 ) -> Result<std::collections::BTreeMap<Uuid, usize>> {
     let rows = sqlx::query!(
-        "SELECT c.account_pid AS \"account_pid!\", COUNT(*) AS \"n!\" \
+        "SELECT c.account_pid AS \"account_pid!\", c.owner_ref, c.status, COUNT(*) AS \"n!\" \
          FROM consent_events e \
          JOIN contacts c ON c.pid = e.contact_pid \
           AND c.deleted_at IS NULL AND c.account_pid IS NOT NULL \
          WHERE e.action = 'withdrawn' AND e.occurred_at >= $1 \
-         GROUP BY c.account_pid",
+         GROUP BY c.account_pid, c.owner_ref, c.status",
         since,
     )
     .fetch_all(pool)
     .await?;
-    rows.into_iter()
-        .map(|row| {
-            Ok((
-                row.account_pid,
-                usize::try_from(row.n).ok().or_overflow("withdrawals")?,
-            ))
-        })
-        .collect()
+    let mut counts = std::collections::BTreeMap::new();
+    for row in rows {
+        if auth::may_read_contact(caller, row.owner_ref.as_deref(), Some(&row.status)) {
+            let slot: &mut usize = counts.entry(row.account_pid).or_default();
+            *slot = slot.tally(usize::try_from(row.n).ok().or_overflow("withdrawals")?);
+        }
+    }
+    Ok(counts)
 }

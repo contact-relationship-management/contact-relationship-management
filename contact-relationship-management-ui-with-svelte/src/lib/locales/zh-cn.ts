@@ -777,6 +777,8 @@ export default {
     "每位员工在一个周期内要赢得多少，按档位支付的方案，以及今天每个人的进度。完成度只计配额币种的已赢收入；其他币种会显示，但从不折算。",
   "quota.standing": "今天大家的进度",
   "quota.standingNone": "今天没有生效的配额。",
+  "quota.hiddenDeals":
+    "此页面统计了您无权访问的交易，因此不予显示。能查看所有交易的管理员可以打开此页面。",
   "quota.quotas": "配额",
   "quota.plans": "方案",
   "quota.owner": "员工",

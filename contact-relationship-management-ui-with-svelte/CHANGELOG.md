@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The quotas page is not shown to a reader it would show credit for a deal they may not open, and says why (CRM-T445).
+
+### Fixed
+
+- The quotas page says that the standings could not be read, where it said that no quota covers today.
+
 ## [0.6.5] — 2026-12-24
 
 No changes to the web UI; the version follows the service.

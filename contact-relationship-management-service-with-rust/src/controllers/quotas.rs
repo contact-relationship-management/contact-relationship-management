@@ -949,9 +949,10 @@ pub(crate) struct AttainmentReport {
 
 /// The won, live deals closed in the period that are credited to `owner`, as `(currency, amount
 /// credited)`: the whole amount for a deal they own that is not split, and their share of one that
-/// is (CRM-R65).
+/// is (CRM-R65). Refused when the caller may not read one of them (see [`hides_deals`]).
 async fn credited_deals(
     pool: &PgPool,
+    caller: &MaybeAuthUser,
     owner: &str,
     from: Date,
     to: Date,
@@ -1002,6 +1003,9 @@ async fn credited_deals(
             })
             .transpose()?;
         if let Some(part) = mine.filter(|p| *p > 0) {
+            if !crate::auth::may_read_deal(caller, deal.owner_ref.as_deref(), "won") {
+                return Err(hides_deals());
+            }
             credited.push((deal.currency, part));
         }
     }
@@ -1016,10 +1020,25 @@ pub(super) fn exact_text(amounts: &BTreeMap<String, i64>) -> BTreeMap<String, St
         .collect()
 }
 
+/// The refusal of standings that credit a deal the caller may not read (CRM-T445; the owner's
+/// decision, 2026-12-24). Leaving the deal out, as a total of deals does, would state a commission
+/// the worker is not paid. The code is the one a client tells this refusal by.
+fn hides_deals() -> Error {
+    Error::CustomError(
+        axum::http::StatusCode::FORBIDDEN,
+        axa::error::ErrorDetail::new(
+            "hidden_deals",
+            "these standings credit a deal you may not read, so they are not shown",
+        ),
+    )
+}
+
 /// Every quota whose period contains `at` (of `owner_filter` alone, when given) with the revenue its
-/// worker's credited deals reached and the commission its plan pays.
+/// worker's credited deals reached and the commission its plan pays. Refused when one of those
+/// deals is one the caller may not read.
 pub(super) async fn standings(
     pool: &PgPool,
+    caller: &MaybeAuthUser,
     at: Date,
     owner_filter: Option<String>,
 ) -> Result<Vec<Attainment>> {
@@ -1043,7 +1062,7 @@ pub(super) async fn standings(
         let currency = q.currency;
         let quota_minor = q.amount_minor;
         let (mut revenue, mut deals, mut other) = (0_i64, 0_i64, BTreeMap::new());
-        for (c, credited) in credited_deals(pool, &owner, from, to).await? {
+        for (c, credited) in credited_deals(pool, caller, &owner, from, to).await? {
             if c == currency {
                 revenue = revenue.checked_add(credited).or_overflow("revenue")?;
                 deals = deals.tally(1);
@@ -1108,6 +1127,7 @@ async fn attainment(
     };
     let rows = standings(
         crate::db::pool(&ctx),
+        &caller,
         at,
         user_ref::normalise_opt(query.owner_ref),
     )

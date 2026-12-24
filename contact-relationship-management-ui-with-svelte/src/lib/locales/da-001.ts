@@ -828,6 +828,8 @@ export default {
     "Hvad hver medarbejder skal vinde i en periode, den trinopdelte plan, der udbetaler på det, og hvor hver medarbejder står i dag. Målopfyldelse tæller kun vundet omsætning i kvotens valuta; andre valutaer vises og omregnes aldrig.",
   "quota.standing": "Hvor alle står i dag",
   "quota.standingNone": "Ingen kvote dækker i dag.",
+  "quota.hiddenDeals":
+    "Denne side medregner aftaler, du ikke har adgang til, så den vises ikke. En administrator, der kan se alle aftaler, kan åbne den.",
   "quota.quotas": "Kvoter",
   "quota.plans": "Planer",
   "quota.owner": "Medarbejder",

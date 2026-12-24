@@ -100,8 +100,9 @@ pub(super) async fn dpo(
         }
     }
     let withdrawals_in_window =
-        super::rollup::withdrawals_since(crate::db::pool(&ctx), since).await?;
-    let per_source = super::rollup::consent_events_by_source(crate::db::pool(&ctx)).await?;
+        super::rollup::withdrawals_between(crate::db::pool(&ctx), &caller, since, None).await?;
+    let per_source =
+        super::rollup::consent_events_by_source(crate::db::pool(&ctx), &caller).await?;
     // Duplicate hygiene: live contacts sharing a person_ref (omitted for masked callers so
     // person_ref identities are not disclosed to masked roles).
     let duplicates: Vec<DuplicatePersonRef> = if masked {
@@ -175,7 +176,8 @@ pub(super) async fn consent_by_account(
             .is_ok()
         })
         .collect();
-    let withdrawals = super::rollup::withdrawals_by_account(crate::db::pool(&ctx), since).await?;
+    let withdrawals =
+        super::rollup::withdrawals_by_account(crate::db::pool(&ctx), &caller, since).await?;
     let rows: Vec<ConsentAccount> = account_rows
         .iter()
         .map(|account| {

@@ -509,15 +509,21 @@ pub(super) async fn executive(
     }
     let pool = db::pool(&ctx);
     let count = |n: i64| u64::try_from(n).ok().or_overflow("count");
+    // A lead the caller may not read is left out (CRM-T444).
     let new_leads = count(
-        sqlx::query_scalar!(
-            "SELECT count(*) AS \"n!\" FROM leads \
-             WHERE deleted_at IS NULL AND created_at >= $1 AND created_at <= $2",
+        sqlx::query!(
+            "SELECT owner_ref, status, source, count(*) AS \"n!\" FROM leads \
+             WHERE deleted_at IS NULL AND created_at >= $1 AND created_at <= $2 \
+             GROUP BY owner_ref, status, source",
             from,
             to,
         )
-        .fetch_one(pool)
-        .await?,
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .filter(|l| auth::may_read_lead(&caller, l.owner_ref.as_deref(), &l.status, &l.source))
+        .try_fold(0_i64, |sum, l| sum.checked_add(l.n))
+        .or_overflow("new_leads")?,
     )?;
     // Counted here, not in the database, so a ticket the caller may not read is left out
     // (CRM-T321); only the columns the decision reads are loaded.
@@ -589,16 +595,11 @@ pub(super) async fn executive(
             .try_fold(0_i64, |sum, n| sum.checked_add(*n))
             .or_overflow("activities_logged")?,
     )?;
-    let consent_withdrawals = count(
-        sqlx::query_scalar!(
-            "SELECT count(*) AS \"n!\" FROM consent_events \
-             WHERE action = 'withdrawn' AND occurred_at >= $1 AND occurred_at <= $2",
-            from,
-            to,
-        )
-        .fetch_one(pool)
-        .await?,
-    )?;
+    let consent_withdrawals =
+        super::rollup::withdrawals_between(pool, &caller, from, Some(to)).await?;
+    let consent_withdrawals = u64::try_from(consent_withdrawals)
+        .ok()
+        .or_overflow("consent_withdrawals")?;
     Ok(conditional(
         &headers,
         serde_json::json!(ExecutivePack {
