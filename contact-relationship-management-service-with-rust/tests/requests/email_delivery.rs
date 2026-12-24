@@ -207,6 +207,42 @@ async fn a_failed_send_is_retried_and_nobody_is_mailed_twice() {
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_contact_who_matches_after_the_first_run_is_not_added_to_the_campaign() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        give_address!(&request, ada, "ada@example.test");
+        recorder.fail_for("ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let run = format!("/api/campaigns/{campaign}/run");
+        let first: Value = request.post(&run).await.json();
+        assert_eq!(first["status"], "running", "{first}");
+
+        // Grace consents while the campaign is running.
+        let grace = seed_contact!(&request, "Grace Hopper").await;
+        give_address!(&request, grace, "grace@example.test");
+        recorder.heal("ada@example.test");
+        let second: Value = request.post(&run).await.json();
+        assert_eq!(second["status"], "completed", "{second}");
+        assert_eq!(second["recipients"], 1, "{second}");
+        let to: Vec<String> = recorder.sent().iter().map(|m| m.to.clone()).collect();
+        assert_eq!(to, ["ada@example.test"]);
+
+        // The next campaign includes her.
+        recorder.clear();
+        let next = scheduled_campaign!(&request, Some("Again"));
+        request
+            .post(&format!("/api/campaigns/{next}/run"))
+            .await
+            .assert_status_ok();
+        assert_eq!(recorder.sent().len(), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn consent_withdrawn_between_runs_is_honoured() {
     request::<App, _, _>(|request, _ctx| async move {
         let (recorder, _restore) = recording();
@@ -1299,9 +1335,8 @@ async fn one_run_call_walks_a_long_audience_in_batches_and_a_stall_answers_202()
         let row: Value = run.json();
         assert_eq!(row["status"], "completed", "{row}");
         assert_eq!(recorder.sent().len(), 3);
-        // One set-based insert per batch, three batches: not one statement per contact per batch
-        // (nine). The audience is still offered once a batch; see CRM-T399.
-        assert_eq!(statements, 3, "insert statements across a three-batch run");
+        // One set-based insert for the run: the audience is fixed at its start (CRM-T399).
+        assert_eq!(statements, 1, "insert statements across a three-batch run");
 
         // When every remaining send fails the job stops instead of spinning:
         // the call answers 202 and the campaign stays running for a later run.
@@ -3458,14 +3493,17 @@ async fn a_held_send_claims_one_delivery_and_leaves_the_rest_to_another_run() {
         }
         let campaign = scheduled_campaign!(&request, Some("Hello"));
         let path = format!("/api/campaigns/{campaign}/run");
-        // Ada's row is made first, so hers is the first message and the rest are still to come.
-        deliveries::ensure_rows(
-            &mut pool.acquire().await.unwrap(),
-            Uuid::parse_str(&campaign).unwrap(),
-            &people[..1],
-        )
-        .await
-        .unwrap();
+        // Ada's row is made first, so hers is the first message and the rest are still to come. All
+        // three are made here: a run adds nobody to a campaign that has rows (CRM-T399).
+        for listed in [&people[..1], &people[..]] {
+            deliveries::ensure_rows(
+                &mut pool.acquire().await.unwrap(),
+                Uuid::parse_str(&campaign).unwrap(),
+                listed,
+            )
+            .await
+            .unwrap();
+        }
         let stall = recorder.stall_at("ada@example.test");
         let meanwhile = async {
             stall.entered().await;

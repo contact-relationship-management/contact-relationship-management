@@ -24,6 +24,7 @@ import Campaigns from "../../src/routes/campaigns/+page.svelte";
 import Contact from "../../src/routes/contacts/[pid]/+page.svelte";
 import Contacts from "../../src/routes/contacts/+page.svelte";
 import Layout from "../../src/routes/+layout.svelte";
+import Executive from "../../src/routes/executive/+page.svelte";
 import Jobs from "../../src/routes/jobs/+page.svelte";
 import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
 import Leads from "../../src/routes/leads/+page.svelte";
@@ -910,5 +911,47 @@ describe("the quotas page", () => {
     expect(screen.queryByTestId("quota-standing-none")).toBeNull();
     expect(screen.queryByTestId("quota-refused")).toBeNull();
     expect(screen.getByTestId("quota-form")).toBeTruthy();
+  });
+});
+
+describe("the executive page (CRM-T446)", () => {
+  const rest = {
+    "GET /insights/stale-deals": () => ({
+      json: { deals: [], stale_deals: 0, derivation: "" },
+    }),
+    "GET /insights/pipeline-hygiene": () => ({ json: { findings: [] } }),
+  };
+  const window = { from: "2026-12-01T00:00:00Z", to: "2026-12-24T00:00:00Z" };
+  const pack = {
+    window,
+    note: "",
+    deals_won: 7,
+    deals_lost: 0,
+    new_leads: 0,
+    tickets_opened: 0,
+    tickets_resolved: 0,
+    consent_withdrawals: 0,
+    won_value_by_currency_minor: {},
+    lost_reasons: {},
+  };
+
+  it("says why the saved forecasts are not shown and goes on to load the rest", async () => {
+    stubApi({
+      ...rest,
+      "GET /insights/executive": () => ({ json: pack }),
+      "GET /insights/forecast-trends": () => ({
+        status: 403,
+        json: { error: "hidden_deals", description: "written for a developer" },
+      }),
+      "GET /insights/sla-attainment": () => ({ status: 503, json: {} }),
+    });
+    render(Executive);
+    const said = await screen.findByTestId("exec-trends-refused");
+    expect(said.textContent).toContain("Saved forecasts count every deal");
+    expect(screen.queryByTestId("exec-trends")).toBeNull();
+    expect(screen.getByTestId("exec-tiles").textContent).toContain("7");
+    await waitFor(() =>
+      expect(sent("GET", "/insights/sla-attainment")).toHaveLength(1),
+    );
   });
 });

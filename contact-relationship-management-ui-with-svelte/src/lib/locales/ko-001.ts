@@ -995,6 +995,8 @@ export default {
   "exec.hygiene": "파이프라인 위생",
   "exec.noFindings": "발견 사항이 없습니다.",
   "exec.trend": "예측 추세",
+  "exec.trendHidden":
+    "저장된 예측에는 모든 거래가 집계되며, 접근 권한이 없는 거래가 있습니다. 모든 거래를 볼 수 있는 사람은 열 수 있습니다.",
   "exec.noSnapshots": "아직 수집된 스냅숏이 없습니다.",
   "exec.attainment": "서비스 수준 달성",
   "exec.firstResponseMet": "기한 내 첫 응답",

@@ -626,7 +626,8 @@ const MAX_TREND: i64 = 200;
 
 /// `GET /api/insights/forecast-trends` — the stored forecast-snapshot
 /// series, oldest first (the newest 200). History is only ever what
-/// `POST /api/forecast/snapshot` actually captured — no interpolation.
+/// `POST /api/forecast/snapshot` actually captured — no interpolation. Refused for a caller who may
+/// not read every deal (CRM-T446).
 #[debug_handler]
 pub(super) async fn forecast_trends(
     State(ctx): State<AppContext>,
@@ -634,6 +635,7 @@ pub(super) async fn forecast_trends(
     headers: HeaderMap,
 ) -> Result<Response> {
     let masked = auth::aggregate_masked(&caller).map_err(record_rejection)?;
+    crate::controllers::sales::sees_every_deal(db::pool(&ctx), &caller).await?;
     let rows: Vec<forecast_snapshots::Model> =
         rows::newest_forecast_snapshots(db::pool(&ctx), MAX_TREND).await?;
     let series: Vec<TrendPoint> = rows

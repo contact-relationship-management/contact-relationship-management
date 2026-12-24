@@ -828,7 +828,7 @@ async fn start(
 }
 
 /// One batch of a campaign: list the segment (consent is structural in the
-/// evaluator, CRM-D6), record a delivery row per contact, list a batch of those
+/// evaluator, CRM-D6), at the first run record a delivery row per contact, list a batch of those
 /// due, and for each in turn claim it, re-check consent, resolve the address and
 /// send through the configured [`mail::Sender`]. Returns the campaign row and
 /// whether another batch should follow now: the campaign is still running, this batch had
@@ -851,7 +851,7 @@ pub(super) async fn run_batch(
     let audience = evaluate_segment(pool, &segment, &campaign.purpose).await?;
     let audience_pids: std::collections::HashSet<Uuid> = audience.iter().map(|c| c.pid).collect();
     let pids: Vec<Uuid> = audience.iter().map(|c| c.pid).collect();
-    deliveries::ensure_rows(&mut *pool.acquire().await?, campaign.pid, &pids).await?;
+    deliveries::fix_audience(pool, campaign.pid, &pids).await?;
     let mut profile_connection = pool.acquire().await?;
     let profiles = crate::consent_profiles::load(&mut profile_connection).await?;
     let as_of =

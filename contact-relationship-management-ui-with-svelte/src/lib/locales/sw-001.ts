@@ -1012,6 +1012,8 @@ export default {
   "exec.hygiene": "Usafi wa mchakato",
   "exec.noFindings": "Hakuna matokeo.",
   "exec.trend": "Mwelekeo wa utabiri",
+  "exec.trendHidden":
+    "Utabiri uliohifadhiwa unahesabu mikataba yote, na kuna mikataba ambayo huna ruhusa ya kuiona. Mtu anayeweza kuona mikataba yote anaweza kuufungua.",
   "exec.noSnapshots": "Hakuna picha za wakati zilizochukuliwa bado.",
   "exec.attainment": "Viwango vya huduma vilivyofikiwa",
   "exec.firstResponseMet": "Majibu ya kwanza kwa wakati",

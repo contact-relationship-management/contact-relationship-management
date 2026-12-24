@@ -1028,6 +1028,8 @@ export default {
   "exec.hygiene": "Pipeline-Hygiene",
   "exec.noFindings": "Keine Befunde.",
   "exec.trend": "Prognoseverlauf",
+  "exec.trendHidden":
+    "Gespeicherte Prognosen zählen alle Deals, und auf einige Deals haben Sie keinen Zugriff. Wer alle Deals sehen kann, kann sie öffnen.",
   "exec.noSnapshots": "Noch keine Momentaufnahmen erstellt.",
   "exec.attainment": "Erreichte Service-Level",
   "exec.firstResponseMet": "Erste Antworten rechtzeitig",

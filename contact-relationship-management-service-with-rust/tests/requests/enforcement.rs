@@ -3543,3 +3543,79 @@ async fn enrolling_a_contact_needs_write_access_to_it() {
     })
     .await;
 }
+
+/// CRM-T446: stored forecasts open only for someone who may read every deal.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn stored_forecasts_are_refused_to_a_caller_who_may_not_read_every_deal() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [hidden] } },
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "boss": ["true"] } }
+            ] })
+            .to_string(),
+        );
+    });
+    let boss = sign_as(&kid, "forecast-boss", &[("boss", &["true"])]);
+    let service = sign_as(&kid, "forecast-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, _ctx| async move {
+        let send = |method: &'static str, path: &'static str, token: &str, body: Value| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
+                let answer = request
+                    .method(method, path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .json(&body)
+                    .await;
+                (answer.status_code().as_u16(), answer.json::<Value>())
+            }
+        };
+        let (snapshot, trends) = ("/api/forecast/snapshot", "/api/insights/forecast-trends");
+        let (_, pipeline) = send(
+            "POST",
+            "/api/pipelines",
+            &service,
+            json!({ "name": "Forecasts", "stages": [
+                { "name": "Open", "probability_percent": 50 },
+                { "name": "Won", "probability_percent": 100, "is_won": true } ] }),
+        )
+        .await;
+        let deal = |owner: String| {
+            json!({ "name": "Counted", "pipeline_pid": pipeline["pid"], "amount_minor": 500,
+                    "currency": "GBP", "owner_ref": owner })
+        };
+        let open = format!("person:{}", uuid::Uuid::new_v4());
+        assert_eq!(
+            send("POST", "/api/deals", &service, deal(open)).await.0,
+            200
+        );
+        assert_eq!(send("POST", snapshot, &boss, json!({})).await.0, 200);
+        assert_eq!(send("GET", trends, &boss, json!({})).await.0, 200);
+
+        let secret = format!("person:{hidden}");
+        assert_eq!(
+            send("POST", "/api/deals", &service, deal(secret)).await.0,
+            200
+        );
+        for (method, path) in [("POST", snapshot), ("GET", trends)] {
+            let (status, body) = send(method, path, &boss, json!({})).await;
+            assert_eq!(status, 403, "{method} {path}");
+            assert_eq!(body["error"], "hidden_deals", "{method} {path}");
+        }
+        // The refused call stored nothing, and who may read every deal still sees the series.
+        let (status, series) = send("GET", trends, &service, json!({})).await;
+        assert_eq!(status, 200);
+        assert_eq!(series["series"].as_array().unwrap().len(), 1);
+    })
+    .await;
+}

@@ -946,6 +946,8 @@ export default {
   "exec.hygiene": "管道健康检查",
   "exec.noFindings": "无发现。",
   "exec.trend": "预测趋势",
+  "exec.trendHidden":
+    "已保存的预测统计了所有交易，而其中有您无权访问的交易。能查看所有交易的人可以打开。",
   "exec.noSnapshots": "尚未生成快照。",
   "exec.attainment": "服务水平达成",
   "exec.firstResponseMet": "按时首次回复",

@@ -1380,7 +1380,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "post",
         "/api/forecast/snapshot",
         "sales",
-        "Freeze the current roll-up",
+        "Freeze the current roll-up; 403 with the error hidden_deals when there is a deal the caller may not read",
         Kind::Ok,
     ),
     ("get", "/api/groups", "engagement", "List groups", Kind::Ok),
@@ -1458,7 +1458,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/insights/forecast-trends",
         "insights",
-        "Forecast snapshot series",
+        "Forecast snapshot series; 403 with the error hidden_deals when there is a deal the caller may not read",
         Kind::Ok,
     ),
     (

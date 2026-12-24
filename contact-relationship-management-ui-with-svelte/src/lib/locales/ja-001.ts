@@ -997,6 +997,8 @@ export default {
   "exec.hygiene": "パイプラインの健全性",
   "exec.noFindings": "指摘事項はありません。",
   "exec.trend": "予測の推移",
+  "exec.trendHidden":
+    "保存された予測にはすべての案件が集計されており、アクセス権のない案件が含まれる可能性があります。すべての案件を閲覧できる人は開くことができます。",
   "exec.noSnapshots": "スナップショットはまだ取得されていません。",
   "exec.attainment": "サービスレベルの達成",
   "exec.firstResponseMet": "期限内の初回応答",

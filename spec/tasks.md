@@ -4407,7 +4407,7 @@ statement-count test; per-run vs. per-batch segment evaluation remains open wait
       A commission band's `revenue_minor` and `commission_minor` have no text form and the page does not show them.
       The demo server sends no text fields, so the tour shows the numbers. These answers are admin only and carry no
       mask, so "masked values absent in both" had nothing to apply to.
-- [ ] CRM-T399 **A campaign run inserts its audience once (audit 6, medium; performance).** Every `run_batch` evaluates
+- [x] CRM-T399 **A campaign run inserts its audience once (audit 6, medium; performance).** Every `run_batch` evaluates
       the segment and `ensure_rows` issues one `INSERT ... ON CONFLICT DO NOTHING` per contact: 10,000 contacts in
       batches of 200 is 500,000 insert attempts for 10,000 rows (counted from the loops, not measured). Replace it with
       one set-based insert first; decide separately when a running campaign admits newly eligible contacts, keeping
@@ -4422,6 +4422,13 @@ statement-count test; per-run vs. per-batch segment evaluation remains open wait
       batches of one: 3. With the per-contact insert put back, it counted 9 and failed. Evaluating the segment once per
       run was not done: a contact who leaves the segment between batches would then still be sent to, which is part of
       the same decision.
+      - **Done 2026-12-24 (the owner's decision: a running campaign does not pick up newly eligible contacts).**
+      `deliveries::fix_audience` records the audience at the first run, under a lock on the campaign, and adds nobody
+      after that; the insert count above is now 1. `a_contact_who_matches_after_the_first_run_is_not_added_to_the_campaign`
+      failed on the code before (2 recipients, not 1). Consent is still checked before each message.
+      - **Kept as it was, and not part of the question asked:** a contact who leaves the segment during a run is still
+      left out, so the segment is still evaluated once per batch. No timing was measured. A campaign already running at
+      the upgrade keeps the list it has.
 
 ### Antigravity audit of 2026-11-30
 
@@ -4703,8 +4710,7 @@ below is open and keeps its own detail above; this list says what to pick up and
 - CRM-T343, the rest: whether a nurture or campaign send writes an audit row (a decision). The tests that kill the server and the webhook relay are done since 2026-12-18. Writes outside `/api` are checked since 2026-12-11. (The six write routes no test reached are reached since 2026-12-11.)
 - CRM-T281, the rest: the two notification reads once the owner decides; syslog, if a customer needs it. The stream to a
   SIEM over HTTPS is done since 2026-12-18.
-- CRM-T399, the rest: evaluate the segment once per run, after the owner decides when a running campaign admits or
-  drops contacts. The statement count is tested since 2026-12-11.
+- Done 2026-12-24: CRM-T399, a running campaign admits nobody new. It still drops contacts who leave the segment.
 - CRM-T321 and CRM-T326: record-level access on tickets, the acceptance test across list, detail and search.
 - CRM-T278, the rest (the matrix over reads and most writes' answers is done since 2026-12-18): the reads and writes it lists as not tested, and the clients. CRM-T279 (sealed columns, attachments, KMS; Redis and the TLS minimum are done); CRM-T292 (coverage).
 - Done 2026-12-12 to 2026-12-13: the import undos lock what they remove and every write naming a contact, account or
@@ -4728,15 +4734,12 @@ below is open and keeps its own detail above; this list says what to pick up and
   chain covers it, who reads it).
 - CRM-T343: whether each nurture and campaign message gets an audit row (one more serialized write per message), or
   the delivery ledger stays the record of who was mailed.
-- CRM-T321: who may open the stored forecast snapshots, which hold finished totals no deal can be taken out of. (The
-  rest of this question was decided on 2026-12-24: CRM-T444, CRM-T445.)
 - CRM-T279: whether ticket titles are sealed. The notes on a ticket are sealed already; a sealed title cannot be found by
   the search index. Recommended to the owner 2026-12-19: leave titles in the clear, and tell staff to keep personal
   details out of them.
 - CRM-T383: whose day governs follow-ups, renewals and deals past their date; the day a consent rule starts on; the
   zone of an SLA policy.
-- CRM-T403 (account attributes), CRM-T399 (when a running campaign admits newly eligible contacts), CRM-T379, CRM-T316,
-  CRM-T372, CRM-T407, and whether to push this branch.
+- CRM-T316, CRM-T372, CRM-T407, and whether to push this branch.
 
 **Outside the project:** CRM-T39 and CRM-G2 (a real provider, processor agreement, lawful basis), CRM-T42 (penetration
 test), CRM-T48 (assistive-technology audit), CRM-T338 (clinical safety pack), a speaker's review of every machine-written
@@ -4907,3 +4910,11 @@ finding was checked again before it was changed.
       - **Not done:** an administrator refused the page cannot set quotas, teams or plans in the web UI either; the API
       still lets them. Territory revenue still leaves the deals out, as decided on 2026-12-19. One string in 21 locales,
       machine-written and not reviewed.
+- [x] CRM-T446 **Stored forecasts open only for a caller who may read every deal.** Decided by the owner on 2026-12-24.
+      `POST /api/forecast/snapshot` and `GET /api/insights/forecast-trends` answer `403` with the error `hidden_deals`
+      when any deal, deleted ones included, is one the caller may not read, as it is now or as the open deal it was. The
+      executive page says why in place of the trend and still loads what follows it.
+      `stored_forecasts_are_refused_to_a_caller_who_may_not_read_every_deal`; one page test.
+      - **Not done:** a snapshot does not record whose deals it added up, so one that counted a deal since purged, or
+      since given to an owner the caller may read, still opens. One string in 21 locales, machine-written and not
+      reviewed.

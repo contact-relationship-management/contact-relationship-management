@@ -134,10 +134,12 @@ CRM-T24, CRM-T32 and CRM-T321):
   so anyone who may write one may write any of them; accounts wait on the owner's decision (CRM-T403).
 - **`rep=true` in the reference policy writes any record**, its owner's or not: it is a plain grant with no
   `resource.owner` condition. A deployment that wants reps kept to their own records writes that rule.
-- **Some figures still include records the caller is denied** (CRM-T321): stored forecast snapshots and their trend,
-  which are the organization's; reports of accounts, which have no decision of their own; how many records carry a tag;
-  what a workflow's dry run would do; and the retention report. A masked caller is shown no amount in reports, snapshots
-  or the trend.
+- **Some figures still include records the caller is denied** (CRM-T321): reports of accounts, which have no
+  decision of their own; how many records carry a tag; what a workflow's dry run would do; and the retention report. A
+  masked caller is shown no amount in reports, snapshots or the trend.
+- **Stored forecasts open only for a caller who may read every deal** (CRM-T446), judged by each deal's owner and status
+  now. A snapshot does not record whose deals it added up, so a deal purged since, or moved to another owner, is not
+  seen by that check.
 - **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
   policy, but for three it lists as not exercised, with the MCP read tools and four reads sent as `POST`. Answers to
   writes and a deployment's own policy are not in it.

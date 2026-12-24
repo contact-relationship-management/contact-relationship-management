@@ -1009,6 +1009,8 @@ export default {
   "exec.hygiene": "Pipelinehygiejne",
   "exec.noFindings": "Ingen resultater.",
   "exec.trend": "Prognosetendens",
+  "exec.trendHidden":
+    "Gemte prognoser medregner alle aftaler, og der er aftaler, du ikke har adgang til. En person, der kan se alle aftaler, kan åbne dem.",
   "exec.noSnapshots": "Ingen øjebliksbilleder taget endnu.",
   "exec.attainment": "Opfyldte serviceniveauer",
   "exec.firstResponseMet": "Første svar til tiden",

@@ -9197,7 +9197,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Freeze the current roll-up */
+        /** Freeze the current roll-up; 403 with the error hidden_deals when there is a deal the caller may not read */
         post: {
             parameters: {
                 query?: never;
@@ -10231,7 +10231,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Forecast snapshot series */
+        /** Forecast snapshot series; 403 with the error hidden_deals when there is a deal the caller may not read */
         get: {
             parameters: {
                 query?: never;

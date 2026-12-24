@@ -998,6 +998,8 @@ export default {
   "exec.hygiene": "Độ sạch của quy trình bán hàng",
   "exec.noFindings": "Không có phát hiện nào.",
   "exec.trend": "Xu hướng dự báo",
+  "exec.trendHidden":
+    "Dự báo đã lưu tính mọi giao dịch, và có những giao dịch bạn không có quyền truy cập. Người xem được mọi giao dịch có thể mở chúng.",
   "exec.noSnapshots": "Chưa chụp ảnh nhanh nào.",
   "exec.attainment": "Mức dịch vụ đạt được",
   "exec.firstResponseMet": "Phản hồi đầu tiên đúng hạn",

@@ -74,6 +74,39 @@ pub async fn ensure_rows(
     Ok(())
 }
 
+/// Fix who a campaign is for, at its first run (CRM-T399; the owner's decision, 2026-12-24): record a
+/// pending row for each contact, unless the campaign has rows already. Someone who comes to match
+/// the segment later is not added. The campaign's row is locked, so of two first runs at once one
+/// fixes the list.
+///
+/// # Errors
+///
+/// When a statement fails.
+pub async fn fix_audience(
+    pool: &sqlx::PgPool,
+    campaign_pid: Uuid,
+    contacts: &[Uuid],
+) -> Result<()> {
+    let mut txn = pool.begin().await?;
+    sqlx::query!(
+        "SELECT id FROM campaigns WHERE pid = $1 AND deleted_at IS NULL FOR UPDATE",
+        campaign_pid,
+    )
+    .fetch_optional(&mut *txn)
+    .await?;
+    let fixed = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM email_deliveries WHERE campaign_pid = $1) AS \"fixed!\"",
+        campaign_pid,
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    if !fixed {
+        ensure_rows(&mut txn, campaign_pid, contacts).await?;
+    }
+    txn.commit().await?;
+    Ok(())
+}
+
 /// Give back a claim that was not handed to the provider, because the campaign stopped running
 /// (CRM-T394). Only this run's own live claim changes: a row settled, or taken up by a later run,
 /// is left alone (CRM-T395).

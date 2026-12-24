@@ -1196,8 +1196,43 @@ async fn forecast(
     })
 }
 
+/// The refusal of a figure that counts a deal the caller may not read, where leaving the deal out
+/// would make the figure wrong (CRM-T445) or cannot be done (CRM-T446). The code is the one a client
+/// tells this refusal by.
+pub(crate) fn hidden_deals(description: &str) -> Error {
+    Error::CustomError(
+        axum::http::StatusCode::FORBIDDEN,
+        axa::error::ErrorDetail::new("hidden_deals", description),
+    )
+}
+
+/// Refuse a caller who may not read every deal: a stored forecast is a finished total no deal can
+/// be taken out of (CRM-T446; the owner's decision, 2026-12-24). A deal counts as open as well as
+/// what it is now, since it was open when a snapshot counted it, and a deleted one still counts.
+/// One that changed owner is decided by its present owner: a snapshot does not say whose deals it
+/// added up.
+pub(crate) async fn sees_every_deal(pool: &PgPool, caller: &MaybeAuthUser) -> Result<()> {
+    let groups = sqlx::query!(
+        "SELECT DISTINCT owner_ref, CASE WHEN closed_at IS NULL THEN 'open' WHEN won THEN 'won' \
+         ELSE 'lost' END AS \"status!\" FROM deals /* deleted_at set or not: a snapshot counted it */",
+    )
+    .fetch_all(pool)
+    .await?;
+    let all = groups.iter().all(|group| {
+        let owner = group.owner_ref.as_deref();
+        auth::may_read_deal(caller, owner, "open")
+            && auth::may_read_deal(caller, owner, &group.status)
+    });
+    if all {
+        return Ok(());
+    }
+    Err(hidden_deals(
+        "stored forecasts count every deal, and there are deals you may not read",
+    ))
+}
+
 /// `POST /api/forecast/snapshot` — freeze the current roll-up
-/// (CRM-R5: an output, never an input).
+/// (CRM-R5: an output, never an input). Refused for a caller who may not read every deal.
 #[debug_handler]
 async fn forecast_snapshot(
     State(ctx): State<AppContext>,
@@ -1205,6 +1240,7 @@ async fn forecast_snapshot(
 ) -> Result<Response> {
     let masked = auth::aggregate_masked(&caller).map_err(record_rejection)?;
     let pool = db::pool(&ctx);
+    sees_every_deal(pool, &caller).await?;
     let open = rows::open_deals(pool).await?;
     let inputs = forecast_inputs(pool, &open).await?;
     let totals = analytics::forecast_by_currency(&inputs).map_err(|e| unprocessable(&e))?;

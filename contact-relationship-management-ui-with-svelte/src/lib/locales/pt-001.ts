@@ -1027,6 +1027,8 @@ export default {
   "exec.hygiene": "Higiene do pipeline",
   "exec.noFindings": "Nenhum achado.",
   "exec.trend": "Tendência da previsão",
+  "exec.trendHidden":
+    "As previsões guardadas contam todos os negócios, e há negócios aos quais não tem acesso. Quem veja todos os negócios pode abri-las.",
   "exec.noSnapshots": "Ainda não há instantâneos capturados.",
   "exec.attainment": "Níveis de serviço cumpridos",
   "exec.firstResponseMet": "Primeiras respostas a tempo",

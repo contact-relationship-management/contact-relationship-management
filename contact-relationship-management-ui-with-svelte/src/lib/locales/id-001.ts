@@ -1011,6 +1011,8 @@ export default {
   "exec.hygiene": "Kebersihan pipeline",
   "exec.noFindings": "Tidak ada temuan.",
   "exec.trend": "Tren perkiraan",
+  "exec.trendHidden":
+    "Perkiraan tersimpan menghitung semua kesepakatan, dan ada kesepakatan yang tidak dapat Anda akses. Orang yang dapat melihat semua kesepakatan dapat membukanya.",
   "exec.noSnapshots": "Belum ada rekaman yang diambil.",
   "exec.attainment": "Tingkat layanan yang tercapai",
   "exec.firstResponseMet": "Respons pertama tepat waktu",

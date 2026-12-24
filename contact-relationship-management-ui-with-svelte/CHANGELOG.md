@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The quotas page is not shown to a reader it would show credit for a deal they may not open, and says why (CRM-T445).
+- The executive page says why saved forecasts are not shown to a reader who may not open every deal (CRM-T446).
 
 ### Fixed
 

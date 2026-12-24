@@ -1033,6 +1033,8 @@ export default {
   "exec.hygiene": "Igiene della pipeline",
   "exec.noFindings": "Nessun rilievo.",
   "exec.trend": "Andamento della previsione",
+  "exec.trendHidden":
+    "Le previsioni salvate conteggiano tutte le trattative, e ad alcune non ha accesso. Può aprirle chi vede tutte le trattative.",
   "exec.noSnapshots": "Ancora nessuna istantanea acquisita.",
   "exec.attainment": "Livelli di servizio rispettati",
   "exec.firstResponseMet": "Prime risposte puntuali",

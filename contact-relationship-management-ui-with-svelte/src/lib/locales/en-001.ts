@@ -1003,6 +1003,8 @@ export default {
   "exec.hygiene": "Pipeline hygiene",
   "exec.noFindings": "No findings.",
   "exec.trend": "Forecast trend",
+  "exec.trendHidden":
+    "Saved forecasts count every deal, and there are deals you do not have access to. Someone who can see every deal can open them.",
   "exec.noSnapshots": "No snapshots captured yet.",
   "exec.attainment": "Service levels met",
   "exec.firstResponseMet": "First responses on time",

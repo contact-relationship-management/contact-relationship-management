@@ -1024,12 +1024,8 @@ pub(super) fn exact_text(amounts: &BTreeMap<String, i64>) -> BTreeMap<String, St
 /// decision, 2026-12-24). Leaving the deal out, as a total of deals does, would state a commission
 /// the worker is not paid. The code is the one a client tells this refusal by.
 fn hides_deals() -> Error {
-    Error::CustomError(
-        axum::http::StatusCode::FORBIDDEN,
-        axa::error::ErrorDetail::new(
-            "hidden_deals",
-            "these standings credit a deal you may not read, so they are not shown",
-        ),
+    super::sales::hidden_deals(
+        "these standings credit a deal you may not read, so they are not shown",
     )
 }
 

@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT owner_ref, CASE WHEN closed_at IS NULL THEN 'open' WHEN won THEN 'won' ELSE 'lost' END AS \"status!\" FROM deals /* deleted_at set or not: a snapshot counted it */",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "288e6249292d83aab190f9105ce433ba45c3df156b1d05dbcc5580244a40d6c8"
+}

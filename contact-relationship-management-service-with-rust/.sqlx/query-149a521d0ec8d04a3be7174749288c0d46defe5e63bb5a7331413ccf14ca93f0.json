@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM email_deliveries WHERE campaign_pid = $1) AS \"fixed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fixed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "149a521d0ec8d04a3be7174749288c0d46defe5e63bb5a7331413ccf14ca93f0"
+}

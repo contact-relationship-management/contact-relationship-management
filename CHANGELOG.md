@@ -15,6 +15,8 @@ subproject keeps a detailed changelog:
 
 - Counts of leads and contacts leave out the ones the caller may not read (CRM-T444): reports, the executive pack, the campaign funnel and the data-protection views.
 - Quota and team attainment are refused (`403`, error `hidden_deals`) when they would credit a deal the caller may not read, and the quotas page says so instead of showing a figure (CRM-T445).
+- Stored forecast snapshots and their trend are refused (`403`, error `hidden_deals`) to a caller who may not read every deal (CRM-T446).
+- A campaign's audience is fixed at its first run: a contact who becomes eligible while it is running waits for the next campaign (CRM-T399). Consent is still checked before each message.
 
 ## [0.6.5] — 2026-12-24
 

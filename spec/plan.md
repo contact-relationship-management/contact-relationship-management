@@ -62,8 +62,7 @@ message (CRM-T394); a send goes on while contacts it has not tried remain (CRM-T
 | Any real personal data on a phone | Android binds server, token and session together (CRM-T387) and guards sign-in discovery (CRM-T390) | Engineering |
 | A regulated buyer | Independent penetration test and risk analysis (CRM-T42); manual accessibility audit with assistive technology (CRM-T48); intended-use statement and clinical safety pack (CRM-T338) | People outside the project |
 
-**Decisions needed from the owner:** the account attributes for CRM-T403; when a running campaign admits newly eligible
-contacts (CRM-T399); whether to take `lettre` before the window ends (CRM-T400); the review and date of
+**Decisions needed from the owner:** whether to take `lettre` before the window ends (CRM-T400); the review and date of
 `AI_STATEMENT.md` (CRM-T407).
 
 **Not verified in this review:** nothing was run against a real mail provider, a real identity provider or a device;

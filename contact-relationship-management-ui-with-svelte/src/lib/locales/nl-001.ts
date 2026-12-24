@@ -1022,6 +1022,8 @@ export default {
   "exec.hygiene": "Pipelinehygiëne",
   "exec.noFindings": "Geen bevindingen.",
   "exec.trend": "Prognosetrend",
+  "exec.trendHidden":
+    "Opgeslagen prognoses tellen alle deals mee, en er zijn deals waartoe u geen toegang hebt. Iemand die alle deals kan zien, kan ze openen.",
   "exec.noSnapshots": "Nog geen momentopnamen vastgelegd.",
   "exec.attainment": "Behaalde serviceniveaus",
   "exec.firstResponseMet": "Eerste reacties op tijd",

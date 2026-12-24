@@ -6,7 +6,7 @@
   All numbers server-derived; currencies never merged.
 -->
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, hidesDeals } from "#lib/errors.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import {
     executivePack,
@@ -30,6 +30,8 @@
   let staleDerivation = $state("");
   let findings = $state<Finding[]>([]);
   let trends = $state<Trends | null>(null);
+  // The service refuses the stored forecasts to a reader who may not open every deal (CRM-T446).
+  let trendsRefused = $state(false);
   let attainment = $state<Attainment | null>(null);
   // The window both period views are asked for; empty ends are the service's default (30 days to now).
   let from = $state("");
@@ -69,7 +71,12 @@
         staleDerivation = aging.derivation;
         findings = (await pipelineHygiene()).findings;
         if (!active) return;
-        trends = await forecastTrends();
+        try {
+          trends = await forecastTrends();
+        } catch (cause) {
+          if (!hidesDeals(cause)) throw cause;
+          trendsRefused = true;
+        }
         const nextAttainment = await slaAttainment();
         if (active && seq === windowSeq) attainment = nextAttainment;
       } catch (cause) {
@@ -250,4 +257,7 @@
     testid="exec-trends"
     empty={t("exec.noSnapshots")}
   />
+{:else if trendsRefused}
+  <h2>{t("exec.trend")}</h2>
+  <p data-testid="exec-trends-refused">{t("exec.trendHidden")}</p>
 {/if}

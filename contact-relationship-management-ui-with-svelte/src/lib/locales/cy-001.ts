@@ -1059,6 +1059,8 @@ export default {
   "exec.hygiene": "Hylendid y biblinell",
   "exec.noFindings": "Dim canfyddiadau.",
   "exec.trend": "Tuedd y rhagolwg",
+  "exec.trendHidden":
+    "Mae rhagolygon sydd wedi’u cadw yn cyfrif pob bargen, ac mae bargeinion nad oes gennych fynediad atynt. Gall rhywun sy’n gweld pob bargen eu hagor.",
   "exec.noSnapshots": "Dim cipluniau wedi'u cymryd eto.",
   "exec.attainment": "Lefelau gwasanaeth a gyrhaeddwyd",
   "exec.firstResponseMet": "Ymatebion cyntaf mewn pryd",

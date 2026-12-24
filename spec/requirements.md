@@ -90,6 +90,9 @@ typed into it.*
   currencies never sum); overflow refused.
 - Month-end snapshot persists the roll-up for comparison. Its `taken_on` is the day in the
   organization's time zone (CRM-T171), not UTC's.
+- Stored snapshots count every deal, so taking one and reading the series are refused (`403`, error
+  `hidden_deals`) to a caller who may not read every deal; the executive page then says why in place of the
+  trend (owner's decision, 2026-12-24; CRM-T446). The live forecast leaves unreadable deals out instead.
 
 ## CRM-R6 — Consent
 
@@ -143,6 +146,9 @@ before sending.*
 - The Campaigns page offers Run and, after asking, Cancel for a draft,
   scheduled or running campaign, and shows the state the service holds
   after a run that was refused (CRM-T424).
+- **The audience is fixed at the first run** (owner's decision, 2026-12-24; CRM-T399): a contact who comes to match the
+  segment, or consents, while the campaign is running is not added and waits for the next campaign. Before each
+  message the contact is still checked: consent, a suppressed mailbox, and that they are still in the segment.
 
 ## CRM-R9 — Nurture sequences
 

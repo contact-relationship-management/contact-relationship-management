@@ -1011,6 +1011,8 @@ export default {
   "exec.hygiene": "Flödeshygien",
   "exec.noFindings": "Inga iakttagelser.",
   "exec.trend": "Prognosutveckling",
+  "exec.trendHidden":
+    "Sparade prognoser räknar med alla affärer, och det finns affärer som du inte har åtkomst till. Någon som kan se alla affärer kan öppna dem.",
   "exec.noSnapshots": "Inga ögonblicksbilder har tagits ännu.",
   "exec.attainment": "Uppfyllda servicenivåer",
   "exec.firstResponseMet": "Första svar i tid",
