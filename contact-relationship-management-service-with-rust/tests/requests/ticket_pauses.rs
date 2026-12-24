@@ -791,6 +791,118 @@ async fn a_priority_has_one_policy() {
     .await;
 }
 
+/// CRM-T438: a policy made with a wrong number is corrected in place, and can be removed. Only what
+/// is sent changes, the result must still be a policy that could be made, and a ticket already
+/// open keeps the deadline it was promised.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_policy_is_changed_or_removed_and_open_tickets_keep_their_deadlines() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let made: Value = request
+            .post("/api/sla-policies")
+            .json(
+                &json!({ "priority": "high", "first_response_minutes": 60, "resolution_minutes": 240,
+                         "max_wait_minutes": 30, "wait_limit_action": "escalate",
+                         "escalate_to": "worker:3f2c6b7e-0000-4000-8000-000000000001",
+                         "auto_close_days": 7 }),
+            )
+            .await
+            .json();
+        let path = format!("/api/sla-policies/{}", made["pid"].as_str().unwrap());
+        let open = || async {
+            let made: Value = request
+                .post("/api/tickets")
+                .json(&json!({ "title": "Late", "priority": "high" }))
+                .await
+                .json();
+            let read: Value = request
+                .get(&format!("/api/tickets/{}", made["pid"].as_str().unwrap()))
+                .await
+                .json();
+            read["ticket"].clone()
+        };
+        let minutes = |ticket: &Value| {
+            let at = |name: &str| ticket[name].as_str().unwrap().parse::<jiff::Timestamp>().unwrap();
+            at("resolution_due_at").duration_since(at("opened_at")).as_mins()
+        };
+        let before = open().await;
+        assert_eq!(minutes(&before), 240, "{before}");
+
+        // Only the members sent change.
+        let changed = request
+            .put(&path)
+            .json(&json!({ "resolution_minutes": 480 }))
+            .await;
+        changed.assert_status_ok();
+        let changed: Value = changed.json();
+        assert_eq!(changed["resolution_minutes"], 480, "{changed}");
+        assert_eq!(changed["first_response_minutes"], 60);
+        assert_eq!(changed["auto_close_days"], 7);
+        assert_eq!(changed["wait_limit_action"], "escalate");
+        let kept: Value = request
+            .get(&format!("/api/tickets/{}", before["pid"].as_str().unwrap()))
+            .await
+            .json();
+        assert_eq!(minutes(&kept["ticket"]), 240, "an open ticket's deadline moved");
+        assert_eq!(minutes(&open().await), 480);
+
+        // Leaving `escalate` lets go of the person; `null` clears an optional member.
+        let changed: Value = request
+            .put(&path)
+            .json(&json!({ "wait_limit_action": "flag", "auto_close_days": null }))
+            .await
+            .json();
+        assert!(changed["escalate_to"].is_null(), "{changed}");
+        assert!(changed["auto_close_days"].is_null(), "{changed}");
+        assert_eq!(changed["max_wait_minutes"], 30);
+
+        // What the change would leave must be a policy that could be made.
+        for (body, names) in [
+            (json!({ "first_response_minutes": 481 }), "first response"),
+            (json!({ "resolution_minutes": 0 }), "positive"),
+            (json!({ "wait_limit_action": "escalate" }), "/escalate_to"),
+            (
+                json!({ "wait_limit_action": "resolve", "max_wait_minutes": null }),
+                "/wait_limit_action",
+            ),
+            (json!({ "auto_close_days": 366 }), "/auto_close_days"),
+            (json!({ "priority": "low" }), ""),
+            (json!({}), "nothing to change"),
+        ] {
+            let refused = request.put(&path).json(&body).await;
+            assert_eq!(refused.status_code(), 422, "{body}: {}", refused.text());
+            assert!(refused.text().contains(names), "{body}: {}", refused.text());
+        }
+        let all: Value = request.get("/api/sla-policies").await.json();
+        assert_eq!(all[0]["first_response_minutes"], 60, "a refused change was kept");
+
+        // The trail holds the numbers before and after, and not who it escalated to.
+        let audits: Value = request
+            .get(&format!("/api/audits/{}", made["pid"].as_str().unwrap()))
+            .await
+            .json();
+        let text = audits.to_string();
+        assert!(text.contains("\"resolution_minutes\":480"), "{audits}");
+        assert!(!text.contains("3f2c6b7e"), "{audits}");
+
+        // Removed, it promises nothing more, and the priority can have another policy.
+        request.delete(&path).await.assert_status_ok();
+        assert_eq!(request.delete(&path).await.status_code(), 404);
+        let gone = request.put(&path).json(&json!({ "resolution_minutes": 9 }));
+        assert_eq!(gone.await.status_code(), 404);
+        assert!(open().await["resolution_due_at"].is_null());
+        request
+            .post("/api/sla-policies")
+            .json(
+                &json!({ "priority": "high", "first_response_minutes": 5, "resolution_minutes": 10 }),
+            )
+            .await
+            .assert_status_ok();
+    })
+    .await;
+}
+
 /// CRM-T427: a database that already has two policies for one priority keeps the older, which its
 /// tickets' deadlines came from, and soft-deletes the other.
 #[tokio::test]

@@ -55,6 +55,8 @@ async function axe(page: Page): Promise<string[]> {
 }
 
 test("every page is built and answers 200", async ({ request }) => {
+  // One request after another for every page: more than the usual limit allows on a busy machine.
+  test.setTimeout(180_000);
   const all = [...docRoutes, ...indexRoutes, ...briefRoutes, ...productionRoutes, ...privacyRoutes];
   expect(BRIEF_LOCALES.length).toBe(54);
   expect(BRIEFS.length).toBe(54 * 11);

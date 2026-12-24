@@ -16152,6 +16152,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sla-policies/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a policy's targets, wait limit and automatic closing: only the members sent change, null clears an optional one, 422 naming the member otherwise; tickets already open keep their deadlines (CRM-T438) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PolicyChange"];
+                };
+            };
+            responses: {
+                /** @description The updated record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlaPolicy"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Illegal transition (names the current state) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a priority's policy; tickets already open keep their deadlines and later ones have none (CRM-T438) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created: {pid} */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Validation failure */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sla-policies/{pid}/calendar": {
         parameters: {
             query?: never;
@@ -22060,6 +22208,33 @@ export interface components {
              *     deadlines.
              */
             calendar_pid?: string | null;
+        };
+        /**
+         * @description `PUT /api/sla-policies/{pid}` body (CRM-T438): only the members present change; `null` clears an
+         *     optional one. The priority never changes, and the calendar has its own endpoint. Tickets already
+         *     open keep their deadlines; the wait limit and the days before closing apply from the next sweep.
+         */
+        PolicyChange: {
+            /** Format: int32 */
+            auto_close_days?: number | null;
+            escalate_to?: string | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            first_response_minutes: number | null;
+            /** Format: int32 */
+            max_wait_minutes?: number | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            resolution_minutes: number | null;
+            /**
+             * @description `flag`, `resolve` or `escalate`. Changing it from `escalate` clears `escalate_to`.
+             * @default null
+             */
+            wait_limit_action: string | null;
         };
         /** @description `POST /api/sla-policies` body. */
         PolicyPayload: {

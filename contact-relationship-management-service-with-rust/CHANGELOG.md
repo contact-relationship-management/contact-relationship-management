@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PUT /api/sla-policies/{pid}` changes a policy's targets, wait limit and automatic closing, and `DELETE` removes it. Since 0.6.0 refused a second policy for a priority, a wrong one could not be corrected (CRM-T438).
 - `POST /api/operations/jobs/{pid}/release` (admin) runs again a job that waits for review after losing its worker, and `/clear` gives it up. Both are audited. `GET /api/operations/jobs/waiting` names the campaign a send is for (CRM-T384), and lists campaign sends that failed as well as those that lost their worker (CRM-T437).
 
 ## [0.6.2] — 2026-12-23

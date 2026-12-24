@@ -13,6 +13,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::paging::Page;
+use super::relationships::Patch;
 
 /// The label a ticket event carries. A ticket's title is free text that can name a person or a service they use, and the
 /// event envelope is stored by the outbox and sent to webhooks, so it never goes in (CRM-T325).
@@ -59,6 +60,30 @@ pub(crate) struct PolicyPayload {
     /// to leave closing to a person.
     #[serde(default)]
     auto_close_days: Option<i32>,
+}
+
+/// `PUT /api/sla-policies/{pid}` body (CRM-T438): only the members present change; `null` clears an
+/// optional one. The priority never changes, and the calendar has its own endpoint. Tickets already
+/// open keep their deadlines; the wait limit and the days before closing apply from the next sweep.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PolicyChange {
+    #[serde(default)]
+    first_response_minutes: Option<i32>,
+    #[serde(default)]
+    resolution_minutes: Option<i32>,
+    #[serde(default)]
+    #[schemars(with = "Option<i32>")]
+    max_wait_minutes: Patch<i32>,
+    /// `flag`, `resolve` or `escalate`. Changing it from `escalate` clears `escalate_to`.
+    #[serde(default)]
+    wait_limit_action: Option<String>,
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    escalate_to: Patch<String>,
+    #[serde(default)]
+    #[schemars(with = "Option<i32>")]
+    auto_close_days: Patch<i32>,
 }
 
 /// `PUT /api/sla-policies/{pid}/calendar` body.
@@ -163,6 +188,40 @@ async fn find_ticket<'e>(db: impl sqlx::PgExecutor<'e>, pid: Uuid) -> Result<tic
     rows::ticket(db, pid).await?.ok_or(Error::NotFound)
 }
 
+/// What is wrong with a policy's targets, its wait limit and its automatic closing, as made or as
+/// a change would leave them.
+fn check_policy(problems: &mut Problems, policy: &PolicyPayload) {
+    if policy.first_response_minutes <= 0_i32 || policy.resolution_minutes <= 0_i32 {
+        problems.push("SLA minutes must be positive".to_string());
+    }
+    if policy.first_response_minutes > policy.resolution_minutes {
+        problems.push("first response target exceeds the resolution target".to_string());
+    }
+    if policy.max_wait_minutes.is_some_and(|m| m <= 0_i32) {
+        problems.push_field("max_wait_minutes", "must be positive");
+    }
+    let action = policy.wait_limit_action.as_deref().unwrap_or("flag");
+    if !["flag", "resolve", "escalate"].contains(&action) {
+        problems.push_field("wait_limit_action", "one of flag, resolve, escalate");
+    } else if action != "flag" && policy.max_wait_minutes.is_none() {
+        problems.push_field("wait_limit_action", "needs a max_wait_minutes to act on");
+    }
+    if policy
+        .auto_close_days
+        .is_some_and(|d| !(1_i32..=365_i32).contains(&d))
+    {
+        problems.push_field("auto_close_days", "between 1 and 365");
+    }
+    if action == "escalate" {
+        match policy.escalate_to.as_deref() {
+            Some(user) => problems.require_user("escalate_to", user),
+            None => problems.push_field("escalate_to", "escalating needs a worker"),
+        }
+    } else if policy.escalate_to.is_some() {
+        problems.push_field("escalate_to", "only with the escalate action");
+    }
+}
+
 /// `POST /api/sla-policies` — `422` naming `/priority` when that priority has a policy already.
 #[debug_handler]
 async fn create_policy(
@@ -173,35 +232,8 @@ async fn create_policy(
     let mut problems = Problems::new();
     problems.require_token("priority", tokens::PRIORITIES, &payload.priority);
     payload.escalate_to = crate::rules::user_ref::normalise_opt(payload.escalate_to.take());
-    if payload.first_response_minutes <= 0_i32 || payload.resolution_minutes <= 0_i32 {
-        problems.push("SLA minutes must be positive".to_string());
-    }
-    if payload.first_response_minutes > payload.resolution_minutes {
-        problems.push("first response target exceeds the resolution target".to_string());
-    }
-    if payload.max_wait_minutes.is_some_and(|m| m <= 0_i32) {
-        problems.push_field("max_wait_minutes", "must be positive");
-    }
+    check_policy(&mut problems, &payload);
     let action = payload.wait_limit_action.as_deref().unwrap_or("flag");
-    if !["flag", "resolve", "escalate"].contains(&action) {
-        problems.push_field("wait_limit_action", "one of flag, resolve, escalate");
-    } else if action != "flag" && payload.max_wait_minutes.is_none() {
-        problems.push_field("wait_limit_action", "needs a max_wait_minutes to act on");
-    }
-    if payload
-        .auto_close_days
-        .is_some_and(|d| !(1_i32..=365_i32).contains(&d))
-    {
-        problems.push_field("auto_close_days", "between 1 and 365");
-    }
-    if action == "escalate" {
-        match payload.escalate_to.as_deref() {
-            Some(user) => problems.require_user("escalate_to", user),
-            None => problems.push_field("escalate_to", "escalating needs a worker"),
-        }
-    } else if payload.escalate_to.is_some() {
-        problems.push_field("escalate_to", "only with the escalate action");
-    }
     problems.finish()?;
     let pool = db::pool(&ctx);
     let pid = Uuid::new_v4();
@@ -237,6 +269,148 @@ async fn create_policy(
         ));
     }
     Audit::record_on(&mut txn, "sla_policy", pid, "created", caller.actor(), None).await?;
+    txn.commit().await?;
+    format::json(PidRef {
+        pid: pid.to_string(),
+    })
+}
+
+/// `PUT /api/sla-policies/{pid}` — change a policy's targets, its wait limit and its automatic
+/// closing (CRM-T438). The audit row holds the numbers before and after, and not whom it escalates to.
+#[debug_handler]
+async fn update_policy(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(mut change): Json<PolicyChange>,
+) -> Result<Response> {
+    change.escalate_to.normalise_user();
+    let mut txn = db::pool(&ctx).begin().await?;
+    let held = sqlx::query_scalar!(
+        "SELECT id FROM sla_policies WHERE pid = $1 AND deleted_at IS NULL FOR UPDATE",
+        pid
+    )
+    .fetch_optional(&mut *txn)
+    .await?;
+    if held.is_none() {
+        return Err(Error::NotFound);
+    }
+    let before = rows::sla_policy(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let shown = |p: &crate::models::_entities::sla_policies::Model| {
+        serde_json::json!({
+            "first_response_minutes": p.first_response_minutes,
+            "resolution_minutes": p.resolution_minutes,
+            "max_wait_minutes": p.max_wait_minutes,
+            "wait_limit_action": p.wait_limit_action,
+            "auto_close_days": p.auto_close_days,
+        })
+    };
+    let from = shown(&before);
+    // The row is locked, so each column is written from it or from the change.
+    let mut changed = Vec::new();
+    let mut next = PolicyPayload {
+        priority: before.priority,
+        first_response_minutes: before.first_response_minutes,
+        resolution_minutes: before.resolution_minutes,
+        calendar_pid: before.calendar_pid,
+        max_wait_minutes: before.max_wait_minutes,
+        wait_limit_action: Some(before.wait_limit_action),
+        escalate_to: before.escalate_to,
+        auto_close_days: before.auto_close_days,
+    };
+    if let Some(minutes) = change.first_response_minutes {
+        next.first_response_minutes = minutes;
+        changed.push("first_response_minutes");
+    }
+    if let Some(minutes) = change.resolution_minutes {
+        next.resolution_minutes = minutes;
+        changed.push("resolution_minutes");
+    }
+    if change.max_wait_minutes.is_sent() {
+        next.max_wait_minutes = change.max_wait_minutes.into_value();
+        changed.push("max_wait_minutes");
+    }
+    if let Some(action) = change.wait_limit_action {
+        // The person it went to belongs to the action being left.
+        if action != "escalate" && !change.escalate_to.is_sent() {
+            next.escalate_to = None;
+        }
+        next.wait_limit_action = Some(action);
+        changed.push("wait_limit_action");
+    }
+    if change.escalate_to.is_sent() {
+        next.escalate_to = change.escalate_to.into_value();
+        changed.push("escalate_to");
+    }
+    if change.auto_close_days.is_sent() {
+        next.auto_close_days = change.auto_close_days.into_value();
+        changed.push("auto_close_days");
+    }
+    if changed.is_empty() {
+        return Err(unprocessable("nothing to change"));
+    }
+    let mut problems = Problems::new();
+    check_policy(&mut problems, &next);
+    problems.finish()?;
+    let row = sqlx::query_as!(
+        crate::models::_entities::sla_policies::Model,
+        "UPDATE sla_policies SET first_response_minutes = $2, resolution_minutes = $3, \
+            max_wait_minutes = $4, wait_limit_action = $5, escalate_to = $6, auto_close_days = $7 \
+            WHERE pid = $1 AND deleted_at IS NULL \
+            RETURNING created_at, updated_at, id, pid, priority, first_response_minutes, \
+            resolution_minutes, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", calendar_pid, \
+            max_wait_minutes, wait_limit_action, escalate_to, auto_close_days",
+        pid,
+        next.first_response_minutes,
+        next.resolution_minutes,
+        next.max_wait_minutes,
+        next.wait_limit_action.as_deref().unwrap_or("flag"),
+        next.escalate_to,
+        next.auto_close_days,
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "sla_policy",
+        row.pid,
+        "updated",
+        caller.actor(),
+        Some(serde_json::json!({ "fields": changed, "from": from, "to": shown(&row) })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(row)
+}
+
+/// `DELETE /api/sla-policies/{pid}` — stop promising times for a priority (CRM-T438). Tickets
+/// already open keep their deadlines; one opened later has none, and another policy can be made.
+#[debug_handler]
+async fn remove_policy(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
+    let mut txn = db::pool(&ctx).begin().await?;
+    let removed = sqlx::query_scalar!(
+        "UPDATE sla_policies SET deleted_at = now() WHERE pid = $1 AND deleted_at IS NULL \
+         RETURNING priority",
+        pid
+    )
+    .fetch_optional(&mut *txn)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Audit::record_on(
+        &mut txn,
+        "sla_policy",
+        pid,
+        "deleted",
+        caller.actor(),
+        Some(serde_json::json!({ "priority": removed })),
+    )
+    .await?;
     txn.commit().await?;
     format::json(PidRef {
         pid: pid.to_string(),
@@ -1649,6 +1823,8 @@ pub fn routes() -> Routes {
         .prefix("/api")
         .add("/sla-policies", post(create_policy))
         .add("/sla-policies", get(list_policies))
+        .add("/sla-policies/{pid}", put(update_policy))
+        .add("/sla-policies/{pid}", delete(remove_policy))
         .add("/sla-policies/{pid}/calendar", put(set_policy_calendar))
         .add("/tickets", post(create_ticket))
         .add("/tickets", get(list_tickets))

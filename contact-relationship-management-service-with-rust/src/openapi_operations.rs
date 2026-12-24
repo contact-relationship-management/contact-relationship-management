@@ -608,6 +608,20 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "put",
+        "/api/sla-policies/{pid}",
+        "support",
+        "Change a policy's targets, wait limit and automatic closing: only the members sent change, null clears an optional one, 422 naming the member otherwise; tickets already open keep their deadlines (CRM-T438)",
+        Kind::Transition,
+    ),
+    (
+        "delete",
+        "/api/sla-policies/{pid}",
+        "support",
+        "Remove a priority's policy; tickets already open keep their deadlines and later ones have none (CRM-T438)",
+        Kind::Created,
+    ),
+    (
+        "put",
         "/api/sla-policies/{pid}/calendar",
         "support",
         "Count a policy's targets on a business calendar, or null for round-the-clock; tickets already open keep their deadlines",

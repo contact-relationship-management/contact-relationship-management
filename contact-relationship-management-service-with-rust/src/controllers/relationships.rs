@@ -53,7 +53,7 @@ pub(crate) struct ContactPayload {
 
 /// A member of a `PUT` body: left out (unchanged), `null` (cleared) or set.
 #[derive(Debug, Default)]
-pub(crate) enum Patch<T> {
+pub(super) enum Patch<T> {
     /// Not in the body.
     #[default]
     Keep,
@@ -71,12 +71,12 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Patch<T> {
 
 impl<T> Patch<T> {
     /// Whether the body names this member at all.
-    fn is_sent(&self) -> bool {
+    pub(super) fn is_sent(&self) -> bool {
         !matches!(self, Self::Keep)
     }
 
     /// The value to store: the one set, or nothing for a cleared member.
-    fn into_value(self) -> Option<T> {
+    pub(super) fn into_value(self) -> Option<T> {
         match self {
             Self::Set(v) => Some(v),
             _ => None,
@@ -84,7 +84,7 @@ impl<T> Patch<T> {
     }
 
     /// The text being set, for validation.
-    fn set(&self) -> Option<&T> {
+    pub(super) fn set(&self) -> Option<&T> {
         match self {
             Self::Set(v) => Some(v),
             _ => None,
@@ -95,7 +95,7 @@ impl<T> Patch<T> {
 impl Patch<String> {
     /// A user reference being set, as the CRM stores it: `worker:<id>` becomes `person:<id>`
     /// (CRM-D18).
-    fn normalise_user(&mut self) {
+    pub(super) fn normalise_user(&mut self) {
         if let Self::Set(v) = self {
             *v = user_ref::normalise(v);
         }

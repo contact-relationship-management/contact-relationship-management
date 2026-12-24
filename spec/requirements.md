@@ -258,6 +258,10 @@ themselves.*
   change; breach flags computed on read and swept by a job emitting
   `sla_breached` once per breach; breaches clear only by meeting
   the metric.
+- `PUT /api/sla-policies/{pid}` changes a policy's targets, wait limit and automatic closing, only the members sent, and
+  refuses a change that would leave a policy nobody could make (`422`); `DELETE` removes it. Tickets already open keep
+  their deadlines; the wait limit and automatic closing follow the policy as it is at each sweep. Audited as
+  `sla_policy` `updated`, with the numbers before and after, and `deleted` (CRM-T438).
 
 ## CRM-R12 — Knowledge base
 

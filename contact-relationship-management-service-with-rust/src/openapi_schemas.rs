@@ -77,6 +77,7 @@ fn generated() -> serde_json::Map<String, Value> {
         board::PositionPayload,
         board::ActivityEditPayload,
         support::PolicyPayload,
+        support::PolicyChange,
         support::PolicyCalendarPayload,
         calendars::CalendarPayload,
         tags::TagPayload,
@@ -396,6 +397,7 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
             "BusinessCalendarPayload"
         }
         ("put", "/api/sla-policies/{pid}/calendar") => "PolicyCalendarPayload",
+        ("put", "/api/sla-policies/{pid}") => "PolicyChange",
         ("put", "/api/custom-fields/{pid}") => "CustomFieldChange",
         (
             "put",
@@ -461,7 +463,7 @@ pub fn response_schema(method: &str, path: &str) -> Option<&'static str> {
         ("get", "/api/quotas/territory-attainment") => "TerritoryAttainmentReport",
         ("get" | "put", "/api/quotas/splits/{pid}") => "DealSplit",
         ("get", "/api/quotas/attainment") => "QuotaAttainmentReport",
-        ("put", "/api/sla-policies/{pid}/calendar") => "SlaPolicy",
+        ("put", "/api/sla-policies/{pid}/calendar" | "/api/sla-policies/{pid}") => "SlaPolicy",
         (
             "post",
             "/api/contacts/{pid}/attachments"

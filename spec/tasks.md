@@ -4847,3 +4847,8 @@ finding was checked again before it was changed.
       it is safe to repeat (the minute's sweep). The list gives a fixed reason, as an error's text can hold what a record
       said. The request test of CRM-T384 covers both kinds.
       - **Not done:** the alert for failed jobs still counts failed sweeps, which are not listed.
+- [x] CRM-T438 **Change or remove an SLA policy.** Since CRM-T427 a second policy for a priority is refused, and nothing could
+      change the first but its calendar, so a policy made with a wrong number could not be put right. (CRM-R11; S)
+      - **Done 2026-12-24:** `PUT` and `DELETE /api/sla-policies/{pid}`. Only what is sent changes. Request test
+      `a_policy_is_changed_or_removed_and_open_tickets_keep_their_deadlines`.
+      - **Not done:** there is still no screen for SLA policies; open tickets are not given new deadlines.

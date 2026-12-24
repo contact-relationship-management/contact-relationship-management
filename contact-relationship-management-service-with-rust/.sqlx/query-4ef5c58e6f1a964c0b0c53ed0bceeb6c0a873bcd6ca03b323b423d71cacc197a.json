@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sla_policies SET deleted_at = now() WHERE pid = $1 AND deleted_at IS NULL RETURNING priority",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "priority",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "sla_policies",
+            "name": "priority"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4ef5c58e6f1a964c0b0c53ed0bceeb6c0a873bcd6ca03b323b423d71cacc197a"
+}
