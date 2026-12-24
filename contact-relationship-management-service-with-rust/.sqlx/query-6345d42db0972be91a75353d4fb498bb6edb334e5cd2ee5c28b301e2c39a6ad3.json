@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM do_not_contact_fingerprints WHERE fingerprint = ANY($1::varchar[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "VarcharArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6345d42db0972be91a75353d4fb498bb6edb334e5cd2ee5c28b301e2c39a6ad3"
+}

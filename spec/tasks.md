@@ -4027,10 +4027,23 @@ Assessment, 2026-12-04:
       migration that inserts a row, and was left as it is. The task copies to every contact along the chain, not only the last,
       as merges made since CRM-T363 do. A test runs it twice on seeded rows. A deployer has to run it; nothing does so for them. The command was also run against an empty database. Not run against a copy of real data; a
       merge that was undone before the upgrade cannot be seen and is not repaired.
-- [ ] CRM-T379 **Say what erasure does to a suppression.** The
+- [x] CRM-T379 **Say what erasure does to a suppression.** The
       [personal-data inventory](compliance/personal-data-inventory.md) says it is kept; `erase` in
       `src/controllers/privacy.rs` (the uncommitted work of 2026-11-30) deletes it. Seen by reading both on 2026-12-04.
       Which is right is the owner's decision. (S)
+      - **Decided by the owner 2026-12-24:** keep a keyed one-way fingerprint of the person reference, once the deployment's
+      privacy adviser agrees; until then keep nothing, as the code did.
+      - **Done 2026-12-24:** `src/do_not_contact.rs` and the table `do_not_contact_fingerprints`, off until
+      `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` is set. Kept for a contact whose marketing consent is withdrawn,
+      or who complained; checked at each campaign and nurture send with the mailbox suppression, shown by the same route
+      and lifted by it, and carried to the survivor of a merge. The inventory now says that an erasure deletes the suppression. Request tests
+      `do_not_contact_outlasts_an_erasure_when_a_key_is_set` and `an_erasure_keeps_nothing_without_a_do_not_contact_key`;
+      a repair of an earlier erasure keeps none, because it cannot tell what the person had chosen.
+      - **Limits:** it matches only the same person reference, so someone who comes back under a new one, or whose
+      reference is changed later, is not recognised. Another contact on file with the same reference is stopped too. A
+      person who opts in again on a web form stays stopped until a user lifts it. Consent withdrawn for a purpose other than
+      marketing keeps none. Fingerprints have no expiry, and changing the key loses them. The web UI shows neither the
+      stop nor a way to lift it; the API does.
 - [x] CRM-T380 **Decide what a campaign does with an unknown outcome.** `deliveries::claim` takes a `sending` row up
       again after ten minutes whatever happened to it, so a stopped run can mail a person twice. CRM-T366 chose not to
       resend for nurture steps; make the two agree, or record why they differ. The owner's decision. (S)

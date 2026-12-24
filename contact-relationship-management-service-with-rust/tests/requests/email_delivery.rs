@@ -4067,3 +4067,176 @@ async fn a_nurture_delay_over_a_year_is_refused() {
     })
     .await;
 }
+
+/// Add a contact for `person_ref` and record that they consent to marketing.
+macro_rules! consenting_contact {
+    ($request:expr, $person_ref:expr) => {{
+        let made: Value = $request
+            .post("/api/contacts")
+            .json(&json!({ "person_ref": $person_ref, "display_name": "Back again" }))
+            .await
+            .json();
+        let pid = made["pid"].as_str().unwrap().to_string();
+        $request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .json(&json!({ "action": "granted", "source": "recorded by mistake" }))
+            .await
+            .assert_status_ok();
+        pid
+    }};
+}
+
+/// CRM-T379: with a key, a person who had asked not to be contacted before their erasure is sent no
+/// marketing when they come back, whatever consent is recorded, until a user lifts it. Someone who
+/// had not asked is mailed. No reference is stored.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn do_not_contact_outlasts_an_erasure_when_a_key_is_set() {
+    let _scope = crate::scoped_auth::scoped(|s| s.do_not_contact_key = Some("k".repeat(32)));
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let grace = seed_contact!(&request, "Grace Hopper").await;
+        let ada_ref = give_address!(&request, ada, "ada@example.test");
+        let grace_ref = give_address!(&request, grace, "grace@example.test");
+        request
+            .post(&format!("/api/contacts/{ada}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "phone" }))
+            .await
+            .assert_status_ok();
+        for (pid, kept) in [(&ada, true), (&grace, false)] {
+            let erased: Value = request
+                .post(&format!("/api/contacts/{pid}/erase"))
+                .await
+                .json();
+            assert_eq!(erased["do_not_contact_kept"], kept, "{erased}");
+        }
+        let held: Vec<String> =
+            sqlx::query_scalar("SELECT fingerprint FROM do_not_contact_fingerprints")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        assert_eq!(held.len(), 1);
+        let id = ada_ref.trim_start_matches("person:");
+        assert!(!held[0].contains(id), "{held:?}");
+
+        // Both come back, and a consent is recorded for each.
+        let ada = consenting_contact!(&request, &ada_ref);
+        let grace = consenting_contact!(&request, &grace_ref);
+        let suppression = format!("/api/contacts/{ada}/email-suppression");
+        let state: Value = request.get(&suppression).await.json();
+        assert_eq!(state["suppressed"], true, "{state}");
+        assert_eq!(state["reason"], "do_not_contact", "{state}");
+        let export: Value = request
+            .get(&format!("/api/contacts/{ada}/subject-access"))
+            .await
+            .json();
+        assert_eq!(
+            export["email_suppressions"][0]["reason"], "do_not_contact",
+            "{export}"
+        );
+
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_success();
+        let sequence: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({ "name": "Welcome", "steps": [
+                { "delay_hours": 0, "template_ref": "w", "subject": "Welcome", "body": "Hi." } ] }))
+            .await
+            .json();
+        for pid in [&ada, &grace] {
+            request
+                .post(&format!(
+                    "/api/nurture-sequences/{}/enrollments",
+                    sequence["pid"].as_str().unwrap()
+                ))
+                .json(&json!({ "contact_pid": pid }))
+                .await
+                .assert_status_ok();
+        }
+        request
+            .post("/api/nurture/advance")
+            .await
+            .assert_status_ok();
+        let to: Vec<String> = recorder.sent().iter().map(|m| m.to.clone()).collect();
+        assert_eq!(to, ["grace@example.test", "grace@example.test"]);
+
+        // Merged into another contact, they are still not mailed: the stop follows the merge.
+        let duplicate = seed_contact!(&request, "Ada, again").await;
+        request
+            .post(&format!("/api/contacts/{ada}/merge"))
+            .json(&json!({ "into_pid": duplicate, "reason": "same person", "dry_run": false }))
+            .await
+            .assert_status_ok();
+        let state: Value = request
+            .get(&format!("/api/contacts/{duplicate}/email-suppression"))
+            .await
+            .json();
+        assert_eq!(state["reason"], "do_not_contact", "{state}");
+        let ada = duplicate;
+
+        // Erased again while it still stands, it is kept although their consent says granted.
+        let again: Value = request
+            .post(&format!("/api/contacts/{ada}/erase"))
+            .await
+            .json();
+        assert_eq!(again["do_not_contact_kept"], true, "{again}");
+        let ada = consenting_contact!(&request, &ada_ref);
+
+        // Lifted by a user, they are mailed.
+        let suppression = format!("/api/contacts/{ada}/email-suppression");
+        request.delete(&suppression).await.assert_status_ok();
+        request.delete(&suppression).await.assert_status_not_found();
+        recorder.clear();
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_success();
+        assert!(recorder.sent().iter().any(|m| m.to == "ada@example.test"));
+    })
+    .await;
+}
+
+/// CRM-T379: without a key an erasure keeps nothing, so a person who comes back and consents is
+/// mailed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_erasure_keeps_nothing_without_a_do_not_contact_key() {
+    let _scope = crate::scoped_auth::scoped(|s| s.do_not_contact_key = None);
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let ada = seed_contact!(&request, "Ada Lovelace").await;
+        let ada_ref = give_address!(&request, ada, "ada@example.test");
+        request
+            .post(&format!("/api/contacts/{ada}/consent"))
+            .json(&json!({ "action": "withdrawn", "source": "phone" }))
+            .await
+            .assert_status_ok();
+        let erased: Value = request
+            .post(&format!("/api/contacts/{ada}/erase"))
+            .await
+            .json();
+        assert_eq!(erased["do_not_contact_kept"], false, "{erased}");
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM do_not_contact_fingerprints")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 0);
+        consenting_contact!(&request, &ada_ref);
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .assert_status_success();
+        assert_eq!(recorder.sent().len(), 1);
+    })
+    .await;
+}

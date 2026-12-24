@@ -394,6 +394,15 @@ data, and show that data past its retention horizon does not linger.*
   `task repair_erasures` lists the erased contacts about whom an earlier erasure left
   something, on them or on a contact merged into them, and with `apply:yes` scrubs them as an
   erasure does now, each audited as `erasure_repaired` (CRM-T377, CRM-T427).
+  **What is kept of a "do not contact" (CRM-T379; owner's decision, 2026-12-24).** Nothing, unless the deployment sets
+  `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` (at least 32 bytes, kept outside the database). With it, erasing a
+  person who had withdrawn marketing consent, or complained of a message, keeps a keyed one-way fingerprint (HMAC-SHA-256)
+  of their person reference and the day, naming no contact. A contact added later under the same reference is sent no
+  campaign or nurture message whatever consent is recorded, `GET /api/contacts/{pid}/email-suppression` says so
+  (`do_not_contact`), the subject-access export includes it, and `DELETE` on that route lifts it, audited. It follows a merge to the
+  surviving contact, and an unmerge does not lift it. The erasure's
+  answer says whether one was kept (`do_not_contact_kept`). A hard bounce keeps none: it is about a mailbox. A
+  deployment should treat the fingerprints as personal data and take advice before setting the key.
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).
   A write that names the contact while it is being erased waits and is refused (`404`), so nothing it writes outlives

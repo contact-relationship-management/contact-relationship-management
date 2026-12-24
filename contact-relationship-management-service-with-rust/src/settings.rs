@@ -97,6 +97,10 @@ pub struct Settings {
     pub field_keys: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS_FILE`: a file holding them.
     pub field_keys_file: Option<String>,
+    /// `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY`: the key of the fingerprints an erasure
+    /// keeps of people who had asked not to be contacted (CRM-T379), at least [`MIN_WEBHOOK_SECRET`]
+    /// bytes, as above. Unset, an erasure keeps nothing.
+    pub do_not_contact_key: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_CORS_ORIGIN`: the one browser origin allowed to call the service directly.
     pub cors_origin: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL`.
@@ -410,6 +414,11 @@ impl Settings {
                 .map(|v| v.trim().to_string()),
             field_keys: text("CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS"),
             field_keys_file: get("CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS_FILE"),
+            do_not_contact_key: secret(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY",
+                &mut unusable,
+            ),
             cors_origin: text("CONTACT_RELATIONSHIP_MANAGEMENT_CORS_ORIGIN"),
             redis_url: text("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL"),
             redis_allow_insecure: flag("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE"),
@@ -797,6 +806,15 @@ mod tests {
         };
         assert_eq!(wpm(&short), None);
         assert_eq!(wpm(&long), Some(long.clone()));
+        // So is the key of the fingerprints an erasure keeps (CRM-T379).
+        let fingerprints = |v: &str| {
+            Settings::from_lookup(&lookup(&[(
+                "CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY",
+                v,
+            )]))
+        };
+        assert_eq!(fingerprints(&short).unusable.len(), 1);
+        assert_eq!(fingerprints(&long).do_not_contact_key, Some(long.clone()));
         // A short secret is named so that start-up refuses (RCA-IN-4); a blank one is unset.
         for name in [
             "CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET",

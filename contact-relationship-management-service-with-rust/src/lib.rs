@@ -118,6 +118,7 @@ pub mod controllers;
 pub mod crypto;
 pub mod db;
 pub mod deployment;
+pub mod do_not_contact;
 pub mod hardening;
 #[cfg(test)]
 mod hostile_input_tests;

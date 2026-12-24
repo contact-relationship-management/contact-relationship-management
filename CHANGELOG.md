@@ -11,6 +11,10 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Added
+
+- An erasure can keep a keyed one-way fingerprint of a person who had asked not to be contacted, so that marketing stays stopped if they are added again under the same person reference (CRM-T379). Off by default: nothing is kept until `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` is set. Take privacy advice first. Adds a table.
+
 ### Changed
 
 - Counts of leads and contacts leave out the ones the caller may not read (CRM-T444): reports, the executive pack, the campaign funnel and the data-protection views.

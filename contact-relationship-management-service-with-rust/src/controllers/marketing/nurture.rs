@@ -347,7 +347,7 @@ async fn prepare_step_send(
         }
     }
     deliveries::note_basis(&mut *txn, row_id, basis).await?;
-    if deliveries::is_suppressed(&mut *txn, contact.pid).await? {
+    if deliveries::is_suppressed(&mut *txn, contact).await? {
         deliveries::settle(
             &mut *txn,
             row_id,
@@ -432,7 +432,7 @@ async fn recheck_at_hand_off(
     }
     let (state, why, step) = match (current, contact) {
         (Some(current), Some(contact)) => {
-            if deliveries::is_suppressed(&mut *txn, contact.pid).await? {
+            if deliveries::is_suppressed(&mut txn, &contact).await? {
                 exit_enrollment(&current, &mut txn).await?;
                 ("suppressed", "mailbox suppressed", Step::Skipped)
             } else {

@@ -692,6 +692,9 @@ async fn the_export_has_what_the_erasure_deletes() {
 async fn a_missed_erasure_is_listed_and_then_repaired() {
     use contact_relationship_management::controllers::privacy::repair_missed_erasures;
 
+    // A repair cannot know what the person had chosen, so it keeps no fingerprint (CRM-T379).
+    let _scope = crate::scoped_auth::scoped(|s| s.do_not_contact_key = Some("k".repeat(32)));
+
     request::<App, _, _>(|request, ctx| async move {
         let pool = contact_relationship_management::db::pool(&ctx);
         let mut pids = Vec::new();
@@ -710,6 +713,7 @@ async fn a_missed_erasure_is_listed_and_then_repaired() {
              person_ref = 'person:00000000-0000-0000-0000-000000000000' \
              WHERE pid = $2 AND $1::uuid IS NOT NULL",
             "UPDATE contacts SET deleted_at = now(), display_name = '[erased]', \
+             marketing_consent = 'withdrawn', \
              person_ref = 'person:00000000-0000-0000-0000-000000000000' \
              WHERE pid = $3 AND $1::uuid IS NOT NULL AND $2::uuid IS NOT NULL",
         ] {
@@ -746,6 +750,11 @@ async fn a_missed_erasure_is_listed_and_then_repaired() {
         .await
         .unwrap();
         assert_eq!(audited, 1);
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM do_not_contact_fingerprints")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 0);
         assert!(repair_missed_erasures(pool, true, None).await.unwrap().is_empty());
     })
     .await;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO do_not_contact_fingerprints (fingerprint) SELECT fingerprint FROM UNNEST($1::varchar[]) AS kept (fingerprint) ON CONFLICT (fingerprint) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "VarcharArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4d7e08c9f2bec86ba0eced320f804313b177d51adcaa6045900096e5d835aab"
+}

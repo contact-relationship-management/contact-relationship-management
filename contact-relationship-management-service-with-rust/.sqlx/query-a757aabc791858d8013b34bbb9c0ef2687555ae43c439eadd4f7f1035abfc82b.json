@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min(created_on)::timestamptz AS \"since: crate::time::Timestamp\" FROM do_not_contact_fingerprints WHERE fingerprint = ANY($1::varchar[])",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "since: crate::time::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "VarcharArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a757aabc791858d8013b34bbb9c0ef2687555ae43c439eadd4f7f1035abfc82b"
+}

@@ -602,7 +602,7 @@ impl App {
              record_imports, attachments, attachment_removals, custom_field_values, custom_field_defs, workflow_runs, \
              workflows, email_templates, saved_views, lead_imports, notifications, \
              form_submissions, webhook_deliveries, webhook_subscriptions, idempotency_keys, \
-             email_deliveries, email_events, email_suppressions, nurture_sweep, \
+             email_deliveries, email_events, email_suppressions, do_not_contact_fingerprints, nurture_sweep, \
              audit_stream",
         )
         .execute(pool)

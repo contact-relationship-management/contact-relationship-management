@@ -166,6 +166,19 @@ table owner, so keep the owner role out of day-to-day use.
 4. Only then remove the old key. A value sealed under a removed key cannot be
    read and the service returns an error for that row.
 
+### The do-not-contact key
+
+`CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` is optional. Unset, an erasure keeps nothing, and a person who comes
+back starts with no consent recorded. Set, an erasure keeps a fingerprint of a person who had asked not to be contacted,
+so that marketing stays stopped if they are added again (CRM-T379).
+
+- Decide with your privacy adviser before setting it, and record the decision: the fingerprint is likely to count as
+  personal data.
+- Use at least 32 random bytes, from your secret manager. Never store it in the database or its backups.
+- Do not change it. The fingerprints are one-way, so they cannot be made again under a new key: the earlier ones would no
+  longer match, and those people could be sent marketing again. Losing it has the same effect.
+- To stop keeping fingerprints, unset the key and delete the rows of `do_not_contact_fingerprints`.
+
 ## 5. Logging and monitoring
 
 - Logs are JSON on stdout; ship them to a central store with at least the

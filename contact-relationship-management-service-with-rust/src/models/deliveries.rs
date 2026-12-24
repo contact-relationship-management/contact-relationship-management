@@ -20,6 +20,8 @@ use axa::prelude::*;
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
+use crate::models::_entities::contacts;
+
 /// A transient failure is retried at most this many times.
 pub const MAX_ATTEMPTS: i32 = 5;
 
@@ -432,52 +434,55 @@ pub async fn retriable<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Resul
     .await?)
 }
 
-/// Whether the contact's mailbox is on the suppression list (a hard bounce or
-/// a complaint was reported).
+/// Whether the contact is sent no marketing whatever their consent: see [`suppression`].
 ///
 /// # Errors
 ///
-/// When the query fails.
-pub async fn is_suppressed<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Result<bool> {
-    Ok(sqlx::query_scalar!(
-        "SELECT EXISTS (SELECT 1 FROM email_suppressions WHERE contact_pid = $1) AS \"found!\"",
-        contact_pid,
-    )
-    .fetch_one(db)
-    .await?)
+/// When a query fails.
+pub async fn is_suppressed(conn: &mut PgConnection, contact: &contacts::Model) -> Result<bool> {
+    Ok(suppression(conn, contact).await?.is_some())
 }
 
-/// The suppression on a contact, as `(reason, created_at)`.
+/// Why the contact is sent no marketing whatever their consent, and since when: a hard bounce or a
+/// complaint was reported for the mailbox, or the person was erased after asking not to be contacted
+/// ([`crate::do_not_contact`]).
 ///
 /// # Errors
 ///
-/// When the query fails.
-pub async fn suppression<'e>(
-    db: impl PgExecutor<'e>,
-    contact_pid: Uuid,
+/// When a query fails.
+pub async fn suppression(
+    conn: &mut PgConnection,
+    contact: &contacts::Model,
 ) -> Result<Option<(String, crate::time::Timestamp)>> {
-    Ok(sqlx::query!(
+    let mailbox = sqlx::query!(
         "SELECT reason, created_at FROM email_suppressions WHERE contact_pid = $1",
-        contact_pid,
+        contact.pid,
     )
-    .fetch_optional(db)
-    .await?
-    .map(|row| (row.reason, row.created_at)))
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = mailbox {
+        return Ok(Some((row.reason, row.created_at)));
+    }
+    let person = std::slice::from_ref(&contact.person_ref);
+    Ok(crate::do_not_contact::since(conn, person)
+        .await?
+        .map(|since| (crate::do_not_contact::REASON.to_string(), since)))
 }
 
-/// Take a contact off the suppression list. Returns whether one was removed.
+/// Lift everything [`suppression`] stops the contact for. Returns whether there was anything.
 ///
 /// # Errors
 ///
-/// When the statement fails.
-pub async fn unsuppress<'e>(db: impl PgExecutor<'e>, contact_pid: Uuid) -> Result<bool> {
+/// When a statement fails.
+pub async fn unsuppress(conn: &mut PgConnection, contact: &contacts::Model) -> Result<bool> {
     let done = sqlx::query!(
         "DELETE FROM email_suppressions WHERE contact_pid = $1",
-        contact_pid,
+        contact.pid,
     )
-    .execute(db)
+    .execute(&mut *conn)
     .await?;
-    Ok(done.rows_affected() > 0)
+    let lifted = crate::do_not_contact::lift(conn, &contact.person_ref).await?;
+    Ok(lifted || done.rows_affected() > 0)
 }
 
 /// What a provider event did.

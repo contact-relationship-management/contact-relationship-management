@@ -5847,7 +5847,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the contact's mailbox is suppressed after a hard bounce or complaint, and why; audited read */
+        /** Whether the contact's mailbox is suppressed after a hard bounce or complaint, or the person was erased after asking not to be contacted (reason do_not_contact), and why; audited read */
         get: {
             parameters: {
                 query?: never;
@@ -5904,7 +5904,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Lift a mailbox suppression; does not restore marketing consent; audited; 404 when not suppressed */
+        /** Lift a mailbox suppression, and a do-not-contact kept from an earlier erasure (CRM-T379); does not restore marketing consent; audited; 404 when not suppressed */
         delete: {
             parameters: {
                 query?: never;
@@ -21116,6 +21116,12 @@ export interface components {
         };
         /** @description `POST /api/contacts/{pid}/erase`. */
         Erased: {
+            /**
+             * @description Whether a keyed fingerprint of the person reference was kept, because the person had asked not
+             *     to be contacted (CRM-T379). Always `false` without
+             *     `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY`.
+             */
+            do_not_contact_kept: boolean;
             /** Format: uuid */
             erased: string;
             /**

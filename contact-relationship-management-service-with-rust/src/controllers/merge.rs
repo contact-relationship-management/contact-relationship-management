@@ -580,6 +580,7 @@ async fn merge(
     );
     let ledger_pid = Uuid::new_v4();
     let moved = move_rows(&mut txn, survivor_pid, merged_pid, ledger_pid).await?;
+    crate::do_not_contact::follow_merge(&mut txn, &merged.person_ref, &survivor.person_ref).await?;
     let (filled, consent, purposes) = combine(&mut txn, survivor, &merged).await?;
 
     let now: crate::models::DateTimeWithTimeZone = crate::clock::now();

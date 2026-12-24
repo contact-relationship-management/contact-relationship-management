@@ -343,7 +343,7 @@ async fn engagement_allowed(txn: &mut PgConnection, message_id: &str) -> Result<
     let purpose = crate::consents::purpose_of_message(&mut *txn, campaign_pid).await?;
     Ok(
         crate::consents::state_of(&mut *txn, &contact, &purpose).await? == "granted"
-            && deliveries::suppression(&mut *txn, contact.pid)
+            && deliveries::suppression(&mut *txn, &contact)
                 .await?
                 .is_none(),
     )

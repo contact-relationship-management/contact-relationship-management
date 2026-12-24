@@ -357,16 +357,20 @@ async fn campaign_content(
 /// Why a consented contact is still not mailed this time, if so.
 pub(super) async fn skip_reason(
     conn: &mut PgConnection,
-    contact_pid: Uuid,
+    contact: &contacts::Model,
     audience: &std::collections::HashSet<Uuid>,
 ) -> Result<Option<&'static str>> {
-    if deliveries::is_suppressed(&mut *conn, contact_pid).await? {
-        return Ok(Some("mailbox suppressed after a bounce or complaint"));
+    match deliveries::suppression(&mut *conn, contact).await? {
+        Some((reason, _)) if reason == crate::do_not_contact::REASON => {
+            return Ok(Some("asked not to be contacted before an earlier erasure"));
+        }
+        Some(_) => return Ok(Some("mailbox suppressed after a bounce or complaint")),
+        None => {}
     }
-    if crate::models::employments::is_employee(&mut *conn, contact_pid).await? {
+    if crate::models::employments::is_employee(&mut *conn, contact.pid).await? {
         return Ok(Some("an employee, by the worker service: marketing paused"));
     }
-    if !audience.contains(&contact_pid) {
+    if !audience.contains(&contact.pid) {
         return Ok(Some("no longer in the segment"));
     }
     Ok(None)
@@ -440,7 +444,7 @@ async fn eligible(
         }
         return Ok(None);
     }
-    if let Some(reason) = skip_reason(&mut *conn, contact.pid, audience).await? {
+    if let Some(reason) = skip_reason(&mut *conn, &contact, audience).await? {
         if settle(&mut *conn, item, "suppressed", Some(reason)).await? {
             outcome.suppressed = outcome.suppressed.tally(1);
         }
@@ -1086,7 +1090,8 @@ pub(super) async fn campaign_deliveries(
 }
 
 /// `GET /api/contacts/{pid}/email-suppression` — whether the contact's mailbox
-/// is suppressed after a hard bounce or complaint, and why. Audited read.
+/// is suppressed after a hard bounce or complaint, or the person was erased after asking not to be
+/// contacted (CRM-T379), and why. Audited read.
 #[debug_handler]
 pub(super) async fn email_suppression(
     State(ctx): State<AppContext>,
@@ -1101,7 +1106,7 @@ pub(super) async fn email_suppression(
         &crate::auth::contact_resource_attrs(&contact),
     )
     .map_err(crate::controllers::record_rejection)?;
-    let found = deliveries::suppression(pool, contact.pid).await?;
+    let found = deliveries::suppression(&mut *pool.acquire().await?, &contact).await?;
     Audit::record_read_on(
         pool,
         "contact",
@@ -1137,7 +1142,7 @@ pub(super) async fn clear_email_suppression(
     )
     .map_err(crate::controllers::record_rejection)?;
     let mut txn = pool.begin().await?;
-    let removed = deliveries::unsuppress(&mut *txn, contact.pid).await?;
+    let removed = deliveries::unsuppress(&mut txn, &contact).await?;
     if !removed {
         return Err(Error::NotFound);
     }

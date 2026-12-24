@@ -222,7 +222,7 @@ async fn across_merges(
     )
     .fetch_all(&mut *conn)
     .await?;
-    let email_suppressions = sqlx::query_as!(
+    let mut email_suppressions = sqlx::query_as!(
         Suppression,
         "SELECT created_at, reason FROM email_suppressions WHERE contact_pid = ANY($1) \
          ORDER BY created_at",
@@ -230,6 +230,12 @@ async fn across_merges(
     )
     .fetch_all(&mut *conn)
     .await?;
+    if let Some(created_at) = crate::do_not_contact::since(&mut *conn, &person_refs).await? {
+        email_suppressions.push(Suppression {
+            created_at,
+            reason: crate::do_not_contact::REASON.to_string(),
+        });
+    }
     let notifications = sqlx::query_as!(
         NotificationAbout,
         "SELECT created_at, kind, recipient_ref FROM notifications \
@@ -616,7 +622,8 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .await?
         .rows_affected(),
     );
-    // A mailbox suppression is about this person's mailbox (see CRM-T379).
+    // A mailbox suppression is about this person's mailbox. That they had asked not to be contacted
+    // is kept apart from it, when the deployment keeps it at all (CRM-T379).
     affected.push(
         sqlx::query!(
             "DELETE FROM email_suppressions WHERE contact_pid = $1 OR contact_pid IN \
@@ -645,13 +652,75 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .map_err(|_| Error::string("the erasure counted an unexpected number of places"))
 }
 
+/// Whether the person had asked not to be contacted (CRM-T379): marketing consent withdrawn on the
+/// contact, a complaint reported for it or for a contact merged into it, or an earlier erasure kept
+/// that they had. A hard bounce is about a mailbox and is no request.
+async fn asked_not_to_be_contacted(
+    txn: &mut PgConnection,
+    contact: &contacts::Model,
+    person_refs: &[String],
+) -> Result<bool> {
+    if contact.marketing_consent == "withdrawn" {
+        return Ok(true);
+    }
+    let complained = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM email_suppressions WHERE reason = 'complaint' AND \
+         (contact_pid = $1 OR contact_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+         /* deleted_at set or not: a merged duplicate is deleted */))) AS \"found!\"",
+        contact.pid,
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    Ok(complained
+        || crate::do_not_contact::since(txn, person_refs)
+            .await?
+            .is_some())
+}
+
+/// Keep the fingerprints of `person_refs` when the person had asked not to be contacted, and say how
+/// many are kept: none without a key.
+async fn keep_opt_outs(
+    txn: &mut PgConnection,
+    contact: &contacts::Model,
+    person_refs: &[String],
+) -> Result<usize> {
+    if !asked_not_to_be_contacted(txn, contact, person_refs).await? {
+        return Ok(0);
+    }
+    crate::do_not_contact::keep(txn, person_refs).await
+}
+
+/// The person references of `contact` and of every contact of its merge `chain`.
+async fn every_person_ref(
+    txn: &mut PgConnection,
+    contact: &contacts::Model,
+    chain: &[Uuid],
+) -> Result<Vec<String>> {
+    let mut person_refs = vec![contact.person_ref.clone()];
+    person_refs.extend(
+        sqlx::query_scalar!(
+            "SELECT person_ref FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */",
+            contact.pid,
+        )
+        .fetch_all(&mut *txn)
+        .await?,
+    );
+    person_refs.extend(merged_person_refs(&mut *txn, chain).await?);
+    Ok(person_refs)
+}
+
 /// Everything erasure does to the rows of `contact` and of every contact merged into it, whatever
 /// the number of merges: the audit snapshot of what was changed, and the attachment files to remove
 /// once the transaction has committed.
+///
+/// `keep_opt_out` is for an erasure asked for now. A repair of an earlier one finds the contact
+/// recorded as withdrawn whatever the person had chosen, so it keeps nothing.
 async fn scrub_person(
     txn: &mut PgConnection,
     contact: &contacts::Model,
-) -> Result<(serde_json::Value, Vec<Uuid>)> {
+    keep_opt_out: bool,
+) -> Result<(serde_json::Value, Vec<Uuid>, bool)> {
     let cpid = contact.pid;
     let chain = merge_chain(&mut *txn, cpid).await?;
     stand_in(&mut *txn, &chain, Some(cpid)).await?;
@@ -673,17 +742,12 @@ async fn scrub_person(
     .await?;
     // The person references of this contact and the duplicates merged into it, read before they
     // are scrubbed: the order of their employment events is kept by reference (CRM-R93).
-    let mut person_refs = vec![contact.person_ref.clone()];
-    person_refs.extend(
-        sqlx::query_scalar!(
-            "SELECT person_ref FROM contacts WHERE merged_into_pid = $1 \
-             /* deleted_at set or not: a merged duplicate is deleted */",
-            cpid,
-        )
-        .fetch_all(&mut *txn)
-        .await?,
-    );
-    person_refs.extend(merged_person_refs(&mut *txn, &chain).await?);
+    let person_refs = every_person_ref(txn, contact, &chain).await?;
+    let opt_outs_kept = if keep_opt_out {
+        keep_opt_outs(txn, contact, &person_refs).await?
+    } else {
+        0
+    };
     let employment_events_deleted =
         crate::models::employments::forget_last_events(&mut *txn, &person_refs).await?;
     // Identity fields scrubbed in place; the row soft-deleted.
@@ -753,11 +817,12 @@ async fn scrub_person(
         "ticket_movement_reasons_scrubbed": movement_reasons,
         "event_labels_scrubbed": event_labels,
         "email_suppressions_deleted": suppressions,
+        "do_not_contact_fingerprints_kept": opt_outs_kept,
         "workflow_runs_deleted": workflow_runs,
         "attachments_deleted": files.len(),
         "taggings_deleted": tags_removed,
     });
-    Ok((counts, files))
+    Ok((counts, files, opt_outs_kept > 0))
 }
 
 /// An erased contact about whom something is still kept that an erasure deletes (CRM-T377).
@@ -847,7 +912,7 @@ pub async fn repair_missed_erasures(
             )
             .fetch_one(&mut *txn)
             .await?;
-            let (counts, files) = scrub_person(&mut txn, &contact).await?;
+            let (counts, files, _) = scrub_person(&mut txn, &contact, false).await?;
             Audit::record_on(
                 &mut txn,
                 "contact",
@@ -911,7 +976,7 @@ async fn erase(
              enrolment (a live engagement is the lawful basis for holding the data)",
         ));
     }
-    let (counts, files) = scrub_person(&mut txn, &contact).await?;
+    let (counts, files, do_not_contact_kept) = scrub_person(&mut txn, &contact, true).await?;
     Audit::record_on(
         &mut txn,
         "contact",
@@ -927,6 +992,7 @@ async fn erase(
     format::json(Erased {
         erased: cpid,
         files_not_removed: u64::try_from(files_not_removed).unwrap_or(u64::MAX),
+        do_not_contact_kept,
         note: "anonymised, not deleted: deals/tickets/consent history remain \
                under CRM's own retention posture, keyed to a pid that no \
                longer identifies anyone; coordinate erasure with the \
@@ -945,6 +1011,10 @@ pub(crate) struct Erased {
     /// Attachment files still on disk after their rows were deleted; they are queued and retried
     /// every hour.
     files_not_removed: u64,
+    /// Whether a keyed fingerprint of the person reference was kept, because the person had asked not
+    /// to be contacted (CRM-T379). Always `false` without
+    /// `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY`.
+    do_not_contact_kept: bool,
     note: &'static str,
 }
 

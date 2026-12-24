@@ -1205,14 +1205,14 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "delete",
         "/api/contacts/{pid}/email-suppression",
         "marketing",
-        "Lift a mailbox suppression; does not restore marketing consent; audited; 404 when not suppressed",
+        "Lift a mailbox suppression, and a do-not-contact kept from an earlier erasure (CRM-T379); does not restore marketing consent; audited; 404 when not suppressed",
         Kind::Ok,
     ),
     (
         "get",
         "/api/contacts/{pid}/email-suppression",
         "marketing",
-        "Whether the contact's mailbox is suppressed after a hard bounce or complaint, and why; audited read",
+        "Whether the contact's mailbox is suppressed after a hard bounce or complaint, or the person was erased after asking not to be contacted (reason do_not_contact), and why; audited read",
         Kind::Ok,
     ),
     (
