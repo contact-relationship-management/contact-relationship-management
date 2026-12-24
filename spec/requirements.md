@@ -227,9 +227,13 @@ themselves.*
   `jobs_needs_review`, with `jobs_failed`, `jobs_ready` and `jobs_oldest_ready_seconds`, read at each
   scrape. `job_queue_counts_read` is 1 when they were read and 0 when the process has no queue or the
   read failed; then they are zero and say nothing. `GET /api/operations/jobs/waiting` (admin) lists the
-  waiting jobs, oldest first, at most 200: the worker, the runs so far, why it waits and since when, never
-  its arguments; `read` is false when the database has no queue table. Nothing in the service releases or
-  clears a waiting job. The web UI lists them at `/jobs`, read-only (CRM-T384).
+  waiting jobs, oldest first, at most 200: the worker, the campaign a send is for, the runs so far, why it waits
+  and since when, and no other argument; `read` is false when the database has no queue table (CRM-T384).
+- An administrator decides what becomes of a waiting job (CRM-T384). `POST /api/operations/jobs/{pid}/release` queues
+  it again: a campaign's send goes on where it stopped, under the campaign's rule for an unknown outcome (CRM-T380);
+  one whose campaign can no longer be run is refused (`422`). `POST /api/operations/jobs/{pid}/clear` gives it up, and
+  it never runs. A job that no longer waits is `409`. Each act is audited (`job_released`, `job_cleared`) in the
+  transaction that makes it. The web UI offers both at `/jobs`, and asks before it clears one.
 - A run handed to the queue is audited when it is asked for: `campaign_run_requested` with the actor and the
   queued job's id, written in one transaction with the job, before the `202`. The worker's batches then audit `campaign_run` as an inline run does
   (CRM-T412).

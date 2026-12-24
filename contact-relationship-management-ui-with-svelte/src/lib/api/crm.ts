@@ -1490,11 +1490,14 @@ export function listBreakGlass(
   return api("/break-glass", init);
 }
 
-/** A background job the queue set aside for a person (CRM-T384). Its arguments are never sent. */
+/** A background job the queue set aside for a person (CRM-T384). Of its arguments only the campaign is sent. */
 export interface WaitingJob {
   id: string;
   /** The worker it is for, such as `CampaignSendWorker`. */
   name: string;
+  /** The campaign a send is for; null for another worker's job. */
+  campaign_pid: string | null;
+  campaign_name: string | null;
   attempts: number;
   reason: string | null;
   queued_at: string;
@@ -1509,6 +1512,21 @@ export function listWaitingJobs(init?: FetchLike): Promise<{
   note: string;
 }> {
   return api("/operations/jobs/waiting", init);
+}
+
+/** What an administrator does with a waiting job: run it again, or give it up. */
+export type JobAct = "release" | "clear";
+
+/** Run a waiting job again, or clear it so it never runs; `409` when it no longer waits. */
+export function actOnWaitingJob(
+  id: string,
+  act: JobAct,
+  idempotencyKey?: string,
+): Promise<{ id: string; status: string }> {
+  return api(`/operations/jobs/${id}/${act}`, {
+    method: "POST",
+    idempotencyKey,
+  });
 }
 
 /** Record the review of one grant; refused for the grantee, once only. */

@@ -42,6 +42,7 @@ tests:
               description: >-
                 A campaign send whose worker was lost is not run again by itself (CRM-T384).
                 GET /api/operations/jobs/waiting (admin) lists what waits and since when.
+                An administrator releases or clears it at /jobs in the web UI.
       - eval_time: 11m
         alertname: CrmJobsNotRunning
         exp_alerts:

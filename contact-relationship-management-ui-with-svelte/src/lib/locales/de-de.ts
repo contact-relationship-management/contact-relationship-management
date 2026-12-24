@@ -294,7 +294,7 @@ export default {
   "breakGlass.reviewedBy": "Geprüft von",
   "jobs.title": "Aufträge, die auf Prüfung warten",
   "jobs.intro":
-    "Ein Hintergrundauftrag, dessen Worker verloren ging, wird nicht von selbst erneut ausgeführt. Er wartet hier, bis eine Person handelt. Diese Seite listet sie nur auf.",
+    "Ein Hintergrundauftrag, dessen Worker verloren ging, wird nicht von selbst erneut ausgeführt. Er wartet hier, bis eine Person handelt. Wählen Sie einen Auftrag aus, um ihn erneut auszuführen oder zu entfernen.",
   "jobs.none": "Kein Auftrag wartet.",
   "jobs.notRead":
     "Diese Datenbank hat keine Auftragswarteschlange, daher gibt es nichts aufzulisten.",
@@ -305,7 +305,14 @@ export default {
   "jobs.waitingSince": "Wartet seit",
   "jobs.truncated": "Es warten mehr Aufträge, als aufgelistet sind.",
   "jobs.howTo":
-    "Um eine Kampagne zu senden, deren Auftrag hier wartet, starten Sie die Kampagne auf ihrer Seite erneut. Der wartende Auftrag bleibt aufgelistet, bis ein Betreiber ihn entfernt.",
+    "Wird der Auftrag einer Kampagne erneut ausgeführt, läuft die Kampagne weiter. Wurde die Kampagne bereits auf ihrer Seite erneut gestartet, entfernen Sie den Auftrag stattdessen.",
+  "jobs.release": "Erneut ausführen",
+  "jobs.clear": "Entfernen",
+  "jobs.clearConfirm": "Diesen Auftrag entfernen? Er wird nie ausgeführt.",
+  "jobs.released": "Der Auftrag ist zur erneuten Ausführung eingereiht.",
+  "jobs.cleared": "Der Auftrag ist entfernt.",
+  "jobs.cannotRun":
+    "Diese Kampagne kann nicht mehr ausgeführt werden, zum Beispiel weil sie abgeschlossen ist oder abgebrochen wurde. Entfernen Sie den Auftrag stattdessen.",
   "contact.eraseConfirm":
     "Diesen Kontakt löschen? Dies kann nicht rückgängig gemacht werden.",
   "lead.score": "Score",

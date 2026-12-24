@@ -76,7 +76,7 @@ pub(super) const MOVES: [(&str, &str, &str, &str, &str); 6] = [
     ),
 ];
 
-pub(super) fn conflict(message: &str) -> Error {
+pub(crate) fn conflict(message: &str) -> Error {
     Error::CustomError(StatusCode::CONFLICT, ErrorDetail::new("conflict", message))
 }
 

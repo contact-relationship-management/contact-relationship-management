@@ -671,6 +671,17 @@ pub(super) fn check_runnable(campaign: &campaigns::Model, sender: &mail::Sender)
     Ok(())
 }
 
+/// Whether a send that waits for a person can be run again (CRM-T384): its campaign is still there
+/// and can be run.
+pub(crate) async fn check_release(conn: &mut PgConnection, args: &serde_json::Value) -> Result<()> {
+    let args: CampaignSendArgs = serde_json::from_value(args.clone())
+        .map_err(|_| unprocessable("the job names no campaign: clear it"))?;
+    let campaign = rows::campaign(conn, args.campaign_pid)
+        .await?
+        .ok_or_else(|| unprocessable("the job's campaign no longer exists: clear the job"))?;
+    check_runnable(&campaign, &mail::current())
+}
+
 /// `POST /api/campaigns/{pid}/run` — send the campaign (CRM-R8, CRM-T39).
 ///
 /// The default sender is **simulated**: the whole audience is handled inside

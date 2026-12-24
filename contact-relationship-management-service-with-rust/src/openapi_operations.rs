@@ -1626,7 +1626,21 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/operations/jobs/waiting",
         "operations",
-        "Jobs the queue stopped after losing their worker and keeps for a person, oldest first, without their arguments (CRM-T384); a read only; admin only",
+        "Jobs the queue stopped after losing their worker and keeps for a person, oldest first, with the campaign a send is for and no other argument (CRM-T384); admin only",
+        Kind::Ok,
+    ),
+    (
+        "post",
+        "/api/operations/jobs/{pid}/release",
+        "operations",
+        "Run a waiting job again; 404 for no such job, 409 when it no longer waits, 422 when its campaign can no longer be run (CRM-T384); admin only",
+        Kind::Transition,
+    ),
+    (
+        "post",
+        "/api/operations/jobs/{pid}/clear",
+        "operations",
+        "Give a waiting job up, so it never runs; 404 for no such job, 409 when it no longer waits (CRM-T384); admin only",
         Kind::Ok,
     ),
     (

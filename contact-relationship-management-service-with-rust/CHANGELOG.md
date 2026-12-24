@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `POST /api/operations/jobs/{pid}/release` (admin) runs again a job that waits for review after losing its worker, and `/clear` gives it up. Both are audited. `GET /api/operations/jobs/waiting` names the campaign a send is for (CRM-T384).
+
 ## [0.6.2] — 2026-12-23
 
 ### Fixed

@@ -282,7 +282,7 @@ export default {
   "breakGlass.reviewedBy": "Reviewed by",
   "jobs.title": "Jobs waiting for review",
   "jobs.intro":
-    "A background job whose worker was lost is not run again by itself. It waits here until a person acts. This page only lists them.",
+    "A background job whose worker was lost is not run again by itself. It waits here until a person acts. Select a job to run it again or to clear it.",
   "jobs.none": "No job is waiting.",
   "jobs.notRead":
     "This database has no job queue, so there is nothing to list.",
@@ -293,7 +293,14 @@ export default {
   "jobs.waitingSince": "Waiting since",
   "jobs.truncated": "More jobs are waiting than are listed.",
   "jobs.howTo":
-    "To send a campaign whose job waits here, run the campaign again from its page. The waiting job stays listed until an operator clears it.",
+    "Running a campaign's job again continues the campaign. If the campaign has already been run again from its page, clear the job instead.",
+  "jobs.release": "Run again",
+  "jobs.clear": "Clear",
+  "jobs.clearConfirm": "Clear this job? It will never run.",
+  "jobs.released": "The job is queued to run again.",
+  "jobs.cleared": "The job is cleared.",
+  "jobs.cannotRun":
+    "This campaign can no longer be run, for example because it is completed or was cancelled. Clear the job instead.",
   "contact.eraseConfirm": "Erase this contact? This cannot be undone.",
   "lead.score": "Score",
   "lead.breakdown": "Score breakdown",

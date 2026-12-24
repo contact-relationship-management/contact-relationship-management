@@ -4130,7 +4130,7 @@ Assessment, 2026-12-04:
       machine-written; the tour, smoke and unit tests that show it pass. The tour counts in UTC and says UTC.) Which
       record needs a zone of its own is the
       owner's decision.
-- [ ] CRM-T384 **Show jobs waiting for review.** Since `axa` 0.25 a campaign send lost with its worker stays as
+- [x] CRM-T384 **Show jobs waiting for review, and release or clear one.** Since `axa` 0.25 a campaign send lost with its worker stays as
       `needs_review` in `axa_queue`, and nothing in the service or web UI counts, shows or releases it. Add a metric or an
       admin view, and decide with CRM-T380 whether such a job is ever released rather than run afresh. (S)
       - **Partly done 2026-12-10 (the metric):** `/metrics.prom` reads the queue's counts at each scrape:
@@ -4156,7 +4156,16 @@ Assessment, 2026-12-04:
       `jobs_ready 1`, `jobs_oldest_ready_seconds 900`. Prometheus 3.16.0, scraping that process with the example rules,
       fired `CrmJobsWaitingForReview` and `CrmJobsNotRunning` after their delays; the other three stayed inactive.
       Run by hand, not in the gate; no alert was routed anywhere (no Alertmanager).
-      - **Open:** nothing releases or clears a waiting job. CRM-T380 is decided (per campaign), so releasing one is engineering now.
+      - **Done 2026-12-24 (release and clear):** an administrator runs a waiting job again or gives it up, in the API and at
+      `/jobs`. The list names the campaign, which it did not, though the page told the reader to run "the campaign" again.
+      A release is refused when the campaign can no longer be run, as the job would only fail. The queue cancels only a
+      queued job, so a clear releases and cancels in one transaction. Request test
+      `a_waiting_job_is_released_or_cleared_by_a_person`; unit tests of the page and the tour; a browser test. Also run
+      live with the built service and its own worker (simulated sender): a released job ran and completed its campaign, and
+      a second job of that campaign was refused, then cleared, and did not run. The lost jobs were rows put in the queue.
+      - **Not done / not verified:** the seven new strings and two changed ones are machine-written in 20 languages and not
+      reviewed. A process started without `WORKER_MODE=BackgroundQueue` can release a job when the database has a queue;
+      the job then waits as ready until a worker runs. Failed jobs are counted, and still neither listed nor retried.
 
 ### Defect audit of 2026-12-07
 

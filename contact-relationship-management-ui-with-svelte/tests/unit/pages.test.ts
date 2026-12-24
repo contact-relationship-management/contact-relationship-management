@@ -23,6 +23,7 @@ import Campaigns from "../../src/routes/campaigns/+page.svelte";
 import Contact from "../../src/routes/contacts/[pid]/+page.svelte";
 import Contacts from "../../src/routes/contacts/+page.svelte";
 import Layout from "../../src/routes/+layout.svelte";
+import Jobs from "../../src/routes/jobs/+page.svelte";
 import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
 import Leads from "../../src/routes/leads/+page.svelte";
 import Notifications from "../../src/routes/notifications/+page.svelte";
@@ -556,6 +557,69 @@ describe("the layout", () => {
     inboxChanges.count += 1;
     await waitFor(() =>
       expect(document.body.textContent).toContain("Notifications (2)"),
+    );
+  });
+});
+
+describe("the waiting jobs page (CRM-T384)", () => {
+  const job = {
+    id: "j1",
+    name: "CampaignSendWorker",
+    campaign_pid: "c1",
+    campaign_name: "Autumn news",
+    attempts: 1,
+    reason: "abandoned by its worker",
+    queued_at: "2026-12-01T08:00:00Z",
+    waiting_since: "2026-12-01T08:05:00Z",
+  };
+  const list = (jobs: unknown[]) => ({
+    json: { read: true, truncated: false, note: "", jobs },
+  });
+  const posts = () => calls.filter((c) => c.method === "POST");
+
+  it("clears a job only once the person confirms", async () => {
+    let jobs: unknown[] = [job];
+    stubApi({
+      "GET /operations/jobs/waiting": () => list(jobs),
+      "POST /operations/jobs/j1/clear": () => {
+        jobs = [];
+        return { json: { id: "j1", status: "cancelled" } };
+      },
+    });
+    const confirmed = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmed);
+    render(Jobs);
+    await fireEvent.click(await screen.findByText("Autumn news"));
+    const clear = await screen.findByRole("button", { name: "Clear" });
+    await fireEvent.click(clear);
+    expect(confirmed).toHaveBeenCalledOnce();
+    expect(posts()).toEqual([]);
+
+    confirmed.mockReturnValue(true);
+    await fireEvent.click(clear);
+    await screen.findByTestId("jobs-none");
+    expect(posts().map((c) => c.path)).toEqual(["/operations/jobs/j1/clear"]);
+    expect(screen.getByTestId("jobs-done").textContent).toContain("cleared");
+  });
+
+  it("says why a job cannot be run again, and reads the list afresh", async () => {
+    stubApi({
+      "GET /operations/jobs/waiting": () => list([job]),
+      "POST /operations/jobs/j1/release": () => ({
+        status: 422,
+        json: { error: "unprocessable", description: "campaign is completed" },
+      }),
+    });
+    render(Jobs);
+    await fireEvent.click(await screen.findByText("Autumn news"));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Run again" }),
+    );
+    const said = await screen.findByTestId("action-error");
+    expect(said.textContent).toContain("can no longer be run");
+    expect(screen.queryByTestId("jobs-done")).toBeNull();
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "GET")).toHaveLength(2),
     );
   });
 });

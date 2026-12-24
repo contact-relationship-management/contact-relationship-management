@@ -302,7 +302,7 @@ export default {
   "breakGlass.reviewedBy": "Examiné par",
   "jobs.title": "Tâches en attente de vérification",
   "jobs.intro":
-    "Une tâche d’arrière-plan dont le processus a été perdu n’est pas relancée d’elle-même. Elle attend ici jusqu’à ce qu’une personne intervienne. Cette page se limite à les lister.",
+    "Une tâche d’arrière-plan dont le processus a été perdu n’est pas relancée d’elle-même. Elle attend ici jusqu’à ce qu’une personne intervienne. Sélectionnez une tâche pour la relancer ou la retirer.",
   "jobs.none": "Aucune tâche n’est en attente.",
   "jobs.notRead":
     "Cette base de données n’a pas de file de tâches : il n’y a rien à lister.",
@@ -313,7 +313,14 @@ export default {
   "jobs.waitingSince": "En attente depuis",
   "jobs.truncated": "Il y a plus de tâches en attente que de tâches listées.",
   "jobs.howTo":
-    "Pour envoyer une campagne dont la tâche attend ici, relancez la campagne depuis sa page. La tâche en attente reste listée jusqu’à ce qu’un opérateur la retire.",
+    "Relancer la tâche d’une campagne poursuit la campagne. Si la campagne a déjà été relancée depuis sa page, retirez plutôt la tâche.",
+  "jobs.release": "Relancer",
+  "jobs.clear": "Retirer",
+  "jobs.clearConfirm": "Retirer cette tâche ? Elle ne sera jamais exécutée.",
+  "jobs.released": "La tâche est en file pour être relancée.",
+  "jobs.cleared": "La tâche est retirée.",
+  "jobs.cannotRun":
+    "Cette campagne ne peut plus être lancée, par exemple parce qu’elle est terminée ou annulée. Retirez plutôt la tâche.",
   "contact.eraseConfirm": "Effacer ce contact ? Cette action est irréversible.",
   "lead.score": "Score",
   "lead.breakdown": "Détail du score",

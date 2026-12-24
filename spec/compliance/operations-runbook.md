@@ -183,14 +183,15 @@ table owner, so keep the owner role out of day-to-day use.
   `WORKER_MODE=BackgroundQueue` and alert on `jobs_needs_review > 0 and job_queue_counts_read == 1`; a
   process with no queue reports `job_queue_counts_read 0` and zeros that mean nothing. A rising
   `jobs_oldest_ready_seconds` means no worker is running jobs. `GET /api/operations/jobs/waiting`
-  (admin) lists what waits and since when. To send the campaign, queue it afresh with
-  `POST /api/campaigns/{pid}/run`: contacts already marked sent are not sent again. One whose
+  (admin) lists what waits and since when, and the campaign it is for. To go on with the campaign, release the job on
+  `/jobs` in the web UI or with `POST /api/operations/jobs/{pid}/release`: contacts already marked sent are not sent
+  again. If the campaign was run again meanwhile, or can no longer be run, clear the job instead
+  (`POST /api/operations/jobs/{pid}/clear`). Both are audited. One whose
   delivery was handed to the provider when the worker was lost is sent again only if the campaign's
   `unknown_outcome` is `resend`; otherwise it is recorded as failed and counted in the run's audit row
   as `unknown_not_resent` (CRM-T380). Campaigns that existed before that setting
   are `resend`; review each one after the upgrade, and move a newsletter to `do_not_resend` with
-  `PUT /api/campaigns/{pid}/unknown-outcome` or on the campaign's page in the web UI (CRM-T413). Nothing in the
-  service clears the waiting row.
+  `PUT /api/campaigns/{pid}/unknown-outcome` or on the campaign's page in the web UI (CRM-T413).
 - **Example alert rules.** `contact-relationship-management-service-with-rust/config/prometheus-alerts.example.yml`
   holds Prometheus rules for the two items above, for ready jobs not being run, failed jobs and a process
   that is not reading the queue. A unit test holds every metric it names to the service's registry, and

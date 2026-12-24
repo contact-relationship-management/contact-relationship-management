@@ -277,7 +277,7 @@ export default {
   "breakGlass.reviewedBy": "Người xem xét",
   "jobs.title": "Tác vụ chờ xem xét",
   "jobs.intro":
-    "Một tác vụ nền bị mất tiến trình xử lý sẽ không tự chạy lại. Tác vụ chờ ở đây cho đến khi có người xử lý. Trang này chỉ liệt kê các tác vụ đó.",
+    "Một tác vụ nền bị mất tiến trình xử lý sẽ không tự chạy lại. Tác vụ chờ ở đây cho đến khi có người xử lý. Chọn một tác vụ để chạy lại hoặc xóa.",
   "jobs.none": "Không có tác vụ nào đang chờ.",
   "jobs.notRead":
     "Cơ sở dữ liệu này không có hàng đợi tác vụ nên không có gì để liệt kê.",
@@ -288,7 +288,14 @@ export default {
   "jobs.waitingSince": "Chờ từ",
   "jobs.truncated": "Số tác vụ đang chờ nhiều hơn số được liệt kê.",
   "jobs.howTo":
-    "Để gửi một chiến dịch có tác vụ đang chờ ở đây, hãy chạy lại chiến dịch từ trang của chiến dịch. Tác vụ đang chờ vẫn nằm trong danh sách cho đến khi người vận hành xóa nó.",
+    "Chạy lại tác vụ của một chiến dịch sẽ tiếp tục chiến dịch đó. Nếu chiến dịch đã được chạy lại từ trang của chiến dịch, hãy xóa tác vụ.",
+  "jobs.release": "Chạy lại",
+  "jobs.clear": "Xóa",
+  "jobs.clearConfirm": "Xóa tác vụ này? Tác vụ sẽ không bao giờ chạy.",
+  "jobs.released": "Tác vụ đã được đưa vào hàng đợi để chạy lại.",
+  "jobs.cleared": "Đã xóa tác vụ.",
+  "jobs.cannotRun":
+    "Chiến dịch này không thể chạy được nữa, chẳng hạn vì đã hoàn tất hoặc đã bị hủy. Hãy xóa tác vụ.",
   "contact.eraseConfirm": "Xóa liên hệ này? Không thể hoàn tác.",
   "lead.score": "Điểm",
   "lead.breakdown": "Chi tiết điểm",

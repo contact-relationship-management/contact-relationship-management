@@ -288,7 +288,7 @@ export default {
   "breakGlass.reviewedBy": "Imekaguliwa na",
   "jobs.title": "Kazi zinazosubiri mapitio",
   "jobs.intro":
-    "Kazi ya usuli ambayo mtekelezaji wake amepotea haiendeshwi tena yenyewe. Inasubiri hapa hadi mtu achukue hatua. Ukurasa huu unaziorodhesha tu.",
+    "Kazi ya usuli ambayo mtekelezaji wake amepotea haiendeshwi tena yenyewe. Inasubiri hapa hadi mtu achukue hatua. Chagua kazi ili kuiendesha tena au kuiondoa.",
   "jobs.none": "Hakuna kazi inayosubiri.",
   "jobs.notRead":
     "Hifadhidata hii haina foleni ya kazi, kwa hiyo hakuna cha kuorodhesha.",
@@ -299,7 +299,14 @@ export default {
   "jobs.waitingSince": "Inasubiri tangu",
   "jobs.truncated": "Kazi zinazosubiri ni nyingi kuliko zilizoorodheshwa.",
   "jobs.howTo":
-    "Ili kutuma kampeni ambayo kazi yake inasubiri hapa, endesha kampeni tena kutoka kwenye ukurasa wake. Kazi inayosubiri hubaki kwenye orodha hadi mwendeshaji aiondoe.",
+    "Kuendesha tena kazi ya kampeni huendeleza kampeni. Ikiwa kampeni tayari imeendeshwa tena kutoka kwenye ukurasa wake, ondoa kazi badala yake.",
+  "jobs.release": "Endesha tena",
+  "jobs.clear": "Ondoa",
+  "jobs.clearConfirm": "Ungependa kuondoa kazi hii? Haitaendeshwa kamwe.",
+  "jobs.released": "Kazi iko kwenye foleni ili kuendeshwa tena.",
+  "jobs.cleared": "Kazi imeondolewa.",
+  "jobs.cannotRun":
+    "Kampeni hii haiwezi kuendeshwa tena, kwa mfano kwa sababu imekamilika au ilighairiwa. Ondoa kazi badala yake.",
   "contact.eraseConfirm": "Kufuta mwasiliani huyu? Hili haliwezi kutenguliwa.",
   "lead.score": "Alama",
   "lead.breakdown": "Mchanganuo wa alama",

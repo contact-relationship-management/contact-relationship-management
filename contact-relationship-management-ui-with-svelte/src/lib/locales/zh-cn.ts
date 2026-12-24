@@ -270,7 +270,7 @@ export default {
   "breakGlass.reviewedBy": "审核人",
   "jobs.title": "等待审查的作业",
   "jobs.intro":
-    "执行进程丢失的后台作业不会自行重新运行。它会在此等待，直到有人处理。本页面仅列出这些作业。",
+    "执行进程丢失的后台作业不会自行重新运行。它会在此等待，直到有人处理。选择一个作业以重新运行或将其清除。",
   "jobs.none": "没有等待中的作业。",
   "jobs.notRead": "此数据库没有作业队列，因此没有可列出的内容。",
   "jobs.worker": "执行进程",
@@ -280,7 +280,14 @@ export default {
   "jobs.waitingSince": "开始等待时间",
   "jobs.truncated": "等待中的作业多于所列出的数量。",
   "jobs.howTo":
-    "要发送其作业在此等待的营销活动，请在该活动的页面重新运行。等待中的作业会一直列在此处，直到运维人员将其清除。",
+    "重新运行营销活动的作业会继续该活动。如果已从该活动的页面重新运行过，请改为清除此作业。",
+  "jobs.release": "重新运行",
+  "jobs.clear": "清除",
+  "jobs.clearConfirm": "清除此作业？它将永远不会运行。",
+  "jobs.released": "作业已进入队列，等待重新运行。",
+  "jobs.cleared": "作业已清除。",
+  "jobs.cannotRun":
+    "此营销活动已无法运行，例如因为它已完成或已取消。请改为清除此作业。",
   "contact.eraseConfirm": "删除此联系人？此操作无法撤销。",
   "lead.score": "评分",
   "lead.breakdown": "评分明细",

@@ -289,7 +289,7 @@ export default {
   "breakGlass.reviewedBy": "Gennemgået af",
   "jobs.title": "Job, der venter på gennemgang",
   "jobs.intro":
-    "Et baggrundsjob, hvis worker gik tabt, køres ikke igen af sig selv. Det venter her, indtil en person handler. Denne side viser dem kun.",
+    "Et baggrundsjob, hvis worker gik tabt, køres ikke igen af sig selv. Det venter her, indtil en person handler. Vælg et job for at køre det igen eller fjerne det.",
   "jobs.none": "Ingen job venter.",
   "jobs.notRead": "Denne database har ingen jobkø, så der er intet at vise.",
   "jobs.worker": "Worker",
@@ -299,7 +299,14 @@ export default {
   "jobs.waitingSince": "Har ventet siden",
   "jobs.truncated": "Flere job venter, end der vises.",
   "jobs.howTo":
-    "For at sende en kampagne, hvis job venter her, skal du køre kampagnen igen fra dens side. Det ventende job bliver på listen, indtil en operatør fjerner det.",
+    "Når en kampagnes job køres igen, fortsætter kampagnen. Hvis kampagnen allerede er kørt igen fra dens side, skal du fjerne jobbet i stedet.",
+  "jobs.release": "Kør igen",
+  "jobs.clear": "Fjern",
+  "jobs.clearConfirm": "Fjern dette job? Det bliver aldrig kørt.",
+  "jobs.released": "Jobbet er sat i kø til at køre igen.",
+  "jobs.cleared": "Jobbet er fjernet.",
+  "jobs.cannotRun":
+    "Denne kampagne kan ikke længere køres, for eksempel fordi den er afsluttet eller annulleret. Fjern jobbet i stedet.",
   "contact.eraseConfirm": "Slet denne kontakt? Det kan ikke fortrydes.",
   "lead.score": "Score",
   "lead.breakdown": "Scoreopdeling",

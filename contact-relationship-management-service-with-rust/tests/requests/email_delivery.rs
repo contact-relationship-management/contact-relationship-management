@@ -2105,7 +2105,8 @@ async fn a_job_waiting_for_review_shows_on_the_metrics() {
             .execute(pool)
             .await
             .unwrap();
-        // As the queue leaves a campaign send whose worker was lost.
+        // As the queue leaves a campaign send whose worker was lost (here with arguments that name no
+        // campaign).
         sqlx::query(
             "INSERT INTO axa_queue (id, name, args, status, error) \
              VALUES (gen_random_uuid(), 'CampaignSendWorker', '{}', 'needs_review', \
@@ -2130,6 +2131,7 @@ async fn a_job_waiting_for_review_shows_on_the_metrics() {
         assert_eq!(jobs[0]["name"], "CampaignSendWorker");
         assert_eq!(jobs[0]["reason"], "abandoned by its worker");
         assert!(jobs[0].get("args").is_none());
+        assert!(jobs[0]["campaign_pid"].is_null(), "{listed}");
         assert!(jobs[0]["waiting_since"].as_str().unwrap().ends_with('Z'));
 
         // Past 200 the list stops at the 200 that have waited longest and says it was cut off.
@@ -2176,6 +2178,158 @@ async fn a_job_waiting_for_review_shows_on_the_metrics() {
         assert!(has(&body, "job_queue_counts_read 0"), "{body}");
         assert!(has(&body, "jobs_needs_review 0"), "{body}");
 
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+/// CRM-T384: an administrator runs a waiting job again or gives it up. A released campaign job goes
+/// on where it stopped; one whose campaign can no longer be run is refused rather than queued to
+/// fail; a cleared one never runs; each act is audited with the change or not made.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_waiting_job_is_released_or_cleared_by_a_person() {
+    use axa::worker::BackgroundWorker as _;
+    use contact_relationship_management::controllers::marketing::{
+        CampaignSendArgs, CampaignSendWorker,
+    };
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let _queue = axa::queue::Queue::connect(
+            &ctx.config.database.uri,
+            axa::queue::QueueOptions::default(),
+        )
+        .await
+        .unwrap();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("DELETE FROM axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let lost = || async {
+            sqlx::query_scalar::<_, uuid::Uuid>(
+                "INSERT INTO axa_queue (id, name, args, status, attempts, error) \
+                 VALUES (gen_random_uuid(), 'CampaignSendWorker', $1, 'needs_review', 1, \
+                         'abandoned by its worker') RETURNING id",
+            )
+            .bind(json!({ "campaign_pid": campaign, "actor": "person:who-asked" }))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+        };
+        let state = |id: uuid::Uuid| async move {
+            sqlx::query_scalar::<_, String>("SELECT status FROM axa_queue WHERE id = $1")
+                .bind(id)
+                .fetch_one(pool)
+                .await
+                .unwrap()
+        };
+        let acts = |id: uuid::Uuid| async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT act FROM axa_job_acts WHERE job_id = $1 ORDER BY id",
+            )
+            .bind(id)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+        };
+        let act = |id: uuid::Uuid, what: &'static str| {
+            request.post(&format!("/api/operations/jobs/{id}/{what}"))
+        };
+
+        // The list names the campaign, and not who asked for the send.
+        let job = lost().await;
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        assert_eq!(listed["jobs"][0]["campaign_pid"], campaign, "{listed}");
+        assert_eq!(listed["jobs"][0]["campaign_name"], "Autumn news");
+        assert!(!listed.to_string().contains("who-asked"), "{listed}");
+
+        // A release that cannot be audited is not made.
+        for statement in [
+            "CREATE FUNCTION t384_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               IF NEW.entity = 'job' THEN RAISE EXCEPTION 't384'; END IF; RETURN NEW; END $$",
+            "CREATE TRIGGER t384_refuse BEFORE INSERT ON audit_logs \
+             FOR EACH ROW EXECUTE FUNCTION t384_refuse()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        let refused = [
+            act(job, "release").await.status_code().as_u16(),
+            act(job, "clear").await.status_code().as_u16(),
+        ];
+        for statement in [
+            "DROP TRIGGER t384_refuse ON audit_logs",
+            "DROP FUNCTION t384_refuse()",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+        assert_eq!(refused, [500, 500]);
+        assert_eq!(state(job).await, "needs_review");
+        assert!(acts(job).await.is_empty());
+
+        // Released, it is queued once, and what it then runs sends the campaign.
+        let released = act(job, "release").await;
+        released.assert_status_ok();
+        assert_eq!(released.json::<Value>()["status"], "queued");
+        assert_eq!(state(job).await, "queued");
+        assert_eq!(acts(job).await, ["released"]);
+        assert_eq!(act(job, "release").await.status_code().as_u16(), 409);
+        assert_eq!(act(job, "clear").await.status_code().as_u16(), 409);
+        assert_eq!(state(job).await, "queued");
+        let audits: Value = request.get(&format!("/api/audits/{job}")).await.json();
+        let actions: Vec<&Value> = audits
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["action"] == "job_released")
+            .collect();
+        assert_eq!(actions.len(), 1, "{audits}");
+        assert_eq!(actions[0]["snapshot"]["campaign"], campaign, "{audits}");
+        let args: Value = sqlx::query_scalar("SELECT args FROM axa_queue WHERE id = $1")
+            .bind(job)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let args: CampaignSendArgs = serde_json::from_value(args).unwrap();
+        CampaignSendWorker::build(&ctx).perform(args).await.unwrap();
+        assert_eq!(recorder.sent().len(), 1);
+
+        // The campaign is complete now, so another lost job of it is refused, and can be cleared.
+        let late = lost().await;
+        let refused = act(late, "release").await;
+        assert_eq!(refused.status_code().as_u16(), 422, "{}", refused.text());
+        assert_eq!(state(late).await, "needs_review");
+        let cleared = act(late, "clear").await;
+        cleared.assert_status_ok();
+        assert_eq!(cleared.json::<Value>()["status"], "cancelled");
+        assert_eq!(state(late).await, "cancelled");
+        assert_eq!(acts(late).await, ["released", "cancelled"]);
+        assert_eq!(act(late, "release").await.status_code().as_u16(), 409);
+        let audits: Value = request.get(&format!("/api/audits/{late}")).await.json();
+        assert!(audits.to_string().contains("job_cleared"), "{audits}");
+        let listed: Value = request.get("/api/operations/jobs/waiting").await.json();
+        assert_eq!(listed["jobs"].as_array().unwrap().len(), 0, "{listed}");
+
+        // A job that is not there, and a database with no queue, are both `404`.
+        let none = uuid::Uuid::from_u128(384);
+        assert_eq!(act(none, "release").await.status_code().as_u16(), 404);
+        sqlx::query("ALTER TABLE axa_queue RENAME TO axa_queue_aside")
+            .execute(pool)
+            .await
+            .unwrap();
+        let without = act(late, "clear").await;
+        sqlx::query("ALTER TABLE axa_queue_aside RENAME TO axa_queue")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(without.status_code().as_u16(), 404);
         sqlx::query("DELETE FROM axa_queue")
             .execute(pool)
             .await

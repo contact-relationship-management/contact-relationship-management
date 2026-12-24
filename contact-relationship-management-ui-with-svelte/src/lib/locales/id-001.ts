@@ -281,7 +281,7 @@ export default {
   "breakGlass.reviewedBy": "Ditinjau oleh",
   "jobs.title": "Pekerjaan yang menunggu peninjauan",
   "jobs.intro":
-    "Pekerjaan latar belakang yang kehilangan pekerjanya tidak dijalankan lagi dengan sendirinya. Pekerjaan itu menunggu di sini sampai seseorang bertindak. Halaman ini hanya menampilkan daftarnya.",
+    "Pekerjaan latar belakang yang kehilangan pekerjanya tidak dijalankan lagi dengan sendirinya. Pekerjaan itu menunggu di sini sampai seseorang bertindak. Pilih pekerjaan untuk menjalankannya kembali atau menghapusnya.",
   "jobs.none": "Tidak ada pekerjaan yang menunggu.",
   "jobs.notRead":
     "Basis data ini tidak memiliki antrean pekerjaan, jadi tidak ada yang dapat ditampilkan.",
@@ -293,7 +293,15 @@ export default {
   "jobs.truncated":
     "Pekerjaan yang menunggu lebih banyak daripada yang ditampilkan.",
   "jobs.howTo":
-    "Untuk mengirim kampanye yang pekerjaannya menunggu di sini, jalankan kembali kampanye dari halamannya. Pekerjaan yang menunggu tetap tercantum sampai operator menghapusnya.",
+    "Menjalankan kembali pekerjaan sebuah kampanye akan melanjutkan kampanye itu. Jika kampanye sudah dijalankan kembali dari halamannya, hapus saja pekerjaannya.",
+  "jobs.release": "Jalankan kembali",
+  "jobs.clear": "Hapus",
+  "jobs.clearConfirm":
+    "Hapus pekerjaan ini? Pekerjaan ini tidak akan pernah dijalankan.",
+  "jobs.released": "Pekerjaan masuk antrean untuk dijalankan kembali.",
+  "jobs.cleared": "Pekerjaan telah dihapus.",
+  "jobs.cannotRun":
+    "Kampanye ini tidak dapat dijalankan lagi, misalnya karena sudah selesai atau dibatalkan. Hapus saja pekerjaannya.",
   "contact.eraseConfirm":
     "Hapus kontak ini? Tindakan ini tidak dapat dibatalkan.",
   "lead.score": "Skor",

@@ -1,6 +1,11 @@
 //! Operational facts for an assurance review (CRM-R106, CRM-T283). Admin only: the routes are
 //! under `/api/operations`, an [`crate::auth::policy::ADMIN_ONLY_PREFIXES`] entry.
 
+use crate::auth::MaybeAuthUser;
+use crate::controllers::PidPath;
+use crate::controllers::marketing::campaign;
+use crate::controllers::merge::conflict;
+use crate::models::audit_logs::Model as Audit;
 use crate::rules::absent::OrEmpty;
 use axa::prelude::*;
 use serde::Serialize;
@@ -57,11 +62,15 @@ async fn residency() -> Result<Response> {
 }
 
 /// One job waiting for a person.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, sqlx::FromRow)]
 struct WaitingJob {
     id: uuid::Uuid,
     /// The worker it is for, such as `CampaignSendWorker`.
     name: String,
+    /// The campaign a `CampaignSendWorker` job sends; absent for another worker's job.
+    campaign_pid: Option<uuid::Uuid>,
+    /// That campaign's name, unless it was deleted.
+    campaign_name: Option<String>,
     /// Runs so far.
     attempts: i32,
     /// Why it waits, as the queue recorded it, cut to 500 characters.
@@ -91,8 +100,8 @@ const WAITING_LIMIT: usize = 200;
 const WAITING_READ: i64 = 201;
 
 /// `GET /api/operations/jobs/waiting`: the jobs the queue stopped after losing their worker and
-/// keeps for a person (`needs_review`), oldest first (CRM-T384). A read only: nothing here
-/// releases or cancels one. A job's arguments are not shown.
+/// keeps for a person (`needs_review`), oldest first (CRM-T384). Of a job's arguments only the
+/// campaign is shown. [`release_job`] and [`clear_job`] act on one.
 #[debug_handler]
 async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
     let pool = crate::db::pool(&ctx);
@@ -101,30 +110,20 @@ async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
     let exists: bool = sqlx::query_scalar("SELECT to_regclass('public.axa_queue') IS NOT NULL")
         .fetch_one(pool)
         .await?;
-    let mut jobs = Vec::new();
+    let mut jobs: Vec<WaitingJob> = Vec::new();
     if exists {
-        let rows: Vec<(uuid::Uuid, String, i32, Option<String>, String, String)> = sqlx::query_as(
-            "SELECT id, name, attempts, left(error, 500), \
-                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), \
-                    to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
-             FROM axa_queue WHERE status = 'needs_review' ORDER BY updated_at, id LIMIT $1",
+        jobs = sqlx::query_as(
+            "SELECT j.id, j.name, c.pid AS campaign_pid, c.name AS campaign_name, j.attempts, \
+                    left(j.error, 500) AS reason, \
+                    to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS queued_at, \
+                    to_char(j.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS waiting_since \
+             FROM axa_queue j LEFT JOIN campaigns c ON j.name = 'CampaignSendWorker' \
+                  AND c.pid::text = j.args->>'campaign_pid' AND c.deleted_at IS NULL \
+             WHERE j.status = 'needs_review' ORDER BY j.updated_at, j.id LIMIT $1",
         )
         .bind(WAITING_READ)
         .fetch_all(pool)
         .await?;
-        jobs = rows
-            .into_iter()
-            .map(
-                |(id, name, attempts, reason, queued_at, waiting_since)| WaitingJob {
-                    id,
-                    name,
-                    attempts,
-                    reason,
-                    queued_at,
-                    waiting_since,
-                },
-            )
-            .collect();
     }
     let truncated = jobs.len() > WAITING_LIMIT;
     jobs.truncate(WAITING_LIMIT);
@@ -132,9 +131,120 @@ async fn waiting_jobs(State(ctx): State<AppContext>) -> Result<Response> {
         read: exists,
         jobs,
         truncated,
-        note: "a waiting job is never run again by itself; a campaign send is queued afresh with \
-               POST /api/campaigns/{pid}/run, and the waiting row stays until it is cleared in the \
-               database",
+        note: "a waiting job is never run again by itself; POST /api/operations/jobs/{pid}/release \
+               runs it again, and POST /api/operations/jobs/{pid}/clear gives it up",
+    })
+}
+
+/// What an administrator did with a waiting job.
+#[derive(Debug, Serialize)]
+struct JobActed {
+    id: uuid::Uuid,
+    /// `queued` after a release, `cancelled` after a clear.
+    status: &'static str,
+}
+
+/// The worker and arguments of the job `id`, its row locked, if it waits for a person: `404` when
+/// there is no such job (or no queue), `409` when it no longer waits.
+async fn hold_waiting(
+    conn: &mut sqlx::PgConnection,
+    id: uuid::Uuid,
+) -> Result<(String, serde_json::Value)> {
+    let exists: bool = sqlx::query_scalar("SELECT to_regclass('public.axa_queue') IS NOT NULL")
+        .fetch_one(&mut *conn)
+        .await?;
+    if !exists {
+        return Err(Error::NotFound);
+    }
+    let (name, args, status): (String, serde_json::Value, String) =
+        sqlx::query_as("SELECT name, args, status FROM axa_queue WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Error::NotFound)?;
+    if status != "needs_review" {
+        return Err(conflict(&format!(
+            "the job is {status}: it no longer waits for review"
+        )));
+    }
+    Ok((name, args))
+}
+
+/// Who acts on a job, as the queue's own record of acts names them.
+fn actor_or_none(caller: &MaybeAuthUser) -> &str {
+    caller.actor().unwrap_or("not signed in")
+}
+
+/// The audit row's account of the job acted on.
+fn job_snapshot(name: &str, args: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({ "worker": name, "campaign": args.get("campaign_pid") })
+}
+
+/// `POST /api/operations/jobs/{pid}/release`: queue a waiting job again (CRM-T384). A campaign's
+/// job goes on where it stopped, under the campaign's own rule for a delivery whose outcome is
+/// unknown (CRM-T380); one whose campaign can no longer be run is refused (`422`), as it would
+/// only fail.
+#[debug_handler]
+async fn release_job(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(id): PidPath,
+) -> Result<Response> {
+    let mut txn = crate::db::pool(&ctx).begin().await?;
+    let (name, args) = hold_waiting(&mut txn, id).await?;
+    if name == "CampaignSendWorker" {
+        campaign::check_release(&mut txn, &args).await?;
+    }
+    let by = actor_or_none(&caller);
+    if !axa::queue::retry(&mut txn, &id.to_string(), by, "released_from_review").await? {
+        return Err(conflict("the same job is already queued or running"));
+    }
+    Audit::record_on(
+        &mut txn,
+        "job",
+        id,
+        "job_released",
+        caller.actor(),
+        Some(job_snapshot(&name, &args)),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(JobActed {
+        id,
+        status: "queued",
+    })
+}
+
+/// `POST /api/operations/jobs/{pid}/clear`: give a waiting job up, so it never runs (CRM-T384).
+/// The queue cancels only a queued job, so it is released and cancelled in one transaction: no
+/// worker sees it queued.
+#[debug_handler]
+async fn clear_job(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(id): PidPath,
+) -> Result<Response> {
+    let mut txn = crate::db::pool(&ctx).begin().await?;
+    let (name, args) = hold_waiting(&mut txn, id).await?;
+    let by = actor_or_none(&caller);
+    if !axa::queue::retry(&mut txn, &id.to_string(), by, "cleared_from_review").await?
+        || !axa::queue::cancel(&mut txn, &id.to_string(), by, "cleared_from_review").await?
+    {
+        return Err(conflict("the same job is already queued or running"));
+    }
+    Audit::record_on(
+        &mut txn,
+        "job",
+        id,
+        "job_cleared",
+        caller.actor(),
+        Some(job_snapshot(&name, &args)),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(JobActed {
+        id,
+        status: "cancelled",
     })
 }
 
@@ -143,5 +253,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api/operations")
         .add("/jobs/waiting", get(waiting_jobs))
+        .add("/jobs/{pid}/release", post(release_job))
+        .add("/jobs/{pid}/clear", post(clear_job))
         .add("/residency", get(residency))
 }

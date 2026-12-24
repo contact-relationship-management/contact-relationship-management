@@ -520,6 +520,8 @@ fn derive_action_matrix() {
             "/api/operations/residency/",
             // CRM-T384: so is what waits in the job queue.
             "/api/operations/jobs/waiting",
+            "/api/operations/jobs/abc/release",
+            "/api/operations/jobs/abc/clear",
         ] {
             assert_eq!(
                 derive_action(&method, path),

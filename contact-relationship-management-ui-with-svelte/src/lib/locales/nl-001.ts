@@ -293,7 +293,7 @@ export default {
   "breakGlass.reviewedBy": "Beoordeeld door",
   "jobs.title": "Taken die op beoordeling wachten",
   "jobs.intro":
-    "Een achtergrondtaak waarvan de worker verloren ging, wordt niet vanzelf opnieuw uitgevoerd. De taak wacht hier tot een persoon iets doet. Deze pagina toont ze alleen.",
+    "Een achtergrondtaak waarvan de worker verloren ging, wordt niet vanzelf opnieuw uitgevoerd. De taak wacht hier tot een persoon iets doet. Selecteer een taak om die opnieuw uit te voeren of te verwijderen.",
   "jobs.none": "Er wacht geen taak.",
   "jobs.notRead":
     "Deze database heeft geen takenwachtrij, dus er is niets te tonen.",
@@ -304,7 +304,15 @@ export default {
   "jobs.waitingSince": "Wacht sinds",
   "jobs.truncated": "Er wachten meer taken dan er worden getoond.",
   "jobs.howTo":
-    "Om een campagne te verzenden waarvan de taak hier wacht, voert u de campagne opnieuw uit vanaf de campagnepagina. De wachtende taak blijft in de lijst staan tot een beheerder die verwijdert.",
+    "Als u de taak van een campagne opnieuw uitvoert, gaat de campagne verder. Is de campagne al opnieuw uitgevoerd vanaf de campagnepagina, verwijder dan de taak.",
+  "jobs.release": "Opnieuw uitvoeren",
+  "jobs.clear": "Verwijderen",
+  "jobs.clearConfirm": "Deze taak verwijderen? De taak wordt nooit uitgevoerd.",
+  "jobs.released":
+    "De taak staat in de wachtrij om opnieuw te worden uitgevoerd.",
+  "jobs.cleared": "De taak is verwijderd.",
+  "jobs.cannotRun":
+    "Deze campagne kan niet meer worden uitgevoerd, bijvoorbeeld omdat die is voltooid of geannuleerd. Verwijder de taak.",
   "contact.eraseConfirm":
     "Deze contactpersoon wissen? Dit kan niet ongedaan worden gemaakt.",
   "lead.score": "Score",

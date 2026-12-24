@@ -1750,7 +1750,7 @@ test.describe("waiting jobs page (CRM-T384)", () => {
     await signIn(page);
   });
 
-  test("lists what waits, with why and since when, and offers no action", async ({
+  test("lists what waits, and runs the selected job again", async ({
     page,
   }) => {
     await page.route("**/api/proxy/operations/jobs/waiting", (route) =>
@@ -1763,6 +1763,8 @@ test.describe("waiting jobs page (CRM-T384)", () => {
             {
               id: "j1",
               name: "CampaignSendWorker",
+              campaign_pid: "c1",
+              campaign_name: "Autumn news",
               attempts: 2,
               reason: "abandoned by its worker",
               queued_at: "2026-12-01T08:00:00Z",
@@ -1780,11 +1782,26 @@ test.describe("waiting jobs page (CRM-T384)", () => {
     await expect(grid).toContainText("CampaignSendWorker");
     await expect(grid).toContainText("abandoned by its worker");
     await expect(page.getByTestId("jobs-truncated")).toBeVisible();
-    await expect(
-      page
-        .locator("main")
-        .getByRole("button", { name: /release|retry|cancel|clear/i }),
-    ).toHaveCount(0);
+    await expect(grid).toContainText("Autumn news");
+    let sent: { method: string; key?: string } | null = null;
+    await page.route("**/api/proxy/operations/jobs/j1/release", (route) => {
+      sent = {
+        method: route.request().method(),
+        key: route.request().headers()["idempotency-key"],
+      };
+      return route.fulfill({ json: { id: "j1", status: "queued" } });
+    });
+    await expect(page.getByTestId("job-actions")).toHaveCount(0);
+    await grid.getByText("Autumn news").click();
+    await page
+      .getByTestId("job-actions")
+      .getByRole("button", { name: "Run again" })
+      .click();
+    await expect(page.getByTestId("jobs-done")).toContainText(
+      "queued to run again",
+    );
+    expect(sent).toMatchObject({ method: "POST" });
+    expect(sent!.key).toBeTruthy();
   });
 
   test("says so when nothing waits, and when there is no queue to read", async ({

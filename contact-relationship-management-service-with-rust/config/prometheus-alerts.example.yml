@@ -33,6 +33,7 @@ groups:
           description: >-
             A campaign send whose worker was lost is not run again by itself (CRM-T384).
             GET /api/operations/jobs/waiting (admin) lists what waits and since when.
+            An administrator releases or clears it at /jobs in the web UI.
 
       - alert: CrmJobsNotRunning
         expr: jobs_oldest_ready_seconds > 600 and job_queue_counts_read == 1

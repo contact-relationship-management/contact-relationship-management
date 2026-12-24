@@ -302,7 +302,7 @@ export default {
   "breakGlass.reviewedBy": "Verificato da",
   "jobs.title": "Attività in attesa di revisione",
   "jobs.intro":
-    "Un’attività in background il cui processo è andato perso non viene rieseguita da sola. Attende qui finché una persona non interviene. Questa pagina si limita a elencarle.",
+    "Un’attività in background il cui processo è andato perso non viene rieseguita da sola. Attende qui finché una persona non interviene. Seleziona un’attività per rieseguirla o rimuoverla.",
   "jobs.none": "Nessuna attività è in attesa.",
   "jobs.notRead":
     "Questo database non ha una coda di attività, quindi non c’è nulla da elencare.",
@@ -313,7 +313,14 @@ export default {
   "jobs.waitingSince": "In attesa da",
   "jobs.truncated": "Le attività in attesa sono più di quelle elencate.",
   "jobs.howTo":
-    "Per inviare una campagna la cui attività attende qui, riesegui la campagna dalla sua pagina. L’attività in attesa resta in elenco finché un operatore non la rimuove.",
+    "Rieseguire l’attività di una campagna fa proseguire la campagna. Se la campagna è già stata rieseguita dalla sua pagina, rimuovi invece l’attività.",
+  "jobs.release": "Riesegui",
+  "jobs.clear": "Rimuovi",
+  "jobs.clearConfirm": "Rimuovere questa attività? Non verrà mai eseguita.",
+  "jobs.released": "L’attività è in coda per essere rieseguita.",
+  "jobs.cleared": "L’attività è stata rimossa.",
+  "jobs.cannotRun":
+    "Questa campagna non può più essere eseguita, per esempio perché è completata o annullata. Rimuovi invece l’attività.",
   "contact.eraseConfirm":
     "Cancellare questo contatto? L'operazione non si può annullare.",
   "lead.score": "Punteggio",

@@ -19,6 +19,7 @@ import { importColumns } from "#lib/import-columns.js";
 import { MINOR_UNITS } from "#lib/money.js";
 import type {
   UnknownOutcome,
+  WaitingJob,
   Account,
   Activity,
   Article,
@@ -176,6 +177,8 @@ interface State {
   stages: Stage[];
   deals: Deal[];
   campaigns: Campaign[];
+  /** The jobs waiting for a person (CRM-T384). */
+  jobs: WaitingJob[];
   tickets: Ticket[];
   /** Each ticket's handovers, oldest first (CRM-T317). */
   ticketMovements: Record<string, TicketMovement[]>;
@@ -976,6 +979,18 @@ function build(): State {
     stages,
     deals,
     campaigns,
+    jobs: [
+      {
+        id: "job-1",
+        name: "CampaignSendWorker",
+        campaign_pid: "camp-2",
+        campaign_name: "Customer webinar series",
+        attempts: 1,
+        reason: "abandoned by its worker",
+        queued_at: `${day(-1)}T08:00:00Z`,
+        waiting_since: `${day(-1)}T08:05:00Z`,
+      },
+    ],
     tickets,
     articles,
     plans: [
@@ -2391,6 +2406,23 @@ function campaignFunnel(pid: string, query: URLSearchParams): DemoReply {
   });
 }
 
+/** The waiting jobs (CRM-T384): one fictitious job, which can be run again or cleared once. */
+function waitingJobs(method: string, path: string[]): DemoReply | null {
+  if (method === "GET" && path.length === 3 && path[2] === "waiting") {
+    return ok({ read: true, jobs: state.jobs, truncated: false, note: "" });
+  }
+  const act = path[3];
+  if (method !== "POST" || path.length !== 4) return null;
+  if (act !== "release" && act !== "clear") return null;
+  const job = state.jobs.find((j) => j.id === path[2]);
+  if (!job) return problem(404, "There is no such job.");
+  state.jobs = state.jobs.filter((j) => j !== job);
+  return ok({
+    id: job.id,
+    status: act === "release" ? "queued" : "cancelled",
+  });
+}
+
 function breakGlass(
   method: string,
   path: string[],
@@ -3172,23 +3204,9 @@ export function demoHandle(
     const reply = breakGlass(method, seg, body);
     if (reply) return reply;
   }
-  if (head === "operations" && get && id === "jobs" && tail === "waiting") {
-    // One fictitious job, so the tour shows what a waiting job looks like (CRM-T384).
-    return ok({
-      read: true,
-      jobs: [
-        {
-          id: "job-1",
-          name: "CampaignSendWorker",
-          attempts: 1,
-          reason: "abandoned by its worker",
-          queued_at: `${day(-1)}T08:00:00Z`,
-          waiting_since: `${day(-1)}T08:05:00Z`,
-        },
-      ],
-      truncated: false,
-      note: "",
-    });
+  if (head === "operations" && id === "jobs") {
+    const reply = waitingJobs(method, seg);
+    if (reply) return reply;
   }
   return problem(
     404,

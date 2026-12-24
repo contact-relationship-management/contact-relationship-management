@@ -288,7 +288,7 @@ export default {
   "breakGlass.reviewedBy": "Granskad av",
   "jobs.title": "Jobb som väntar på granskning",
   "jobs.intro":
-    "Ett bakgrundsjobb vars worker gick förlorad körs inte igen av sig självt. Det väntar här tills en person agerar. Den här sidan listar dem bara.",
+    "Ett bakgrundsjobb vars worker gick förlorad körs inte igen av sig självt. Det väntar här tills en person agerar. Välj ett jobb för att köra det igen eller ta bort det.",
   "jobs.none": "Inga jobb väntar.",
   "jobs.notRead":
     "Den här databasen har ingen jobbkö, så det finns inget att lista.",
@@ -299,7 +299,14 @@ export default {
   "jobs.waitingSince": "Har väntat sedan",
   "jobs.truncated": "Fler jobb väntar än som visas.",
   "jobs.howTo":
-    "Om du vill skicka en kampanj vars jobb väntar här kör du kampanjen igen från dess sida. Det väntande jobbet står kvar i listan tills en operatör tar bort det.",
+    "När en kampanjs jobb körs igen fortsätter kampanjen. Om kampanjen redan har körts igen från dess sida tar du bort jobbet i stället.",
+  "jobs.release": "Kör igen",
+  "jobs.clear": "Ta bort",
+  "jobs.clearConfirm": "Ta bort jobbet? Det kommer aldrig att köras.",
+  "jobs.released": "Jobbet står i kö för att köras igen.",
+  "jobs.cleared": "Jobbet är borttaget.",
+  "jobs.cannotRun":
+    "Den här kampanjen kan inte längre köras, till exempel för att den är slutförd eller avbruten. Ta bort jobbet i stället.",
   "contact.eraseConfirm": "Radera den här kontakten? Det går inte att ångra.",
   "lead.score": "Poäng",
   "lead.breakdown": "Poängfördelning",

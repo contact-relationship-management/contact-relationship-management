@@ -92,7 +92,7 @@ Yes. Opening a contact, lead, ticket or account writes an entry to the audit tra
 
 ### A campaign stopped part-way and did not resume. Where do I look?
 
-An administrator can open **Waiting jobs** in the web UI. A send whose background worker was lost is set aside for a person and is listed there with the reason and the time. Run the campaign again from its page to send to the contacts not yet reached. A contact whose delivery was in progress when the worker was lost may receive the message twice. [Operations runbook](../../spec/compliance/operations-runbook.md#5-logging-and-monitoring)
+An administrator can open **Waiting jobs** in the web UI. A send whose background worker was lost is set aside for a person and is listed there with the campaign, the reason and the time. Select it and choose **Run again** to send to the contacts not yet reached, or **Clear** if the campaign has already been run again. A contact whose delivery was in progress when the worker was lost receives the message a second time only if the campaign is set to send again. [Operations runbook](../../spec/compliance/operations-runbook.md#5-logging-and-monitoring)
 
 ## Language and mobile use
 

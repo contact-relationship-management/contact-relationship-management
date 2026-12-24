@@ -299,7 +299,7 @@ export default {
   "breakGlass.reviewedBy": "Revisado por",
   "jobs.title": "Trabajos en espera de revisión",
   "jobs.intro":
-    "Un trabajo en segundo plano cuyo proceso se perdió no vuelve a ejecutarse por sí solo. Espera aquí hasta que una persona actúe. Esta página solo los enumera.",
+    "Un trabajo en segundo plano cuyo proceso se perdió no vuelve a ejecutarse por sí solo. Espera aquí hasta que una persona actúe. Seleccione un trabajo para volver a ejecutarlo o retirarlo.",
   "jobs.none": "No hay ningún trabajo en espera.",
   "jobs.notRead":
     "Esta base de datos no tiene cola de trabajos, así que no hay nada que enumerar.",
@@ -310,7 +310,14 @@ export default {
   "jobs.waitingSince": "En espera desde",
   "jobs.truncated": "Hay más trabajos en espera de los que se muestran.",
   "jobs.howTo":
-    "Para enviar una campaña cuyo trabajo espera aquí, vuelva a ejecutar la campaña desde su página. El trabajo en espera sigue en la lista hasta que un operador lo retire.",
+    "Al volver a ejecutar el trabajo de una campaña, la campaña continúa. Si la campaña ya se ha vuelto a ejecutar desde su página, retire el trabajo.",
+  "jobs.release": "Volver a ejecutar",
+  "jobs.clear": "Retirar",
+  "jobs.clearConfirm": "¿Retirar este trabajo? No se ejecutará nunca.",
+  "jobs.released": "El trabajo está en cola para volver a ejecutarse.",
+  "jobs.cleared": "El trabajo se ha retirado.",
+  "jobs.cannotRun":
+    "Esta campaña ya no se puede ejecutar, por ejemplo porque está completada o se canceló. Retire el trabajo.",
   "contact.eraseConfirm": "¿Borrar este contacto? Esto no se puede deshacer.",
   "lead.score": "Puntuación",
   "lead.breakdown": "Desglose de puntuación",

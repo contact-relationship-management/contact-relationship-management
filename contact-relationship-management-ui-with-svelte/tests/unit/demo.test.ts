@@ -281,20 +281,40 @@ describe("the sample data hangs together", () => {
     ).toBe(404);
   });
 
-  it("lists one fictitious job waiting for review, and takes no change to it", () => {
+  it("lists one fictitious job waiting for review, which is run again or cleared once", () => {
     const waiting = get("operations/jobs/waiting");
     expect(waiting.status).toBe(200);
     const body = waiting.body as {
       read: boolean;
       truncated: boolean;
-      jobs: { name: string; reason: string; args?: unknown }[];
+      jobs: {
+        id: string;
+        name: string;
+        campaign_name: string;
+        args?: unknown;
+      }[];
     };
     expect(body.read).toBe(true);
     expect(body.truncated).toBe(false);
     expect(body.jobs).toHaveLength(1);
     expect(body.jobs[0]!.name).toBe("CampaignSendWorker");
+    expect(body.jobs[0]!.campaign_name).toBe("Customer webinar series");
     expect(body.jobs[0]!.args).toBeUndefined();
     expect(post("operations/jobs/waiting").status).toBe(404);
+    expect(post("operations/jobs/job-1/other").status).toBe(404);
+    expect(post("operations/jobs/job-1/release").body).toEqual({
+      id: "job-1",
+      status: "queued",
+    });
+    expect(
+      (get("operations/jobs/waiting").body as { jobs: unknown[] }).jobs,
+    ).toEqual([]);
+    expect(post("operations/jobs/job-1/clear").status).toBe(404);
+    resetDemo();
+    expect(post("operations/jobs/job-1/clear").body).toEqual({
+      id: "job-1",
+      status: "cancelled",
+    });
   });
 
   it("break-glass needs a real reason, and a grantee cannot review their own", () => {

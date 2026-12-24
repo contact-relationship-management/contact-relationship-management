@@ -299,7 +299,7 @@ export default {
   "breakGlass.reviewedBy": "Revisado por",
   "jobs.title": "Tarefas à espera de revisão",
   "jobs.intro":
-    "Uma tarefa em segundo plano cujo processo se perdeu não volta a ser executada por si só. Fica aqui à espera até que uma pessoa atue. Esta página apenas as lista.",
+    "Uma tarefa em segundo plano cujo processo se perdeu não volta a ser executada por si só. Fica aqui à espera até que uma pessoa atue. Selecione uma tarefa para a executar novamente ou a remover.",
   "jobs.none": "Nenhuma tarefa está em espera.",
   "jobs.notRead":
     "Esta base de dados não tem fila de tarefas, por isso não há nada a listar.",
@@ -310,7 +310,14 @@ export default {
   "jobs.waitingSince": "Em espera desde",
   "jobs.truncated": "Há mais tarefas em espera do que as listadas.",
   "jobs.howTo":
-    "Para enviar uma campanha cuja tarefa espera aqui, execute novamente a campanha a partir da sua página. A tarefa em espera continua listada até que um operador a remova.",
+    "Executar novamente a tarefa de uma campanha dá continuidade à campanha. Se a campanha já foi executada novamente a partir da sua página, remova antes a tarefa.",
+  "jobs.release": "Executar novamente",
+  "jobs.clear": "Remover",
+  "jobs.clearConfirm": "Remover esta tarefa? Nunca será executada.",
+  "jobs.released": "A tarefa está na fila para ser executada novamente.",
+  "jobs.cleared": "A tarefa foi removida.",
+  "jobs.cannotRun":
+    "Esta campanha já não pode ser executada, por exemplo porque está concluída ou foi cancelada. Remova antes a tarefa.",
   "contact.eraseConfirm": "Apagar este contato? Isso não pode ser desfeito.",
   "lead.score": "Pontuação",
   "lead.breakdown": "Detalhamento da pontuação",

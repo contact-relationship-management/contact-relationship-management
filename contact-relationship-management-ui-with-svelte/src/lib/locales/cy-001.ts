@@ -327,7 +327,7 @@ export default {
   "breakGlass.reviewedBy": "Adolygwyd gan",
   "jobs.title": "Tasgau sy'n aros am adolygiad",
   "jobs.intro":
-    "Nid yw tasg gefndir a gollodd ei gweithiwr yn cael ei rhedeg eto ar ei phen ei hun. Mae'n aros yma nes bod person yn gweithredu. Dim ond eu rhestru y mae'r dudalen hon.",
+    "Nid yw tasg gefndir a gollodd ei gweithiwr yn cael ei rhedeg eto ar ei phen ei hun. Mae'n aros yma nes bod person yn gweithredu. Dewiswch dasg i'w rhedeg eto neu i'w chlirio.",
   "jobs.none": "Nid oes tasg yn aros.",
   "jobs.notRead":
     "Nid oes ciw tasgau yn y gronfa ddata hon, felly nid oes dim i'w restru.",
@@ -338,7 +338,14 @@ export default {
   "jobs.waitingSince": "Yn aros ers",
   "jobs.truncated": "Mae mwy o dasgau'n aros nag a restrir.",
   "jobs.howTo":
-    "I anfon ymgyrch y mae ei thasg yn aros yma, rhedwch yr ymgyrch eto o'i thudalen. Mae'r dasg sy'n aros yn dal ar y rhestr nes bod gweithredwr yn ei chlirio.",
+    "Mae rhedeg tasg ymgyrch eto yn parhau â'r ymgyrch. Os yw'r ymgyrch eisoes wedi'i rhedeg eto o'i thudalen, cliriwch y dasg yn lle hynny.",
+  "jobs.release": "Rhedeg eto",
+  "jobs.clear": "Clirio",
+  "jobs.clearConfirm": "Clirio'r dasg hon? Ni fydd byth yn rhedeg.",
+  "jobs.released": "Mae'r dasg yn y ciw i redeg eto.",
+  "jobs.cleared": "Mae'r dasg wedi'i chlirio.",
+  "jobs.cannotRun":
+    "Ni ellir rhedeg yr ymgyrch hon mwyach, er enghraifft am ei bod wedi'i chwblhau neu ei chanslo. Cliriwch y dasg yn lle hynny.",
   "contact.eraseConfirm": "Dileu'r cyswllt hwn? Ni ellir dadwneud hyn.",
   "lead.score": "Sgôr",
   "lead.breakdown": "Dadansoddiad sgôr",
