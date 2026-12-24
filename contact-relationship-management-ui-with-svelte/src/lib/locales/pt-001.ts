@@ -822,7 +822,7 @@ export default {
   "bcal.zone": "Fuso horário",
   "bcal.hours": "Horas de trabalho",
   "bcal.hoursHint":
-    "Para cada dia, as horas trabalhadas, como 09:00-12:00, 13:00-17:00. Deixe em branco um dia sem trabalho.",
+    "Para cada dia, as horas trabalhadas, como 09:00-12:00, 13:00-17:00. Deixe em branco um dia sem trabalho. A meia-noite no fim de um dia é 24:00.",
   "bcal.hoursBad":
     "Escreva até quatro períodos como 09:00-17:00, cada um com o início antes do fim e sem sobreposição.",
   "bcal.noHours": "Pelo menos um dia precisa de horas de trabalho.",

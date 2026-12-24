@@ -14,6 +14,7 @@ subproject keeps a detailed changelog:
 ### Added
 
 - A page for business calendars in the web UI, `/business-calendars`, and the choice of one for an SLA policy (CRM-T441).
+- Working hours in a business calendar can end at midnight, written `24:00` (CRM-T442).
 
 ## [0.6.3] — 2026-12-24
 

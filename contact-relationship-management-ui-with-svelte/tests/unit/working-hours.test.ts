@@ -15,6 +15,9 @@ describe("a day's hours", () => {
     ]);
     expect(parseHours(formatHours(read))).toEqual(read);
     expect(parseHours("  ")).toEqual([]);
+    expect(parseHours("18:00-24:00")).toEqual([
+      { start: "18:00", end: "24:00" },
+    ]);
     // One window may start as another ends.
     expect(parseHours("09:00-12:00, 12:00-13:00")).toHaveLength(2);
   });
@@ -25,7 +28,9 @@ describe("a day's hours", () => {
     "09:00-",
     "17:00-09:00",
     "09:00-09:00",
-    "09:00-24:00",
+    "24:00-24:00",
+    "09:00-24:01",
+    "18:00-24:00, 22:00-23:00",
     "09:60-10:00",
     "09:00-12:00,",
     "09:00-12:00-13:00",

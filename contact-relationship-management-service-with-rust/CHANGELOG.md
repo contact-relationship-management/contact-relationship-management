@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A business calendar's working window may end at `24:00`, the end of its day (CRM-T442). An earlier version cannot read a calendar that has one, and counts its policies' targets round the clock.
+
 ## [0.6.3] — 2026-12-24
 
 ### Added

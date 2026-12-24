@@ -827,7 +827,7 @@ export default {
   "bcal.zone": "Fuso orario",
   "bcal.hours": "Orari di lavoro",
   "bcal.hoursHint":
-    "Per ogni giorno, le ore lavorate, come 09:00-12:00, 13:00-17:00. Lascia vuoto un giorno non lavorativo.",
+    "Per ogni giorno, le ore lavorate, come 09:00-12:00, 13:00-17:00. Lascia vuoto un giorno non lavorativo. La mezzanotte alla fine di un giorno è 24:00.",
   "bcal.hoursBad":
     "Scrivi fino a quattro intervalli come 09:00-17:00, ognuno con l'inizio prima della fine e senza sovrapposizioni.",
   "bcal.noHours": "Almeno un giorno deve avere orari di lavoro.",

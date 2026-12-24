@@ -797,7 +797,7 @@ export default {
   "bcal.zone": "Múi giờ",
   "bcal.hours": "Giờ làm việc",
   "bcal.hoursHint":
-    "Với mỗi ngày, ghi giờ làm việc, chẳng hạn 09:00-12:00, 13:00-17:00. Để trống ngày không làm việc.",
+    "Với mỗi ngày, ghi giờ làm việc, chẳng hạn 09:00-12:00, 13:00-17:00. Để trống ngày không làm việc. Nửa đêm vào cuối ngày là 24:00.",
   "bcal.hoursBad":
     "Ghi tối đa bốn khoảng như 09:00-17:00, mỗi khoảng bắt đầu trước khi kết thúc và không chồng lên nhau.",
   "bcal.noHours": "Ít nhất một ngày phải có giờ làm việc.",

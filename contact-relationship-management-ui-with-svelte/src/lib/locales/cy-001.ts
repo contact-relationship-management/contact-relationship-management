@@ -848,7 +848,7 @@ export default {
   "bcal.zone": "Cylchfa amser",
   "bcal.hours": "Oriau gwaith",
   "bcal.hoursHint":
-    "Ar gyfer pob diwrnod, yr oriau a weithir, megis 09:00-12:00, 13:00-17:00. Gadewch ddiwrnod yn wag os na weithir arno.",
+    "Ar gyfer pob diwrnod, yr oriau a weithir, megis 09:00-12:00, 13:00-17:00. Gadewch ddiwrnod yn wag os na weithir arno. Hanner nos ar ddiwedd diwrnod yw 24:00.",
   "bcal.hoursBad":
     "Ysgrifennwch hyd at bedwar cyfnod megis 09:00-17:00, pob un â'r dechrau cyn y diwedd, heb orgyffwrdd.",
   "bcal.noHours": "Rhaid i o leiaf un diwrnod gael oriau gwaith.",

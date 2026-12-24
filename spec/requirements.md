@@ -1212,7 +1212,8 @@ recipient would get before anything is sent, and be certain every message carrie
 - Deadlines are still **stored on the ticket** (CRM-R11), so breach flags, the sweep, dashboards and notifications are unchanged. They are derived when a ticket is opened and again on an audited priority change; replacing a calendar, or changing which one a policy uses, does **not** move the deadlines of tickets already open.
 - Audited as `business_calendar` (`created`, `updated`, `deleted`) and `sla_policy` `calendar_set`.
 - The web UI lists, makes, changes and removes SLA policies at `/sla-policies` (CRM-T439) and business calendars at `/business-calendars`; a policy chooses its calendar on its own page (CRM-T441). Hours are typed for each day (`09:00-12:00, 13:00-17:00`), and holidays one date on each line.
-- Not built: hours that run to midnight or past it (the last minute is `23:59`); pausing the clock while a ticket waits for the customer (CRM-R55); different calendars per account or per channel; re-deriving the deadlines of open tickets when a calendar changes; and showing the remaining time in working hours (the countdown is still to the stored deadline).
+- A window may end at `24:00`, the end of its day (CRM-T442); a shift past midnight is two windows, one on each day, so a holiday takes only its own part.
+- Not built: pausing the clock while a ticket waits for the customer (CRM-R55); different calendars per account or per channel; re-deriving the deadlines of open tickets when a calendar changes; and showing the remaining time in working hours (the countdown is still to the stored deadline).
 
 ## CRM-R46 — The screens fit a phone
 

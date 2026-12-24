@@ -822,7 +822,7 @@ export default {
   "bcal.zone": "Zeitzone",
   "bcal.hours": "Arbeitszeiten",
   "bcal.hoursHint":
-    "Für jeden Tag die Arbeitszeiten, zum Beispiel 09:00-12:00, 13:00-17:00. Einen arbeitsfreien Tag leer lassen.",
+    "Für jeden Tag die Arbeitszeiten, zum Beispiel 09:00-12:00, 13:00-17:00. Einen arbeitsfreien Tag leer lassen. Mitternacht am Ende eines Tages ist 24:00.",
   "bcal.hoursBad":
     "Bis zu vier Zeiträume wie 09:00-17:00 angeben, jeweils mit dem Beginn vor dem Ende und ohne Überschneidung.",
   "bcal.noHours": "Mindestens ein Tag braucht Arbeitszeiten.",

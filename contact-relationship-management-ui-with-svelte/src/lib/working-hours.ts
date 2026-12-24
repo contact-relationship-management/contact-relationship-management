@@ -21,7 +21,8 @@ export function parseHours(text: string): WorkingWindow[] | null {
   for (const part of text.split(/[,;،؛、，；]/)) {
     const ends = part.split(/[-–—]/);
     const start = timeOf(ends[0] ?? "");
-    const end = timeOf(ends[1] ?? "");
+    // `24:00` ends the day; the hours after it are the next day's (CRM-T442).
+    const end = ends[1]?.trim() === "24:00" ? "24:00" : timeOf(ends[1] ?? "");
     if (ends.length !== 2 || !start || !end || start >= end) return null;
     windows.push({ start, end });
   }

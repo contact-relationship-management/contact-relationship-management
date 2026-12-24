@@ -830,7 +830,7 @@ export default {
   "bcal.zone": "Fuseau horaire",
   "bcal.hours": "Heures de travail",
   "bcal.hoursHint":
-    "Pour chaque jour, les heures travaillées, par exemple 09:00-12:00, 13:00-17:00. Laissez vide un jour non travaillé.",
+    "Pour chaque jour, les heures travaillées, par exemple 09:00-12:00, 13:00-17:00. Laissez vide un jour non travaillé. Minuit à la fin d’une journée s’écrit 24:00.",
   "bcal.hoursBad":
     "Écrivez jusqu’à quatre plages comme 09:00-17:00, chacune avec le début avant la fin et sans chevauchement.",
   "bcal.noHours": "Au moins un jour doit avoir des heures de travail.",

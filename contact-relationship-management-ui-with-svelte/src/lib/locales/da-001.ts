@@ -808,7 +808,7 @@ export default {
   "bcal.zone": "Tidszone",
   "bcal.hours": "Arbejdstider",
   "bcal.hoursHint":
-    "For hver dag de timer, der arbejdes, f.eks. 09:00-12:00, 13:00-17:00. Lad en dag stå tom, hvis der ikke arbejdes.",
+    "For hver dag de timer, der arbejdes, f.eks. 09:00-12:00, 13:00-17:00. Lad en dag stå tom, hvis der ikke arbejdes. Midnat ved dagens slutning er 24:00.",
   "bcal.hoursBad":
     "Skriv op til fire tidsrum som 09:00-17:00, hvert med start før slut, uden overlap.",
   "bcal.noHours": "Mindst én dag skal have arbejdstider.",

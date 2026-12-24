@@ -801,7 +801,7 @@ export default {
   "bcal.zone": "Time zone",
   "bcal.hours": "Working hours",
   "bcal.hoursHint":
-    "For each day, the hours worked, such as 09:00-12:00, 13:00-17:00. Leave a day blank if it is not worked.",
+    "For each day, the hours worked, such as 09:00-12:00, 13:00-17:00. Leave a day blank if it is not worked. Midnight at the end of a day is 24:00.",
   "bcal.hoursBad":
     "Write up to four spans such as 09:00-17:00, each with the start before the end, that do not overlap.",
   "bcal.noHours": "At least one day needs working hours.",

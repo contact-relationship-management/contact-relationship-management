@@ -27,7 +27,7 @@ const HORIZON_DAYS: i64 = 4000;
 pub struct Hours {
     /// When work starts, `HH:MM`.
     pub start: String,
-    /// When work ends, `HH:MM`, after the start.
+    /// When work ends, `HH:MM`, after the start; `24:00` is the end of the day.
     pub end: String,
 }
 
@@ -73,12 +73,20 @@ impl Week {
     }
 }
 
+/// When a window closes: a local time, or the end of the day (`24:00`), which is the next day's
+/// midnight and later than any time (CRM-T442).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Close {
+    At(Time),
+    EndOfDay,
+}
+
 /// A calendar ready to count on.
 #[derive(Debug, Clone)]
 pub struct Calendar {
     tz: TimeZone,
     /// Monday first.
-    windows: [Vec<(Time, Time)>; 7],
+    windows: [Vec<(Time, Close)>; 7],
     holidays: BTreeSet<Date>,
 }
 
@@ -91,6 +99,14 @@ fn time_of(text: &str) -> Option<Time> {
     let (minute, rest) = digits(rest.strip_prefix(':')?.trim_start())?;
     rest.is_empty().then_some(())?;
     Time::new(hour, minute, 0, 0).ok()
+}
+
+/// A closing time: `24:00`, or a time as [`time_of`] reads it.
+fn close_of(text: &str) -> Option<Close> {
+    if text == "24:00" {
+        return Some(Close::EndOfDay);
+    }
+    time_of(text).map(Close::At)
 }
 
 /// One or two ASCII digits at the start of `text`, and what follows them.
@@ -107,7 +123,7 @@ fn digits(text: &str) -> Option<(i8, &str)> {
 
 impl Calendar {
     /// The opening windows on `date`'s weekday, none if the weekday has no slot.
-    fn windows_on(&self, date: Date) -> std::slice::Iter<'_, (Time, Time)> {
+    fn windows_on(&self, date: Date) -> std::slice::Iter<'_, (Time, Close)> {
         self.windows
             .get(weekday_index(date))
             .map_or([].iter(), |day| day.iter())
@@ -133,7 +149,7 @@ impl Calendar {
             ));
             TimeZone::UTC
         });
-        let mut windows: [Vec<(Time, Time)>; 7] = Default::default();
+        let mut windows: [Vec<(Time, Close)>; 7] = Default::default();
         for (slot, (day, hours)) in windows.iter_mut().zip(week.days()) {
             if hours.len() > MAX_WINDOWS {
                 problems.push((
@@ -143,18 +159,18 @@ impl Calendar {
                 continue;
             }
             for window in hours {
-                match (time_of(&window.start), time_of(&window.end)) {
-                    (Some(start), Some(end)) if start < end => slot.push((start, end)),
+                match (time_of(&window.start), close_of(&window.end)) {
+                    (Some(start), Some(end)) if Close::At(start) < end => slot.push((start, end)),
                     _ => problems.push((
                         format!("week.{day}"),
-                        "each window needs a start and a later end, written HH:MM".to_string(),
+                        "each window needs a start and a later end, written HH:MM (24:00 ends the day)".to_string(),
                     )),
                 }
             }
             slot.sort();
             if slot
                 .windows(2)
-                .any(|pair| matches!(pair, [a, b] if a.1 > b.0))
+                .any(|pair| matches!(pair, [a, b] if a.1 > Close::At(b.0)))
             {
                 problems.push((format!("week.{day}"), "windows overlap".to_string()));
             }
@@ -199,7 +215,7 @@ impl Calendar {
             if !self.holidays.contains(&date) {
                 for (from, to) in self.windows_on(date) {
                     let (Some(opens), Some(closes)) =
-                        (self.instant(date, *from), self.instant(date, *to))
+                        (self.instant(date, *from), self.closing(date, *to))
                     else {
                         continue;
                     };
@@ -234,7 +250,7 @@ impl Calendar {
             if !self.holidays.contains(&date) {
                 for (opens, closes) in self.windows_on(date) {
                     let (Some(opens), Some(closes)) =
-                        (self.instant(date, *opens), self.instant(date, *closes))
+                        (self.instant(date, *opens), self.closing(date, *closes))
                     else {
                         continue;
                     };
@@ -248,6 +264,14 @@ impl Calendar {
             date = next;
         }
         Some(total)
+    }
+
+    /// The instant a window on `date` closes.
+    fn closing(&self, date: Date, close: Close) -> Option<Timestamp> {
+        match close {
+            Close::At(time) => self.instant(date, time),
+            Close::EndOfDay => self.instant(date.tomorrow().ok()?, Time::midnight()),
+        }
     }
 
     /// The instant a local clock time on `date` names: the earlier of two when the clock goes back
@@ -629,5 +653,91 @@ mod tests {
         let cal = office("Europe/London", &[]);
         let start = utc("2026-03-29T00:00:00Z");
         assert_eq!(cal.add_working_seconds(start, 3600 * 100_000), None);
+    }
+
+    // CRM-T442: a window may run to the end of its day.
+    #[test]
+    fn round_the_clock_counts_every_second_whatever_the_clocks_do() {
+        let all = vec![hours("00:00", "24:00")];
+        let week = Week {
+            mon: all.clone(),
+            tue: all.clone(),
+            wed: all.clone(),
+            thu: all.clone(),
+            fri: all.clone(),
+            sat: all.clone(),
+            sun: all,
+        };
+        // Midnight is skipped (Santiago, Havana in spring), happens twice (Havana in autumn), or
+        // the hour before it does (Santiago in autumn); the last two change at another hour.
+        for (zone, start) in [
+            ("UTC", "2026-07-06T10:00:00Z"),
+            ("America/Santiago", "2027-09-04T10:00:00Z"),
+            ("America/Santiago", "2027-04-03T10:00:00Z"),
+            ("America/Havana", "2026-03-07T10:00:00Z"),
+            ("America/Havana", "2026-10-31T10:00:00Z"),
+            ("Europe/London", "2026-03-28T10:00:00Z"),
+            ("Australia/Lord_Howe", "2026-04-04T10:00:00Z"),
+        ] {
+            let c = Calendar::build(zone, &week, &[]).unwrap();
+            let start = utc(start);
+            for seconds in [1, 12 * 3600, 14 * 3600, 24 * 3600, 72 * 3600 + 17] {
+                let end = start + SignedDuration::from_secs(seconds);
+                assert_eq!(c.add_working_seconds(start, seconds), Some(end), "{zone}");
+                assert_eq!(
+                    c.working_seconds_between(start, end),
+                    Some(seconds),
+                    "{zone}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_evening_shift_runs_to_midnight_and_on_into_the_next_day() {
+        let week = Week {
+            fri: vec![hours("18:00", "24:00")],
+            sat: vec![hours("00:00", "02:00")],
+            ..Week::default()
+        };
+        let c = Calendar::build("UTC", &week, &[]).unwrap();
+        // Friday 10 July 2026, 23:00: an hour before midnight, and half an hour after.
+        assert_eq!(
+            c.add_working_minutes(utc("2026-07-10T23:00:00Z"), 60),
+            Some(utc("2026-07-11T00:00:00Z"))
+        );
+        assert_eq!(
+            c.add_working_minutes(utc("2026-07-10T23:00:00Z"), 90),
+            Some(utc("2026-07-11T00:30:00Z"))
+        );
+        // A holiday on the Saturday takes only the part after midnight.
+        let c = Calendar::build("UTC", &week, &["2026-07-11".parse().unwrap()]).unwrap();
+        assert_eq!(
+            c.working_seconds_between(utc("2026-07-10T23:00:00Z"), utc("2026-07-12T00:00:00Z")),
+            Some(3600)
+        );
+    }
+
+    #[test]
+    fn only_an_end_is_midnight_and_nothing_follows_it() {
+        let monday = |windows| {
+            let week = Week {
+                mon: windows,
+                ..Week::default()
+            };
+            Calendar::build("UTC", &week, &[])
+        };
+        assert!(monday(vec![hours("23:59", "24:00")]).is_ok());
+        assert!(monday(vec![hours("24:00", "24:00")]).is_err());
+        assert!(monday(vec![hours("09:00", "24:01")]).is_err());
+        assert!(monday(vec![hours("09:00", "00:00")]).is_err());
+        for order in [
+            vec![hours("18:00", "24:00"), hours("22:00", "23:00")],
+            vec![hours("22:00", "23:00"), hours("18:00", "24:00")],
+            vec![hours("18:00", "24:00"), hours("18:00", "19:00")],
+        ] {
+            let found = monday(order).unwrap_err();
+            assert!(found.iter().any(|(_, text)| text.contains("overlap")));
+        }
     }
 }

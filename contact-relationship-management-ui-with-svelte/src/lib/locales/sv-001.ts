@@ -809,7 +809,7 @@ export default {
   "bcal.zone": "Tidszon",
   "bcal.hours": "Arbetstider",
   "bcal.hoursHint":
-    "För varje dag de timmar som arbetas, till exempel 09:00-12:00, 13:00-17:00. Lämna en dag tom om den är arbetsfri.",
+    "För varje dag de timmar som arbetas, till exempel 09:00-12:00, 13:00-17:00. Lämna en dag tom om den är arbetsfri. Midnatt i slutet av en dag är 24:00.",
   "bcal.hoursBad":
     "Skriv upp till fyra tidsperioder som 09:00-17:00, var och en med start före slut och utan överlapp.",
   "bcal.noHours": "Minst en dag behöver arbetstider.",

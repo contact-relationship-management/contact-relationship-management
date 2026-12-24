@@ -809,7 +809,7 @@ export default {
   "bcal.zone": "Ukanda wa saa",
   "bcal.hours": "Saa za kazi",
   "bcal.hoursHint":
-    "Kwa kila siku, saa za kazi, kama vile 09:00-12:00, 13:00-17:00. Acha siku wazi ikiwa si ya kazi.",
+    "Kwa kila siku, saa za kazi, kama vile 09:00-12:00, 13:00-17:00. Acha siku wazi ikiwa si ya kazi. Usiku wa manane mwishoni mwa siku ni 24:00.",
   "bcal.hoursBad":
     "Andika hadi vipindi vinne kama 09:00-17:00, kila kimoja kikianza kabla ya kuisha na bila kuingiliana.",
   "bcal.noHours": "Angalau siku moja inahitaji saa za kazi.",

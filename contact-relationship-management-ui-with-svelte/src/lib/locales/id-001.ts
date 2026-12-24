@@ -810,7 +810,7 @@ export default {
   "bcal.zone": "Zona waktu",
   "bcal.hours": "Jam kerja",
   "bcal.hoursHint":
-    "Untuk setiap hari, jam kerjanya, misalnya 09:00-12:00, 13:00-17:00. Kosongkan hari yang bukan hari kerja.",
+    "Untuk setiap hari, jam kerjanya, misalnya 09:00-12:00, 13:00-17:00. Kosongkan hari yang bukan hari kerja. Tengah malam di akhir hari adalah 24:00.",
   "bcal.hoursBad":
     "Tulis paling banyak empat rentang seperti 09:00-17:00, masing-masing dengan awal sebelum akhir dan tidak tumpang tindih.",
   "bcal.noHours": "Setidaknya satu hari harus punya jam kerja.",

@@ -23994,7 +23994,7 @@ export interface components {
         };
         /** @description One working window: local start and end, written `HH:MM`. */
         WorkingWindow: {
-            /** @description When work ends, `HH:MM`, after the start. */
+            /** @description When work ends, `HH:MM`, after the start; `24:00` is the end of the day. */
             end: string;
             /** @description When work starts, `HH:MM`. */
             start: string;

@@ -4868,6 +4868,12 @@ finding was checked again before it was changed.
       chooses one for a policy. A mistake in the hours or the holidays is named before anything is sent. Both pages were run in
       a browser against the built service on a scratch database, with sign-in off: made, refused (a name taken, an unknown time
       zone), changed, chosen, refused while in use (`409`), and removed.
-      - **Not done:** the service says `422` for a name taken and for an unknown time zone, so the page names both. Hours cannot
-      run to midnight or past it. 15 strings in 21 locales, machine-written and not reviewed. The mobile apps do not show
+      - **Not done:** the service says `422` for a name taken and for an unknown time zone, so the page names both. Hours could
+      not run to midnight (CRM-T442). 15 strings in 21 locales, machine-written and not reviewed. The mobile apps do not show
       calendars.
+- [x] CRM-T442 **A working window can end at midnight.** The latest end was `23:59`, so cover until midnight, or round the
+      clock on some days, lost a minute a day, and a deadline could fall a minute late for each. (CRM-R45; S)
+      - **Done 2026-12-24:** `24:00` is taken as an end, and is the next day's midnight. Domain tests count round-the-clock
+      cover through clock changes at midnight in Santiago and Havana, where it must equal the time that passed.
+      - **Not done:** calendars already stored with `23:59` are left as they are. A service older than this one cannot read a
+      calendar that has `24:00`: it counts that policy's targets round the clock.

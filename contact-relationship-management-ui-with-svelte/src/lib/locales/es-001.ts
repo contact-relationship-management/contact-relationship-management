@@ -823,7 +823,7 @@ export default {
   "bcal.zone": "Zona horaria",
   "bcal.hours": "Horas de trabajo",
   "bcal.hoursHint":
-    "Para cada día, las horas trabajadas, como 09:00-12:00, 13:00-17:00. Deje en blanco los días en que no se trabaja.",
+    "Para cada día, las horas trabajadas, como 09:00-12:00, 13:00-17:00. Deje en blanco los días en que no se trabaja. La medianoche al final de un día es 24:00.",
   "bcal.hoursBad":
     "Escriba hasta cuatro tramos como 09:00-17:00, cada uno con el inicio antes del fin y sin solaparse.",
   "bcal.noHours": "Al menos un día necesita horas de trabajo.",

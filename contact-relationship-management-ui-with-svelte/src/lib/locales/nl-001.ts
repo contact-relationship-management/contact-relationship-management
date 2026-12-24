@@ -818,7 +818,7 @@ export default {
   "bcal.zone": "Tijdzone",
   "bcal.hours": "Werktijden",
   "bcal.hoursHint":
-    "Voor elke dag de gewerkte uren, zoals 09:00-12:00, 13:00-17:00. Laat een dag leeg als er niet wordt gewerkt.",
+    "Voor elke dag de gewerkte uren, zoals 09:00-12:00, 13:00-17:00. Laat een dag leeg als er niet wordt gewerkt. Middernacht aan het eind van een dag is 24:00.",
   "bcal.hoursBad":
     "Schrijf maximaal vier perioden zoals 09:00-17:00, elk met het begin voor het einde en zonder overlap.",
   "bcal.noHours": "Minstens één dag heeft werktijden nodig.",

@@ -34,6 +34,23 @@ async fn calendars_are_made_checked_and_not_deleted_while_used() {
         assert_eq!(shown["holidays"], json!(["2026-07-13"]));
         assert_eq!(shown["in_use"], 0);
 
+        // A window may run to the end of the day, and reads back as it was written (CRM-T442).
+        let mut late = office("Late");
+        late["week"]["sat"] = json!([{ "start": "18:00", "end": "24:00" }]);
+        let late: Value = request
+            .post("/api/business-calendars")
+            .json(&late)
+            .await
+            .json();
+        let late: Value = request
+            .get(&format!(
+                "/api/business-calendars/{}",
+                late["pid"].as_str().unwrap()
+            ))
+            .await
+            .json();
+        assert_eq!(late["week"]["sat"][0]["end"], "24:00", "{late}");
+
         // Refused: a repeated name, an unknown zone, a bad window, no working time, overlap.
         let mut bad_zone = office("Zone");
         bad_zone["timezone"] = json!("Mars/Olympus");
