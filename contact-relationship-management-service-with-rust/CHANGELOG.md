@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-24
+
 ### Added
 
 - `PUT /api/sla-policies/{pid}` changes a policy's targets, wait limit and automatic closing, and `DELETE` removes it. Since 0.6.0 refused a second policy for a priority, a wrong one could not be corrected (CRM-T438).

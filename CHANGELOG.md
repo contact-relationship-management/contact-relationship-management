@@ -11,6 +11,13 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-24
+
+### Added
+
+- An administrator can run a waiting job again or clear it, from **Waiting jobs** or the API, and the list names the campaign (CRM-T384). Campaign sends that failed are listed too (CRM-T437).
+- An SLA policy can be changed or removed through the API (CRM-T438).
+
 ## [0.6.2] — 2026-12-23
 
 ### Fixed
