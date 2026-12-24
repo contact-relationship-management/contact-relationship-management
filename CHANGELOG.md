@@ -11,6 +11,8 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.6.4] — 2026-12-24
+
 ### Added
 
 - A page for business calendars in the web UI, `/business-calendars`, and the choice of one for an SLA policy (CRM-T441).

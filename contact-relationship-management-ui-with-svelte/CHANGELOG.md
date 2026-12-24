@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] — 2026-12-24
+
 ### Added
 
-- A page for business calendars, `/business-calendars`: working hours, a time zone and holidays. An SLA policy chooses one on `/sla-policies` (CRM-T441).
+- A page for business calendars, `/business-calendars`: working hours, a time zone and holidays. An SLA policy chooses one on `/sla-policies` (CRM-T441). Hours can end at midnight, written `24:00` (CRM-T442).
 
 ## [0.6.3] — 2026-12-24
 
