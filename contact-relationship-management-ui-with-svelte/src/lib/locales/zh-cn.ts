@@ -753,6 +753,24 @@ export default {
   "sla.removeConfirm": "移除此策略？以后创建的工单将没有期限。",
   "sla.order": "首次响应的期限不能晚于解决期限。",
   "sla.allSet": "每个优先级都已有策略。",
+  "nav.businessCalendars": "工作日历",
+  "bcal.hint":
+    "工作时间、时区和节假日。SLA 策略可以按它计算时间。更改适用于此后创建的工单。",
+  "bcal.none": "还没有工作日历。",
+  "bcal.zone": "时区",
+  "bcal.hours": "工作时间",
+  "bcal.hoursHint":
+    "填写每天的工作时间，例如 09:00-12:00, 13:00-17:00。不工作的日子请留空。",
+  "bcal.hoursBad":
+    "最多填写四个时段，例如 09:00-17:00，每个时段的开始须早于结束，且互不重叠。",
+  "bcal.noHours": "至少要有一天设置工作时间。",
+  "bcal.holidays": "节假日（每行一个日期，例如 2026-12-25）",
+  "bcal.holidayBad": "请按年、月、日填写每个节假日，例如 2026-12-25。",
+  "bcal.holidayCount": "节假日",
+  "bcal.add": "添加日历",
+  "bcal.removeConfirm": "移除此日历？",
+  "bcal.inUse": "有 SLA 策略正在使用此日历。请先为该策略选择其他日历。",
+  "bcal.refused": "日历未被接受。名称可能已被使用，或时区不存在。",
   "nav.quotas": "配额",
   "quota.title": "配额与佣金",
   "quota.hint":

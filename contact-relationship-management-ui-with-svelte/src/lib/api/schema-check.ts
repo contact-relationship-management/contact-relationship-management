@@ -75,6 +75,7 @@ export type Checks = [
   Serves<ui.WorkflowStep, Sent["WorkflowStep"]>,
   Serves<ui.WorkflowRun, Sent["WorkflowRun"]>,
   Serves<ui.WorkflowDryRun, Sent["WorkflowDryRun"]>,
+  Serves<ui.BusinessCalendar, Sent["BusinessCalendar"]>,
   Serves<
     Omit<ui.SlaPolicy, "wait_limit_action">,
     Omit<Sent["SlaPolicy"], "wait_limit_action">

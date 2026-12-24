@@ -801,6 +801,27 @@ export default {
     "Fjern denne politik? Sager, der åbnes senere, får ingen frist.",
   "sla.order": "Første svar kan ikke have frist efter løsningen.",
   "sla.allSet": "Alle prioriteter har en politik.",
+  "nav.businessCalendars": "Arbejdskalendere",
+  "bcal.hint":
+    "Arbejdstider, en tidszone og helligdage. En SLA-politik kan tælle sine tider efter en. En ændring gælder for sager, der åbnes derefter.",
+  "bcal.none": "Ingen arbejdskalender endnu.",
+  "bcal.zone": "Tidszone",
+  "bcal.hours": "Arbejdstider",
+  "bcal.hoursHint":
+    "For hver dag de timer, der arbejdes, f.eks. 09:00-12:00, 13:00-17:00. Lad en dag stå tom, hvis der ikke arbejdes.",
+  "bcal.hoursBad":
+    "Skriv op til fire tidsrum som 09:00-17:00, hvert med start før slut, uden overlap.",
+  "bcal.noHours": "Mindst én dag skal have arbejdstider.",
+  "bcal.holidays": "Helligdage (én dato på hver linje, f.eks. 2026-12-25)",
+  "bcal.holidayBad":
+    "Skriv hver helligdag som år, måned og dag, f.eks. 2026-12-25.",
+  "bcal.holidayCount": "Helligdage",
+  "bcal.add": "Tilføj kalender",
+  "bcal.removeConfirm": "Fjern denne kalender?",
+  "bcal.inUse":
+    "En SLA-politik bruger denne kalender. Vælg først en anden til politikken.",
+  "bcal.refused":
+    "Kalenderen blev ikke accepteret. Navnet er måske optaget, eller tidszonen findes måske ikke.",
   "nav.quotas": "Kvoter",
   "quota.title": "Kvoter og provision",
   "quota.hint":

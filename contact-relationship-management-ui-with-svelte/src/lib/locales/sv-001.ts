@@ -802,6 +802,27 @@ export default {
     "Ta bort den här policyn? Ärenden som öppnas senare får ingen tidsgräns.",
   "sla.order": "Första svaret kan inte ha tidsgräns efter lösningen.",
   "sla.allSet": "Alla prioriteter har en policy.",
+  "nav.businessCalendars": "Arbetskalendrar",
+  "bcal.hint":
+    "Arbetstider, en tidszon och helgdagar. En SLA-policy kan räkna sina tider efter en. En ändring gäller ärenden som öppnas därefter.",
+  "bcal.none": "Ingen arbetskalender ännu.",
+  "bcal.zone": "Tidszon",
+  "bcal.hours": "Arbetstider",
+  "bcal.hoursHint":
+    "För varje dag de timmar som arbetas, till exempel 09:00-12:00, 13:00-17:00. Lämna en dag tom om den är arbetsfri.",
+  "bcal.hoursBad":
+    "Skriv upp till fyra tidsperioder som 09:00-17:00, var och en med start före slut och utan överlapp.",
+  "bcal.noHours": "Minst en dag behöver arbetstider.",
+  "bcal.holidays": "Helgdagar (ett datum per rad, till exempel 2026-12-25)",
+  "bcal.holidayBad":
+    "Skriv varje helgdag som år, månad och dag, till exempel 2026-12-25.",
+  "bcal.holidayCount": "Helgdagar",
+  "bcal.add": "Lägg till kalender",
+  "bcal.removeConfirm": "Ta bort den här kalendern?",
+  "bcal.inUse":
+    "En SLA-policy använder den här kalendern. Välj först en annan för policyn.",
+  "bcal.refused":
+    "Kalendern godtogs inte. Namnet kan vara upptaget eller så finns inte tidszonen.",
   "nav.quotas": "Kvoter",
   "quota.title": "Kvoter och provision",
   "quota.hint":

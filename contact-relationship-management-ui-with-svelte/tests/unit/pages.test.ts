@@ -19,6 +19,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 import { createRawSnippet } from "svelte";
 import Tags from "#lib/components/Tags.svelte";
 import { inboxChanges } from "#lib/inbox.svelte.js";
+import BusinessCalendars from "../../src/routes/business-calendars/+page.svelte";
 import Campaigns from "../../src/routes/campaigns/+page.svelte";
 import Contact from "../../src/routes/contacts/[pid]/+page.svelte";
 import Contacts from "../../src/routes/contacts/+page.svelte";
@@ -715,6 +716,7 @@ describe("SLA policies (CRM-T439)", () => {
           wait_limit_action: "flag",
           escalate_to: null,
           auto_close_days: null,
+          calendar_pid: null,
         },
       ]),
     );
@@ -738,5 +740,144 @@ describe("SLA policies (CRM-T439)", () => {
     await save();
     await screen.findByTestId("sla-error");
     expect(screen.getByTestId<HTMLInputElement>("sla-first").value).toBe("45");
+  });
+});
+
+describe("business calendars (CRM-T441)", () => {
+  const day = [{ start: "09:00", end: "17:00" }];
+  const calendar = {
+    pid: "b1",
+    name: "Desk",
+    timezone: "Europe/London",
+    week: {
+      mon: day,
+      tue: day,
+      wed: [],
+      thu: [],
+      fri: [],
+      sat: [],
+      sun: [],
+    },
+    holidays: ["2026-12-25"],
+    in_use: 1,
+  };
+  const type = (id: string, value: string) =>
+    fireEvent.input(screen.getByTestId(id), { target: { value } });
+  const save = () => fireEvent.submit(screen.getByTestId("cal-form"));
+  const refusal = async () =>
+    (await screen.findByTestId("cal-error")).textContent;
+
+  it("replaces a calendar whole, with what was not touched", async () => {
+    stubApi({
+      "GET /business-calendars": () => ({ json: [calendar] }),
+      "PUT /business-calendars/b1": () => ({ json: { pid: "b1" } }),
+    });
+    render(BusinessCalendars);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Change" }),
+    );
+    await type("cal-tue", "");
+    await type("cal-sat", "10:00-12:00");
+    await type("cal-holidays", "2027-01-01\n2026-12-25");
+    await save();
+    await waitFor(() =>
+      expect(sent("PUT", "/business-calendars/b1").map((c) => c.body)).toEqual([
+        {
+          name: "Desk",
+          timezone: "Europe/London",
+          week: {
+            ...calendar.week,
+            tue: [],
+            sat: [{ start: "10:00", end: "12:00" }],
+          },
+          holidays: ["2026-12-25", "2027-01-01"],
+        },
+      ]),
+    );
+  });
+
+  it("says what is wrong before it sends anything", async () => {
+    stubApi({});
+    render(BusinessCalendars);
+    await screen.findByTestId("cal-none");
+    await type("cal-name", "Desk");
+    await type("cal-zone", "UTC");
+    await save();
+    expect(await refusal()).toContain("At least one day");
+    await type("cal-mon", "17:00-09:00");
+    await save();
+    await waitFor(async () => expect(await refusal()).toMatch(/^Monday: /));
+    await type("cal-mon", "09:00-17:00");
+    await type("cal-holidays", "25/12/2026");
+    await save();
+    await waitFor(async () => expect(await refusal()).toContain("2026-12-25"));
+    expect(sent("POST", "/business-calendars")).toEqual([]);
+  });
+
+  it("says why a calendar in use stays, and keeps a refused one on the form", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    stubApi({
+      "GET /business-calendars": () => ({ json: [calendar] }),
+      "DELETE /business-calendars/b1": () => ({ status: 409, json: {} }),
+      "PUT /business-calendars/b1": () => ({ status: 422, json: {} }),
+    });
+    render(BusinessCalendars);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Remove" }),
+    );
+    expect(await refusal()).toContain("An SLA policy uses");
+    await fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await type("cal-zone", "Mars/Olympus");
+    await save();
+    await waitFor(async () => expect(await refusal()).toContain("time zone"));
+    expect(screen.getByTestId<HTMLInputElement>("cal-zone").value).toBe(
+      "Mars/Olympus",
+    );
+  });
+
+  it("is chosen for a policy, and a failed choice is tried again alone", async () => {
+    const policy = {
+      pid: "s1",
+      priority: "high",
+      first_response_minutes: 60,
+      resolution_minutes: 240,
+      calendar_pid: null,
+      max_wait_minutes: null,
+      wait_limit_action: "flag",
+      escalate_to: null,
+      auto_close_days: null,
+    };
+    let refuse = true;
+    stubApi({
+      "GET /sla-policies": () => ({ json: [policy] }),
+      "GET /business-calendars": () => ({ json: [calendar] }),
+      "PUT /sla-policies/s1": () => ({
+        json: { ...policy, resolution_minutes: 480 },
+      }),
+      "PUT /sla-policies/s1/calendar": () =>
+        refuse ? { status: 503, json: {} } : { json: policy },
+    });
+    render(SlaPolicies);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Change" }),
+    );
+    await type("sla-resolution", "480");
+    await fireEvent.change(await screen.findByTestId("sla-clock"), {
+      target: { value: "b1" },
+    });
+    const form = screen.getByTestId("sla-form");
+    await fireEvent.submit(form);
+    await screen.findByTestId("sla-error");
+    refuse = false;
+    await fireEvent.submit(form);
+    await waitFor(() =>
+      expect(sent("PUT", "/sla-policies/s1/calendar")).toHaveLength(2),
+    );
+    expect(sent("PUT", "/sla-policies/s1").map((c) => c.body)).toEqual([
+      { resolution_minutes: 480 },
+    ]);
+    expect(sent("PUT", "/sla-policies/s1/calendar")[1]!.body).toEqual({
+      calendar_pid: "b1",
+    });
   });
 });

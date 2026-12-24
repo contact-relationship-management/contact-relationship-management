@@ -4855,10 +4855,19 @@ finding was checked again before it was changed.
 - [x] CRM-T439 **A screen for SLA policies.** They could be managed only through the API. (CRM-R11, CRM-R45; M)
       - **Done 2026-12-24:** `/sla-policies` in the web UI lists, makes, changes and removes them. A change sends only what
       was changed. 23 strings in 21 locales, machine-written and not reviewed.
-      - **Not done:** business calendars have no screen, and a policy's calendar is shown but not chosen here. The mobile apps
-      do not show policies. The page was not run against a live service.
+      - **Not done:** business calendars had no screen, and a policy's calendar was shown but not chosen here (CRM-T441). The mobile apps
+      do not show policies. The page was first run against a live service for CRM-T441.
 - [x] CRM-T440 **Two pages scrolled sideways on a phone.** At 360 pixels the exchange rates page was 66 pixels too wide and the
       quotas page 177. The test of CRM-R46 did not open them. (CRM-R46; S)
       - **Done 2026-12-24:** their tables scroll in a box of their own (`.table-scroll`), and the test now opens both, and
       `/attribution`, `/reports` and `/sla-policies`.
       - **Not done:** the test looks at one record of each kind in the tour's data, in English.
+- [x] CRM-T441 **A screen for business calendars.** They could be made only through the API, and so could a policy's choice of
+      one. (CRM-R45; M)
+      - **Done 2026-12-24:** `/business-calendars` in the web UI lists, makes, replaces and removes them, and `/sla-policies`
+      chooses one for a policy. A mistake in the hours or the holidays is named before anything is sent. Both pages were run in
+      a browser against the built service on a scratch database, with sign-in off: made, refused (a name taken, an unknown time
+      zone), changed, chosen, refused while in use (`409`), and removed.
+      - **Not done:** the service says `422` for a name taken and for an unknown time zone, so the page names both. Hours cannot
+      run to midnight or past it. 15 strings in 21 locales, machine-written and not reviewed. The mobile apps do not show
+      calendars.

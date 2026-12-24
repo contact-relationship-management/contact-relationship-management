@@ -815,6 +815,27 @@ export default {
     "Diese Richtlinie entfernen? Später eröffnete Tickets haben dann keine Frist.",
   "sla.order": "Die erste Antwort kann nicht nach der Lösung fällig sein.",
   "sla.allSet": "Jede Priorität hat eine Richtlinie.",
+  "nav.businessCalendars": "Arbeitskalender",
+  "bcal.hint":
+    "Arbeitszeiten, eine Zeitzone und Feiertage. Eine SLA-Richtlinie kann ihre Zeiten danach zählen. Eine Änderung gilt für danach eröffnete Tickets.",
+  "bcal.none": "Noch kein Arbeitskalender.",
+  "bcal.zone": "Zeitzone",
+  "bcal.hours": "Arbeitszeiten",
+  "bcal.hoursHint":
+    "Für jeden Tag die Arbeitszeiten, zum Beispiel 09:00-12:00, 13:00-17:00. Einen arbeitsfreien Tag leer lassen.",
+  "bcal.hoursBad":
+    "Bis zu vier Zeiträume wie 09:00-17:00 angeben, jeweils mit dem Beginn vor dem Ende und ohne Überschneidung.",
+  "bcal.noHours": "Mindestens ein Tag braucht Arbeitszeiten.",
+  "bcal.holidays": "Feiertage (ein Datum pro Zeile, zum Beispiel 2026-12-25)",
+  "bcal.holidayBad":
+    "Jeden Feiertag als Jahr, Monat und Tag angeben, zum Beispiel 2026-12-25.",
+  "bcal.holidayCount": "Feiertage",
+  "bcal.add": "Kalender hinzufügen",
+  "bcal.removeConfirm": "Diesen Kalender entfernen?",
+  "bcal.inUse":
+    "Eine SLA-Richtlinie verwendet diesen Kalender. Wählen Sie für die Richtlinie zuerst einen anderen.",
+  "bcal.refused":
+    "Der Kalender wurde nicht angenommen. Der Name ist vielleicht schon vergeben, oder die Zeitzone gibt es nicht.",
   "nav.quotas": "Quoten",
   "quota.title": "Quoten und Provision",
   "quota.hint":

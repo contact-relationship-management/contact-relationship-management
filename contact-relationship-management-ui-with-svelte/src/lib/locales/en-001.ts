@@ -794,6 +794,27 @@ export default {
     "Remove this policy? Tickets opened later will have no deadline.",
   "sla.order": "The first response cannot be due after the resolution.",
   "sla.allSet": "Every priority has a policy.",
+  "nav.businessCalendars": "Business calendars",
+  "bcal.hint":
+    "Working hours, a time zone and holidays. An SLA policy can count its times on one. A change applies to tickets opened from then on.",
+  "bcal.none": "No business calendar yet.",
+  "bcal.zone": "Time zone",
+  "bcal.hours": "Working hours",
+  "bcal.hoursHint":
+    "For each day, the hours worked, such as 09:00-12:00, 13:00-17:00. Leave a day blank if it is not worked.",
+  "bcal.hoursBad":
+    "Write up to four spans such as 09:00-17:00, each with the start before the end, that do not overlap.",
+  "bcal.noHours": "At least one day needs working hours.",
+  "bcal.holidays": "Holidays (one date on each line, such as 2026-12-25)",
+  "bcal.holidayBad":
+    "Write each holiday as year, month and day, such as 2026-12-25.",
+  "bcal.holidayCount": "Holidays",
+  "bcal.add": "Add calendar",
+  "bcal.removeConfirm": "Remove this calendar?",
+  "bcal.inUse":
+    "An SLA policy uses this calendar. Choose another for the policy first.",
+  "bcal.refused":
+    "The calendar was not accepted. The name may already be taken, or the time zone may not exist.",
   "nav.quotas": "Quotas",
   "quota.title": "Quotas and commission",
   "quota.hint":

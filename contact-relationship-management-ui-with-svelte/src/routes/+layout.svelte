@@ -128,6 +128,7 @@
     { href: "/custom-fields", key: "nav.customFields" },
     { href: "/tickets", key: "nav.tickets" },
     { href: "/sla-policies", key: "nav.slaPolicies" },
+    { href: "/business-calendars", key: "nav.businessCalendars" },
     { href: "/articles", key: "nav.articles" },
     { href: "/followups", key: "nav.followups" },
     { href: "/notifications", key: "nav.notifications" },

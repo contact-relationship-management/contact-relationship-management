@@ -811,6 +811,27 @@ export default {
     "Dit beleid verwijderen? Tickets die later worden geopend, hebben dan geen termijn.",
   "sla.order": "De eerste reactie kan niet na de oplossing vallen.",
   "sla.allSet": "Elke prioriteit heeft beleid.",
+  "nav.businessCalendars": "Werkkalenders",
+  "bcal.hint":
+    "Werktijden, een tijdzone en feestdagen. SLA-beleid kan zijn tijden daarop tellen. Een wijziging geldt voor tickets die daarna worden geopend.",
+  "bcal.none": "Nog geen werkkalender.",
+  "bcal.zone": "Tijdzone",
+  "bcal.hours": "Werktijden",
+  "bcal.hoursHint":
+    "Voor elke dag de gewerkte uren, zoals 09:00-12:00, 13:00-17:00. Laat een dag leeg als er niet wordt gewerkt.",
+  "bcal.hoursBad":
+    "Schrijf maximaal vier perioden zoals 09:00-17:00, elk met het begin voor het einde en zonder overlap.",
+  "bcal.noHours": "Minstens één dag heeft werktijden nodig.",
+  "bcal.holidays": "Feestdagen (één datum per regel, zoals 2026-12-25)",
+  "bcal.holidayBad":
+    "Schrijf elke feestdag als jaar, maand en dag, zoals 2026-12-25.",
+  "bcal.holidayCount": "Feestdagen",
+  "bcal.add": "Kalender toevoegen",
+  "bcal.removeConfirm": "Deze kalender verwijderen?",
+  "bcal.inUse":
+    "SLA-beleid gebruikt deze kalender. Kies eerst een andere voor het beleid.",
+  "bcal.refused":
+    "De kalender is niet geaccepteerd. De naam is misschien al in gebruik, of de tijdzone bestaat niet.",
   "nav.quotas": "Quota",
   "quota.title": "Quota en commissie",
   "quota.hint":

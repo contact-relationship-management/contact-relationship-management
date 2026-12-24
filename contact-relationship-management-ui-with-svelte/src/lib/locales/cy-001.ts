@@ -841,6 +841,27 @@ export default {
     "Dileu'r polisi hwn? Ni fydd terfyn amser i docynnau a agorir yn ddiweddarach.",
   "sla.order": "Ni all yr ymateb cyntaf fod yn ddyledus ar ôl y datrysiad.",
   "sla.allSet": "Mae gan bob blaenoriaeth bolisi.",
+  "nav.businessCalendars": "Calendrau busnes",
+  "bcal.hint":
+    "Oriau gwaith, cylchfa amser a gwyliau. Gall polisi CLG gyfrif ei amseroedd ar un. Mae newid yn berthnasol i docynnau a agorir o hynny ymlaen.",
+  "bcal.none": "Dim calendr busnes eto.",
+  "bcal.zone": "Cylchfa amser",
+  "bcal.hours": "Oriau gwaith",
+  "bcal.hoursHint":
+    "Ar gyfer pob diwrnod, yr oriau a weithir, megis 09:00-12:00, 13:00-17:00. Gadewch ddiwrnod yn wag os na weithir arno.",
+  "bcal.hoursBad":
+    "Ysgrifennwch hyd at bedwar cyfnod megis 09:00-17:00, pob un â'r dechrau cyn y diwedd, heb orgyffwrdd.",
+  "bcal.noHours": "Rhaid i o leiaf un diwrnod gael oriau gwaith.",
+  "bcal.holidays": "Gwyliau (un dyddiad ar bob llinell, megis 2026-12-25)",
+  "bcal.holidayBad":
+    "Ysgrifennwch bob gŵyl fel blwyddyn, mis a diwrnod, megis 2026-12-25.",
+  "bcal.holidayCount": "Gwyliau",
+  "bcal.add": "Ychwanegu calendr",
+  "bcal.removeConfirm": "Dileu'r calendr hwn?",
+  "bcal.inUse":
+    "Mae polisi CLG yn defnyddio'r calendr hwn. Dewiswch un arall i'r polisi yn gyntaf.",
+  "bcal.refused":
+    "Ni dderbyniwyd y calendr. Efallai fod yr enw eisoes ar waith, neu nad yw'r gylchfa amser yn bod.",
   "nav.quotas": "Cwotâu",
   "quota.title": "Cwotâu a chomisiwn",
   "quota.hint":

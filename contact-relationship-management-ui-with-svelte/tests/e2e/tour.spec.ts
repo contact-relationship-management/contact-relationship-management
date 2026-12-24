@@ -30,6 +30,7 @@ const SCREENS = [
   "/break-glass/review",
   "/jobs",
   "/sla-policies",
+  "/business-calendars",
   "/engagement",
   "/partners",
   "/en-001/kanban",
@@ -2169,6 +2170,38 @@ test.describe("export, undo and search", () => {
     page.on("dialog", (dialog) => void dialog.accept());
     await low.getByRole("button", { name: "Remove" }).click();
     await expect(row).toHaveCount(3);
+  });
+
+  test("a business calendar is made and an SLA policy counts on it", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/business-calendars");
+    const row = page.getByTestId("cal-row");
+    await expect(row).toHaveCount(1);
+    await page.getByTestId("cal-name").fill("Night desk");
+    await page.getByTestId("cal-zone").fill("Asia/Tokyo");
+    await page.getByTestId("cal-mon").fill("18:00-23:00");
+    await page.getByTestId("cal-holidays").fill("2027-01-01");
+    await page.getByTestId("cal-save").click();
+    await expect(row).toHaveCount(2);
+
+    await page.goto("/sla-policies");
+    const high = page.getByTestId("sla-row").filter({ hasText: "high" });
+    await high.getByRole("button", { name: "Change" }).click();
+    await page.getByTestId("sla-clock").selectOption("Night desk");
+    await page.getByTestId("sla-save").click();
+    await expect(high).toContainText("Night desk");
+
+    // One a policy counts on stays.
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.goto("/business-calendars");
+    await row
+      .filter({ hasText: "Night desk" })
+      .getByRole("button", { name: "Remove" })
+      .click();
+    await expect(page.getByTestId("cal-error")).toBeVisible();
+    await expect(row).toHaveCount(2);
   });
 
   test("exchange rates are listed, set, replaced and deleted, and a bad rate is refused", async ({

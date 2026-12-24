@@ -820,6 +820,27 @@ export default {
     "Rimuovere questo criterio? I ticket aperti in seguito non avranno scadenza.",
   "sla.order": "La prima risposta non può scadere dopo la risoluzione.",
   "sla.allSet": "Ogni priorità ha un criterio.",
+  "nav.businessCalendars": "Calendari lavorativi",
+  "bcal.hint":
+    "Orari di lavoro, un fuso orario e festività. Un criterio SLA può contare i suoi tempi su uno di questi. Una modifica vale per i ticket aperti da quel momento.",
+  "bcal.none": "Ancora nessun calendario lavorativo.",
+  "bcal.zone": "Fuso orario",
+  "bcal.hours": "Orari di lavoro",
+  "bcal.hoursHint":
+    "Per ogni giorno, le ore lavorate, come 09:00-12:00, 13:00-17:00. Lascia vuoto un giorno non lavorativo.",
+  "bcal.hoursBad":
+    "Scrivi fino a quattro intervalli come 09:00-17:00, ognuno con l'inizio prima della fine e senza sovrapposizioni.",
+  "bcal.noHours": "Almeno un giorno deve avere orari di lavoro.",
+  "bcal.holidays": "Festività (una data per riga, come 2026-12-25)",
+  "bcal.holidayBad":
+    "Scrivi ogni festività come anno, mese e giorno, come 2026-12-25.",
+  "bcal.holidayCount": "Festività",
+  "bcal.add": "Aggiungi calendario",
+  "bcal.removeConfirm": "Rimuovere questo calendario?",
+  "bcal.inUse":
+    "Un criterio SLA usa questo calendario. Scegline prima un altro per il criterio.",
+  "bcal.refused":
+    "Il calendario non è stato accettato. Il nome potrebbe essere già in uso o il fuso orario non esistere.",
   "nav.quotas": "Obiettivi",
   "quota.title": "Obiettivi e provvigioni",
   "quota.hint":

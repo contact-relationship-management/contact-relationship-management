@@ -803,6 +803,27 @@ export default {
     "Hapus kebijakan ini? Tiket yang dibuka nanti tidak akan punya tenggat.",
   "sla.order": "Tenggat respons pertama tidak boleh setelah penyelesaian.",
   "sla.allSet": "Setiap prioritas sudah punya kebijakan.",
+  "nav.businessCalendars": "Kalender kerja",
+  "bcal.hint":
+    "Jam kerja, zona waktu, dan hari libur. Kebijakan SLA dapat menghitung waktunya dengan kalender ini. Perubahan berlaku untuk tiket yang dibuka setelahnya.",
+  "bcal.none": "Belum ada kalender kerja.",
+  "bcal.zone": "Zona waktu",
+  "bcal.hours": "Jam kerja",
+  "bcal.hoursHint":
+    "Untuk setiap hari, jam kerjanya, misalnya 09:00-12:00, 13:00-17:00. Kosongkan hari yang bukan hari kerja.",
+  "bcal.hoursBad":
+    "Tulis paling banyak empat rentang seperti 09:00-17:00, masing-masing dengan awal sebelum akhir dan tidak tumpang tindih.",
+  "bcal.noHours": "Setidaknya satu hari harus punya jam kerja.",
+  "bcal.holidays": "Hari libur (satu tanggal per baris, misalnya 2026-12-25)",
+  "bcal.holidayBad":
+    "Tulis setiap hari libur sebagai tahun, bulan, dan hari, misalnya 2026-12-25.",
+  "bcal.holidayCount": "Hari libur",
+  "bcal.add": "Tambah kalender",
+  "bcal.removeConfirm": "Hapus kalender ini?",
+  "bcal.inUse":
+    "Sebuah kebijakan SLA memakai kalender ini. Pilih dulu kalender lain untuk kebijakan itu.",
+  "bcal.refused":
+    "Kalender tidak diterima. Namanya mungkin sudah dipakai, atau zona waktunya tidak ada.",
   "nav.quotas": "Kuota",
   "quota.title": "Kuota dan komisi",
   "quota.hint":

@@ -49,6 +49,7 @@ import type {
   CommissionBand,
   CommissionTier,
   FxRate,
+  BusinessCalendar,
   SlaPolicy,
   ReportRateUsed,
   ReportUnconverted,
@@ -142,6 +143,21 @@ interface ExternalLinkRow {
   label: string | null;
 }
 
+/** The hours of the tour's support desk, with a break for lunch. */
+const DESK = [
+  { start: "09:00", end: "12:30" },
+  { start: "13:30", end: "17:30" },
+];
+const NO_HOURS: BusinessCalendar["week"] = {
+  mon: [],
+  tue: [],
+  wed: [],
+  thu: [],
+  fri: [],
+  sat: [],
+  sun: [],
+};
+
 interface State {
   segments: Segment[];
   /** The demo email templates (CRM-R36). */
@@ -162,6 +178,7 @@ interface State {
   /** The tour's exchange rates (CRM-R50). */
   fxRates: FxRate[];
   slaPolicies: SlaPolicy[];
+  calendars: BusinessCalendar[];
   /** The demo user's saved views (CRM-R35). */
   views: SavedView[];
   /** The inbox of the one demo user (CRM-R32). */
@@ -867,6 +884,23 @@ function build(): State {
     ],
     tagged: { "con-1": ["Key account"], "acc-1": ["Key account"] },
     tags: [{ pid: "tag-1", name: "Key account", uses: 2 }],
+    calendars: [
+      {
+        pid: "bcal-1",
+        name: "Support desk",
+        timezone: "Europe/London",
+        week: {
+          ...NO_HOURS,
+          mon: DESK,
+          tue: DESK,
+          wed: DESK,
+          thu: DESK,
+          fri: DESK,
+        },
+        holidays: ["2026-12-25", "2026-12-28", "2027-01-01"],
+        in_use: 0,
+      },
+    ],
     slaPolicies: [
       slaPolicy("sla-1", {
         priority: "urgent",
@@ -2879,7 +2913,10 @@ export function demoHandle(
   if (head === "tags" && !id && method === "GET") return ok(demoTags());
   if (head === "reports") return reports(method, id, tail, body);
   if (head === "fx-rates") return fxRates(method, id, body);
+  if (head === "sla-policies" && tail === "calendar" && method === "PUT")
+    return policyCalendar(id, body);
   if (head === "sla-policies" && !tail) return slaPolicies(method, id, body);
+  if (head === "business-calendars") return calendars(method, id, body);
   if (head === "settings" && id === "organization")
     return organizationSettings(method, body);
   if (head === "attribution" && get) return attributionAnswer(query);
@@ -3992,6 +4029,45 @@ function slaPolicy(
     ...input,
     pid,
   };
+}
+
+/** Count a policy's targets on a calendar, or round the clock (`null`). */
+function policyCalendar(id: string | undefined, body: unknown) {
+  const policy = state.slaPolicies.find((p) => p.pid === id);
+  if (!policy) return problem(404, "no such policy");
+  const pid = (bodyOf(body).calendar_pid as string | null | undefined) ?? null;
+  if (pid !== null && !state.calendars.some((c) => c.pid === pid))
+    return problem(422, "that business calendar does not exist");
+  policy.calendar_pid = pid;
+  return ok(policy);
+}
+
+/** The tour's business calendars (CRM-R45): list, make, replace, remove one no policy uses. */
+function calendars(method: string, id: string | undefined, body: unknown) {
+  const uses = (pid: string) =>
+    state.slaPolicies.filter((p) => p.calendar_pid === pid).length;
+  if (method === "GET" && !id)
+    return ok(state.calendars.map((c) => ({ ...c, in_use: uses(c.pid) })));
+  const at = state.calendars.findIndex((c) => c.pid === id);
+  if (id && at < 0) return problem(404, "no such calendar");
+  if (id && method === "DELETE") {
+    if (uses(id)) return problem(409, "an SLA policy still uses this calendar");
+    state.calendars.splice(at, 1);
+    return ok({ pid: id });
+  }
+  if (method !== (id ? "PUT" : "POST"))
+    return problem(405, "method not allowed");
+  const input = bodyOf(body) as unknown as BusinessCalendar;
+  const taken = state.calendars.some(
+    (c) => c.pid !== id && c.name.toLowerCase() === input.name.toLowerCase(),
+  );
+  if (taken) return problem(422, "a calendar with that name already exists");
+  if (!["UTC", ...Intl.supportedValuesOf("timeZone")].includes(input.timezone))
+    return problem(422, "that is not a time zone name");
+  const made = { ...input, pid: id ?? `bcal-${Date.now()}`, in_use: 0 };
+  if (id) state.calendars[at] = made;
+  else state.calendars.push(made);
+  return ok({ pid: made.pid });
 }
 
 /** Whether a policy could be made, as the service decides it (CRM-T438). */

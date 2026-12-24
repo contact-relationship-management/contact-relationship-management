@@ -815,6 +815,27 @@ export default {
     "Remover esta política? Os tickets abertos depois não terão prazo.",
   "sla.order": "A primeira resposta não pode vencer depois da resolução.",
   "sla.allSet": "Todas as prioridades têm uma política.",
+  "nav.businessCalendars": "Calendários de trabalho",
+  "bcal.hint":
+    "Horas de trabalho, um fuso horário e feriados. Uma política de SLA pode contar os seus tempos num deles. Uma alteração vale para os tickets abertos a partir daí.",
+  "bcal.none": "Ainda não há calendário de trabalho.",
+  "bcal.zone": "Fuso horário",
+  "bcal.hours": "Horas de trabalho",
+  "bcal.hoursHint":
+    "Para cada dia, as horas trabalhadas, como 09:00-12:00, 13:00-17:00. Deixe em branco um dia sem trabalho.",
+  "bcal.hoursBad":
+    "Escreva até quatro períodos como 09:00-17:00, cada um com o início antes do fim e sem sobreposição.",
+  "bcal.noHours": "Pelo menos um dia precisa de horas de trabalho.",
+  "bcal.holidays": "Feriados (uma data por linha, como 2026-12-25)",
+  "bcal.holidayBad":
+    "Escreva cada feriado como ano, mês e dia, como 2026-12-25.",
+  "bcal.holidayCount": "Feriados",
+  "bcal.add": "Adicionar calendário",
+  "bcal.removeConfirm": "Remover este calendário?",
+  "bcal.inUse":
+    "Uma política de SLA usa este calendário. Escolha primeiro outro para a política.",
+  "bcal.refused":
+    "O calendário não foi aceite. O nome pode já estar em uso ou o fuso horário pode não existir.",
   "nav.quotas": "Metas",
   "quota.title": "Metas e comissão",
   "quota.hint":

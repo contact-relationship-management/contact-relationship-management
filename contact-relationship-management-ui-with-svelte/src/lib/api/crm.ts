@@ -2157,7 +2157,7 @@ export interface SlaPolicy {
   auto_close_days: number | null;
 }
 
-/** What a person sets on a policy; the calendar is set through the API. */
+/** What a person sets on a policy; its calendar has a route of its own. */
 export type SlaPolicyInput = Omit<SlaPolicy, "pid" | "calendar_pid">;
 
 /** The policies, at most one for a priority. */
@@ -2166,7 +2166,9 @@ export function listSlaPolicies(init?: FetchLike): Promise<SlaPolicy[]> {
 }
 
 /** Make the policy of a priority that has none. */
-export function createSlaPolicy(input: SlaPolicyInput): Promise<SlaPolicy> {
+export function createSlaPolicy(
+  input: SlaPolicyInput & Pick<SlaPolicy, "calendar_pid">,
+): Promise<SlaPolicy> {
   return api("/sla-policies", { method: "POST", body: input });
 }
 
@@ -2181,6 +2183,71 @@ export function updateSlaPolicy(
 /** Remove a policy; tickets already open keep their deadlines. */
 export function deleteSlaPolicy(pid: string): Promise<{ pid: string }> {
   return api(`/sla-policies/${pid}`, { method: "DELETE" });
+}
+
+/** Count a policy's targets on a business calendar, or round the clock again (`null`). */
+export function setSlaPolicyCalendar(
+  pid: string,
+  calendarPid: string | null,
+): Promise<SlaPolicy> {
+  return api(`/sla-policies/${pid}/calendar`, {
+    method: "PUT",
+    body: { calendar_pid: calendarPid },
+  });
+}
+
+/** One working window, `HH:MM` to a later `HH:MM`. */
+export interface WorkingWindow {
+  start: string;
+  end: string;
+}
+
+/** The working windows of each weekday; a day with none is a day off. */
+export type WorkingWeek = Record<
+  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun",
+  WorkingWindow[]
+>;
+
+/** Working hours, a time zone and holidays (CRM-R45). */
+export interface BusinessCalendar {
+  pid: string;
+  name: string;
+  timezone: string;
+  week: WorkingWeek;
+  /** ISO dates. */
+  holidays: string[];
+  /** How many SLA policies use it. */
+  in_use: number;
+}
+
+/** What a person sets on a calendar. */
+export type BusinessCalendarInput = Omit<BusinessCalendar, "pid" | "in_use">;
+
+/** The business calendars, by name. */
+export function listBusinessCalendars(
+  init?: FetchLike,
+): Promise<BusinessCalendar[]> {
+  return api("/business-calendars", init);
+}
+
+/** Make a calendar. */
+export function createBusinessCalendar(
+  input: BusinessCalendarInput,
+): Promise<{ pid: string }> {
+  return api("/business-calendars", { method: "POST", body: input });
+}
+
+/** Replace a calendar; tickets already open keep their deadlines. */
+export function replaceBusinessCalendar(
+  pid: string,
+  input: BusinessCalendarInput,
+): Promise<{ pid: string }> {
+  return api(`/business-calendars/${pid}`, { method: "PUT", body: input });
+}
+
+/** Remove a calendar no policy uses (`409` while one does). */
+export function deleteBusinessCalendar(pid: string): Promise<{ pid: string }> {
+  return api(`/business-calendars/${pid}`, { method: "DELETE" });
 }
 
 /** An article in a public search (CRM-R57). */

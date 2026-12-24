@@ -1,8 +1,8 @@
 <!--
   SLA policies (`/sla-policies`): the times promised to a ticket of each priority (CRM-R11). A
   priority has at most one policy, so the form offers only the priorities without one. A change
-  sends only what was changed (CRM-T438). Business calendars are set through the API; the list says
-  which policies count on one.
+  sends only what was changed (CRM-T438). A policy may count its targets on a business calendar, made
+  on `/business-calendars` (CRM-T441).
 -->
 <script lang="ts">
   import { errorMessage, fieldErrors } from "#lib/errors.js";
@@ -10,7 +10,9 @@
   import {
     createSlaPolicy,
     deleteSlaPolicy,
+    listBusinessCalendars,
     listSlaPolicies,
+    setSlaPolicyCalendar,
     updateSlaPolicy,
     type SlaPolicy,
     type SlaPolicyInput,
@@ -27,6 +29,12 @@
   } as const;
 
   const list = resource(listSlaPolicies);
+  const calendarList = resource(listBusinessCalendars);
+  const calendars = $derived(calendarList.value ?? []);
+  const clockOf = (policy: SlaPolicy) =>
+    policy.calendar_pid === null
+      ? t("sla.clock.all")
+      : (calendars.find((c) => c.pid === policy.calendar_pid)?.name ?? t("sla.clock.calendar"));
   const policies = $derived(
     [...(list.value ?? [])].sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority)),
   );
@@ -42,6 +50,8 @@
   let action = $state<WaitLimitAction>("flag");
   let escalateTo = $state("");
   let autoClose = $state<number | null | undefined>(null);
+  /** The calendar's pid; blank for round the clock. */
+  let clock = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
   let problems = $state<Record<string, string>>({});
@@ -54,6 +64,7 @@
     action = policy?.wait_limit_action ?? "flag";
     escalateTo = policy?.escalate_to ?? "";
     autoClose = policy?.auto_close_days ?? null;
+    clock = policy?.calendar_pid ?? "";
     error = null;
     problems = {};
   }
@@ -84,9 +95,12 @@
         const change = Object.fromEntries(
           Object.entries(typed).filter(([key, value]) => value !== before[key as keyof SlaPolicyInput]),
         );
-        if (Object.keys(change).length > 0) await updateSlaPolicy(before.pid, change);
+        // The calendar has its own route. What the first call saved is kept as saved, so a second try
+        // sends only the rest.
+        if (Object.keys(change).length > 0) editing = await updateSlaPolicy(before.pid, change);
+        if (clock !== (before.calendar_pid ?? "")) await setSlaPolicyCalendar(before.pid, clock || null);
       } else {
-        await createSlaPolicy(typed);
+        await createSlaPolicy({ ...typed, calendar_pid: clock || null });
       }
       fill(null);
       await list.reload();
@@ -115,7 +129,7 @@
 </script>
 
 <h1>{t("nav.slaPolicies")}</h1>
-<p class="muted">{t("sla.hint")}</p>
+<p class="muted">{t("sla.hint")} <a href="/business-calendars">{t("nav.businessCalendars")}</a></p>
 
 {#if error}<p class="error" role="alert" data-testid="sla-error">{error}</p>{/if}
 
@@ -151,6 +165,15 @@
         {t("sla.resolution")}
         <input type="number" min="1" step="1" required bind:value={resolution} data-testid="sla-resolution" />
       </label>
+      {#if calendars.length > 0}
+        <label>
+          {t("sla.clock")}
+          <select bind:value={clock} data-testid="sla-clock">
+            <option value="">{t("sla.clock.all")}</option>
+            {#each calendars as calendar (calendar.pid)}<option value={calendar.pid}>{calendar.name}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <label>
         {t("sla.maxWait")}
         <input type="number" min="1" step="1" bind:value={maxWait} data-testid="sla-wait" />
@@ -213,7 +236,7 @@
               <td><span class="chip">{policy.priority}</span></td>
               <td>{formatNumber(policy.first_response_minutes)}</td>
               <td>{formatNumber(policy.resolution_minutes)}</td>
-              <td>{policy.calendar_pid ? t("sla.clock.calendar") : t("sla.clock.all")}</td>
+              <td>{clockOf(policy)}</td>
               <td>{policy.max_wait_minutes === null ? "" : formatNumber(policy.max_wait_minutes)}</td>
               <td>
                 {#if policy.max_wait_minutes !== null}

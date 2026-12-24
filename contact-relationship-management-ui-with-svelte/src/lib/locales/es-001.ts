@@ -816,6 +816,27 @@ export default {
     "¿Quitar esta política? Los tickets que se abran después no tendrán plazo.",
   "sla.order": "La primera respuesta no puede vencer después de la resolución.",
   "sla.allSet": "Todas las prioridades tienen una política.",
+  "nav.businessCalendars": "Calendarios laborales",
+  "bcal.hint":
+    "Horas de trabajo, una zona horaria y festivos. Una política de SLA puede contar sus tiempos con uno. Un cambio se aplica a los tickets que se abran a partir de entonces.",
+  "bcal.none": "Aún no hay ningún calendario laboral.",
+  "bcal.zone": "Zona horaria",
+  "bcal.hours": "Horas de trabajo",
+  "bcal.hoursHint":
+    "Para cada día, las horas trabajadas, como 09:00-12:00, 13:00-17:00. Deje en blanco los días en que no se trabaja.",
+  "bcal.hoursBad":
+    "Escriba hasta cuatro tramos como 09:00-17:00, cada uno con el inicio antes del fin y sin solaparse.",
+  "bcal.noHours": "Al menos un día necesita horas de trabajo.",
+  "bcal.holidays": "Festivos (una fecha en cada línea, como 2026-12-25)",
+  "bcal.holidayBad":
+    "Escriba cada festivo como año, mes y día, como 2026-12-25.",
+  "bcal.holidayCount": "Festivos",
+  "bcal.add": "Añadir calendario",
+  "bcal.removeConfirm": "¿Quitar este calendario?",
+  "bcal.inUse":
+    "Una política de SLA usa este calendario. Elija antes otro para la política.",
+  "bcal.refused":
+    "No se aceptó el calendario. Puede que el nombre ya esté en uso o que la zona horaria no exista.",
   "nav.quotas": "Cuotas",
   "quota.title": "Cuotas y comisiones",
   "quota.hint":

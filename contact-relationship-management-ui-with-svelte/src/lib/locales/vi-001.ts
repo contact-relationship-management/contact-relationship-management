@@ -790,6 +790,27 @@ export default {
     "Xóa chính sách này? Phiếu mở sau này sẽ không có thời hạn.",
   "sla.order": "Hạn phản hồi đầu tiên không thể sau hạn giải quyết.",
   "sla.allSet": "Mọi mức ưu tiên đều có chính sách.",
+  "nav.businessCalendars": "Lịch làm việc",
+  "bcal.hint":
+    "Giờ làm việc, múi giờ và ngày nghỉ. Chính sách SLA có thể tính thời gian theo một lịch. Thay đổi áp dụng cho phiếu mở sau đó.",
+  "bcal.none": "Chưa có lịch làm việc.",
+  "bcal.zone": "Múi giờ",
+  "bcal.hours": "Giờ làm việc",
+  "bcal.hoursHint":
+    "Với mỗi ngày, ghi giờ làm việc, chẳng hạn 09:00-12:00, 13:00-17:00. Để trống ngày không làm việc.",
+  "bcal.hoursBad":
+    "Ghi tối đa bốn khoảng như 09:00-17:00, mỗi khoảng bắt đầu trước khi kết thúc và không chồng lên nhau.",
+  "bcal.noHours": "Ít nhất một ngày phải có giờ làm việc.",
+  "bcal.holidays": "Ngày nghỉ (mỗi dòng một ngày, chẳng hạn 2026-12-25)",
+  "bcal.holidayBad":
+    "Ghi mỗi ngày nghỉ theo năm, tháng và ngày, chẳng hạn 2026-12-25.",
+  "bcal.holidayCount": "Ngày nghỉ",
+  "bcal.add": "Thêm lịch",
+  "bcal.removeConfirm": "Xóa lịch này?",
+  "bcal.inUse":
+    "Một chính sách SLA đang dùng lịch này. Hãy chọn lịch khác cho chính sách trước.",
+  "bcal.refused":
+    "Lịch không được chấp nhận. Tên có thể đã được dùng, hoặc múi giờ không tồn tại.",
   "nav.quotas": "Chỉ tiêu",
   "quota.title": "Chỉ tiêu và hoa hồng",
   "quota.hint":

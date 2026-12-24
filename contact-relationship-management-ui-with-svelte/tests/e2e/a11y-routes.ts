@@ -40,6 +40,11 @@ export const ROUTES: Entry[] = [
   { route: "/break-glass", path: "/break-glass", mode: "tour" },
   { route: "/break-glass/review", path: "/break-glass/review", mode: "tour" },
   { route: "/jobs", path: "/jobs", mode: "tour" },
+  {
+    route: "/business-calendars",
+    path: "/business-calendars",
+    mode: "tour",
+  },
   { route: "/campaigns", path: "/campaigns", mode: "tour" },
   { route: "/contacts", path: "/contacts", mode: "tour" },
   { route: "/contacts/[pid]", path: "/contacts/con-1", mode: "tour" },

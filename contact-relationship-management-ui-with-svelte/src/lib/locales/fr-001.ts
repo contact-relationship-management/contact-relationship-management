@@ -823,6 +823,27 @@ export default {
     "Retirer cette politique ? Les tickets ouverts plus tard n’auront pas d’échéance.",
   "sla.order": "La première réponse ne peut pas être due après la résolution.",
   "sla.allSet": "Chaque priorité a une politique.",
+  "nav.businessCalendars": "Calendriers ouvrés",
+  "bcal.hint":
+    "Heures de travail, fuseau horaire et jours fériés. Une politique SLA peut compter ses délais sur l’un d’eux. Une modification s’applique aux tickets ouverts ensuite.",
+  "bcal.none": "Aucun calendrier ouvré pour l’instant.",
+  "bcal.zone": "Fuseau horaire",
+  "bcal.hours": "Heures de travail",
+  "bcal.hoursHint":
+    "Pour chaque jour, les heures travaillées, par exemple 09:00-12:00, 13:00-17:00. Laissez vide un jour non travaillé.",
+  "bcal.hoursBad":
+    "Écrivez jusqu’à quatre plages comme 09:00-17:00, chacune avec le début avant la fin et sans chevauchement.",
+  "bcal.noHours": "Au moins un jour doit avoir des heures de travail.",
+  "bcal.holidays": "Jours fériés (une date par ligne, par exemple 2026-12-25)",
+  "bcal.holidayBad":
+    "Écrivez chaque jour férié sous la forme année, mois et jour, par exemple 2026-12-25.",
+  "bcal.holidayCount": "Jours fériés",
+  "bcal.add": "Ajouter un calendrier",
+  "bcal.removeConfirm": "Retirer ce calendrier ?",
+  "bcal.inUse":
+    "Une politique SLA utilise ce calendrier. Choisissez-en d’abord un autre pour la politique.",
+  "bcal.refused":
+    "Le calendrier n’a pas été accepté. Le nom est peut-être déjà pris, ou le fuseau horaire n’existe pas.",
   "nav.quotas": "Quotas",
   "quota.title": "Quotas et commissions",
   "quota.hint":

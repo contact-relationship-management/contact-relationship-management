@@ -921,6 +921,31 @@ describe("demo additional routes, groupings, FX unconverted, and error branches"
     expect(req("PATCH", `workflows/${wf.pid}`).status).toBe(405);
     expect(req("PATCH", "fx-rates").status).toBe(405);
     expect(req("PATCH", "sla-policies/sla-1").status).toBe(405);
+    const [desk] = req("GET", "business-calendars").body as {
+      pid: string;
+      in_use: number;
+    }[];
+    const { pid: deskPid, in_use, ...hours } = desk!;
+    expect(in_use).toBe(0);
+    const use = (calendar_pid: string | null, id = "sla-1") =>
+      req("PUT", `sla-policies/${id}/calendar`, { calendar_pid }).status;
+    expect([use("none"), use(deskPid, "none"), use(deskPid)]).toEqual([
+      422, 404, 200,
+    ]);
+    const deskPath = `business-calendars/${deskPid}`;
+    expect(req("DELETE", deskPath).status).toBe(409);
+    expect(use(null)).toBe(200);
+    expect(req("POST", "business-calendars", hours).status).toBe(422);
+    const other = { ...hours, name: "Other", timezone: "UTC" };
+    expect(
+      req("POST", "business-calendars", { ...other, timezone: "Mars/One" })
+        .status,
+    ).toBe(422);
+    expect(req("POST", "business-calendars", other).status).toBe(200);
+    expect(req("PUT", deskPath, hours).status).toBe(200);
+    expect(req("PATCH", deskPath).status).toBe(405);
+    expect(req("DELETE", deskPath).status).toBe(200);
+    expect(req("DELETE", deskPath).status).toBe(404);
     const targets = { first_response_minutes: 60, resolution_minutes: 240 };
     for (const refused of [
       { priority: "urgent", ...targets },

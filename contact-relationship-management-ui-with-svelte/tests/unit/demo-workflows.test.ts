@@ -950,6 +950,48 @@ describe("the typed API can drive the complete demo", () => {
     await crm.getRecordTags("contacts", "con-1");
   });
 
+  it("makes, changes and removes an SLA policy and its calendar", async () => {
+    connectApiToDemo();
+    const [sample] = await crm.listBusinessCalendars();
+    const { timezone, week, holidays } = sample!;
+    const hours = { timezone, week, holidays };
+    const calendar = await crm.createBusinessCalendar({
+      ...hours,
+      name: "Night desk",
+    });
+    await crm.replaceBusinessCalendar(calendar.pid, {
+      ...hours,
+      name: "Late desk",
+    });
+    const policy = await crm.createSlaPolicy({
+      priority: "low",
+      first_response_minutes: 60,
+      resolution_minutes: 240,
+      calendar_pid: null,
+      max_wait_minutes: null,
+      wait_limit_action: "flag",
+      escalate_to: null,
+      auto_close_days: null,
+    });
+    await crm.updateSlaPolicy(policy.pid, { resolution_minutes: 480 });
+    await crm.setSlaPolicyCalendar(policy.pid, calendar.pid);
+    const made = (await crm.listSlaPolicies()).find(
+      (p) => p.pid === policy.pid,
+    );
+    expect(made).toMatchObject({
+      resolution_minutes: 480,
+      calendar_pid: calendar.pid,
+    });
+    await expect(
+      crm.deleteBusinessCalendar(calendar.pid),
+    ).rejects.toMatchObject({ status: 409 });
+    await crm.deleteSlaPolicy(policy.pid);
+    await crm.deleteBusinessCalendar(calendar.pid);
+    expect((await crm.listBusinessCalendars()).map((c) => c.name)).toEqual([
+      sample!.name,
+    ]);
+  });
+
   it("covers reports, rates, public help, imports, quotas, and bridges", async () => {
     connectApiToDemo();
     const spec = {

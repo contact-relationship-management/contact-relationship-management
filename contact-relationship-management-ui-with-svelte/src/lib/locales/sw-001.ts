@@ -802,6 +802,28 @@ export default {
     "Uondoe sera hii? Tiketi zitakazofunguliwa baadaye hazitakuwa na makataa.",
   "sla.order": "Makataa ya jibu la kwanza hayawezi kuwa baada ya utatuzi.",
   "sla.allSet": "Kila kipaumbele kina sera.",
+  "nav.businessCalendars": "Kalenda za kazi",
+  "bcal.hint":
+    "Saa za kazi, ukanda wa saa na sikukuu. Sera ya SLA inaweza kuhesabu muda wake kwa kalenda hiyo. Mabadiliko yanatumika kwa tiketi zinazofunguliwa baadaye.",
+  "bcal.none": "Hakuna kalenda ya kazi bado.",
+  "bcal.zone": "Ukanda wa saa",
+  "bcal.hours": "Saa za kazi",
+  "bcal.hoursHint":
+    "Kwa kila siku, saa za kazi, kama vile 09:00-12:00, 13:00-17:00. Acha siku wazi ikiwa si ya kazi.",
+  "bcal.hoursBad":
+    "Andika hadi vipindi vinne kama 09:00-17:00, kila kimoja kikianza kabla ya kuisha na bila kuingiliana.",
+  "bcal.noHours": "Angalau siku moja inahitaji saa za kazi.",
+  "bcal.holidays":
+    "Sikukuu (tarehe moja kwa kila mstari, kama vile 2026-12-25)",
+  "bcal.holidayBad":
+    "Andika kila sikukuu kama mwaka, mwezi na siku, kama vile 2026-12-25.",
+  "bcal.holidayCount": "Sikukuu",
+  "bcal.add": "Ongeza kalenda",
+  "bcal.removeConfirm": "Uondoe kalenda hii?",
+  "bcal.inUse":
+    "Sera ya SLA inatumia kalenda hii. Chagua nyingine kwa sera hiyo kwanza.",
+  "bcal.refused":
+    "Kalenda haikukubaliwa. Huenda jina tayari linatumika, au ukanda wa saa haupo.",
   "nav.quotas": "Viwango vya mauzo",
   "quota.title": "Viwango vya mauzo na kamisheni",
   "quota.hint":
