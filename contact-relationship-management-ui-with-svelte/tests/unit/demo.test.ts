@@ -920,6 +920,32 @@ describe("demo additional routes, groupings, FX unconverted, and error branches"
     expect(req("GET", "no-such-endpoint").status).toBe(404);
     expect(req("PATCH", `workflows/${wf.pid}`).status).toBe(405);
     expect(req("PATCH", "fx-rates").status).toBe(405);
+    expect(req("PATCH", "sla-policies/sla-1").status).toBe(405);
+    const targets = { first_response_minutes: 60, resolution_minutes: 240 };
+    for (const refused of [
+      { priority: "urgent", ...targets },
+      { priority: "low", first_response_minutes: 0, resolution_minutes: 1 },
+      { priority: "low", first_response_minutes: 9, resolution_minutes: 1 },
+      { priority: "low", ...targets, wait_limit_action: "resolve" },
+      { priority: "low", ...targets, escalate_to: "person:p1" },
+    ])
+      expect(req("POST", "sla-policies", refused).status).toBe(422);
+    const policy = req("POST", "sla-policies", {
+      priority: "low",
+      ...targets,
+      max_wait_minutes: 30,
+      wait_limit_action: "escalate",
+      escalate_to: "person:p1",
+    }).body as { pid: string };
+    const path = `sla-policies/${policy.pid}`;
+    expect(req("PUT", path, { resolution_minutes: 5 }).status).toBe(422);
+    expect(req("PUT", path, { wait_limit_action: "flag" }).body).toMatchObject({
+      escalate_to: null,
+      max_wait_minutes: 30,
+      resolution_minutes: 240,
+    });
+    expect(req("DELETE", path).status).toBe(200);
+    expect(req("DELETE", path).status).toBe(404);
     expect(req("PATCH", "quotas/plans").status).toBe(405);
     expect(req("PATCH", "quotas").status).toBe(405);
   });

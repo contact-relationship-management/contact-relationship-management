@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Waiting jobs** names the campaign, and an administrator can run a job again or clear it there (CRM-T384). Campaign sends that failed are listed too (CRM-T437).
+- A page for SLA policies, `/sla-policies`: make, change or remove the policy of each priority (CRM-T439).
+
+### Fixed
+
+- The exchange rates and quotas pages no longer scroll sideways on a phone; their tables scroll in their own box (CRM-T440).
 
 ## [0.6.2] — 2026-12-23
 

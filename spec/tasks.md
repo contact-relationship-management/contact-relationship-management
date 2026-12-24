@@ -4852,3 +4852,13 @@ finding was checked again before it was changed.
       - **Done 2026-12-24:** `PUT` and `DELETE /api/sla-policies/{pid}`. Only what is sent changes. Request test
       `a_policy_is_changed_or_removed_and_open_tickets_keep_their_deadlines`.
       - **Not done:** there is still no screen for SLA policies; open tickets are not given new deadlines.
+- [x] CRM-T439 **A screen for SLA policies.** They could be managed only through the API. (CRM-R11, CRM-R45; M)
+      - **Done 2026-12-24:** `/sla-policies` in the web UI lists, makes, changes and removes them. A change sends only what
+      was changed. 23 strings in 21 locales, machine-written and not reviewed.
+      - **Not done:** business calendars have no screen, and a policy's calendar is shown but not chosen here. The mobile apps
+      do not show policies. The page was not run against a live service.
+- [x] CRM-T440 **Two pages scrolled sideways on a phone.** At 360 pixels the exchange rates page was 66 pixels too wide and the
+      quotas page 177. The test of CRM-R46 did not open them. (CRM-R46; S)
+      - **Done 2026-12-24:** their tables scroll in a box of their own (`.table-scroll`), and the test now opens both, and
+      `/attribution`, `/reports` and `/sla-policies`.
+      - **Not done:** the test looks at one record of each kind in the tour's data, in English.

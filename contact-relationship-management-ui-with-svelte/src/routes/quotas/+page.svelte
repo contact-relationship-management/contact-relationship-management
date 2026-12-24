@@ -238,35 +238,37 @@
 {#if rows.length === 0}
   <p class="muted" data-testid="quota-standing-none">{t("quota.standingNone")}</p>
 {:else}
-  <table data-testid="quota-standing">
-    <thead>
-      <tr>
-        <th>{t("quota.owner")}</th>
-        <th>{t("quota.quota")}</th>
-        <th>{t("quota.won")}</th>
-        <th>{t("quota.attainment")}</th>
-        <th>{t("quota.remaining")}</th>
-        <th>{t("quota.commission")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each rows as row (row.quota_pid)}
-        <tr data-testid="quota-standing-row">
-          <td>{row.owner_ref}</td>
-          <td>{money(row.quota_minor_text ?? row.quota_minor, row.currency, i18n.locale)}</td>
-          <td>
-            {money(row.revenue_minor_text ?? row.revenue_minor, row.currency, i18n.locale)}
-            {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
-              <span class="chip">{money(minor, code, i18n.locale)}</span>
-            {/each}
-          </td>
-          <td>{ratioPercent(row.attainment)}</td>
-          <td>{money(row.remaining_minor_text ?? row.remaining_minor, row.currency, i18n.locale)}</td>
-          <td>{money(row.commission_minor_text ?? row.commission_minor, row.currency, i18n.locale)}</td>
+  <div class="table-scroll">
+    <table data-testid="quota-standing">
+      <thead>
+        <tr>
+          <th>{t("quota.owner")}</th>
+          <th>{t("quota.quota")}</th>
+          <th>{t("quota.won")}</th>
+          <th>{t("quota.attainment")}</th>
+          <th>{t("quota.remaining")}</th>
+          <th>{t("quota.commission")}</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each rows as row (row.quota_pid)}
+          <tr data-testid="quota-standing-row">
+            <td>{row.owner_ref}</td>
+            <td>{money(row.quota_minor_text ?? row.quota_minor, row.currency, i18n.locale)}</td>
+            <td>
+              {money(row.revenue_minor_text ?? row.revenue_minor, row.currency, i18n.locale)}
+              {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
+                <span class="chip">{money(minor, code, i18n.locale)}</span>
+              {/each}
+            </td>
+            <td>{ratioPercent(row.attainment)}</td>
+            <td>{money(row.remaining_minor_text ?? row.remaining_minor, row.currency, i18n.locale)}</td>
+            <td>{money(row.commission_minor_text ?? row.commission_minor, row.currency, i18n.locale)}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <h2>{t("quota.quotas")}</h2>
@@ -313,34 +315,36 @@
 {#if quotaList.length === 0}
   <p class="muted" data-testid="quota-none">{t("quota.none")}</p>
 {:else}
-  <table data-testid="quota-list">
-    <thead>
-      <tr>
-        <th>{t("quota.owner")}</th>
-        <th>{t("quota.from")}</th>
-        <th>{t("quota.to")}</th>
-        <th>{t("quota.quota")}</th>
-        <th>{t("quota.plan")}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each quotaList as row (row.pid)}
-        <tr data-testid="quota-row">
-          <td>{row.owner_ref}</td>
-          <td>{formatDate(row.period_from)}</td>
-          <td>{formatDate(row.period_to)}</td>
-          <td>{money(row.amount_minor_text ?? row.amount_minor, row.currency, i18n.locale)}</td>
-          <td>{planName_(row.plan_pid)}</td>
-          <td>
-            <button type="button" onclick={() => void run(() => deleteQuota(row.pid))}>
-              {t("quota.delete")}
-            </button>
-          </td>
+  <div class="table-scroll">
+    <table data-testid="quota-list">
+      <thead>
+        <tr>
+          <th>{t("quota.owner")}</th>
+          <th>{t("quota.from")}</th>
+          <th>{t("quota.to")}</th>
+          <th>{t("quota.quota")}</th>
+          <th>{t("quota.plan")}</th>
+          <th></th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each quotaList as row (row.pid)}
+          <tr data-testid="quota-row">
+            <td>{row.owner_ref}</td>
+            <td>{formatDate(row.period_from)}</td>
+            <td>{formatDate(row.period_to)}</td>
+            <td>{money(row.amount_minor_text ?? row.amount_minor, row.currency, i18n.locale)}</td>
+            <td>{planName_(row.plan_pid)}</td>
+            <td>
+              <button type="button" onclick={() => void run(() => deleteQuota(row.pid))}>
+                {t("quota.delete")}
+              </button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <h2>{t("quota.split")}</h2>
@@ -476,60 +480,62 @@
       <p class="muted small" data-testid="team-zone">{tf("days.countedIn", { zone: teamStanding.value.time_zone })}</p>
     {/if}
   {/if}
-  <table data-testid="team-list">
-    <thead>
-      <tr>
-        <th>{t("quota.teamName")}</th>
-        <th>{t("quota.teamWorkers")}</th>
-        <th>{t("quota.quota")}</th>
-        <th>{t("quota.won")}</th>
-        <th>{t("quota.attainment")}</th>
-        <th>{t("quota.remaining")}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each teamRows as row (row.team_pid)}
-        <tr data-testid="team-row">
-          <td>
-            {row.name}
-            {#each row.without_quota as member (member)}
-              <span class="chip">{member}: {t("quota.teamNoQuota")}</span>
-            {/each}
-          </td>
-          <td>{row.members.join(", ")}</td>
-          <td>
-            {#each row.currencies as c (c.currency)}
-              <div>{money(c.quota_minor_text ?? c.quota_minor, c.currency, i18n.locale)}</div>
-            {/each}
-          </td>
-          <td>
-            {#each row.currencies as c (c.currency)}
-              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)}</div>
-            {/each}
-            {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
-              <span class="chip">{money(minor, code, i18n.locale)}</span>
-            {/each}
-          </td>
-          <td>
-            {#each row.currencies as c (c.currency)}
-              <div>{ratioPercent(c.attainment)}</div>
-            {/each}
-          </td>
-          <td>
-            {#each row.currencies as c (c.currency)}
-              <div>{money(c.remaining_minor_text ?? c.remaining_minor, c.currency, i18n.locale)}</div>
-            {/each}
-          </td>
-          <td>
-            <button type="button" onclick={() => void run(() => deleteTeam(row.team_pid))}>
-              {t("quota.delete")}
-            </button>
-          </td>
+  <div class="table-scroll">
+    <table data-testid="team-list">
+      <thead>
+        <tr>
+          <th>{t("quota.teamName")}</th>
+          <th>{t("quota.teamWorkers")}</th>
+          <th>{t("quota.quota")}</th>
+          <th>{t("quota.won")}</th>
+          <th>{t("quota.attainment")}</th>
+          <th>{t("quota.remaining")}</th>
+          <th></th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each teamRows as row (row.team_pid)}
+          <tr data-testid="team-row">
+            <td>
+              {row.name}
+              {#each row.without_quota as member (member)}
+                <span class="chip">{member}: {t("quota.teamNoQuota")}</span>
+              {/each}
+            </td>
+            <td>{row.members.join(", ")}</td>
+            <td>
+              {#each row.currencies as c (c.currency)}
+                <div>{money(c.quota_minor_text ?? c.quota_minor, c.currency, i18n.locale)}</div>
+              {/each}
+            </td>
+            <td>
+              {#each row.currencies as c (c.currency)}
+                <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)}</div>
+              {/each}
+              {#each Object.entries(row.other_currencies_text ?? row.other_currencies) as [code, minor] (code)}
+                <span class="chip">{money(minor, code, i18n.locale)}</span>
+              {/each}
+            </td>
+            <td>
+              {#each row.currencies as c (c.currency)}
+                <div>{ratioPercent(c.attainment)}</div>
+              {/each}
+            </td>
+            <td>
+              {#each row.currencies as c (c.currency)}
+                <div>{money(c.remaining_minor_text ?? c.remaining_minor, c.currency, i18n.locale)}</div>
+              {/each}
+            </td>
+            <td>
+              <button type="button" onclick={() => void run(() => deleteTeam(row.team_pid))}>
+                {t("quota.delete")}
+              </button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <h2>{t("quota.territories")}</h2>
@@ -566,49 +572,51 @@
       <p class="muted small" data-testid="territory-zone">{tf("days.countedIn", { zone: territoryStanding.value.time_zone })}</p>
     {/if}
   {/if}
-  <table data-testid="territory-list">
-    <thead>
-      <tr>
-        <th>{t("quota.territoryName")}</th>
-        <th>{t("quota.owner")}</th>
-        <th>{t("quota.territoryAccounts")}</th>
-        <th>{t("quota.won")}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each territoryRows as row (row.territory_pid)}
-        <tr data-testid="territory-row">
-          <td>{row.name}</td>
-          <td>{row.owner_ref ?? "—"}</td>
-          <td>{row.accounts}</td>
-          <td>
-            {#each row.currencies as c (c.currency)}
-              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
-            {/each}
-          </td>
-          <td>
-            <button
-              type="button"
-              onclick={() => void run(() => deleteTerritory(row.territory_pid))}
-            >
-              {t("quota.delete")}
-            </button>
-          </td>
+  <div class="table-scroll">
+    <table data-testid="territory-list">
+      <thead>
+        <tr>
+          <th>{t("quota.territoryName")}</th>
+          <th>{t("quota.owner")}</th>
+          <th>{t("quota.territoryAccounts")}</th>
+          <th>{t("quota.won")}</th>
+          <th></th>
         </tr>
-      {/each}
-      {#if unassigned.length > 0}
-        <tr data-testid="territory-unassigned">
-          <td colspan="3">{t("quota.territoryUnassigned")}</td>
-          <td colspan="2">
-            {#each unassigned as c (c.currency)}
-              <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
-            {/each}
-          </td>
-        </tr>
-      {/if}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each territoryRows as row (row.territory_pid)}
+          <tr data-testid="territory-row">
+            <td>{row.name}</td>
+            <td>{row.owner_ref ?? "—"}</td>
+            <td>{row.accounts}</td>
+            <td>
+              {#each row.currencies as c (c.currency)}
+                <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
+              {/each}
+            </td>
+            <td>
+              <button
+                type="button"
+                onclick={() => void run(() => deleteTerritory(row.territory_pid))}
+              >
+                {t("quota.delete")}
+              </button>
+            </td>
+          </tr>
+        {/each}
+        {#if unassigned.length > 0}
+          <tr data-testid="territory-unassigned">
+            <td colspan="3">{t("quota.territoryUnassigned")}</td>
+            <td colspan="2">
+              {#each unassigned as c (c.currency)}
+                <div>{money(c.revenue_minor_text ?? c.revenue_minor, c.currency, i18n.locale)} · {c.won_deals}</div>
+              {/each}
+            </td>
+          </tr>
+        {/if}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <h2>{t("quota.plans")}</h2>
@@ -633,32 +641,34 @@
 </form>
 
 {#if planList.length > 0}
-  <table data-testid="plan-list">
-    <thead>
-      <tr>
-        <th>{t("quota.planName")}</th>
-        <th>{t("quota.tiers")}</th>
-        <th>{t("quota.usedBy")}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each planList as plan (plan.pid)}
-        <tr data-testid="plan-row">
-          <td>{plan.name}</td>
-          <td>
-            {plan.tiers
-              .map((tier) => `${formatPercentValue(tier.from_percent)} ${arrow()} ${formatBasisPoints(tier.rate_bps)}`)
-              .join(", ")}
-          </td>
-          <td>{plan.quotas}</td>
-          <td>
-            <button type="button" onclick={() => void run(() => deleteCommissionPlan(plan.pid))}>
-              {t("quota.delete")}
-            </button>
-          </td>
+  <div class="table-scroll">
+    <table data-testid="plan-list">
+      <thead>
+        <tr>
+          <th>{t("quota.planName")}</th>
+          <th>{t("quota.tiers")}</th>
+          <th>{t("quota.usedBy")}</th>
+          <th></th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each planList as plan (plan.pid)}
+          <tr data-testid="plan-row">
+            <td>{plan.name}</td>
+            <td>
+              {plan.tiers
+                .map((tier) => `${formatPercentValue(tier.from_percent)} ${arrow()} ${formatBasisPoints(tier.rate_bps)}`)
+                .join(", ")}
+            </td>
+            <td>{plan.quotas}</td>
+            <td>
+              <button type="button" onclick={() => void run(() => deleteCommissionPlan(plan.pid))}>
+                {t("quota.delete")}
+              </button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}

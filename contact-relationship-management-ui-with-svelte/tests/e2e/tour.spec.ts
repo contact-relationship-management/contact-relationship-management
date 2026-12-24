@@ -29,6 +29,7 @@ const SCREENS = [
   "/break-glass",
   "/break-glass/review",
   "/jobs",
+  "/sla-policies",
   "/engagement",
   "/partners",
   "/en-001/kanban",
@@ -1429,6 +1430,10 @@ test.describe("export, undo and search", () => {
       ...SCREENS,
       "/workflows",
       "/custom-fields",
+      "/fx-rates",
+      "/quotas",
+      "/attribution",
+      "/reports",
       "/templates",
       "/contacts/import",
       "/accounts/import",
@@ -2134,6 +2139,36 @@ test.describe("export, undo and search", () => {
     // With a margin asked for, the choice is unavailable.
     await page.getByTestId("clv-margin").fill("50");
     await expect(page.getByTestId("clv-close-day")).toBeDisabled();
+  });
+
+  test("an SLA policy is made, changed and removed", async ({ page }) => {
+    await startTour(page);
+    await page.goto("/sla-policies");
+    const row = page.getByTestId("sla-row");
+    await expect(row).toHaveCount(3);
+    // Only the priority without a policy is offered.
+    await expect(page.getByTestId("sla-priority").locator("option")).toHaveText(
+      ["low"],
+    );
+    await page.getByTestId("sla-first").fill("960");
+    await page.getByTestId("sla-resolution").fill("90");
+    await page.getByTestId("sla-save").click();
+    await expect(page.getByTestId("sla-error")).toBeVisible();
+    await page.getByTestId("sla-resolution").fill("9600");
+    await page.getByTestId("sla-save").click();
+    await expect(row).toHaveCount(4);
+    await expect(page.getByTestId("sla-error")).toHaveCount(0);
+    await expect(page.getByTestId("sla-all-set")).toBeVisible();
+
+    const low = row.filter({ hasText: "low" });
+    await low.getByRole("button", { name: "Change" }).click();
+    await page.getByTestId("sla-resolution").fill("4800");
+    await page.getByTestId("sla-save").click();
+    await expect(low).toContainText("4,800");
+
+    page.on("dialog", (dialog) => void dialog.accept());
+    await low.getByRole("button", { name: "Remove" }).click();
+    await expect(row).toHaveCount(3);
   });
 
   test("exchange rates are listed, set, replaced and deleted, and a bad rate is refused", async ({

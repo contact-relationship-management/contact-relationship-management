@@ -49,6 +49,7 @@ import type {
   CommissionBand,
   CommissionTier,
   FxRate,
+  SlaPolicy,
   ReportRateUsed,
   ReportUnconverted,
   ReportSpec,
@@ -160,6 +161,7 @@ interface State {
   reports: Report[];
   /** The tour's exchange rates (CRM-R50). */
   fxRates: FxRate[];
+  slaPolicies: SlaPolicy[];
   /** The demo user's saved views (CRM-R35). */
   views: SavedView[];
   /** The inbox of the one demo user (CRM-R32). */
@@ -865,6 +867,26 @@ function build(): State {
     ],
     tagged: { "con-1": ["Key account"], "acc-1": ["Key account"] },
     tags: [{ pid: "tag-1", name: "Key account", uses: 2 }],
+    slaPolicies: [
+      slaPolicy("sla-1", {
+        priority: "urgent",
+        first_response_minutes: 30,
+        resolution_minutes: 240,
+      }),
+      slaPolicy("sla-2", {
+        priority: "high",
+        first_response_minutes: 120,
+        resolution_minutes: 480,
+      }),
+      slaPolicy("sla-3", {
+        priority: "normal",
+        first_response_minutes: 480,
+        resolution_minutes: 2880,
+        max_wait_minutes: 10080,
+        wait_limit_action: "resolve",
+        auto_close_days: 14,
+      }),
+    ],
     fxRates: [
       fxRate("fx-1", "GBP", "USD", "1.27", -300),
       fxRate("fx-2", "GBP", "EUR", "1.17", -300),
@@ -2857,6 +2879,7 @@ export function demoHandle(
   if (head === "tags" && !id && method === "GET") return ok(demoTags());
   if (head === "reports") return reports(method, id, tail, body);
   if (head === "fx-rates") return fxRates(method, id, body);
+  if (head === "sla-policies" && !tail) return slaPolicies(method, id, body);
   if (head === "settings" && id === "organization")
     return organizationSettings(method, body);
   if (head === "attribution" && get) return attributionAnswer(query);
@@ -3949,6 +3972,73 @@ function fxRate(
     source: "Tour sample rate",
     set_by: "person:demo",
   };
+}
+
+/** A policy of the tour: round the clock, with nothing optional set but what `input` says. */
+function slaPolicy(
+  pid: string,
+  input: Pick<
+    SlaPolicy,
+    "priority" | "first_response_minutes" | "resolution_minutes"
+  > &
+    Partial<SlaPolicy>,
+): SlaPolicy {
+  return {
+    calendar_pid: null,
+    max_wait_minutes: null,
+    wait_limit_action: "flag",
+    escalate_to: null,
+    auto_close_days: null,
+    ...input,
+    pid,
+  };
+}
+
+/** Whether a policy could be made, as the service decides it (CRM-T438). */
+function policyProblem(p: SlaPolicy): string | null {
+  if (!(p.first_response_minutes > 0 && p.resolution_minutes > 0))
+    return "SLA minutes must be positive";
+  if (p.first_response_minutes > p.resolution_minutes)
+    return "first response target exceeds the resolution target";
+  if (p.wait_limit_action !== "flag" && !p.max_wait_minutes)
+    return "wait_limit_action needs a max_wait_minutes to act on";
+  if ((p.wait_limit_action === "escalate") !== Boolean(p.escalate_to))
+    return "escalate_to goes with the escalate action";
+  return null;
+}
+
+/** The tour's SLA policies (CRM-R11): list, make, change, remove. */
+function slaPolicies(method: string, id: string | undefined, body: unknown) {
+  if (method === "GET" && !id) return ok(state.slaPolicies);
+  if (method === "POST" && !id) {
+    const made = slaPolicy(
+      `sla-${Date.now()}`,
+      bodyOf(body) as unknown as SlaPolicy,
+    );
+    if (state.slaPolicies.some((p) => p.priority === made.priority))
+      return problem(422, "this priority already has a policy");
+    const wrong = policyProblem(made);
+    if (wrong) return problem(422, wrong);
+    state.slaPolicies.push(made);
+    return ok(made);
+  }
+  const at = state.slaPolicies.findIndex((p) => p.pid === id);
+  if (id && at < 0) return problem(404, "no such policy");
+  if (method === "PUT" && id) {
+    const change = bodyOf(body) as Partial<SlaPolicy>;
+    const next = { ...state.slaPolicies[at]!, ...change, pid: id };
+    if (next.wait_limit_action !== "escalate" && !("escalate_to" in change))
+      next.escalate_to = null;
+    const wrong = policyProblem(next);
+    if (wrong) return problem(422, wrong);
+    state.slaPolicies[at] = next;
+    return ok(next);
+  }
+  if (method === "DELETE" && id) {
+    state.slaPolicies.splice(at, 1);
+    return ok({ pid: id });
+  }
+  return problem(405, "method not allowed");
 }
 
 /** The tour's exchange rates (CRM-R50): list, set (replacing a pair and day), delete. */

@@ -17,6 +17,11 @@ subproject keeps a detailed changelog:
 
 - An administrator can run a waiting job again or clear it, from **Waiting jobs** or the API, and the list names the campaign (CRM-T384). Campaign sends that failed are listed too (CRM-T437).
 - An SLA policy can be changed or removed through the API (CRM-T438).
+- A page for SLA policies in the web UI, `/sla-policies` (CRM-T439).
+
+### Fixed
+
+- The exchange rates and quotas pages fit a phone (CRM-T440).
 
 ## [0.6.2] — 2026-12-23
 

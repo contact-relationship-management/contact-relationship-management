@@ -2140,6 +2140,49 @@ export function deleteFxRate(pid: string): Promise<{ pid: string }> {
   return api(`/fx-rates/${pid}`, { method: "DELETE" });
 }
 
+/** What the sweep does with a ticket that has waited too long for the customer (CRM-R69). */
+export type WaitLimitAction = "flag" | "resolve" | "escalate";
+
+/** The times promised to a ticket of one priority (CRM-R11). */
+export interface SlaPolicy {
+  pid: string;
+  priority: string;
+  first_response_minutes: number;
+  resolution_minutes: number;
+  /** The business calendar the targets are counted on; `null` for round the clock. */
+  calendar_pid: string | null;
+  max_wait_minutes: number | null;
+  wait_limit_action: WaitLimitAction;
+  escalate_to: string | null;
+  auto_close_days: number | null;
+}
+
+/** What a person sets on a policy; the calendar is set through the API. */
+export type SlaPolicyInput = Omit<SlaPolicy, "pid" | "calendar_pid">;
+
+/** The policies, at most one for a priority. */
+export function listSlaPolicies(init?: FetchLike): Promise<SlaPolicy[]> {
+  return api("/sla-policies", init);
+}
+
+/** Make the policy of a priority that has none. */
+export function createSlaPolicy(input: SlaPolicyInput): Promise<SlaPolicy> {
+  return api("/sla-policies", { method: "POST", body: input });
+}
+
+/** Change a policy: only what is sent changes, and `null` clears (CRM-T438). */
+export function updateSlaPolicy(
+  pid: string,
+  change: Partial<Omit<SlaPolicyInput, "priority">>,
+): Promise<SlaPolicy> {
+  return api(`/sla-policies/${pid}`, { method: "PUT", body: change });
+}
+
+/** Remove a policy; tickets already open keep their deadlines. */
+export function deleteSlaPolicy(pid: string): Promise<{ pid: string }> {
+  return api(`/sla-policies/${pid}`, { method: "DELETE" });
+}
+
 /** An article in a public search (CRM-R57). */
 export interface KbListing {
   pid: string;

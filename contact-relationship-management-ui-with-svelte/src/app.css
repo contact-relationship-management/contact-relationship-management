@@ -144,6 +144,16 @@ th {
   letter-spacing: 0.03em;
 }
 
+/* A wide table scrolls inside its own box, so the page never scrolls sideways on a phone. */
+.table-scroll {
+  overflow-x: auto;
+}
+/* Words stay whole there: the table grows wider instead. */
+.table-scroll :is(th, td, button) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* Data tables: the Lily data grid is headless, so its parts are styled here. */
 .app-grid {
   margin-bottom: 1rem;

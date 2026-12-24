@@ -76,6 +76,10 @@ export type Checks = [
   Serves<ui.WorkflowRun, Sent["WorkflowRun"]>,
   Serves<ui.WorkflowDryRun, Sent["WorkflowDryRun"]>,
   Serves<
+    Omit<ui.SlaPolicy, "wait_limit_action">,
+    Omit<Sent["SlaPolicy"], "wait_limit_action">
+  >,
+  Serves<
     Omit<ui.CustomField, "entity" | "kind" | "sensitivity">,
     Omit<Sent["CustomField"], "entity" | "kind" | "sensitivity">
   >,

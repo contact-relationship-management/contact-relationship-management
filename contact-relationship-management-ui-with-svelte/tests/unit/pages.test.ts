@@ -28,6 +28,7 @@ import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
 import Leads from "../../src/routes/leads/+page.svelte";
 import Notifications from "../../src/routes/notifications/+page.svelte";
 import Reports from "../../src/routes/reports/+page.svelte";
+import SlaPolicies from "../../src/routes/sla-policies/+page.svelte";
 import Workflows from "../../src/routes/workflows/+page.svelte";
 
 type Call = { method: string; path: string; body: unknown };
@@ -622,5 +623,120 @@ describe("the waiting jobs page (CRM-T384)", () => {
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "GET")).toHaveLength(2),
     );
+  });
+});
+
+describe("SLA policies (CRM-T439)", () => {
+  const policy = {
+    pid: "s1",
+    priority: "high",
+    first_response_minutes: 60,
+    resolution_minutes: 240,
+    calendar_pid: null,
+    max_wait_minutes: 30,
+    wait_limit_action: "escalate",
+    escalate_to: "person:p1",
+    auto_close_days: 7,
+  };
+  const type = (id: string, value: string) =>
+    fireEvent.input(screen.getByTestId(id), { target: { value } });
+  const save = () => fireEvent.submit(screen.getByTestId("sla-form"));
+
+  it("sends only what was changed", async () => {
+    stubApi({
+      "GET /sla-policies": () => ({ json: [policy] }),
+      "PUT /sla-policies/s1": () => ({ json: policy }),
+    });
+    render(SlaPolicies);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Change" }),
+    );
+    await type("sla-resolution", "480");
+    await type("sla-close", "");
+    await save();
+    await waitFor(() =>
+      expect(sent("PUT", "/sla-policies/s1").map((c) => c.body)).toEqual([
+        { resolution_minutes: 480, auto_close_days: null },
+      ]),
+    );
+  });
+
+  it("clears the action and the person with the limit they act on", async () => {
+    stubApi({
+      "GET /sla-policies": () => ({ json: [policy] }),
+      "PUT /sla-policies/s1": () => ({ json: policy }),
+    });
+    render(SlaPolicies);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Change" }),
+    );
+    await type("sla-wait", "");
+    await save();
+    await waitFor(() =>
+      expect(sent("PUT", "/sla-policies/s1").map((c) => c.body)).toEqual([
+        {
+          max_wait_minutes: null,
+          wait_limit_action: "flag",
+          escalate_to: null,
+        },
+      ]),
+    );
+  });
+
+  it("offers only a priority without a policy, and refuses backwards targets itself", async () => {
+    stubApi({
+      "GET /sla-policies": () => ({ json: [policy] }),
+      "POST /sla-policies": () => ({ json: policy }),
+    });
+    render(SlaPolicies);
+    const choice = await screen.findByTestId<HTMLSelectElement>("sla-priority");
+    expect([...choice.options].map((o) => o.value)).toEqual([
+      "urgent",
+      "normal",
+      "low",
+    ]);
+    await type("sla-first", "100");
+    await type("sla-resolution", "10");
+    await save();
+    expect((await screen.findByTestId("sla-error")).textContent).toContain(
+      "cannot be due after",
+    );
+    expect(sent("POST", "/sla-policies")).toEqual([]);
+
+    await type("sla-resolution", "1000");
+    await save();
+    await waitFor(() =>
+      expect(sent("POST", "/sla-policies").map((c) => c.body)).toEqual([
+        {
+          priority: "urgent",
+          first_response_minutes: 100,
+          resolution_minutes: 1000,
+          max_wait_minutes: null,
+          wait_limit_action: "flag",
+          escalate_to: null,
+          auto_close_days: null,
+        },
+      ]),
+    );
+  });
+
+  it("asks before it removes a policy, and keeps what was typed when a save fails", async () => {
+    const confirmed = vi.spyOn(window, "confirm").mockReturnValue(false);
+    stubApi({
+      "GET /sla-policies": () => ({ json: [policy] }),
+      "PUT /sla-policies/s1": () => ({ status: 403, json: {} }),
+    });
+    render(SlaPolicies);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Remove" }),
+    );
+    expect(confirmed).toHaveBeenCalledOnce();
+    expect(sent("DELETE", "/sla-policies/s1")).toEqual([]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await type("sla-first", "45");
+    await save();
+    await screen.findByTestId("sla-error");
+    expect(screen.getByTestId<HTMLInputElement>("sla-first").value).toBe("45");
   });
 });

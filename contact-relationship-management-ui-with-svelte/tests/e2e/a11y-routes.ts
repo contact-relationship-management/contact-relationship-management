@@ -58,6 +58,7 @@ export const ROUTES: Entry[] = [
   { route: "/leads/import", path: "/leads/import", mode: "tour" },
   { route: "/notifications", path: "/notifications", mode: "tour" },
   { route: "/partners", path: "/partners", mode: "tour" },
+  { route: "/sla-policies", path: "/sla-policies", mode: "tour" },
   { route: "/quotas", path: "/quotas", mode: "tour" },
   { route: "/reports", path: "/reports", mode: "tour" },
   { route: "/search", path: "/search", mode: "tour" },

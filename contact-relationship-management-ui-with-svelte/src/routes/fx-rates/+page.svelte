@@ -96,32 +96,34 @@
 {#if list.length === 0}
   <p class="muted" data-testid="fx-none">{t("fx.none")}</p>
 {:else}
-  <table data-testid="fx-list">
-    <thead>
-      <tr>
-        <th>{t("fx.from")}</th>
-        <th>{t("fx.to")}</th>
-        <th>{t("fx.rate")}</th>
-        <th>{t("fx.effectiveOn")}</th>
-        <th>{t("fx.source")}</th>
-        <th>{t("fx.setBy")}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each list as row (row.pid)}
-        <tr data-testid="fx-row">
-          <td>{row.from}</td>
-          <td>{row.to}</td>
-          <td>{formatDecimalText(row.rate)}</td>
-          <td>{formatDate(row.effective_on)}</td>
-          <td>{row.source}</td>
-          <td>{row.set_by}</td>
-          <td>
-            <button type="button" onclick={() => void remove(row.pid)}>{t("fx.delete")}</button>
-          </td>
+  <div class="table-scroll">
+    <table data-testid="fx-list">
+      <thead>
+        <tr>
+          <th>{t("fx.from")}</th>
+          <th>{t("fx.to")}</th>
+          <th>{t("fx.rate")}</th>
+          <th>{t("fx.effectiveOn")}</th>
+          <th>{t("fx.source")}</th>
+          <th>{t("fx.setBy")}</th>
+          <th></th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each list as row (row.pid)}
+          <tr data-testid="fx-row">
+            <td>{row.from}</td>
+            <td>{row.to}</td>
+            <td>{formatDecimalText(row.rate)}</td>
+            <td>{formatDate(row.effective_on)}</td>
+            <td>{row.source}</td>
+            <td>{row.set_by}</td>
+            <td>
+              <button type="button" onclick={() => void remove(row.pid)}>{t("fx.delete")}</button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
