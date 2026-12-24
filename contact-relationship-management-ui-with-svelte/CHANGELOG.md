@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-24
+
 ### Changed
 
 - The quotas page is not shown to a reader it would show credit for a deal they may not open, and says why (CRM-T445).

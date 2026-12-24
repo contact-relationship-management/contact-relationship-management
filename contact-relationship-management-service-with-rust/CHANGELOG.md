@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-24
+
 ### Added
 
 - An erasure can keep a keyed one-way fingerprint of a person who had asked not to be contacted, so that marketing stays stopped if they are added again under the same person reference (CRM-T379). Off by default: nothing is kept until `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` is set. Take privacy advice first. Adds a table.
