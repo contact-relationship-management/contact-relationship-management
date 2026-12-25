@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-12-25
+
+### Fixed
+
+- An assignment that commits while a calendar, template or commission plan is being removed now prevents removal.
+- Tickets keep their targets and calendar through pauses. Both deadlines fall back together when a calendar is too sparse. Wait and closing sweeps check the priority again under lock.
+- Campaigns retain empty selections, recheck only contacts due and preserve completed recipient counts across concurrent runs.
+- Quotas and teams include all matching records. Overlapping quotas count each worker’s share only once in other currencies.
+- Reports limit rows after suppression and conversion and refuse more than 20,000 intermediate cells. Reports and attribution include exact monetary text.
+
+### Upgrade
+
+- Apply migration `20261225000000_ticket_terms_and_campaign_audience.sql` before starting 0.7.2. Existing tickets without stored terms extend their deadlines by elapsed waiting time. Campaign selections are recovered from deliveries and audited starts (CRM-T450).
+
 ## [0.7.1] — 2026-12-25
 
 ### Changed

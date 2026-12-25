@@ -11,6 +11,14 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-12-25
+
+### Fixed
+
+- Tickets keep their original service targets and working hours when they resume. Campaigns keep their first audience, even when empty.
+- Team totals count each share once. Reports apply their row limit after conversion and suppression. The web UI shows exact amounts and flags failed refreshes.
+- Apply the database migration before upgrading the service. See the [service changelog](contact-relationship-management-service-with-rust/CHANGELOG.md) for upgrade details (CRM-T450).
+
 ## [0.7.1] — 2026-12-25
 
 ### Added

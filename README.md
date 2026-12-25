@@ -10,6 +10,13 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.7.2
+
+Tickets keep their original service targets when work resumes. Campaigns keep their first
+audience even if it was empty. Team totals count each worker’s share of a sale once,
+and the reports and attribution pages show exact monetary amounts.
+Before upgrading, apply the [database migration described in the service changelog](contact-relationship-management-service-with-rust/CHANGELOG.md).
+
 ## Contents
 
 - [contact-relationship-management-service-with-rust](contact-relationship-management-service-with-rust/) —

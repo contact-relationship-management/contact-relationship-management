@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-12-25
+
+### Fixed
+
+- Reports and attribution show exact minor units even above the safe integer range of JavaScript.
+- Quotas show failed refreshes and hide stale results. After a partial SLA policy save, the list reflects the saved targets and the editor retains the unsaved calendar choice (CRM-T450).
+
 ## [0.7.1] — 2026-12-25
 
 ### Added
