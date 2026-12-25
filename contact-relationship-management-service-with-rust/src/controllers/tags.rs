@@ -106,21 +106,39 @@ async fn uses(pool: &sqlx::PgPool, caller: &MaybeAuthUser) -> Result<BTreeMap<Uu
     .fetch_all(pool)
     .await?;
     let mut uses: BTreeMap<Uuid, i64> = BTreeMap::new();
+    // The tag itself is not a decision input. Reuse decisions only for this caller
+    // and this read, keeping the account exception separate from other records.
+    let mut decisions = BTreeMap::new();
     for row in rows {
-        let attrs = crate::auth::record_attrs_of(
-            row.owner_ref.as_deref(),
-            &[
-                ("status", row.status.as_deref()),
-                ("source", row.source.as_deref()),
-                ("tier", row.tier.as_deref()),
-            ],
+        let key = (
+            row.subject_kind,
+            row.owner_ref,
+            row.status,
+            row.source,
+            row.tier,
         );
         let seen =
-            crate::auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs)
-                .is_ok_and(|obligations| {
-                    row.subject_kind == "account" || !obligations.iter().any(|o| o == "mask")
+            decisions
+                .entry(key)
+                .or_insert_with_key(|(kind, owner, status, source, tier)| {
+                    let attrs = crate::auth::record_attrs_of(
+                        owner.as_deref(),
+                        &[
+                            ("status", status.as_deref()),
+                            ("source", source.as_deref()),
+                            ("tier", tier.as_deref()),
+                        ],
+                    );
+                    crate::auth::authorize_record(
+                        caller,
+                        authentication_verifier::Action::Read,
+                        &attrs,
+                    )
+                    .is_ok_and(|obligations| {
+                        kind == "account" || !obligations.iter().any(|o| o == "mask")
+                    })
                 });
-        if seen {
+        if *seen {
             let slot = uses.entry(row.tag_pid).or_insert(0);
             *slot = slot.checked_add(row.n).or_overflow("tag_uses")?;
         }

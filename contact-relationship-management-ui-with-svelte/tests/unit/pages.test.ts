@@ -30,6 +30,7 @@ import Kanban from "../../src/routes/[locale=locale]/kanban/+page.svelte";
 import Leads from "../../src/routes/leads/+page.svelte";
 import Notifications from "../../src/routes/notifications/+page.svelte";
 import Quotas from "../../src/routes/quotas/+page.svelte";
+import Attribution from "../../src/routes/attribution/+page.svelte";
 import Reports from "../../src/routes/reports/+page.svelte";
 import SlaPolicies from "../../src/routes/sla-policies/+page.svelte";
 import Workflows from "../../src/routes/workflows/+page.svelte";
@@ -413,6 +414,59 @@ describe("the tags panel", () => {
 });
 
 describe("the reports page", () => {
+  it("keeps exact minor units for sums, credit, and missing rates", async () => {
+    const exact = "9007199254740993";
+    const amount = { amount_minor: Number(exact), amount_minor_text: exact };
+    const common = {
+      as_of: "2026-12-25T00:00:00Z",
+      rates: [],
+      unconverted: [{ currency: "KWD", ...amount, groups: 1 }],
+    };
+    stubApi({
+      "GET /organization": () => ({ status: 500, json: {} }),
+      "POST /reports/run": () => ({
+        json: {
+          ...common,
+          spec: { kind: "deal", measure: "sum_amount", group_by: "stage" },
+          rows: [
+            {
+              group: "Won",
+              currency: "USD",
+              value: Number(exact),
+              value_text: exact,
+            },
+          ],
+        },
+      }),
+      "GET /attribution": () => ({
+        json: {
+          ...common,
+          deals: 1,
+          campaigns: [
+            {
+              campaign_pid: "c1",
+              name: "Sale",
+              touches: 1,
+              deals: 1,
+              credit: [{ currency: "JPY", ...amount }],
+            },
+          ],
+        },
+      }),
+    });
+    const digits = async (id: string) =>
+      (await screen.findByTestId(id)).textContent?.replace(/\D/g, "");
+    render(Reports);
+    await fireEvent.submit(screen.getByTestId("report-form"));
+    expect(await digits("report-row")).toContain(exact);
+    expect(await digits("report-unconverted")).toContain(exact);
+    cleanup();
+    render(Attribution);
+    await fireEvent.click(screen.getByTestId("attribution-run"));
+    expect(await digits("attribution-row")).toContain(exact);
+    expect(await digits("attribution-unconverted")).toContain(exact);
+  });
+
   it("keeps every filter of a saved report, and shows the ones it cannot edit", async () => {
     const spec = {
       kind: "deal",
@@ -952,9 +1006,10 @@ describe("business calendars (CRM-T441)", () => {
     stubApi({
       "GET /sla-policies": () => ({ json: [policy] }),
       "GET /business-calendars": () => ({ json: [calendar] }),
-      "PUT /sla-policies/s1": () => ({
-        json: { ...policy, resolution_minutes: 480 },
-      }),
+      "PUT /sla-policies/s1": () => {
+        policy.resolution_minutes = 480;
+        return { json: policy };
+      },
       "PUT /sla-policies/s1/calendar": () =>
         refuse ? { status: 503, json: {} } : { json: policy },
     });
@@ -969,6 +1024,10 @@ describe("business calendars (CRM-T441)", () => {
     const form = screen.getByTestId("sla-form");
     await fireEvent.submit(form);
     await screen.findByTestId("sla-error");
+    expect(screen.getByTestId("sla-row").textContent).toContain("480");
+    expect((screen.getByTestId("sla-clock") as HTMLSelectElement).value).toBe(
+      "b1",
+    );
     refuse = false;
     await fireEvent.submit(form);
     await waitFor(() =>
@@ -984,6 +1043,41 @@ describe("business calendars (CRM-T441)", () => {
 });
 
 describe("the quotas page", () => {
+  it("hides old team figures when a refresh fails after a save", async () => {
+    let saved = false;
+    stubApi({
+      "GET /quotas/teams": () => ({ json: [{ pid: "t1" }] }),
+      "GET /quotas/team-attainment": () =>
+        saved
+          ? { status: 503, json: {} }
+          : {
+              json: {
+                rows: [
+                  {
+                    team_pid: "t1",
+                    name: "Old",
+                    members: [],
+                    without_quota: [],
+                    currencies: [],
+                    other_currencies: {},
+                  },
+                ],
+              },
+            },
+      "PUT /quotas/teams": () => {
+        saved = true;
+        return { json: {} };
+      },
+    });
+    render(Quotas);
+    expect((await screen.findByTestId("team-row")).textContent).toContain(
+      "Old",
+    );
+    await fireEvent.submit(screen.getByTestId("team-form"));
+    await screen.findByTestId("team-load-error");
+    expect(screen.queryByTestId("team-row")).toBeNull();
+  });
+
   it("is refused as a whole when it would credit a deal the reader may not open (CRM-T445)", async () => {
     stubApi({
       "GET /quotas/attainment": () => ({

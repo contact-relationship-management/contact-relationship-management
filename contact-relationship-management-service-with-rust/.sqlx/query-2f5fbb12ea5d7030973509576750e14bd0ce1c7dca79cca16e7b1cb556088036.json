@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL ORDER BY id",
+  "query": "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL AND ($1::uuid[] IS NULL OR pid = ANY($1)) ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -236,7 +236,9 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "UuidArray"
+      ]
     },
     "nullable": [
       false,
@@ -262,5 +264,5 @@
       true
     ]
   },
-  "hash": "8b3f46d25163e046407f2c175d8db6280214e38bfca7fb61efe22257e0c05b0a"
+  "hash": "2f5fbb12ea5d7030973509576750e14bd0ce1c7dca79cca16e7b1cb556088036"
 }

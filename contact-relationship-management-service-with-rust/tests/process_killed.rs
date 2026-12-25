@@ -137,7 +137,10 @@ async fn state(pool: &PgPool, key: &str) -> String {
 /// The database connection waiting on the lock, if there is one.
 async fn waiting(pool: &PgPool) -> Option<i32> {
     sqlx::query_scalar(
-        "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid::bigint = $1",
+        // pg_locks spans the whole cluster. Only this test database owns the
+        // backend we may stop, even when another suite uses the same lock key.
+        "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid::bigint = $1 \
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
     )
     .bind(LOCK)
     .fetch_optional(pool)

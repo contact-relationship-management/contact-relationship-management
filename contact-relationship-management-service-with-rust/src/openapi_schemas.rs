@@ -194,7 +194,7 @@ fn generated() -> serde_json::Map<String, Value> {
         reports::ReportResult,
         attribution::Attribution,
         attribution::CampaignCredit,
-        attribution::Amount,
+        attribution::AttributionAmount,
         kb::Listing,
         kb::PublicArticle,
         kb::ArticleStats,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by FROM quotas WHERE ($1::text IS NULL OR owner_ref = $1) ORDER BY period_from DESC, owner_ref, currency LIMIT $2",
+  "query": "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by FROM quotas WHERE ($1::text IS NULL OR owner_ref = $1) ORDER BY period_from DESC, owner_ref, currency",
   "describe": {
     "columns": [
       {
@@ -100,8 +100,7 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -116,5 +115,5 @@
       false
     ]
   },
-  "hash": "c3bb352dc383ba8c6733d8612770df26ba91c992ae9471316863a3d364910423"
+  "hash": "83cfd8d5cf7b1a18a9de4d160a334d4c2f7de101c6092c41532049afcbb58a53"
 }

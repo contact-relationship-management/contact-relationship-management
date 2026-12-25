@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM campaigns WHERE template_pid = $1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM nurture_steps WHERE template_pid = $1 AND deleted_at IS NULL) AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e31a419e7dec98e428862f3d537ca694b1c867f2789f5f598712f23c13e39611"
+}

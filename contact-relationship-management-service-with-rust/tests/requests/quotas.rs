@@ -980,3 +980,98 @@ async fn two_splits_of_a_deal_set_at_once_leave_one() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_assigning_a_plan_blocks_removal() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made: Value = request
+            .put("/api/commission-plans")
+            .json(&json!({
+                "name":"Used", "tiers":[{"from_percent":0,"rate_bps":100}]
+            }))
+            .await
+            .json();
+        let pid = made["pid"].as_str().unwrap();
+        let other = sqlx::PgPool::connect(
+            &std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone()),
+        )
+        .await
+        .unwrap();
+        let mut txn = other.begin().await.unwrap();
+        sqlx::query("INSERT INTO quotas(pid,owner_ref,period_from,period_to,currency,amount_minor,plan_pid,set_by)
+                     VALUES(gen_random_uuid(),$1,current_date,current_date,'GBP',100,$2::uuid,$1)")
+            .bind(a_user()).bind(pid).execute(&mut *txn).await.unwrap();
+        let path = format!("/api/commission-plans/{pid}");
+        let (removed, ()) = tokio::join!(
+            request.delete(&path),
+            super::commit_once_blocked(&other, txn)
+        );
+        assert_eq!(removed.status_code(), 409);
+        let plans: Value = request.get("/api/commission-plans").await.json();
+        assert_eq!(plans[0]["pid"], pid);
+
+        // The reverse order must refuse assignment before the foreign key check.
+        let mut txn = other.begin().await.unwrap();
+        sqlx::query("DELETE FROM quotas WHERE plan_pid=$1::uuid")
+            .bind(pid).execute(&mut *txn).await.unwrap();
+        sqlx::query("DELETE FROM commission_plans WHERE pid=$1::uuid")
+            .bind(pid).execute(&mut *txn).await.unwrap();
+        let put = request.put("/api/quotas").json(&json!({
+            "owner_ref":a_user(),"period_from":"2026-01-01","period_to":"2026-03-31",
+            "currency":"GBP","amount_minor":100,"plan_pid":pid
+        }));
+        let (assigned, ()) = tokio::join!(put, super::commit_once_blocked(&other, txn));
+        assert_eq!(assigned.status_code(), 422);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_all_teams_count_each_share_once() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let a = "person:ffffffff-ffff-4fff-bfff-fffffffffff1";
+        let b = "person:ffffffff-ffff-4fff-bfff-fffffffffff2";
+        sqlx::raw_sql("INSERT INTO quotas(pid,owner_ref,period_from,period_to,currency,amount_minor,set_by)
+          SELECT gen_random_uuid(),'person:'||md5(i::text)::uuid,current_date-1,current_date+1,'USD',1,'test'
+          FROM generate_series(1,1000) i;
+          INSERT INTO teams(pid,name,members,set_by) SELECT gen_random_uuid(),'A'||i,'[]'::jsonb,'test'
+          FROM generate_series(1,500) i;").execute(db).await.unwrap();
+        for owner in [a, b] {
+            for (currency, days) in [("USD", 2), ("EUR", 3)] {
+                sqlx::query("INSERT INTO quotas(pid,owner_ref,period_from,period_to,currency,amount_minor,set_by)
+                    VALUES(gen_random_uuid(),$1,current_date-$2::int,current_date+1,$3,100,$1)")
+                    .bind(owner).bind(days).bind(currency).execute(db).await.unwrap();
+            }
+        }
+        request
+            .put("/api/quotas/teams")
+            .json(&json!({"name":"Z","members":[a,b]}))
+            .await
+            .assert_status_ok();
+        let deal:uuid::Uuid=sqlx::query_scalar("INSERT INTO deals(pid,pipeline_pid,stage_pid,name,amount_minor,currency,closed_at,won)
+            VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'Sale',10001,'GBP',now(),true) RETURNING pid")
+            .fetch_one(db).await.unwrap();
+        for owner in [a, b] {
+            sqlx::query("INSERT INTO deal_splits(deal_pid,owner_ref,share_bps,set_by) VALUES($1,$2,5000,$2)")
+                .bind(deal).bind(owner).execute(db).await.unwrap();
+        }
+        sqlx::query("INSERT INTO deal_clawbacks(deal_pid,owner_ref,amount_minor,set_by) VALUES($1,$2,100,$2)")
+            .bind(deal).bind(a).execute(db).await.unwrap();
+        let teams: Value = request.get("/api/quotas/team-attainment").await.json();
+        let row = &teams["rows"][500];
+        assert_eq!(row["name"], "Z");
+        assert_eq!(row["without_quota"], json!([]));
+        assert_eq!(row["currencies"][0]["quota_minor"], 200);
+        assert_eq!(row["other_currencies_text"], json!({"GBP":"9901"}));
+        let list: Value = request.get("/api/quotas").await.json();
+        assert_eq!(list.as_array().unwrap().len(), 1004);
+        let standings: Value = request.get("/api/quotas/attainment").await.json();
+        assert_eq!(standings["rows"].as_array().unwrap().len(), 1004);
+    })
+    .await;
+}

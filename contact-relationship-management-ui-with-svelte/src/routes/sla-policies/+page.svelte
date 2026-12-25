@@ -89,6 +89,7 @@
       auto_close_days: autoClose || null,
     };
     busy = true;
+    let savedTargets = false;
     try {
       if (editing) {
         const before = editing;
@@ -97,7 +98,10 @@
         );
         // The calendar has its own route. What the first call saved is kept as saved, so a second try
         // sends only the rest.
-        if (Object.keys(change).length > 0) editing = await updateSlaPolicy(before.pid, change);
+        if (Object.keys(change).length > 0) {
+          editing = await updateSlaPolicy(before.pid, change);
+          savedTargets = true;
+        }
         if (clock !== (before.calendar_pid ?? "")) await setSlaPolicyCalendar(before.pid, clock || null);
       } else {
         await createSlaPolicy({ ...typed, calendar_pid: clock || null });
@@ -105,6 +109,7 @@
       fill(null);
       await list.reload();
     } catch (cause) {
+      if (savedTargets) await list.reload();
       problems = fieldErrors(cause);
       error = errorMessage(cause);
     } finally {
@@ -133,6 +138,7 @@
 
 {#if error}<p class="error" role="alert" data-testid="sla-error">{error}</p>{/if}
 
+{#if calendarList.error}<p class="error" role="alert">{t("sla.clock")}: {calendarList.error}</p>{/if}
 {#if list.error}
   <p class="error" data-testid="error">{t("common.error")}: {list.error}</p>
 {:else if list.value === null}
@@ -206,7 +212,7 @@
         {editing ? t("sla.save") : t("sla.add")}
       </button>
       {#if editing}
-        <button type="button" onclick={() => fill(null)}>{t("sla.cancel")}</button>
+        <button type="button" disabled={busy} onclick={() => fill(null)}>{t("sla.cancel")}</button>
       {/if}
     </form>
   {:else}

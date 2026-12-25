@@ -19761,6 +19761,7 @@ export interface components {
              * @description Minor units.
              */
             amount_minor: number;
+            amount_minor_text: string;
             currency: string;
         };
         /** @description What one campaign earns. */
@@ -22612,6 +22613,8 @@ export interface components {
              * @description The count, or the sum in minor units.
              */
             value: number;
+            /** @description Exact decimal digits for clients that parse JSON numbers as doubles. */
+            value_text: string;
         };
         /** @description What a report asks. */
         ReportSpec: {
@@ -22668,6 +22671,8 @@ export interface components {
              * @description Their total, in that currency's minor units.
              */
             amount_minor: number;
+            /** @description Exact minor units for the browser. */
+            amount_minor_text: string;
             currency: string;
             /**
              * Format: uint

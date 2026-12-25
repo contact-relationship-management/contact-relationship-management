@@ -48,6 +48,10 @@ assert_projects "subproject changelog routes to docs only" "docs" "contact-relat
 assert_projects "scripts route to docs and scripts" "docs scripts" "scripts/ci-check.sh"
 
 # Cross-project and test-read doc routing
+for input in templates.rs column_names.rs; do
+  assert_projects "demo reads ${input}" "service ui" \
+    "contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/${input}"
+done
 assert_projects "currency.rs routes to service, ui and kotlin" "service ui kotlin" \
   "contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/currency.rs"
 assert_projects "privacy-notice.md routes to ui, site, docs" "ui site docs" "docs/privacy-notice.md"

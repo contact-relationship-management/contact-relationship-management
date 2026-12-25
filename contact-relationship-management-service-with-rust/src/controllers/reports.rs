@@ -67,6 +67,8 @@ pub(crate) struct ReportRow {
     currency: Option<String>,
     /// The count, or the sum in minor units.
     value: i64,
+    /// Exact decimal digits for clients that parse JSON numbers as doubles.
+    value_text: String,
 }
 
 /// What a report found.
@@ -117,6 +119,7 @@ async fn converted(ctx: &AppContext, spec: &Spec, raw: Vec<rules::Cell>) -> Resu
                     group: c.group,
                     currency: c.currency,
                     value: c.value,
+                    value_text: c.value.to_string(),
                 })
                 .collect(),
             rate_date: None,
@@ -138,6 +141,7 @@ async fn converted(ctx: &AppContext, spec: &Spec, raw: Vec<rules::Cell>) -> Resu
                 .map(|(group, value)| ReportRow {
                     group,
                     currency: Some(target.clone()),
+                    value_text: value.to_string(),
                     value,
                 })
                 .collect(),
@@ -159,6 +163,7 @@ async fn converted(ctx: &AppContext, spec: &Spec, raw: Vec<rules::Cell>) -> Resu
             .map(|(group, value)| ReportRow {
                 group,
                 currency: Some(target.clone()),
+                value_text: value.to_string(),
                 value,
             })
             .collect(),
@@ -243,6 +248,11 @@ async fn answer(ctx: &AppContext, caller: &MaybeAuthUser, spec: Spec) -> Result<
         return Err(unprocessable(
             "that report spans too many closing days to convert at each day's rate; narrow it \
              with from and to, or a filter",
+        ));
+    }
+    if found.len() > rules::MAX_INPUT_CELLS {
+        return Err(unprocessable(
+            "too many report cells before conversion and suppression; narrow the period or filter",
         ));
     }
     let mut cells = Vec::with_capacity(found.len());

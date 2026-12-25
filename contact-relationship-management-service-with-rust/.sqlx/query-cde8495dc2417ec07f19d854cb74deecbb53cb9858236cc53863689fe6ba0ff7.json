@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, name, members, set_by FROM teams ORDER BY lower(name) LIMIT $1",
+  "query": "SELECT pid, name, members, set_by FROM teams ORDER BY lower(name)",
   "describe": {
     "columns": [
       {
@@ -49,9 +49,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Int8"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -60,5 +58,5 @@
       false
     ]
   },
-  "hash": "aba9662045b83dd40b4521074e72c6dbbd35a499d7363a0a926ac27070d7ff81"
+  "hash": "cde8495dc2417ec07f19d854cb74deecbb53cb9858236cc53863689fe6ba0ff7"
 }

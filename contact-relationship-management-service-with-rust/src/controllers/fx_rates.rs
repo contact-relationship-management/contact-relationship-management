@@ -131,6 +131,8 @@ pub(crate) struct Unconverted {
     pub groups: usize,
     /// Their total, in that currency's minor units.
     pub amount_minor: i64,
+    /// Exact minor units for the browser.
+    pub amount_minor_text: String,
 }
 
 /// Sums converted into one currency, and what the conversion used and left out.
@@ -188,6 +190,7 @@ pub(crate) async fn convert_sums(
                 currency: l.currency,
                 groups: l.groups,
                 amount_minor: l.amount_minor,
+                amount_minor_text: l.amount_minor.to_string(),
             })
             .collect(),
     })
@@ -225,6 +228,7 @@ pub(crate) async fn convert_dated(
                 currency: l.currency,
                 groups: l.groups,
                 amount_minor: l.amount_minor,
+                amount_minor_text: l.amount_minor.to_string(),
             })
             .collect(),
     ))
@@ -262,6 +266,7 @@ pub(crate) async fn convert_rows_dated(
                 currency: l.currency,
                 groups: l.groups,
                 amount_minor: l.amount_minor,
+                amount_minor_text: l.amount_minor.to_string(),
             })
             .collect(),
     ))

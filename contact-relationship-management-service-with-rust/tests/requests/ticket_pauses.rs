@@ -941,3 +941,154 @@ async fn the_migration_keeps_the_oldest_policy_of_a_priority() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_resume_keeps_the_original_terms() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let new_ticket = || async {
+            let row: Value = request
+                .post("/api/tickets")
+                .json(&json!({"title":"Waiting"}))
+                .await
+                .json();
+            let id = row["pid"].as_str().unwrap();
+            request
+                .post(&format!("/api/tickets/{id}/status"))
+                .json(&json!({"to":"pending"}))
+                .await
+                .assert_status_ok();
+            paused_for(db, id, 10).await;
+            id.to_owned()
+        };
+        let no_policy = new_ticket().await;
+        let day = json!([{"start":"00:00","end":"24:00"}]);
+        let cal:Value=request.post("/api/business-calendars").json(&json!({
+            "name":"Open","timezone":"UTC","week":{"mon":day,"tue":day,"wed":day,"thu":day,"fri":day,"sat":day,"sun":day}
+        })).await.json();
+        let policy:Value=request.post("/api/sla-policies").json(&json!({
+            "priority":"normal","first_response_minutes":30,"resolution_minutes":120,"calendar_pid":cal["pid"]
+        })).await.json();
+        let path = format!("/api/sla-policies/{}", policy["pid"].as_str().unwrap());
+        let a = new_ticket().await;
+        let b = new_ticket().await;
+        let legacy = new_ticket().await;
+        sql(
+            db,
+            "UPDATE tickets SET sla_terms=NULL WHERE pid=$1::uuid",
+            &legacy,
+        )
+        .await;
+        sql(
+            db,
+            "UPDATE tickets SET first_responded_at=opened_at WHERE pid=$1::uuid",
+            &a,
+        )
+        .await;
+        request.put(&format!("/api/business-calendars/{}",cal["pid"].as_str().unwrap()))
+            .json(&json!({"name":"Open","timezone":"UTC","week":{"mon":[{"start":"09:00","end":"09:30"}]}}))
+            .await.assert_status_ok();
+        request
+            .put(&path)
+            .json(&json!({"resolution_minutes":45}))
+            .await
+            .assert_status_ok();
+        for id in [&a, &b, &legacy, &no_policy] {
+            if id == &b {
+                request.delete(&path).await.assert_status_ok();
+            }
+            if id == &no_policy {
+                request.post("/api/sla-policies").json(&json!({"priority":"normal","first_response_minutes":5,"resolution_minutes":10}))
+                    .await.assert_status_ok();
+            }
+            let row: Value = request
+                .post(&format!("/api/tickets/{id}/customer-reply"))
+                .await
+                .json();
+            assert_eq!(row["status"], "open", "{row}");
+            if id == &no_policy {
+                assert!(row["resolution_due_at"].is_null());
+            } else {
+                let paused = row["resolution_paused_seconds"].as_i64().unwrap();
+                assert!(paused >= 600, "{row}");
+                assert_eq!(
+                    seconds_between(&row["opened_at"], &row["resolution_due_at"]),
+                    7200 + paused,
+                    "{row}"
+                );
+                if id == &a {
+                    assert_eq!(row["first_response_paused_seconds"], 0);
+                    assert_eq!(
+                        seconds_between(&row["opened_at"], &row["first_response_due_at"]),
+                        1800
+                    );
+                }
+            }
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_a_sweep_checks_priority_after_waiting() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let other = sqlx::PgPool::connect(
+            &std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone()),
+        )
+        .await
+        .unwrap();
+        request
+            .post("/api/sla-policies")
+            .json(&json!({
+                "priority":"normal","first_response_minutes":30,"resolution_minutes":120,
+                "auto_close_days":1,"max_wait_minutes":1,"wait_limit_action":"resolve"
+            }))
+            .await
+            .assert_status_ok();
+        for status in ["pending", "resolved"] {
+            let made: Value = request
+                .post("/api/tickets")
+                .json(&json!({"title":"Priority"}))
+                .await
+                .json();
+            let pid = made["pid"].as_str().unwrap();
+            request
+                .post(&format!("/api/tickets/{pid}/status"))
+                .json(&json!({"to":status}))
+                .await
+                .assert_status_ok();
+            if status == "pending" {
+                paused_for(db, pid, 10).await;
+            } else {
+                sql(
+                    db,
+                    "UPDATE tickets SET resolved_at=now()-interval '3 days' WHERE pid=$1::uuid",
+                    pid,
+                )
+                .await;
+            }
+            let mut txn = other.begin().await.unwrap();
+            sqlx::query("UPDATE tickets SET priority='high' WHERE pid=$1::uuid")
+                .bind(pid)
+                .execute(&mut *txn)
+                .await
+                .unwrap();
+            let (response, ()) = tokio::join!(
+                request.post("/api/sla/sweep"),
+                super::commit_once_blocked(&other, txn)
+            );
+            let sweep: Value = response.json();
+            assert_eq!(sweep["new_wait_limits_exceeded"], 0, "{sweep}");
+            assert_eq!(sweep["new_auto_closed"], 0, "{sweep}");
+            let ticket: Value = request.get(&format!("/api/tickets/{pid}")).await.json();
+            assert_eq!(ticket["ticket"]["status"], status);
+            assert!(ticket["ticket"]["wait_limit_exceeded_at"].is_null());
+        }
+    })
+    .await;
+}

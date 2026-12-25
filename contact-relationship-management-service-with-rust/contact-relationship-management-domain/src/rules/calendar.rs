@@ -208,7 +208,7 @@ impl Calendar {
     /// The instant `seconds` of working time after `start` (see [`Self::add_working_minutes`]).
     #[must_use]
     pub fn add_working_seconds(&self, start: Timestamp, seconds: i64) -> Option<Timestamp> {
-        let mut remaining = seconds;
+        let mut remaining = SignedDuration::from_secs(seconds);
         let mut cursor = start;
         let mut date = self.tz.to_datetime(start).date();
         for _ in 0..HORIZON_DAYS {
@@ -223,9 +223,9 @@ impl Calendar {
                     if begin >= closes {
                         continue;
                     }
-                    let room = closes.duration_since(begin).as_secs();
+                    let room = closes.duration_since(begin);
                     if remaining <= room {
-                        return begin.checked_add(SignedDuration::from_secs(remaining)).ok();
+                        return begin.checked_add(remaining).ok();
                     }
                     remaining = remaining.checked_sub(room)?;
                 }
@@ -240,7 +240,7 @@ impl Calendar {
     /// Counted over at most the search horizon, so a longer span is cut short rather than refused.
     #[must_use]
     pub fn working_seconds_between(&self, from: Timestamp, to: Timestamp) -> Option<i64> {
-        let mut total = 0_i64;
+        let mut total = SignedDuration::ZERO;
         let mut date = self.tz.to_datetime(from).date();
         let last = self.tz.to_datetime(to).date();
         for _ in 0..HORIZON_DAYS {
@@ -256,14 +256,14 @@ impl Calendar {
                     };
                     let (begin, end) = (opens.max(from), closes.min(to));
                     if end > begin {
-                        total = total.checked_add(end.duration_since(begin).as_secs())?;
+                        total = total.checked_add(end.duration_since(begin))?;
                     }
                 }
             }
             let Ok(next) = date.tomorrow() else { break };
             date = next;
         }
-        Some(total)
+        Some(total.as_secs())
     }
 
     /// The instant a window on `date` closes.
@@ -332,6 +332,15 @@ mod tests {
 
     fn utc(text: &str) -> Timestamp {
         text.parse().unwrap()
+    }
+
+    #[test]
+    fn fractions_survive_a_window_boundary() {
+        let c = office("UTC", &[]);
+        let start = utc("2026-12-21T16:59:30.500Z");
+        let end = utc("2026-12-22T09:00:30.500Z");
+        assert_eq!(c.add_working_minutes(start, 1), Some(end));
+        assert_eq!(c.working_seconds_between(start, end), Some(60));
     }
 
     #[test]

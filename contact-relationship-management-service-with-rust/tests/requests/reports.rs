@@ -365,3 +365,69 @@ async fn a_group_with_only_a_few_records_behind_it_is_left_out_and_counted() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_suppression_precedes_the_output_limit() {
+    request::<App, _, _>(|request, ctx| async move {
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 5);
+        let _restore = super::no_suppression_restore();
+        let db = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("INSERT INTO deals(pid,pipeline_pid,stage_pid,owner_ref,name,currency,amount_minor)
+           SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'person:'||md5(i::text)::uuid,'Sale','USD',
+              CASE WHEN i=0 THEN 9007199254740994 WHEN i=1 AND j=1 THEN 9007199254740989 ELSE 1 END
+           FROM generate_series(0,201) i CROSS JOIN generate_series(1,5) j WHERE i>0 OR j=1")
+          .execute(db).await.unwrap();
+        let report = run!(
+            &request,
+            json!({"kind":"deal","group_by":"owner","measure":"sum_amount"})
+        );
+        assert_eq!(report["rows"].as_array().unwrap().len(), 200);
+        assert_eq!(report["suppressed"], 1);
+        assert_eq!(report["truncated"], true);
+        assert_eq!(report["rows"][0]["value_text"], "9007199254740993");
+
+        // With 201 groups, one suppressed, all 200 visible groups fit.
+        sqlx::query("DELETE FROM deals WHERE owner_ref = 'person:' || md5('201')::uuid")
+            .execute(db)
+            .await
+            .unwrap();
+        let spec = json!({"kind":"deal","group_by":"owner","measure":"sum_amount"});
+        let full = run!(&request, spec);
+        assert_eq!(full["rows"].as_array().unwrap().len(), 200);
+        assert_eq!(full["suppressed"], 1);
+        assert_eq!(full["truncated"], false);
+
+        // A tiny second currency of the largest visible group comes last in SQL.
+        request
+            .put("/api/fx-rates")
+            .json(&json!({"from":"GBP","to":"USD","rate":"2",
+            "effective_on":"2026-01-01","source":"test"}))
+            .await
+            .assert_status_ok();
+        sqlx::query("INSERT INTO deals(pid,pipeline_pid,stage_pid,owner_ref,name,currency,amount_minor)
+           VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'person:'||md5('1')::uuid,'Sale','GBP',1)")
+           .execute(db).await.unwrap();
+        let converted = run!(
+            &request,
+            json!({"kind":"deal","group_by":"owner","measure":"sum_amount",
+            "convert_to":"USD","rate_date":"2026-01-01"})
+        );
+        assert_eq!(converted["rows"][0]["value_text"], "9007199254740995");
+        assert_eq!(converted["suppressed"], 1);
+        assert_eq!(converted["truncated"], false);
+
+        sqlx::query(
+            "DELETE FROM deals WHERE currency='GBP' OR owner_ref = 'person:' || md5('0')::uuid",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        let exact = run!(&request, spec);
+        assert_eq!(exact["rows"].as_array().unwrap().len(), 200);
+        assert_eq!(exact["suppressed"], 0);
+        assert_eq!(exact["truncated"], false);
+    })
+    .await;
+}

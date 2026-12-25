@@ -77,9 +77,9 @@ pub async fn ensure_rows(
 }
 
 /// Fix who a campaign is for, at its first run (CRM-T399; the owner's decision, 2026-12-24): record a
-/// pending row for each contact, unless the campaign has rows already. Someone who comes to match
-/// the segment later is not added. The campaign's row is locked, so of two first runs at once one
-/// fixes the list.
+/// pending row for each contact unless the first selection (even an empty one) has committed.
+/// Someone who comes to match the segment later is not added. The campaign lock lets only
+/// one of two concurrent runs fix the list.
 ///
 /// # Errors
 ///
@@ -90,19 +90,12 @@ pub async fn fix_audience(
     contacts: &[Uuid],
 ) -> Result<()> {
     let mut txn = pool.begin().await?;
-    sqlx::query!(
-        "SELECT id FROM campaigns WHERE pid = $1 AND deleted_at IS NULL FOR UPDATE",
+    // A concurrent UPDATE rechecks the predicate after waiting on this row.
+    let first = sqlx::query!(
+        "UPDATE campaigns SET audience_fixed = true WHERE pid = $1 AND deleted_at IS NULL AND NOT audience_fixed",
         campaign_pid,
-    )
-    .fetch_optional(&mut *txn)
-    .await?;
-    let fixed = sqlx::query_scalar!(
-        "SELECT EXISTS (SELECT 1 FROM email_deliveries WHERE campaign_pid = $1) AS \"fixed!\"",
-        campaign_pid,
-    )
-    .fetch_one(&mut *txn)
-    .await?;
-    if !fixed {
+    ).execute(&mut *txn).await?;
+    if first.rows_affected() == 1 {
         ensure_rows(&mut txn, campaign_pid, contacts).await?;
     }
     txn.commit().await?;
@@ -148,6 +141,8 @@ pub async fn pending<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<
 /// A delivery that still needs a send, not yet claimed.
 #[derive(Debug, Clone, Copy)]
 pub struct Due {
+    /// Contact to recheck against the segment in this batch.
+    pub contact_pid: Uuid,
     /// The `email_deliveries.id`.
     pub id: i32,
     /// The attempts on the row when it was listed.
@@ -170,7 +165,7 @@ pub struct Due {
 pub async fn due<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid, limit: i64) -> Result<Vec<Due>> {
     Ok(sqlx::query_as!(
         Due,
-        "SELECT id, attempts FROM email_deliveries \
+        "SELECT id, contact_pid, attempts FROM email_deliveries \
          WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
            state IN ('pending', 'no_address', 'suppressed') \
            OR (state = 'failed' AND attempts < $3 \

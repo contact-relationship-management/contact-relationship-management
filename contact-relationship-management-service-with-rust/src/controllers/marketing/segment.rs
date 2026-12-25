@@ -74,8 +74,17 @@ pub(super) async fn evaluate_segment(
     segment: &segments::Model,
     purpose: &str,
 ) -> Result<Vec<contacts::Model>> {
+    evaluate_selected(pool, segment, purpose, None).await
+}
+
+pub(super) async fn evaluate_selected(
+    pool: &PgPool,
+    segment: &segments::Model,
+    purpose: &str,
+    pids: Option<&[Uuid]>,
+) -> Result<Vec<contacts::Model>> {
     let filter: segment_rules::Filter = crate::json::stored(segment.filter.clone(), "filter")?;
-    let all = rows::contacts(pool).await?;
+    let all = rows::selected_contacts(pool, pids).await?;
     let facts = facts_of_all(pool, &all, purpose).await?;
     Ok(all
         .into_iter()

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tickets (pid, contact_pid, account_pid, assignee_ref, title, priority, channel, status, opened_at, first_response_due_at, resolution_due_at, first_response_breached, resolution_breached, sla_terms) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, false, false, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66082012b61c649d56a8e8bb766451153353c0eb895ca696457579f8173d9575"
+}

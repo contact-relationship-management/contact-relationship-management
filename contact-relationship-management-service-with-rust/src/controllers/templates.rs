@@ -347,18 +347,24 @@ async fn remove(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let mut txn = db::pool(&ctx).begin().await?;
-    let in_use = sqlx::query_scalar!(
-        r#"SELECT (SELECT count(*) FROM campaigns c
-              WHERE c.template_pid = t.pid AND c.deleted_at IS NULL)
-             + (SELECT count(*) FROM nurture_steps s
-                WHERE s.template_pid = t.pid AND s.deleted_at IS NULL) AS "in_use!"
-           FROM email_templates t WHERE t.pid = $1 FOR UPDATE OF t"#,
-        pid,
+    // The lock may wait for an assignment. Only the next statement sees it commit.
+    sqlx::query!(
+        "SELECT pid FROM email_templates WHERE pid = $1 FOR UPDATE",
+        pid
     )
     .fetch_optional(&mut *txn)
     .await?
     .ok_or(Error::NotFound)?;
-    if in_use > 0 {
+    let used = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM campaigns \
+             WHERE template_pid = $1 AND deleted_at IS NULL \
+             UNION ALL SELECT 1 FROM nurture_steps \
+             WHERE template_pid = $1 AND deleted_at IS NULL) AS \"used!\"",
+        pid
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    if used {
         return Err(conflict(
             "a campaign or nurture step still uses this template",
         ));

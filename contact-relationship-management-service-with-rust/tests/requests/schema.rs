@@ -312,3 +312,44 @@ async fn older_links_and_duplicate_enrolments_are_ended_and_kept() {
     pool.close().await;
     scratch.drop_now().await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_upgrade_preserves_existing_campaign_selections() {
+    let scratch = Scratch::new().await;
+    let pool = scratch.pool().await;
+    let before = sqlx::migrate::Migrator {
+        migrations: schema::MIGRATOR
+            .iter()
+            .filter(|m| m.version < 20_261_225_000_000)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into(),
+        ..sqlx::migrate::Migrator::DEFAULT
+    };
+    before.run(&pool).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO campaigns(pid,kind,name,status,currency)
+           SELECT gen_random_uuid(), 'email', name, 'running', 'GBP'
+           FROM (VALUES ('empty'), ('manual'), ('sent')) AS c(name);
+           INSERT INTO email_deliveries (pid,campaign_pid,contact_pid)
+           SELECT gen_random_uuid(),pid,gen_random_uuid() FROM campaigns WHERE name='sent';
+           INSERT INTO audit_logs(entity,entity_pid,action,snapshot)
+           SELECT 'campaign',pid,'campaign_started',
+             CASE WHEN name='empty' THEN '{"via":"run"}'::jsonb ELSE '{}'::jsonb END
+           FROM campaigns WHERE name IN ('manual','empty')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    schema::MIGRATOR.run(&pool).await.unwrap();
+    let fixed: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM campaigns WHERE audience_fixed ORDER BY name")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(fixed, ["empty", "sent"]);
+    pool.close().await;
+    scratch.drop_now().await;
+}

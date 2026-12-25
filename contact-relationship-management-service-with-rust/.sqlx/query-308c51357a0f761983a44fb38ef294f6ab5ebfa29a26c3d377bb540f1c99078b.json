@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT q.pid AS quota, d.pid, trim(d.currency) AS \"currency!\", d.amount_minor,\n                  d.owner_ref, s.id AS \"share_id?\", cb.amount_minor AS \"clawed?\",\n                  ARRAY(SELECT x.id FROM deal_splits x WHERE x.deal_pid=d.pid ORDER BY x.id) AS \"ids!\",\n                  ARRAY(SELECT x.share_bps FROM deal_splits x WHERE x.deal_pid=d.pid ORDER BY x.id) AS \"bps!\"\n           FROM deals d\n           LEFT JOIN deal_splits s ON s.deal_pid=d.pid\n           JOIN quotas q ON q.owner_ref=coalesce(s.owner_ref,d.owner_ref)\n           LEFT JOIN deal_clawbacks cb ON cb.deal_pid=d.pid AND cb.owner_ref=q.owner_ref\n           WHERE q.pid = ANY($1) AND d.won AND d.deleted_at IS NULL AND d.closed_at IS NOT NULL\n             AND (d.closed_at AT TIME ZONE $2)::date BETWEEN q.period_from AND q.period_to",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quota",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "quotas",
+            "name": "pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "pid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "share_id?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "deal_splits",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "clawed?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deal_clawbacks",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "ids!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "bps!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "308c51357a0f761983a44fb38ef294f6ab5ebfa29a26c3d377bb540f1c99078b"
+}

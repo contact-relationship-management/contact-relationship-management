@@ -163,7 +163,7 @@ async fn a_report_shows_its_sums_in_one_currency_naming_the_rates_and_what_it_co
         assert_eq!(answer["rate_date"], "2026-07-01");
         assert_eq!(
             answer["rows"],
-            json!([{ "group": "open", "currency": "GBP", "value": 10_000 + 4_500 + 1_600 }])
+            json!([{ "group": "open", "currency": "GBP", "value": 10_000 + 4_500 + 1_600, "value_text": "16100" }])
         );
         let rates = answer["rates"].as_array().unwrap();
         assert_eq!(rates.len(), 2);
@@ -185,7 +185,7 @@ async fn a_report_shows_its_sums_in_one_currency_naming_the_rates_and_what_it_co
         // The yen have no rate: left out and counted, not added at 1.0.
         assert_eq!(
             answer["unconverted"],
-            json!([{ "currency": "JPY", "groups": 1, "amount_minor": 700 }])
+            json!([{ "currency": "JPY", "groups": 1, "amount_minor": 700, "amount_minor_text": "700" }])
         );
 
         // The earlier date picks the earlier USD rate, and no EUR rate is yet in force.
@@ -805,7 +805,7 @@ async fn a_report_can_convert_each_deal_at_the_rate_of_the_day_it_closed() {
         let dated: Value = run(json!({ "rate_basis": "close_day" })).await.json();
         assert_eq!(
             dated["rows"],
-            json!([{ "group": "won", "currency": "GBP", "value": 14_000 }]),
+            json!([{ "group": "won", "currency": "GBP", "value": 14_000, "value_text": "14000" }]),
             "{dated}"
         );
         assert!(dated["rate_date"].is_null(), "{dated}");

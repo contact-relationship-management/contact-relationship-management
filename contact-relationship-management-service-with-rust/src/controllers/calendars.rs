@@ -4,12 +4,10 @@
 //! the deadlines of the tickets opened under it are counted in working time. The counting is in
 //! [`crate::rules::calendar`].
 //!
-//! The routes run on `sqlx` (CRM-D24, CRM-T205), and so do [`load`] and [`exists`], which the SLA
-//! handlers in `support.rs` call (CRM-T208).
+//! The routes run on `sqlx` (CRM-D24, CRM-T205), including the assignment lock in [`hold`].
 
 use axa::prelude::*;
 use serde::{Deserialize, Serialize};
-use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use super::merge::conflict;
@@ -71,27 +69,6 @@ fn view(row: Row) -> Result<CalendarView> {
         holidays: crate::json::stored(row.holidays, "holidays")?,
         in_use: row.in_use,
     })
-}
-
-/// The calendar `pid`, ready to count on; `None` when it is gone or no longer builds.
-///
-/// # Errors
-///
-/// A database error.
-pub(crate) async fn load<'e>(db: impl PgExecutor<'e>, pid: Uuid) -> Result<Option<Calendar>> {
-    let Some(row) = sqlx::query!(
-        "SELECT timezone, week, holidays FROM business_calendars WHERE pid = $1",
-        pid,
-    )
-    .fetch_optional(db)
-    .await?
-    else {
-        return Ok(None);
-    };
-    let week: Week = crate::json::stored(row.week, "week")?;
-    let holidays: Vec<Date> = crate::json::stored(row.holidays, "holidays")?;
-    let holidays: Vec<jiff::civil::Date> = holidays.into_iter().map(Into::into).collect();
-    Ok(Calendar::build(&row.timezone, &week, &holidays).ok())
 }
 
 /// Whether the calendar exists, holding it (`FOR KEY SHARE`) until the caller's transaction ends:
@@ -253,16 +230,22 @@ async fn remove(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let mut txn = db::pool(&ctx).begin().await?;
-    let in_use = sqlx::query_scalar!(
-        r#"SELECT (SELECT count(*) FROM sla_policies p
-              WHERE p.calendar_pid = c.pid AND p.deleted_at IS NULL) AS "in_use!"
-           FROM business_calendars c WHERE c.pid = $1 FOR UPDATE OF c"#,
-        pid,
+    // The lock may wait for an assignment. Only the next statement sees it commit.
+    sqlx::query!(
+        "SELECT pid FROM business_calendars WHERE pid = $1 FOR UPDATE",
+        pid
     )
     .fetch_optional(&mut *txn)
     .await?
     .ok_or(Error::NotFound)?;
-    if in_use > 0 {
+    let used = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM sla_policies \
+             WHERE calendar_pid = $1 AND deleted_at IS NULL) AS \"used!\"",
+        pid
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    if used {
         return Err(conflict("an SLA policy still uses this calendar"));
     }
     sqlx::query!("DELETE FROM business_calendars WHERE pid = $1", pid)

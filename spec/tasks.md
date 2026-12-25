@@ -4969,3 +4969,20 @@ finding was checked again before it was changed.
       within its range", also of a secret that is too short, the event transport, the organization reference and the web
       forms. Each now says what is wanted. `a_short_webhook_secret_is_refused`,
       `a_refused_setting_that_is_not_a_number_is_not_called_one`. (RCA-IN-4; S)
+- [x] CRM-T450 **Follow up the [25 December audit](../docs/audits/2026-12-25.md), B-01 through B-13.**
+      - Lock calendars, templates and commission plans before checking use. Preserve ticket targets and calendar
+      rules, count fractions across windows and recheck the priority and current action at sweep time.
+      - Freeze even an empty audience, recheck only contacts due and count recipients under the campaign lock.
+      Share identical tag visibility decisions within each request.
+      - Read quota credits together, count each worker’s share once per team and remove silent list cuts.
+      Limit reports after suppression and conversion. Send exact decimal text to the reports and attribution pages.
+      - Show failed refreshes and partial saves. Route both demo parity inputs to UI checks. Raise the whole-source
+      UI line floor to 61% after two runs at 64.34%.
+      - Scope the restart tests’ lock lookup to their own database so concurrent runs leave each other alone.
+      - Verified locally on 25 December with 706 service and domain unit tests, 28 integration tests,
+      the database suite across four PostgreSQL 19 databases, three Redis tests, 497 UI unit tests and
+      259 browser tests. Clippy, SQLx query checks, scripts, pins and lint passed.
+      - Older tickets lack the original calendar, so extend their stored deadlines by elapsed waiting time.
+      Lists remain unpaged. No production load test, live mail, mobile or site build, or new Rust coverage census.
+      (CRM-R8, CRM-R11, CRM-R36, CRM-R45, CRM-R47–CRM-R51, CRM-R55, CRM-R59, CRM-R64, CRM-R67,
+      CRM-R69, CRM-R78, CRM-R82, CRM-D24)

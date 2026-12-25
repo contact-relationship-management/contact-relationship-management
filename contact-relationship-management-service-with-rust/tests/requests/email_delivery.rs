@@ -3375,6 +3375,22 @@ async fn two_runs_at_once_send_each_message_once() {
         .await
         .unwrap();
         assert_eq!(sent_rows, 6);
+        let counters: (String, i32) =
+            sqlx::query_as("SELECT status,recipients FROM campaigns WHERE pid=$1::uuid")
+                .bind(&campaign)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(counters, ("completed".to_owned(), 6));
+        let audit: Value = request.get(&format!("/api/audits/{campaign}")).await.json();
+        let completed: Vec<_> = audit
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["action"] == "campaign_completed")
+            .collect();
+        assert_eq!(completed.len(), 1);
+        assert_eq!(completed[0]["snapshot"]["recipients"], 6);
     })
     .await;
 }
@@ -4237,6 +4253,69 @@ async fn an_erasure_keeps_nothing_without_a_do_not_contact_key() {
             .await
             .assert_status_success();
         assert_eq!(recorder.sent().len(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_an_interrupted_empty_selection_stays_empty() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let campaign = scheduled_campaign!(&request, Some("News"));
+        let db = contact_relationship_management::db::pool(&ctx);
+        let pid = Uuid::parse_str(&campaign).unwrap();
+        deliveries::fix_audience(db, pid, &[]).await.unwrap();
+        sqlx::query("UPDATE campaigns SET status='running' WHERE pid=$1")
+            .bind(pid)
+            .execute(db)
+            .await
+            .unwrap();
+        let late = seed_contact!(&request, "Late").await;
+        give_address!(&request, late, "late@example.test");
+        let result: Value = request
+            .post(&format!("/api/campaigns/{campaign}/run"))
+            .await
+            .json();
+        assert_eq!(result["status"], "completed");
+        assert_eq!(result["recipients"], 0);
+        assert!(recorder.sent().is_empty());
+    })
+    .await;
+}
+
+/// A second run reaches completion while the last claim is still in flight.
+/// It must see the other worker's committed total when it gets the campaign lock.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_late_batch_keeps_the_completed_count() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let contact = seed_contact!(&request, "Ada").await;
+        let campaign = scheduled_campaign!(&request, Some("News"));
+        let db = contact_relationship_management::db::pool(&ctx);
+        let pid = Uuid::parse_str(&campaign).unwrap();
+        deliveries::fix_audience(db, pid, &[Uuid::parse_str(&contact).unwrap()]).await.unwrap();
+        sqlx::query("UPDATE campaigns SET status='running' WHERE pid=$1")
+            .bind(pid).execute(db).await.unwrap();
+        sqlx::query("UPDATE email_deliveries SET state='sending', attempts=1, updated_at=now() WHERE campaign_pid=$1")
+            .bind(pid).execute(db).await.unwrap();
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        let mut txn = other.begin().await.unwrap();
+        sqlx::query("UPDATE campaigns SET status='completed', recipients=1 WHERE pid=$1")
+            .bind(pid).execute(&mut *txn).await.unwrap();
+        sqlx::query("UPDATE email_deliveries SET state='sent' WHERE campaign_pid=$1")
+            .bind(pid).execute(&mut *txn).await.unwrap();
+        let path = format!("/api/campaigns/{campaign}/run");
+        let (response, ()) = tokio::join!(request.post(&path), super::commit_once_blocked(&other, txn));
+        response.assert_status_ok();
+        let row: Value = response.json();
+        assert_eq!(row["status"], "completed");
+        assert_eq!(row["recipients"], 1);
+        assert!(recorder.sent().is_empty());
     })
     .await;
 }

@@ -67,7 +67,7 @@
     }
   }
 
-  const money = (a: AttributionAmount) => formatMoney(a.amount_minor, a.currency, i18n.locale);
+  const money = (a: AttributionAmount) => formatMoney(a.amount_minor_text ?? a.amount_minor, a.currency, i18n.locale);
   // A bar is scaled within one currency, so one never dwarfs another.
   const widest = $derived((currency: string) =>
     Math.max(
@@ -268,7 +268,7 @@
       <p data-testid="attribution-unconverted">
         {t("rpt.unconverted")}:
         {#each result.unconverted as left (left.currency)}
-          <span class="chip">{left.currency}: {money({ currency: left.currency, amount_minor: left.amount_minor })}</span>
+          <span class="chip">{left.currency}: {money(left)}</span>
         {/each}
         <span class="muted small">{t("rpt.unconvertedHint")}</span>
       </p>

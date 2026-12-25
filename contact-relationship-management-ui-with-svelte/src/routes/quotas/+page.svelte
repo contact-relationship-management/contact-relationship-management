@@ -178,7 +178,7 @@
       throw cause;
     }
   });
-  const planList = $derived(plans.value ?? []);
+  const planList = $derived(plans.error ? [] : (plans.value ?? []));
   const quotaList = $derived(quotas.value ?? []);
   const rows = $derived(standing.value?.rows ?? []);
 
@@ -245,7 +245,7 @@
 {#if error}<p class="error" role="alert" data-testid="quota-error">{error}</p>{/if}
 
 <h2>{t("quota.standing")}</h2>
-{#if standing.value?.as_of}
+{#if !standing.error && standing.value?.as_of}
   <p class="muted small">{t("rpt.asOf")}: {formatDateTime(standing.value.as_of)}</p>
   {#if standing.value?.time_zone}
     <p class="muted small" data-testid="quota-zone">{tf("days.countedIn", { zone: standing.value.time_zone })}</p>
@@ -253,6 +253,8 @@
 {/if}
 {#if standing.error}
 <p class="error" role="alert" data-testid="quota-standing-error">{standing.error}</p>
+{:else if !standing.value}
+  <p class="muted">{t("common.loading")}</p>
 {:else if rows.length === 0}
   <p class="muted" data-testid="quota-standing-none">{t("quota.standingNone")}</p>
 {:else}
@@ -327,10 +329,14 @@
       {/each}
     </select>
   </label>
-  <button type="submit" data-testid="quota-set">{t("quota.set")}</button>
+  <button type="submit" disabled={!!plans.error || !!quotas.error} data-testid="quota-set">{t("quota.set")}</button>
 </form>
 
-{#if quotaList.length === 0}
+{#if quotas.error}
+  <p class="error" role="alert" data-testid="quota-load-error">{quotas.error}</p>
+{:else if !quotas.value}
+  <p class="muted">{t("common.loading")}</p>
+{:else if quotaList.length === 0}
   <p class="muted" data-testid="quota-none">{t("quota.none")}</p>
 {:else}
   <div class="table-scroll">
@@ -491,7 +497,9 @@
   <button type="submit" data-testid="team-set">{t("quota.teamSet")}</button>
 </form>
 
-{#if teamList.length > 0}
+{#if teams.error ?? teamStanding.error}
+  <p class="error" role="alert" data-testid="team-load-error">{teams.error ?? teamStanding.error}</p>
+{:else if teamList.length > 0}
   {#if teamStanding.value?.as_of}
     <p class="muted small">{t("rpt.asOf")}: {formatDateTime(teamStanding.value.as_of)}</p>
     {#if teamStanding.value?.time_zone}
@@ -583,7 +591,9 @@
   <button type="submit" data-testid="territory-set">{t("quota.territorySet")}</button>
 </form>
 
-{#if territoryRows.length > 0 || unassigned.length > 0}
+{#if territories.error ?? territoryStanding.error}
+  <p class="error" role="alert" data-testid="territory-load-error">{territories.error ?? territoryStanding.error}</p>
+{:else if territoryRows.length > 0 || unassigned.length > 0}
   {#if territoryStanding.value?.as_of}
     <p class="muted small">{t("rpt.asOf")}: {formatDateTime(territoryStanding.value.as_of)}</p>
     {#if territoryStanding.value?.time_zone}
@@ -658,7 +668,9 @@
   <button type="submit" data-testid="plan-set">{t("quota.setPlan")}</button>
 </form>
 
-{#if planList.length > 0}
+{#if plans.error}
+  <p class="error" role="alert" data-testid="plan-load-error">{plans.error}</p>
+{:else if planList.length > 0}
   <div class="table-scroll">
     <table data-testid="plan-list">
       <thead>

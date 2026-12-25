@@ -42,13 +42,22 @@ pub async fn accounts(pool: &PgPool) -> Result<Vec<accounts::Model>, sqlx::Error
 ///
 /// When the query fails.
 pub async fn contacts(pool: &PgPool) -> Result<Vec<contacts::Model>, sqlx::Error> {
+    selected_contacts(pool, None).await
+}
+
+/// Live contacts from a batch, or the whole set for the initial audience.
+pub(crate) async fn selected_contacts(
+    pool: &PgPool,
+    pids: Option<&[Uuid]>,
+) -> Result<Vec<contacts::Model>, sqlx::Error> {
     sqlx::query_as!(
         contacts::Model,
         "SELECT created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
         status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
         \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
         DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, \
-        given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL ORDER BY id"
+        given_name, consent_jurisdiction FROM contacts WHERE deleted_at IS NULL \
+        AND ($1::uuid[] IS NULL OR pid = ANY($1)) ORDER BY id", pids
     )
     .fetch_all(pool)
     .await

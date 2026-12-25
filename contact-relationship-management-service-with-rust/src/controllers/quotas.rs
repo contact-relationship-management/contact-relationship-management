@@ -25,14 +25,13 @@ use crate::auth::MaybeAuthUser;
 use crate::db;
 use crate::json::Json;
 use crate::models::audit_logs::Model as Audit;
+use crate::rules::absent::OrEmpty;
 use crate::rules::analytics::Ratio;
 use crate::rules::fx;
 use crate::rules::quota::{self, Band, Tier};
 use crate::rules::user_ref;
 use crate::validation::Problems;
 
-/// Most rows listed.
-const MAX_LISTED: i64 = 1000;
 /// Longest period a quota may cover, in days.
 const MAX_PERIOD_DAYS: i64 = 366;
 
@@ -92,8 +91,7 @@ async fn list_plans(State(ctx): State<AppContext>) -> Result<Response> {
         PlanRow,
         "SELECT p.pid, p.name, p.tiers, p.set_by, \
                 (SELECT count(*) FROM quotas q WHERE q.plan_pid = p.pid) AS \"in_use!\" \
-         FROM commission_plans p ORDER BY lower(p.name) LIMIT $1",
-        MAX_LISTED
+         FROM commission_plans p ORDER BY lower(p.name)"
     )
     .fetch_all(db::pool(&ctx))
     .await?;
@@ -168,11 +166,19 @@ async fn remove_plan(
     PidPath(pid): PidPath,
 ) -> Result<Response> {
     let mut txn = db::pool(&ctx).begin().await?;
+    // Count references with a fresh snapshot after waiting for any assignment.
+    sqlx::query!(
+        "SELECT pid FROM commission_plans WHERE pid = $1 FOR UPDATE",
+        pid
+    )
+    .fetch_optional(&mut *txn)
+    .await?
+    .ok_or(Error::NotFound)?;
     let row = sqlx::query_as!(
         PlanRow,
         "SELECT p.pid, p.name, p.tiers, p.set_by, \
                 (SELECT count(*) FROM quotas q WHERE q.plan_pid = p.pid) AS \"in_use!\" \
-         FROM commission_plans p WHERE p.pid = $1 FOR UPDATE OF p",
+         FROM commission_plans p WHERE p.pid = $1",
         pid
     )
     .fetch_optional(&mut *txn)
@@ -266,9 +272,8 @@ async fn list_quotas(
         "SELECT pid, owner_ref, period_from, period_to, currency, amount_minor, \
                 amount_minor::text AS \"amount_minor_text!\", plan_pid, set_by \
          FROM quotas WHERE ($1::text IS NULL OR owner_ref = $1) \
-         ORDER BY period_from DESC, owner_ref, currency LIMIT $2",
+         ORDER BY period_from DESC, owner_ref, currency",
         user_ref::normalise_opt(query.owner_ref),
-        MAX_LISTED,
     )
     .fetch_all(db::pool(&ctx))
     .await?;
@@ -326,7 +331,7 @@ async fn set_quota(
     let mut later = Problems::new();
     if let Some(plan) = payload.plan_pid
         && sqlx::query_scalar!(
-            "SELECT 1 AS \"one!\" FROM commission_plans WHERE pid = $1",
+            "SELECT 1 AS \"one!\" FROM commission_plans WHERE pid = $1 FOR KEY SHARE",
             plan
         )
         .fetch_optional(&mut *txn)
@@ -464,24 +469,6 @@ pub(crate) struct SplitView {
     deal_pid: Uuid,
     /// Empty when the deal is credited wholly to its owner.
     shares: Vec<Share>,
-}
-
-async fn shares_of(pool: &PgPool, deal: Uuid) -> Result<Vec<Share>> {
-    sqlx::query!(
-        "SELECT owner_ref, share_bps FROM deal_splits WHERE deal_pid = $1 ORDER BY id",
-        deal,
-    )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(|r| {
-        Ok(Share {
-            owner_ref: r.owner_ref,
-            // A stored share below zero is corrupt data, not an empty share (RCA-IN-6).
-            share_bps: u32::try_from(r.share_bps).ok().or_overflow("share_bps")?,
-        })
-    })
-    .collect()
 }
 
 /// A deal's split.
@@ -925,7 +912,10 @@ pub(crate) struct Attainment {
     /// What is still to win; zero once the quota is met.
     remaining_minor: i64,
     /// Won revenue in other currencies, never added in or converted.
-    pub(super) other_currencies: BTreeMap<String, i64>,
+    other_currencies: BTreeMap<String, i64>,
+    /// Keep identity until the team roll-up can discard overlapping credits.
+    #[serde(skip)]
+    pub(super) other_credits: Vec<Credit>,
     /// The plan the quota is paid under, when it has one.
     plan: Option<String>,
     /// What the plan pays on `revenue_minor`; `null` without a plan.
@@ -947,67 +937,68 @@ pub(crate) struct AttainmentReport {
     note: &'static str,
 }
 
-/// The won, live deals closed in the period that are credited to `owner`, as `(currency, amount
-/// credited)`: the whole amount for a deal they own that is not split, and their share of one that
-/// is (CRM-R65). Refused when the caller may not read one of them (see [`hides_deals`]).
+#[derive(Debug)]
+pub(super) struct Credit {
+    pub(super) deal: Uuid,
+    pub(super) currency: String,
+    pub(super) minor: i64,
+}
+
+/// Read the shares and clawbacks for all active quotas together. Keep the stored
+/// share order for the largest-remainder rule, including workers without quotas.
 async fn credited_deals(
     pool: &PgPool,
     caller: &MaybeAuthUser,
-    owner: &str,
-    from: Date,
-    to: Date,
-) -> Result<Vec<(String, i64)>> {
-    // The days deals closed on are the organization's (CRM-T181), as a quota's period is.
+    quotas: &[Uuid],
+) -> Result<BTreeMap<Uuid, Vec<Credit>>> {
     let calendar = super::organization::periods(pool).await?;
     let deals = sqlx::query!(
-        "SELECT d.pid, trim(d.currency) AS \"currency!\", d.amount_minor, d.owner_ref \
-         FROM deals d \
-         WHERE d.won AND d.deleted_at IS NULL AND d.closed_at IS NOT NULL \
-           AND (d.closed_at AT TIME ZONE $4)::date BETWEEN $2 AND $3 \
-           AND (d.owner_ref = $1 OR EXISTS \
-                (SELECT 1 FROM deal_splits s WHERE s.deal_pid = d.pid AND s.owner_ref = $1))",
-        owner,
-        from,
-        to,
-        crate::rules::periods::zone_name(&calendar.zone),
-    )
-    .fetch_all(pool)
-    .await?;
-    let mut credited = Vec::new();
+        r#"SELECT q.pid AS quota, d.pid, trim(d.currency) AS "currency!", d.amount_minor,
+                  d.owner_ref, s.id AS "share_id?", cb.amount_minor AS "clawed?",
+                  ARRAY(SELECT x.id FROM deal_splits x WHERE x.deal_pid=d.pid ORDER BY x.id) AS "ids!",
+                  ARRAY(SELECT x.share_bps FROM deal_splits x WHERE x.deal_pid=d.pid ORDER BY x.id) AS "bps!"
+           FROM deals d
+           LEFT JOIN deal_splits s ON s.deal_pid=d.pid
+           JOIN quotas q ON q.owner_ref=coalesce(s.owner_ref,d.owner_ref)
+           LEFT JOIN deal_clawbacks cb ON cb.deal_pid=d.pid AND cb.owner_ref=q.owner_ref
+           WHERE q.pid = ANY($1) AND d.won AND d.deleted_at IS NULL AND d.closed_at IS NOT NULL
+             AND (d.closed_at AT TIME ZONE $2)::date BETWEEN q.period_from AND q.period_to"#,
+        quotas, crate::rules::periods::zone_name(&calendar.zone),
+    ).fetch_all(pool).await?;
+    let mut credited: BTreeMap<Uuid, Vec<Credit>> = BTreeMap::new();
     for deal in deals {
-        let shares = shares_of(pool, deal.pid).await?;
-        let mine = if shares.is_empty() {
-            (deal.owner_ref.as_deref() == Some(owner)).then_some(deal.amount_minor)
-        } else {
-            let bps: Vec<u32> = shares.iter().map(|s| s.share_bps).collect();
-            shares
+        let part = if let Some(id) = deal.share_id {
+            let bps = deal
+                .bps
+                .into_iter()
+                .map(|n| u32::try_from(n).ok())
+                .collect::<Option<Vec<_>>>()
+                .or_overflow("share_bps")?;
+            let i = deal
+                .ids
                 .iter()
-                .position(|s| s.owner_ref == owner)
-                .and_then(|i| quota::split(deal.amount_minor, &bps)?.get(i).copied())
+                .position(|&x| x == id)
+                .or_overflow("share_id")?;
+            quota::split(deal.amount_minor, &bps)
+                .and_then(|v| v.get(i).copied())
+                .or_overflow("split")?
+        } else {
+            deal.amount_minor
         };
-        // A clawback takes from the worker's credit, never below nothing; a deal wholly clawed back
-        // no longer counts (CRM-R68).
-        let clawed = sqlx::query_scalar!(
-            "SELECT amount_minor FROM deal_clawbacks WHERE deal_pid = $1 AND owner_ref = $2",
-            deal.pid,
-            owner,
-        )
-        .fetch_optional(pool)
-        .await?;
-        let mine = mine
-            .map(|part| {
-                part.checked_sub(clawed.unwrap_or(0))
-                    .or_overflow("credit_after_clawback")
-                    // CLAWBACK-1 (CRM-R68): a clawback takes from the credit, never below nothing.
-                    .map(|left| left.max(0))
-            })
-            .transpose()?;
-        if let Some(part) = mine.filter(|p| *p > 0) {
-            if !crate::auth::may_read_deal(caller, deal.owner_ref.as_deref(), "won") {
-                return Err(hides_deals());
-            }
-            credited.push((deal.currency, part));
+        let minor = part
+            .checked_sub(deal.clawed.unwrap_or(0))
+            .or_overflow("credit_after_clawback")?;
+        if minor <= 0 {
+            continue;
         }
+        if !crate::auth::may_read_deal(caller, deal.owner_ref.as_deref(), "won") {
+            return Err(hides_deals());
+        }
+        credited.entry(deal.quota).or_default().push(Credit {
+            deal: deal.pid,
+            currency: deal.currency,
+            minor,
+        });
     }
     Ok(credited)
 }
@@ -1044,13 +1035,14 @@ pub(super) async fn standings(
          FROM quotas q LEFT JOIN commission_plans p ON p.pid = q.plan_pid \
          WHERE q.period_from <= $1 AND q.period_to >= $1 \
            AND ($2::text IS NULL OR q.owner_ref = $2) \
-         ORDER BY q.owner_ref, q.currency LIMIT $3",
+         ORDER BY q.owner_ref, q.currency",
         at,
         owner_filter,
-        MAX_LISTED,
     )
     .fetch_all(pool)
     .await?;
+    let ids: Vec<_> = quotas.iter().map(|q| q.pid).collect();
+    let mut credits = credited_deals(pool, caller, &ids).await?;
     let mut rows = Vec::with_capacity(quotas.len());
     for q in quotas {
         let owner = q.owner_ref;
@@ -1058,12 +1050,15 @@ pub(super) async fn standings(
         let currency = q.currency;
         let quota_minor = q.amount_minor;
         let (mut revenue, mut deals, mut other) = (0_i64, 0_i64, BTreeMap::new());
-        for (c, credited) in credited_deals(pool, caller, &owner, from, to).await? {
-            if c == currency {
+        let mut other_credits = Vec::new();
+        for credit in credits.remove(&q.pid).or_empty() {
+            let credited = credit.minor;
+            if credit.currency == currency {
                 revenue = revenue.checked_add(credited).or_overflow("revenue")?;
                 deals = deals.tally(1);
             } else {
-                let slot: &mut i64 = other.entry(c).or_default();
+                let slot: &mut i64 = other.entry(credit.currency.clone()).or_default();
+                other_credits.push(credit);
                 *slot = slot.checked_add(credited).or_overflow("other_revenue")?;
             }
         }
@@ -1099,6 +1094,7 @@ pub(super) async fn standings(
             attainment: quota::attainment(quota_minor, revenue),
             remaining_minor,
             other_currencies: other,
+            other_credits,
             plan: q.plan_name,
             commission_minor,
             bands,

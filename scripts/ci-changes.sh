@@ -70,6 +70,12 @@ for path in ${paths[@]+"${paths[@]}"}; do
   path="${path#./}"
   [[ -n "${path}" ]] || continue
   case "${path}" in
+    # demo.test.ts compares translations with both domain tables.
+    contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/templates.rs | \
+    contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/column_names.rs)
+      l_service=true
+      l_ui=true
+      ;;
     # Cross-project reads: UI money.test.ts and the Android app's MoneyTest parse MINOR_UNITS from currency.rs.
     contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/currency.rs)
       l_service=true

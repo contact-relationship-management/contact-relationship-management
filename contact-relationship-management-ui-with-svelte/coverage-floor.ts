@@ -3,13 +3,12 @@
 // are added; never lower one to get a run to pass.
 
 /**
- * The whole of `src`, the files no unit test loads included. Measured on 2026-12-22: 55.94%
- * (3,942 of 7,046 lines); 53 files had no line run. Most of those are pages, which the browser
- * suites open and this figure does not count.
+ * Whole source tree, including unimported files. CRM-T450 measured 64.34% on 25 December
+ * (4,861 of 7,555 lines). The preceding audit measured 61.72%.
  */
-export const OVERALL = 55;
+export const OVERALL = 61;
 
-/** Files that met 99% on that day, each held to it on its own. */
+/** Files that met 99% on 22 December, each held to it on its own. */
 export const COVERED = [
   "src/env.ts",
   "src/hooks.server.ts",

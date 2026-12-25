@@ -148,8 +148,11 @@ before sending.*
 - The Campaigns page offers Run and, after asking, Cancel for a draft,
   scheduled or running campaign, and shows the state the service holds
   after a run that was refused (CRM-T424).
-- **The audience is fixed at the first run** (owner's decision, 2026-12-24; CRM-T399): a contact who comes to match the
-  segment, or consents, while the campaign is running is not added and waits for the next campaign. Before each
+- **The audience is fixed at the first run, even if empty** (owner's decision, 2026-12-24; CRM-T399): a contact who comes to match the
+  segment, or consents, while the campaign is running is not added and waits for the next campaign.
+  On upgrade, preserve selections recorded by delivery rows or an audited run start.
+  After the initial selection, evaluate the segment only for contacts due in the current batch.
+  Concurrent batches count recipients while holding the campaign lock. Completion freezes that count. Before each
   message the contact is still checked: consent, a suppressed mailbox, and that they are still in the segment.
 
 ## CRM-R9 — Nurture sequences
@@ -268,7 +271,9 @@ themselves.*
   the metric.
 - `PUT /api/sla-policies/{pid}` changes a policy's targets, wait limit and automatic closing, only the members sent, and
   refuses a change that would leave a policy nobody could make (`422`); `DELETE` removes it. Tickets already open keep
-  their deadlines; the wait limit and automatic closing follow the policy as it is at each sweep. Audited as
+  their deadlines. Each ticket keeps its targets and calendar rules as of opening or the last audited priority
+  change. Resuming after an edit or removal uses the saved terms. For older tickets with no saved terms, extend
+  the existing deadlines by elapsed waiting time without replacing them. The wait limit and automatic closing follow the policy as it is at each sweep. Audited as
   `sla_policy` `updated`, with the numbers before and after, and `deleted` (CRM-T438).
 
 ## CRM-R12 — Knowledge base
@@ -1225,14 +1230,14 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As a support lead, I want a promise of "four hours" to mean four working hours, so that a ticket opened on Friday evening is not already late on Monday morning.*
 
-- A **business calendar** (`/api/business-calendars`: list, create, read, replace, delete) has a name (unique, any case), an IANA time zone, the working windows of each weekday (`mon` to `sun`, up to four `{start, end}` windows a day written `HH:MM` in the zone's local time; a day with none is a day off) and a list of holidays. It needs at least one working window; overlapping or backwards windows, an unknown zone and more than 400 holidays are refused `422`. Deleting one that a policy uses is `409`. A policy that names a calendar while it is being deleted waits, then is refused (`422`), so no policy names a calendar that is gone.
+- A **business calendar** (`/api/business-calendars`: list, create, read, replace, delete) has a name (unique, any case), an IANA time zone, the working windows of each weekday (`mon` to `sun`, up to four `{start, end}` windows a day written `HH:MM` in the zone's local time; a day with none is a day off) and a list of holidays. It needs at least one working window; overlapping or backwards windows, an unknown zone and more than 400 holidays are refused `422`. Deleting one that a policy uses is `409`. Calendar, template and commission plan deletion locks the definition before checking use in a fresh statement. An assignment that commits first blocks deletion (409). A policy that names a calendar while it is being deleted waits, then is refused (`422`), so no policy names a calendar that is gone.
 - An **SLA policy** may name a calendar (`calendar_pid` on `POST /api/sla-policies`, or `PUT /api/sla-policies/{pid}/calendar`, which also takes `null` to go back to round-the-clock). Without one a policy behaves as before (CRM-R11).
-- **Deadlines** of a ticket opened under such a policy are counted in working time from the moment it opens: time outside the windows and the days on the holiday list do not count, and the deadline falls on the instant the target's working minutes have run out. A ticket opened outside working hours starts counting when work next starts. Windows are local to the zone, so they follow its clock changes (summer time); a window that starts or ends in an hour the clocks skip counts the part of it that happens (CRM-T425). A target the calendar cannot place within about ten years of days falls back to round-the-clock, so a ticket never loses its deadline.
+- **Deadlines** of a ticket opened under such a policy are counted in working time from the moment it opens: time outside the windows and the days on the holiday list do not count, and the deadline falls on the instant the target's working minutes have run out. A ticket opened outside working hours starts counting when work next starts. Windows are local to the zone, so they follow its clock changes (summer time); a window that starts or ends in an hour the clocks skip counts the part of it that happens (CRM-T425). If either target cannot be placed within 4,000 days, both use elapsed time. A pause extends an existing working-time target from its due date, giving the extension its own search window. Count fractional seconds across windows before rounding at a whole-second boundary.
 - Deadlines are still **stored on the ticket** (CRM-R11), so breach flags, the sweep, dashboards and notifications are unchanged. They are derived when a ticket is opened and again on an audited priority change; replacing a calendar, or changing which one a policy uses, does **not** move the deadlines of tickets already open.
 - Audited as `business_calendar` (`created`, `updated`, `deleted`) and `sla_policy` `calendar_set`.
-- The web UI lists, makes, changes and removes SLA policies at `/sla-policies` (CRM-T439) and business calendars at `/business-calendars`; a policy chooses its calendar on its own page (CRM-T441). Hours are typed for each day (`09:00-12:00, 13:00-17:00`), and holidays one date on each line.
+- The web UI lists, makes, changes and removes SLA policies at `/sla-policies` (CRM-T439) and business calendars at `/business-calendars`; a policy chooses its calendar on its own page (CRM-T441). After a partial save, reload the committed settings and retain the pending calendar choice. Hours are typed for each day (`09:00-12:00, 13:00-17:00`), and holidays one date on each line.
 - A window may end at `24:00`, the end of its day (CRM-T442); a shift past midnight is two windows, one on each day, so a holiday takes only its own part.
-- Not built: pausing the clock while a ticket waits for the customer (CRM-R55); different calendars per account or per channel; re-deriving the deadlines of open tickets when a calendar changes; and showing the remaining time in working hours (the countdown is still to the stored deadline).
+- Not built: different calendars per account or per channel; re-deriving the deadlines of open tickets when a calendar changes; and showing the remaining time in working hours (the countdown is still to the stored deadline).
 
 ## CRM-R46 — The screens fit a phone
 
@@ -1249,7 +1254,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - A **tag** is a short label (1 to 40 characters, no control characters). Names are tidied (spaces trimmed and collapsed) and unique in any case, so `VIP` and `vip` are one tag, which keeps the spelling it was first given. At most 500 tags. `GET /api/tags` lists them with how many records carry each; `POST /api/tags`, `PUT /api/tags/{pid}` (rename; records keep it) and `DELETE /api/tags/{pid}` (it comes off every record, including one being tagged with it at that moment, which waits and then gets the tag made again) manage them, audited as `tag`.
 - A **record's tags** are read with `GET /api/{contacts|accounts|leads|deals}/{pid}/tags` (the names) and set whole with `PUT` of `{ "tags": [names] }`: at most 20, repeats in any case counted once, a name that is not yet a tag becomes one. With `"from": [names]`, the set the caller saw, only the difference between it and `tags` is applied, so a change someone else made since stays (CRM-T434); changes to one record's tags run one after another. Writing needs write access to the record. The audit row counts the tags and names none, because a tag can say something about a person.
-- **Hidden from a masked read.** A caller whose read of a contact or deal is masked is refused (`403`) when reading or setting its tags. Narrowing a list by tag leaves out the records that caller sees masked, so the filter cannot be used to learn which of them carry a tag.
+- **Hidden from a masked read.** A caller whose read of a contact or deal is masked is refused (`403`) when reading or setting its tags. Tag counts reuse a visibility decision for the same record kind and policy inputs only within one request. Narrowing a list by tag leaves out the records that caller sees masked, so the filter cannot be used to learn which of them carry a tag.
 - **Narrowing a list:** `GET /api/contacts`, `/accounts`, `/leads` and `/deals` take `?tag=<name>` (any case); an unknown tag gives an empty list, a blank one `422`.
 - **Segments.** A segment filter may hold `tags`: a contact is in the segment if it has at least one of them, in any case, and the other clauses and the consent gate (CRM-R7) apply as ever. A segment's tags are tidied as a record's are. Workflow conditions (CRM-R40) do not look at tags.
 - **Subject access and erasure.** The export (CRM-R20) lists the names of the tags on the contact, on contacts merged into it and on its leads. Erasing the contact deletes those taggings; the tags themselves stay, because they are labels, not the person.
@@ -1266,6 +1271,8 @@ recipient would get before anything is sent, and be certain every message carrie
   - **Measures:** `count`, and for deals `sum_amount`, which is **always per currency**: every row carries its currency and amounts are never added across currencies.
   - **Dates:** `from` and `to` (inclusive days) apply to the day a record was created (a ticket, opened).
 - The query is built from fixed pieces of SQL with the caller's values bound; nothing the caller writes becomes SQL. A specification that asks for something outside the lists is `422` naming the member (`/spec/group_by`, `/spec/filter`, …).
+- Ordinary reports read at most 20,000 grouped cells before suppression and conversion. Larger inputs are refused with 422. The 200-row limit applies to the finished result.
+- Reports and attribution include exact decimal text alongside monetary values (`value_text` on report rows, `amount_minor_text` on credits and unconverted amounts). The UI uses those strings when present.
 - The answer holds the specification, `as_of`, the rows (the group, the currency for a sum, the value), largest first, at most 200 (`truncated` says there are more), and a note on what the figures mean. A record with several tags is in each tag's group, and one with none in `(no tag)`.
 - **Masking.** A caller whose collection read is masked (CRM-T32) may count but not sum amounts or use tags, in the group or the filter: that is `403`. Counts of live records are otherwise as visible as the existing dashboards.
 - **Records the caller may not read (CRM-T443).** A report of contacts, leads (both CRM-T444), deals or tickets, saved and shared ones included, leaves out those the policy denies to whoever runs it, in the counts and in the sums, as the dashboards do. The policy is asked once for each combination of owner and status (for a lead also source, for a ticket also priority and channel), and the database counts only the combinations it allows.
@@ -1403,7 +1410,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Exact amounts (CRM-T398).** Every amount in these answers is also given as exact base-ten text beside the number, because a browser reads a JSON number as a double and loses integers above 2^53 − 1: `amount_minor_text` on a quota; `quota_minor_text`, `revenue_minor_text`, `remaining_minor_text`, `commission_minor_text` (`null` without a plan) and `other_currencies_text` on a standing; the first three and `other_currencies_text` on a team's roll-up (CRM-R67); `revenue_minor_text` on a territory's revenue (CRM-R68). The numbers stay for clients with exact integers. The UI shows the text. A band's `revenue_minor` and `commission_minor` have no text form yet. These answers are admin only and are not masked, so there is no masked form to keep absent.
 - **Exact.** Tier thresholds are whole minor units of the quota (rounded down) so the bands tile with no gap and no overlap; commission is integer arithmetic, rounded half to even once per band.
 - **Who a seller is (CRM-D18).** Quotas, deal owners, splits, clawbacks, territories and teams name a seller by `person:<id>`; the CRM's own record of who acted (`set_by`, a view's or report's owner) is `person:<sign-in subject>`. `worker:<id>` is still accepted on input, everywhere a user is named and in the `owner_ref` filters, and is stored and answered as `person:<id>` with the same id; nothing answers `worker:`. A list naming one person in both forms names them twice (`422`). Migration 54 rewrote the stored `worker:<uuid>` references the same way.
-- The UI has `/quotas` (admin) with the standing, the quotas and the plans.
+- The UI has `/quotas` (admin) with the standing, the quotas and the plans. It reports failed refreshes of each list and roll-up.
 - Not built: territories; team and manager roll-ups; quotas by product or pipeline; accelerators that reach back to earlier revenue; clawbacks; splitting a deal between workers (built in CRM-R65); a quota in one currency measured from another through the exchange rates.
 
 ## CRM-R60 — Margin and a discounted look-ahead on customer lifetime value
@@ -1453,7 +1460,7 @@ recipient would get before anything is sent, and be certain every message carrie
 *As a support lead, I want to be told when a ticket has waited too long for the customer, so that a ticket that is stopped on the clock is not forgotten.*
 
 - `POST /api/sla-policies` takes an optional `max_wait_minutes` (above zero, otherwise `422` naming the member): the most a ticket of that priority may spend in `pending`. Left out, there is no limit.
-- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). Each is locked and looked at again first, so one that has stopped waiting meanwhile is left alone (CRM-T427). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
+- `POST /api/sla/sweep` finds each `pending` ticket whose policy has a limit and which has waited longer than it (elapsed minutes since `paused_at`, not working time). Each is locked and its status, priority and start of waiting checked again first, so one that has stopped waiting meanwhile is left alone (CRM-T427). It stores the moment in `wait_limit_exceeded_at`, emits `ticket_wait_limit_exceeded` **once**, and counts them in `new_wait_limits_exceeded`. A ticket already flagged, one without a limit and one inside it are not touched.
 - **Nothing else changes**: the ticket stays `pending`, its clock stays stopped and no SLA breach is recorded; the flag is a fact for people to act on, not a closure.
 - Leaving `pending` (a status change or a customer reply, CRM-R63) clears `wait_limit_exceeded_at`.
 - The tickets page marks a flagged ticket "Waiting too long".
@@ -1486,7 +1493,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - `PUT /api/quotas/teams` with `name` (up to 80 characters) and `members`: from 1 to 50 people (`person:<id>`, the sign-in subject, as quota owners are; `worker:<id>` is read as `person:<id>`, CRM-D18) named once. A team of that name in any case is replaced, not duplicated. Anything else is `422` naming `/name` or `/members`. Audited.
 - `GET /api/quotas/teams` lists the teams by name; `DELETE /api/quotas/teams/{pid}` removes one (`404` when there is none) and leaves its workers' quotas alone. Admin only, like the quotas (CRM-R59).
-- `GET /api/quotas/team-attainment?at=` (today when absent) adds the members' standings (CRM-R59, with splits, CRM-R65) **per currency**: quotas, credited won revenue, won deals, attainment as a ratio, what remains, and how many workers have a quota in that currency. Members with no quota containing the day are listed in `without_quota`; their revenue in a currency the team has no quota in is listed in `other_currencies`. Currencies are never added together or converted. An audited read.
+- `GET /api/quotas/team-attainment?at=` (today when absent) adds the members' standings (CRM-R59, with splits, CRM-R65) **per currency**: quotas, credited won revenue, won deals, attainment as a ratio, what remains, and how many workers have a quota in that currency. The roll-up uses all active quotas and all teams. Across overlapping periods, each deal contributes a worker's share only once to other currencies. Members with no quota containing the day are listed in `without_quota`; their revenue in a currency the team has no quota in is listed in `other_currencies`. Currencies are never added together or converted. An audited read.
 - The `/quotas` page keeps teams and shows each team's roll-up.
 - Not built: a team inside a team; a worker's team over time; a team's own quota; territories and clawbacks.
 
@@ -1651,7 +1658,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 - `POST /api/sla-policies` takes an optional `auto_close_days`, a whole number from 1 to 365, refused otherwise (`422` naming `/auto_close_days`). Left out, nothing is closed automatically and a person closes the ticket, as before.
 - `POST /api/sla/sweep` closes each live ticket whose status is `resolved` and whose `resolved_at` is **more than** that many days ago, for the policy of its priority. It is the same status change a person makes (`resolved` to `closed`, CRM-R63's lifecycle), audited as `ticket_closed` with `via: auto_close`, and emits `ticket_closed` like any other.
-- The days count from the **last** resolution: reopening clears `resolved_at` and resolving again sets it afresh, so a reopened ticket is not closed on its first resolution's clock. A ticket the wait-limit action resolved (CRM-R69) counts from that moment.
+- Closing checks the priority again under lock. The days count from the **last** resolution: reopening clears `resolved_at` and resolving again sets it afresh, so a reopened ticket is not closed on its first resolution's clock. A ticket the wait-limit action resolved (CRM-R69) counts from that moment.
 - A closed ticket is final, so each ticket is closed **once**. The answer adds `new_auto_closed`.
 - Not built: closing from the `pending` state or any state but `resolved`; a warning to the customer before closing; a different number of days per category; changing the days on an existing policy (a policy is created with them); running the sweep on a schedule.
 

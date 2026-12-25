@@ -1927,6 +1927,7 @@ export interface ReportRateUsed {
 export interface ReportUnconverted {
   currency: string;
   groups: number;
+  amount_minor_text?: string;
   amount_minor: number;
 }
 
@@ -1935,6 +1936,7 @@ export interface ReportRow {
   group: string;
   /** For a sum of amounts: sums are never added across currencies. */
   currency: string | null;
+  value_text?: string;
   value: number;
 }
 
@@ -2033,6 +2035,7 @@ export function runSavedReport(
 /** An amount in one currency, in minor units. */
 export interface AttributionAmount {
   currency: string;
+  amount_minor_text?: string;
   amount_minor: number;
 }
 

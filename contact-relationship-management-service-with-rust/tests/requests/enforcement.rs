@@ -4054,6 +4054,13 @@ async fn tag_workflow_and_retention_counts_leave_out_what_the_caller_may_not_rea
             deals.push(deal);
         }
 
+        // A second tag on the same records reuses the same decisions, but has
+        // its own count. No result may carry over to the next caller.
+        let second = uuid::Uuid::new_v4();
+        run("INSERT INTO tags (name,pid) VALUES ($1,$2)", vec![second], Some("staff".into())).await;
+        run("INSERT INTO taggings (subject_kind,tag_pid,subject_pid) \
+             SELECT subject_kind,$2,subject_pid FROM taggings WHERE tag_pid=$3 AND $1::text IS NULL",
+            vec![second,tag], None).await;
         for (token, uses, who) in [
             (&service, 8, "service"),
             (&reader, 4, "reader"),
@@ -4061,6 +4068,7 @@ async fn tag_workflow_and_retention_counts_leave_out_what_the_caller_may_not_rea
         ] {
             let tags = send("GET", "/api/tags".into(), token, Value::Null).await;
             assert_eq!(tags[0]["uses"], uses, "{who}");
+            assert_eq!(tags[1]["uses"], uses, "{who}");
         }
 
         // Each contact is the primary contact of the other's deal, so the reader may read the

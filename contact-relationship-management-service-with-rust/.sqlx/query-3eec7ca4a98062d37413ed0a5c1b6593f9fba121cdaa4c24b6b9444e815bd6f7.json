@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.pid, p.name, p.tiers, p.set_by, (SELECT count(*) FROM quotas q WHERE q.plan_pid = p.pid) AS \"in_use!\" FROM commission_plans p WHERE p.pid = $1 FOR UPDATE OF p",
+  "query": "SELECT p.pid, p.name, p.tiers, p.set_by, (SELECT count(*) FROM quotas q WHERE q.plan_pid = p.pid) AS \"in_use!\" FROM commission_plans p ORDER BY lower(p.name)",
   "describe": {
     "columns": [
       {
@@ -55,9 +55,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -67,5 +65,5 @@
       null
     ]
   },
-  "hash": "bc41c72f83e8b752f4d3928a43f69bcb1bc604f3a50b926c943cd83c0c11fdfb"
+  "hash": "3eec7ca4a98062d37413ed0a5c1b6593f9fba121cdaa4c24b6b9444e815bd6f7"
 }

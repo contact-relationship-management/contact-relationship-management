@@ -376,7 +376,7 @@ async fn a_deal_closes_on_the_organization_s_day() {
         let credit = &attribution["campaigns"][0]["credit"];
         assert_eq!(
             credit,
-            &json!([{ "currency": "GBP", "amount_minor": 5_000 }]),
+            &json!([{ "currency": "GBP", "amount_minor": 5_000, "amount_minor_text": "5000" }]),
             "{attribution}"
         );
         let clv: Value = request

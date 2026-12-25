@@ -212,7 +212,7 @@ async fn a_converted_report_scales_by_each_currencys_own_minor_unit() {
         // ¥15,000 + ¥490 + ¥5,800; before CRM-T167 the dollars alone came to 1,500,000.
         assert_eq!(
             answer["rows"],
-            json!([{ "group": "open", "currency": "JPY", "value": 15_000 + 490 + 5_800 }]),
+            json!([{ "group": "open", "currency": "JPY", "value": 15_000 + 490 + 5_800, "value_text": "21290" }]),
             "{answer}"
         );
         // And back: ¥ to dollars through the inverse of the same rate.

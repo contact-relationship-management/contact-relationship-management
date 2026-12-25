@@ -43,9 +43,8 @@ pub fn deadlines(opened_at: Timestamp, targets: Targets) -> Option<Deadlines> {
 }
 
 /// Like [`deadlines`], but counted in working time on `calendar` when there is one (CRM-R45): the
-/// clock runs only inside the calendar's working windows and not on its holidays. A target the
-/// calendar cannot place within its search horizon falls back to round-the-clock, so a ticket
-/// never loses its deadline.
+/// clock runs only inside the calendar's working windows and not on its holidays. If either
+/// target exceeds the search horizon both deadlines use elapsed time.
 #[must_use]
 pub fn deadlines_on(
     opened_at: Timestamp,
@@ -74,16 +73,46 @@ pub fn deadlines_paused(
     calendar: Option<&Calendar>,
     paused: Paused,
 ) -> Option<Deadlines> {
-    let place = |minutes: i32, extra: i64| -> Option<Timestamp> {
-        let seconds = i64::from(minutes)
-            .checked_mul(60)?
-            .checked_add(extra.max(0))?;
-        let round_the_clock = opened_at.checked_add(SignedDuration::from_secs(seconds))?;
-        Some(
-            calendar
-                .and_then(|c| c.add_working_seconds(opened_at.0, seconds))
-                .map_or(round_the_clock, Timestamp),
-        )
+    if let Some(c) = calendar
+        && let Some(due) = working_deadlines(opened_at, targets, c, paused)
+    {
+        return Some(due);
+    }
+    let elapsed = |minutes, extra| {
+        opened_at.checked_add(SignedDuration::from_secs(target_seconds(minutes, extra)?))
+    };
+    Some(Deadlines {
+        first_response_due_at: elapsed(
+            targets.first_response_minutes,
+            paused.first_response_seconds,
+        )?,
+        resolution_due_at: elapsed(targets.resolution_minutes, paused.resolution_seconds)?,
+    })
+}
+
+fn target_seconds(minutes: i32, extra: i64) -> Option<i64> {
+    i64::from(minutes)
+        .checked_mul(60)?
+        .checked_add(extra.max(0))
+}
+
+/// Place both targets on one calendar. If either misses its horizon, the caller
+/// must use elapsed time for both, including when counting future pauses.
+#[must_use]
+pub fn working_deadlines(
+    opened_at: Timestamp,
+    targets: Targets,
+    calendar: &Calendar,
+    paused: Paused,
+) -> Option<Deadlines> {
+    let place = |minutes: i32, extra: i64| {
+        let due = calendar.add_working_minutes(opened_at.0, i64::from(minutes))?;
+        if extra <= 0 {
+            return Some(Timestamp(due));
+        }
+        // A pause may take a valid promise past the original search window.
+        // Count from the promised instant so the pause cannot shorten it.
+        calendar.add_working_seconds(due, extra).map(Timestamp)
     };
     Some(Deadlines {
         first_response_due_at: place(
@@ -258,7 +287,42 @@ mod tests {
         format!("2026-07-06T{h:02}:{m:02}:00Z").parse().unwrap()
     }
 
-    /// Deadlines add the policy minutes to the open time.
+    #[test]
+    fn a_sparse_calendar_falls_back_for_both_targets() {
+        use crate::rules::calendar::{Hours, Week};
+        let week = Week {
+            mon: vec![Hours {
+                start: "09:00".into(),
+                end: "09:01".into(),
+            }],
+            ..Week::default()
+        };
+        let c = Calendar::build("UTC", &week, &[]).unwrap();
+        let targets = Targets {
+            first_response_minutes: 60,
+            resolution_minutes: 600,
+        };
+        assert_eq!(
+            deadlines_on(at(9, 0), targets, Some(&c)),
+            deadlines(at(9, 0), targets)
+        );
+        let within = Targets {
+            resolution_minutes: 560,
+            ..targets
+        };
+        let original = deadlines_on(at(9, 0), within, Some(&c));
+        let waited = Paused {
+            first_response_seconds: 0,
+            resolution_seconds: 3600,
+        };
+        let resumed = deadlines_paused(at(9, 0), within, Some(&c), waited);
+        assert_eq!(
+            resumed.first_response_due_at,
+            original.first_response_due_at
+        );
+        assert!(resumed.resolution_due_at > original.resolution_due_at);
+    }
+
     #[test]
     fn deadline_derivation() {
         let d = deadlines(

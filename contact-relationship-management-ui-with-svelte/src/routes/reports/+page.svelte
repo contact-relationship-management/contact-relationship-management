@@ -212,7 +212,7 @@
     Math.max(1, ...(result?.rows ?? []).filter((r) => r.currency === currency).map((r) => r.value)),
   );
   // A count has no currency and shows as a plain number.
-  const amount = (minor: number, currency: string | null) =>
+  const amount = (minor: number | string, currency: string | null) =>
     currency ? money(minor, currency, i18n.locale) : String(minor);
 </script>
 
@@ -340,7 +340,7 @@
               <td>{row.group}</td>
               {#if result.spec.measure === "sum_amount"}<td>{row.currency}</td>{/if}
               <td>
-                {result.spec.measure === "sum_amount" ? amount(row.value, row.currency) : row.value}
+                {result.spec.measure === "sum_amount" ? amount(row.value_text ?? row.value, row.currency) : row.value}
               </td>
               <td aria-hidden="true">
                 <span class="bar" style:width={`${(row.value / widest(row.currency)) * 8}rem`}></span>
@@ -371,7 +371,7 @@
       <p data-testid="report-unconverted">
         {t("rpt.unconverted")}:
         {#each result.unconverted as left (left.currency)}
-          <span class="chip">{left.currency}: {amount(left.amount_minor, left.currency)}</span>
+          <span class="chip">{left.currency}: {amount(left.amount_minor_text ?? left.amount_minor, left.currency)}</span>
         {/each}
         <span class="muted small">{t("rpt.unconvertedHint")}</span>
       </p>

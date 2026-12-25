@@ -852,10 +852,17 @@ pub(super) async fn run_batch(
     let segment = rows::segment(pool, segment_pid)
         .await?
         .ok_or(Error::NotFound)?;
-    let audience = evaluate_segment(pool, &segment, &campaign.purpose).await?;
-    let audience_pids: std::collections::HashSet<Uuid> = audience.iter().map(|c| c.pid).collect();
-    let pids: Vec<Uuid> = audience.iter().map(|c| c.pid).collect();
-    deliveries::fix_audience(pool, campaign.pid, &pids).await?;
+    let fixed = sqlx::query_scalar!(
+        "SELECT audience_fixed FROM campaigns WHERE pid = $1 AND deleted_at IS NULL",
+        campaign_pid
+    )
+    .fetch_one(pool)
+    .await?;
+    if !fixed {
+        let matches = evaluate_segment(pool, &segment, &campaign.purpose).await?;
+        let pids: Vec<_> = matches.into_iter().map(|c| c.pid).collect();
+        deliveries::fix_audience(pool, campaign.pid, &pids).await?;
+    }
     let mut profile_connection = pool.acquire().await?;
     let profiles = crate::consent_profiles::load(&mut profile_connection).await?;
     let as_of =
@@ -876,6 +883,14 @@ pub(super) async fn run_batch(
     };
     let unknown_not_resent = settle_unknown(pool, campaign_pid).await?;
     let due = deliveries::due(pool, campaign_pid, limit).await?;
+    // Keep the live segment check, without reading unrelated contacts on every batch.
+    let pids: Vec<_> = due.iter().map(|row| row.contact_pid).collect();
+    let audience_pids =
+        super::segment::evaluate_selected(pool, &segment, &campaign.purpose, Some(&pids))
+            .await?
+            .into_iter()
+            .map(|c| c.pid)
+            .collect();
     let mut outcome = RunOutcome::default();
     let run = Run {
         campaign: &campaign,
@@ -900,12 +915,12 @@ pub(super) async fn run_batch(
         }
     }
 
-    let remaining = deliveries::retriable(pool, campaign_pid).await?;
-    let counts = deliveries::summary(pool, campaign_pid).await?;
-    let sent_total = counts.get("sent").copied().unwrap_or(0);
-    let recipients = i32::try_from(sent_total).unwrap_or(i32::MAX);
+    let mut txn = pool.begin().await?;
+    let live = rows::campaign_for_update(&mut *txn, campaign_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let remaining = deliveries::retriable(&mut *txn, campaign_pid).await?;
     if sender.needs_address() {
-        let mut txn = pool.begin().await?;
         Audit::record_on(
             &mut txn,
             "campaign",
@@ -920,9 +935,9 @@ pub(super) async fn run_batch(
             })),
         )
         .await?;
-        txn.commit().await?;
     }
-    let row = close_batch(pool, &campaign, recipients, remaining == 0, &sender, actor).await?;
+    let row = close_batch(&mut txn, live, remaining == 0, &sender, actor).await?;
+    txn.commit().await?;
     let more = !stopped
         && any_due
         && row.status == "running"
@@ -949,22 +964,21 @@ async fn settle_unknown(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<u64> 
 /// locked first, as the status endpoint locks it, so a cancellation is either seen here or waits
 /// for this transaction and is then refused as a move from `completed` (CRM-T394).
 async fn close_batch(
-    pool: &sqlx::PgPool,
-    campaign: &campaigns::Model,
-    recipients: i32,
+    txn: &mut PgConnection,
+    campaign: campaigns::Model,
     done: bool,
     sender: &mail::Sender,
     actor: Option<&str>,
 ) -> Result<campaigns::Model> {
+    // The caller locked the campaign before reading the remaining work. A late batch
+    // cannot replace the counters or the completion audit of a finished campaign.
+    if campaign.status == "completed" {
+        return Ok(campaign);
+    }
     let (campaign_pid, name) = (campaign.pid, &campaign.name);
-    // Deterministic demo engagement: all delivered, 3/5 opened, 1/4 clicked, none unsubscribed by
-    // the simulation. A real sender leaves these alone: SMTP acceptance is not delivery, and the
-    // provider's events count them as they come, so they are never written back from this run.
-    let mut txn = pool.begin().await?;
-    let live = rows::campaign_for_update(&mut *txn, campaign_pid)
-        .await?
-        .ok_or(Error::NotFound)?;
-    let done = done && live.status == "running";
+    let counts = deliveries::summary(&mut *txn, campaign_pid).await?;
+    let recipients = i32::try_from(counts.get("sent").copied().unwrap_or(0)).unwrap_or(i32::MAX);
+    let done = done && campaign.status == "running";
     let simulated = done && sender.is_simulated();
     // A simulated run reports three fifths opened and a quarter clicked.
     let (opened, clicked) = recipients
@@ -994,7 +1008,7 @@ async fn close_batch(
     .await?;
     if done {
         Audit::record_on(
-            &mut txn,
+            &mut *txn,
             "campaign",
             campaign_pid,
             "campaign_completed",
@@ -1003,7 +1017,7 @@ async fn close_batch(
         )
         .await?;
         streaming::emit_in(
-            &mut txn,
+            &mut *txn,
             "campaign",
             "campaign_completed",
             &campaign_pid.to_string(),
@@ -1013,7 +1027,6 @@ async fn close_batch(
         )
         .await?;
     }
-    txn.commit().await?;
     Ok(row)
 }
 

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object(\n            'first_response_minutes', p.first_response_minutes,\n            'resolution_minutes', p.resolution_minutes,\n            'calendar', CASE WHEN c.pid IS NOT NULL THEN jsonb_build_object(\n                'timezone', c.timezone, 'week', c.week, 'holidays', c.holidays) END) AS \"terms!\"\n            FROM sla_policies p LEFT JOIN business_calendars c ON c.pid = p.calendar_pid\n            WHERE p.deleted_at IS NULL AND p.priority = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "terms!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7fd2ad0168c6a75a82e87edac34a404a2c0ea33a4d4683caf99dffb8039f2a50"
+}

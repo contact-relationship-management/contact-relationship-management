@@ -484,3 +484,34 @@ async fn a_campaign_cannot_name_a_template_being_removed() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_assigning_a_template_blocks_removal() {
+    request::<App, _, _>(|request, ctx| async move {
+        let other = sqlx::PgPool::connect(
+            &std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone()),
+        )
+        .await
+        .unwrap();
+        for (name,statement) in [
+            ("campaign", "INSERT INTO campaigns(pid,kind,name,status,currency,template_pid)
+                           VALUES(gen_random_uuid(),'email','News','draft','GBP',$1::uuid)"),
+            ("step", "INSERT INTO nurture_steps(pid,sequence_pid,position,delay_hours,template_ref,template_pid)
+                      VALUES(gen_random_uuid(),gen_random_uuid(),1,0,'News',$1::uuid)")
+        ] {
+            let made:Value=request.post("/api/email-templates").json(&template(name)).await.json();
+            let pid=made["pid"].as_str().unwrap();
+            let mut txn=other.begin().await.unwrap();
+            sqlx::query("SELECT pid FROM email_templates WHERE pid=$1::uuid FOR KEY SHARE")
+                .bind(pid).fetch_one(&mut *txn).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(statement)).bind(pid).execute(&mut *txn).await.unwrap();
+            let path=format!("/api/email-templates/{pid}");
+            let (removed,())=tokio::join!(request.delete(&path),super::commit_once_blocked(&other,txn));
+            assert_eq!(removed.status_code(),409);
+            request.get(&path).await.assert_status_ok();
+        }
+    })
+    .await;
+}

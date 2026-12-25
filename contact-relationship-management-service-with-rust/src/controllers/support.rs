@@ -145,26 +145,78 @@ fn default_ticket_channel() -> String {
     "web".to_string()
 }
 
-/// The SLA targets for a priority, with the business calendar they are counted on, when a policy
-/// exists.
-async fn targets_for(
+/// Only the inputs that determined this ticket's deadlines. No mutable policy
+/// reference or administrator details travel with a ticket.
+#[derive(Deserialize)]
+struct Terms {
+    first_response_minutes: i32,
+    resolution_minutes: i32,
+    calendar: Option<WorkingHours>,
+}
+
+#[derive(Deserialize)]
+struct WorkingHours {
+    timezone: String,
+    week: crate::rules::calendar::Week,
+    holidays: Vec<crate::time::Date>,
+}
+
+impl Terms {
+    fn read(value: serde_json::Value) -> Result<(sla::Targets, Option<Calendar>)> {
+        let terms: Self = crate::json::stored(value, "sla_terms")?;
+        let calendar = terms
+            .calendar
+            .map(|hours| {
+                let days: Vec<_> = hours.holidays.into_iter().map(Into::into).collect();
+                Calendar::build(&hours.timezone, &hours.week, &days)
+                    .map_err(|_| Error::string("invalid stored SLA calendar"))
+            })
+            .transpose()?;
+        Ok((
+            sla::Targets {
+                first_response_minutes: terms.first_response_minutes,
+                resolution_minutes: terms.resolution_minutes,
+            },
+            calendar,
+        ))
+    }
+}
+
+/// Read policy and calendar in one snapshot at open or an audited priority change.
+async fn promise(
     conn: &mut PgConnection,
     priority: &str,
-) -> Result<Option<(sla::Targets, Option<Calendar>)>> {
-    let Some(p) = rows::sla_policy_of_priority(&mut *conn, priority).await? else {
-        return Ok(None);
+    opened_at: DateTimeWithTimeZone,
+    paused: sla::Paused,
+) -> Result<(Option<sla::Deadlines>, Option<serde_json::Value>)> {
+    let Some(mut terms) = sqlx::query_scalar!(
+        r#"SELECT jsonb_build_object(
+            'first_response_minutes', p.first_response_minutes,
+            'resolution_minutes', p.resolution_minutes,
+            'calendar', CASE WHEN c.pid IS NOT NULL THEN jsonb_build_object(
+                'timezone', c.timezone, 'week', c.week, 'holidays', c.holidays) END) AS "terms!"
+            FROM sla_policies p LEFT JOIN business_calendars c ON c.pid = p.calendar_pid
+            WHERE p.deleted_at IS NULL AND p.priority = $1"#,
+        priority
+    )
+    .fetch_optional(conn)
+    .await?
+    else {
+        return Ok((None, None));
     };
-    let calendar = match p.calendar_pid {
-        Some(pid) => super::calendars::load(&mut *conn, pid).await?,
-        None => None,
-    };
-    Ok(Some((
-        sla::Targets {
-            first_response_minutes: p.first_response_minutes,
-            resolution_minutes: p.resolution_minutes,
-        },
-        calendar,
-    )))
+    let (targets, calendar) = Terms::read(terms.clone())?;
+    if let Some(calendar) = calendar {
+        if let Some(due) = sla::working_deadlines(opened_at, targets, &calendar, paused) {
+            return Ok((Some(due), Some(terms)));
+        }
+        tracing::warn!("SLA calendar horizon exceeded, using elapsed time for both deadlines");
+        if let Some(fields) = terms.as_object_mut() {
+            fields.remove("calendar");
+        }
+    }
+    let due =
+        sla::deadlines_paused(opened_at, targets, None, paused).or_overflow("ticket_deadlines")?;
+    Ok((Some(due), Some(terms)))
 }
 
 /// The record-level decision on `ticket` for `caller` (CRM-T321): its obligations on an allow, a
@@ -495,18 +547,19 @@ async fn create_ticket(
     } else {
         None
     };
-    let deadlines = targets_for(&mut txn, &payload.priority)
-        .await?
-        .map(|(targets, calendar)| {
-            sla::deadlines_on(opened_at, targets, calendar.as_ref()).or_overflow("ticket_deadlines")
-        })
-        .transpose()?;
+    let (deadlines, terms) = promise(
+        &mut txn,
+        &payload.priority,
+        opened_at,
+        sla::Paused::default(),
+    )
+    .await?;
     let pid = Uuid::new_v4();
     sqlx::query!(
         "INSERT INTO tickets (pid, contact_pid, account_pid, assignee_ref, title, priority, \
          channel, status, opened_at, first_response_due_at, resolution_due_at, \
-         first_response_breached, resolution_breached) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, false, false)",
+         first_response_breached, resolution_breached, sla_terms) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, false, false, $11)",
         pid,
         payload.contact_pid,
         account_pid,
@@ -517,6 +570,7 @@ async fn create_ticket(
         opened_at,
         deadlines.as_ref().map(|d| d.first_response_due_at),
         deadlines.as_ref().map(|d| d.resolution_due_at),
+        terms,
     )
     .execute(&mut *txn)
     .await?;
@@ -651,17 +705,9 @@ async fn sweep_waiting(
     now: DateTimeWithTimeZone,
 ) -> Result<WaitSweep> {
     let pool = db::pool(ctx);
-    let limits: std::collections::HashMap<String, (i32, String, Option<String>)> =
-        rows::sla_policies(pool)
-            .await?
-            .into_iter()
-            .filter_map(|p| {
-                p.max_wait_minutes
-                    .map(|m| (p.priority, (m, p.wait_limit_action, p.escalate_to)))
-            })
-            .collect();
+    let policies = rows::sla_policies(pool).await?;
     let mut done = WaitSweep::default();
-    if limits.is_empty() {
+    if policies.iter().all(|p| p.max_wait_minutes.is_none()) {
         return Ok(done);
     }
     let waiting = rows::tickets_with_status(pool, &["pending"]).await?;
@@ -669,99 +715,84 @@ async fn sweep_waiting(
         .into_iter()
         .filter(|t| t.wait_limit_exceeded_at.is_none())
     {
-        let (Some((limit, action, escalate_to)), Some(since)) =
-            (limits.get(&ticket.priority), ticket.paused_at)
-        else {
+        let (Some(limit), Some(since)) = (
+            policies
+                .iter()
+                .find(|p| p.priority == ticket.priority)
+                .and_then(|p| p.max_wait_minutes),
+            ticket.paused_at,
+        ) else {
             continue;
         };
-        if now.duration_since(since) <= jiff::SignedDuration::from_mins(i64::from(*limit)) {
+        let exceeded = |minutes: i32| {
+            now.duration_since(since) > jiff::SignedDuration::from_mins(i64::from(minutes))
+        };
+        if !exceeded(limit) {
             continue;
         }
         let pid = ticket.pid;
-        let acted = if action == "resolve" {
-            resolve_waiting(pool, caller, pid, since).await?
-        } else {
-            mark_wait_exceeded(
-                pool,
-                caller,
-                pid,
-                now,
-                since,
-                action,
-                action == "escalate",
-                escalate_to.as_deref(),
-            )
-            .await?
+        let mut txn = pool.begin().await?;
+        let Some(locked) = rows::ticket_for_update(&mut *txn, pid).await? else {
+            continue;
         };
-        if acted {
-            done.exceeded = done.exceeded.tally(1);
-            match action.as_str() {
-                "resolve" => done.resolved = done.resolved.tally(1),
-                "escalate" => done.escalated = done.escalated.tally(1),
-                _ => {}
+        if locked.status != "pending"
+            || locked.paused_at != Some(since)
+            || locked.priority != ticket.priority
+            || locked.wait_limit_exceeded_at.is_some()
+        {
+            continue;
+        }
+        let Some(policy) = rows::sla_policy_of_priority(&mut *txn, &locked.priority).await? else {
+            continue;
+        };
+        if !policy.max_wait_minutes.is_some_and(exceeded) {
+            continue;
+        }
+        let action = policy.wait_limit_action.as_str();
+        if action == "resolve" {
+            change_status(&mut txn, caller, locked, "resolved", Some("wait_limit")).await?;
+            done.resolved = done.resolved.tally(1);
+        } else {
+            let escalate = action == "escalate";
+            mark_wait_exceeded(
+                &mut txn,
+                caller,
+                &locked,
+                now,
+                escalate,
+                policy.escalate_to.as_deref(),
+            )
+            .await?;
+            if escalate {
+                done.escalated = done.escalated.tally(1);
             }
         }
+        streaming::emit_in(
+            &mut txn,
+            "ticket",
+            "ticket_wait_limit_exceeded",
+            &pid.to_string(),
+            NO_TITLE,
+            caller.actor(),
+            Some(serde_json::json!({ "waiting_since": since, "action": action })),
+        )
+        .await?;
+        txn.commit().await?;
+        done.exceeded = done.exceeded.tally(1);
     }
     Ok(done)
 }
 
-/// Resolve one ticket that has waited since `since`, past its policy's limit, with the event saying so
-/// in the same transaction. `false`, and nothing changed, when it no longer waits, or waits again
-/// since later: the customer answered, or another sweep came first (CRM-T427).
-async fn resolve_waiting(
-    pool: &sqlx::PgPool,
-    caller: &MaybeAuthUser,
-    pid: Uuid,
-    since: DateTimeWithTimeZone,
-) -> Result<bool> {
-    let mut txn = pool.begin().await?;
-    let Some(ticket) = rows::ticket_for_update(&mut *txn, pid).await? else {
-        return Ok(false);
-    };
-    if ticket.status != "pending" || ticket.paused_at != Some(since) {
-        return Ok(false);
-    }
-    change_status(&mut txn, caller, ticket, "resolved", Some("wait_limit")).await?;
-    streaming::emit_in(
-        &mut txn,
-        "ticket",
-        "ticket_wait_limit_exceeded",
-        &pid.to_string(),
-        NO_TITLE,
-        caller.actor(),
-        Some(serde_json::json!({ "waiting_since": since, "action": "resolve" })),
-    )
-    .await?;
-    txn.commit().await?;
-    Ok(true)
-}
-
-/// Lock one pending ticket and mark its wait limit exceeded (and optionally escalate) atomically.
-/// Returns `true` if this call applied the change, or `false` if another sweep already did.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal helper factoring the locked wait-exceeded transaction out of sweep_waiting"
-)]
+/// Flag a locked ticket and optionally hand it to the escalation worker.
 async fn mark_wait_exceeded(
-    pool: &sqlx::PgPool,
+    txn: &mut PgConnection,
     caller: &MaybeAuthUser,
-    pid: Uuid,
+    locked: &tickets::Model,
     now: DateTimeWithTimeZone,
-    since: DateTimeWithTimeZone,
-    action: &str,
     escalate: bool,
     escalate_to: Option<&str>,
-) -> Result<bool> {
-    let mut txn = pool.begin().await?;
-    let Some(locked) = rows::ticket_for_update(&mut *txn, pid).await? else {
-        return Ok(false);
-    };
-    if locked.status != "pending"
-        || locked.paused_at != Some(since)
-        || locked.wait_limit_exceeded_at.is_some()
-    {
-        return Ok(false);
-    }
+) -> Result<()> {
+    let pid = locked.pid;
     sqlx::query!(
         "UPDATE tickets SET wait_limit_exceeded_at = $2, \
          assignee_ref = CASE WHEN $3 THEN $4 ELSE assignee_ref END \
@@ -787,7 +818,7 @@ async fn mark_wait_exceeded(
         )
         .await?;
         Audit::record_on(
-            &mut txn,
+            &mut *txn,
             "ticket",
             pid,
             "ticket_escalated",
@@ -796,18 +827,7 @@ async fn mark_wait_exceeded(
         )
         .await?;
     }
-    streaming::emit_in(
-        &mut txn,
-        "ticket",
-        "ticket_wait_limit_exceeded",
-        &pid.to_string(),
-        NO_TITLE,
-        caller.actor(),
-        Some(serde_json::json!({ "waiting_since": since, "action": action })),
-    )
-    .await?;
-    txn.commit().await?;
-    Ok(true)
+    Ok(())
 }
 
 /// Close each `resolved` ticket that has stayed so for longer than its policy's `auto_close_days`
@@ -845,7 +865,14 @@ async fn sweep_closing(
         let Some(locked) = rows::ticket_for_update(&mut *txn, ticket.pid).await? else {
             continue;
         };
-        if locked.status != "resolved" || locked.resolved_at != Some(since) {
+        if locked.status != "resolved"
+            || locked.resolved_at != Some(since)
+            || locked.priority != ticket.priority
+        {
+            continue;
+        }
+        let current = rows::sla_policy_of_priority(&mut *txn, &locked.priority).await?;
+        if current.and_then(|p| p.auto_close_days) != Some(*limit) {
             continue;
         }
         change_status(&mut txn, caller, locked, "closed", Some("auto_close")).await?;
@@ -919,7 +946,7 @@ async fn get_ticket(
 struct Resumed {
     /// The waiting that now counts against each deadline, the earlier waiting included.
     paused: sla::Paused,
-    /// The deadlines derived again with it; `None` when no policy covers the ticket any more.
+    /// The adjusted deadlines, absent for a ticket opened without targets.
     deadlines: Option<sla::Deadlines>,
 }
 
@@ -931,7 +958,14 @@ async fn resume_clock(
     paused_at: DateTimeWithTimeZone,
     now: DateTimeWithTimeZone,
 ) -> Result<Resumed> {
-    let policy = targets_for(conn, &ticket.priority).await?;
+    let policy = sqlx::query_scalar!(
+        "SELECT sla_terms FROM tickets WHERE id = $1 AND deleted_at IS NULL",
+        ticket.id
+    )
+    .fetch_one(conn)
+    .await?
+    .map(Terms::read)
+    .transpose()?;
     let calendar = policy.as_ref().and_then(|(_, calendar)| calendar.as_ref());
     let counted = |waited: i64, due, met| {
         sla::pause_counted(calendar, paused_at, now, due, met)
@@ -950,13 +984,36 @@ async fn resume_clock(
             ticket.resolved_at.is_some(),
         )?,
     };
-    let deadlines = policy
-        .as_ref()
-        .map(|(targets, calendar)| {
-            sla::deadlines_paused(ticket.opened_at, *targets, calendar.as_ref(), paused)
-                .or_overflow("ticket_deadlines")
+    let deadlines = if let Some((targets, calendar)) = policy {
+        Some(
+            sla::deadlines_paused(ticket.opened_at, targets, calendar.as_ref(), paused)
+                .or_overflow("ticket_deadlines")?,
+        )
+    } else if let (Some(first), Some(resolution)) =
+        (ticket.first_response_due_at, ticket.resolution_due_at)
+    {
+        // Before CRM-T450 the original calendar and targets were not stored.
+        let extend = |due: DateTimeWithTimeZone, total: i64, previous: i64| {
+            total
+                .checked_sub(previous)
+                .and_then(|more| due.checked_add(jiff::SignedDuration::from_secs(more)))
+                .or_overflow("legacy_deadline")
+        };
+        Some(sla::Deadlines {
+            first_response_due_at: extend(
+                first,
+                paused.first_response_seconds,
+                ticket.first_response_paused_seconds,
+            )?,
+            resolution_due_at: extend(
+                resolution,
+                paused.resolution_seconds,
+                ticket.resolution_paused_seconds,
+            )?,
         })
-        .transpose()?;
+    } else {
+        None
+    };
     Ok(Resumed { paused, deadlines })
 }
 
@@ -1414,17 +1471,11 @@ async fn ticket_priority(
         first_response_seconds: ticket.first_response_paused_seconds,
         resolution_seconds: ticket.resolution_paused_seconds,
     };
-    let deadlines = targets_for(&mut txn, &payload.priority)
-        .await?
-        .map(|(targets, calendar)| {
-            sla::deadlines_paused(ticket.opened_at, targets, calendar.as_ref(), paused)
-                .or_overflow("ticket_deadlines")
-        })
-        .transpose()?;
+    let (deadlines, terms) = promise(&mut txn, &payload.priority, ticket.opened_at, paused).await?;
     let from = ticket.priority.clone();
     let row = sqlx::query_as!(
         tickets::Model,
-        "UPDATE tickets SET priority = $2, first_response_due_at = $3, resolution_due_at = $4 \
+        "UPDATE tickets SET priority = $2, first_response_due_at = $3, resolution_due_at = $4, sla_terms = $5 \
             WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
             priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
             DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
@@ -1437,6 +1488,7 @@ async fn ticket_priority(
         payload.priority,
         deadlines.as_ref().map(|d| d.first_response_due_at),
         deadlines.as_ref().map(|d| d.resolution_due_at),
+        terms,
     )
     .fetch_one(&mut *txn)
     .await?;

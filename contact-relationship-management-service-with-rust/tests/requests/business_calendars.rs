@@ -335,3 +335,39 @@ async fn a_policy_cannot_name_a_calendar_being_removed() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn audit_450_assigning_a_calendar_blocks_removal() {
+    request::<App, _, _>(|request, ctx| async move {
+        let made: Value = request
+            .post("/api/business-calendars")
+            .json(&office("Used"))
+            .await
+            .json();
+        let pid = made["pid"].as_str().unwrap();
+        let other = sqlx::PgPool::connect(
+            &std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone()),
+        )
+        .await
+        .unwrap();
+        let mut txn = other.begin().await.unwrap();
+        sqlx::query("SELECT pid FROM business_calendars WHERE pid=$1::uuid FOR KEY SHARE")
+            .bind(pid)
+            .fetch_one(&mut *txn)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sla_policies(pid,priority,first_response_minutes,resolution_minutes,calendar_pid)
+                     VALUES(gen_random_uuid(),'normal',1,2,$1::uuid)")
+            .bind(pid).execute(&mut *txn).await.unwrap();
+        let path = format!("/api/business-calendars/{pid}");
+        let (removed, ()) = tokio::join!(
+            request.delete(&path),
+            super::commit_once_blocked(&other, txn)
+        );
+        assert_eq!(removed.status_code(), 409);
+        request.get(&path).await.assert_status_ok();
+    })
+    .await;
+}

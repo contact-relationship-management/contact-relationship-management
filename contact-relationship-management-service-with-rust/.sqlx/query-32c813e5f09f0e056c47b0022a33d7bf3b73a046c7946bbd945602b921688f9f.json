@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE tickets SET priority = $2, first_response_due_at = $3, resolution_due_at = $4 WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \"resolved_at: DateTimeWithTimeZone\", first_response_breached, resolution_breached, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", board_position, paused_at AS \"paused_at: DateTimeWithTimeZone\", first_response_paused_seconds, resolution_paused_seconds, wait_limit_exceeded_at AS \"wait_limit_exceeded_at: DateTimeWithTimeZone\"",
+  "query": "UPDATE tickets SET priority = $2, first_response_due_at = $3, resolution_due_at = $4, sla_terms = $5 WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \"resolved_at: DateTimeWithTimeZone\", first_response_breached, resolution_breached, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", board_position, paused_at AS \"paused_at: DateTimeWithTimeZone\", first_response_paused_seconds, resolution_paused_seconds, wait_limit_exceeded_at AS \"wait_limit_exceeded_at: DateTimeWithTimeZone\"",
   "describe": {
     "columns": [
       {
@@ -273,7 +273,8 @@
         "Int4",
         "Varchar",
         "Timestamptz",
-        "Timestamptz"
+        "Timestamptz",
+        "Jsonb"
       ]
     },
     "nullable": [
@@ -303,5 +304,5 @@
       true
     ]
   },
-  "hash": "9fcf08b9d24daf755d4b01d37666b4d620d68d1c952833c88959d47c1eb69ce9"
+  "hash": "32c813e5f09f0e056c47b0022a33d7bf3b73a046c7946bbd945602b921688f9f"
 }

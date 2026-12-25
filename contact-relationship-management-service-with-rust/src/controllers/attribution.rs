@@ -66,11 +66,11 @@ struct AttributionQuery {
 
 /// An amount in one currency.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
-#[schemars(rename = "AttributionAmount")]
-pub(crate) struct Amount {
+pub(crate) struct AttributionAmount {
     currency: String,
     /// Minor units.
     amount_minor: i64,
+    amount_minor_text: String,
 }
 
 /// What one campaign earns.
@@ -86,7 +86,7 @@ pub(crate) struct CampaignCredit {
     /// The deals it touched.
     deals: usize,
     /// Its credit, per currency; currencies are never added together.
-    credit: Vec<Amount>,
+    credit: Vec<AttributionAmount>,
 }
 
 /// The answer.
@@ -116,7 +116,7 @@ pub(crate) struct Attribution {
     deals: usize,
     /// Deals with no touch at all, and what they were worth: kept apart, never dropped.
     unattributed_deals: usize,
-    unattributed: Vec<Amount>,
+    unattributed: Vec<AttributionAmount>,
     /// Most deals touched first.
     campaigns: Vec<CampaignCredit>,
     /// More deals matched than are read.
@@ -428,12 +428,13 @@ fn add(totals: &mut BTreeMap<String, i64>, currency: &str, amount: i64) -> Optio
     Some(())
 }
 
-fn amounts(totals: BTreeMap<String, i64>) -> Vec<Amount> {
+fn amounts(totals: BTreeMap<String, i64>) -> Vec<AttributionAmount> {
     totals
         .into_iter()
-        .map(|(currency, amount_minor)| Amount {
+        .map(|(currency, amount_minor)| AttributionAmount {
             currency,
             amount_minor,
+            amount_minor_text: amount_minor.to_string(),
         })
         .collect()
 }
@@ -624,9 +625,10 @@ async fn run(
     let in_target = |key: &str| {
         let target = query.convert_to.clone().or_empty();
         converted.get(key).map_or_default(|amount_minor| {
-            vec![Amount {
+            vec![AttributionAmount {
                 currency: target,
                 amount_minor: *amount_minor,
+                amount_minor_text: amount_minor.to_string(),
             }]
         })
     };

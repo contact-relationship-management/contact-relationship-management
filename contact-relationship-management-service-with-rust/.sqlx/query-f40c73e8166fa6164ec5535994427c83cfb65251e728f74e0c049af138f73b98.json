@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM campaigns WHERE pid = $1 AND deleted_at IS NULL FOR UPDATE",
+  "query": "SELECT pid FROM commission_plans WHERE pid = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Int4",
+        "name": "pid",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "campaigns",
-            "name": "id"
+            "table": "commission_plans",
+            "name": "pid"
           }
         }
       }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "6a0d97dff1d77d1791c3e2d2364601304b9af311a0ce40fb5117a16a9b52d532"
+  "hash": "f40c73e8166fa6164ec5535994427c83cfb65251e728f74e0c049af138f73b98"
 }

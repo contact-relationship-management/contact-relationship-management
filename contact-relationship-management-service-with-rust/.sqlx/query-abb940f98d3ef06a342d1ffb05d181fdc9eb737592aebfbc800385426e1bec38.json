@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT q.pid, q.owner_ref, q.period_from, q.period_to, trim(q.currency) AS \"currency!\", q.amount_minor, p.name AS \"plan_name?\", p.tiers AS \"plan_tiers?\" FROM quotas q LEFT JOIN commission_plans p ON p.pid = q.plan_pid WHERE q.period_from <= $1 AND q.period_to >= $1 AND ($2::text IS NULL OR q.owner_ref = $2) ORDER BY q.owner_ref, q.currency LIMIT $3",
+  "query": "SELECT q.pid, q.owner_ref, q.period_from, q.period_to, trim(q.currency) AS \"currency!\", q.amount_minor, p.name AS \"plan_name?\", p.tiers AS \"plan_tiers?\" FROM quotas q LEFT JOIN commission_plans p ON p.pid = q.plan_pid WHERE q.period_from <= $1 AND q.period_to >= $1 AND ($2::text IS NULL OR q.owner_ref = $2) ORDER BY q.owner_ref, q.currency",
   "describe": {
     "columns": [
       {
@@ -90,8 +90,7 @@
     "parameters": {
       "Left": [
         "Date",
-        "Text",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -105,5 +104,5 @@
       false
     ]
   },
-  "hash": "57951102c9dfe7ea6487eb76c25da8be667a1365d85540e4f6041b5efa0de3e8"
+  "hash": "abb940f98d3ef06a342d1ffb05d181fdc9eb737592aebfbc800385426e1bec38"
 }

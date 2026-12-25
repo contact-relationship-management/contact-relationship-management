@@ -174,7 +174,7 @@ async fn won_revenue_is_shared_among_the_campaigns_that_touched_the_buyer() {
         assert_eq!(linear["unattributed_deals"], 1);
         assert_eq!(
             linear["unattributed"],
-            json!([{ "currency": "USD", "amount_minor": 5_000 }])
+            json!([{ "currency": "USD", "amount_minor": 5_000, "amount_minor_text": "5000" }])
         );
         assert_eq!(linear["truncated"], false);
         // Alpha touched one deal, twice; Beta two deals.

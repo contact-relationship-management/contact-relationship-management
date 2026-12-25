@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT 1 AS \"one!\" FROM commission_plans WHERE pid = $1",
+  "query": "SELECT 1 AS \"one!\" FROM commission_plans WHERE pid = $1 FOR KEY SHARE",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "04621a9f79ebd740a2c9a3bda52ceadb2a6a136714db627337ba413a08316e54"
+  "hash": "bab1b76afcbdc9eb0496de593a4e2651a943aecf6b430f3f324b1cd7b89de91c"
 }

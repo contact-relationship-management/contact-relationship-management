@@ -26,6 +26,8 @@ See also [tests/optimizations/index.md](tests/optimizations/index.md) for the no
   seven. A test that changes the settings or the environment does it for its own length through
   `tests/support/scoped_auth.rs` or `scoped_env.rs`, which put them back, including by panic, and
   is `#[serial]`. Run one suite with `cargo test --test main <module>`.
+  The process restart tests identify a waiting connection by its advisory lock and its database.
+  PostgreSQL lists locks for every database on the server, so the lock number alone is ambiguous.
 - Tests that construct an outbound HTTP client before creating an application context call
   `app::install_tls_provider()` first, as the server and worker do on startup. Each test must
   also pass in a fresh process with only that test selected.
@@ -49,12 +51,12 @@ See also [tests/optimizations/index.md](tests/optimizations/index.md) for the no
   `page.route`-stubbed API (contract-mirroring, unstubbed =
   404-loud).
 - **Coverage of the UI** (CRM-T273, CRM-T274, CRM-T424): the Vitest coverage run counts every file in `src`
-  but the generated API types. On 2026-12-22 that is 3,942/7,046 lines (55.94%), 5,127/11,690 statements
-  (43.85%), 3,218/5,644 branches (57.01%) and 1,433/3,553 functions (40.33%), and 53 of 130 files have no
-  line run by a unit test. Earlier figures (95.03% on 2026-11-20, then a 99% floor) counted only the files
-  that a test loaded, so they said nothing about the rest. The floors are a ratchet, in
-  `coverage-floor.ts`: 55% of lines overall, 99% for each of the 37 files that met it that day, and what
-  they had for two just below. Raise them as tests are added. The browser suites open every page, and
+  but the generated API types. On 2026-12-25 the suite covered 4,861/7,555 lines (64.34%), 6,835/12,626
+  statements (54.13%), 3,683/6,119 branches (60.18%) and 1,892/3,782 functions (50.02%). Earlier figures
+  (95.03% on 2026-11-20, then a 99% floor) counted only the files a test loaded.
+  CRM-T450 raises the overall line floor in `coverage-floor.ts` to 61% and keeps the individual floors of
+  99% for each of the 37 files that met it on 22 December, plus the two lower individual floors.
+  Raise them as tests are added. The browser suites open every page, and
   their coverage is not measured.
 - **Coverage of the Rust code** (CRM-T275).
   The independently versioned matcher's 2026-11-20 census covers 900/914 lines (98.47%), all

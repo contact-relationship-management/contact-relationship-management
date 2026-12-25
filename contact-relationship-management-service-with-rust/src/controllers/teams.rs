@@ -31,8 +31,6 @@ use crate::validation::Problems;
 
 /// Most workers on a team.
 const MAX_MEMBERS: usize = 50;
-/// Most teams listed.
-const MAX_LISTED: i64 = 500;
 
 /// `PUT /api/quotas/teams` body: sets the team of that name (any case), replacing its workers.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -79,12 +77,11 @@ impl TryFrom<TeamRow> for TeamView {
     }
 }
 
-/// The teams, by name, at most [`MAX_LISTED`].
+/// All teams, by name.
 async fn all_teams(ctx: &AppContext) -> Result<Vec<TeamView>> {
     sqlx::query_as!(
         TeamRow,
-        "SELECT pid, name, members, set_by FROM teams ORDER BY lower(name) LIMIT $1",
-        MAX_LISTED,
+        "SELECT pid, name, members, set_by FROM teams ORDER BY lower(name)",
     )
     .fetch_all(db::pool(ctx))
     .await?
@@ -264,30 +261,29 @@ pub(crate) struct TeamReport {
     note: &'static str,
 }
 
-/// `GET /api/quotas/team-attainment?at=` — each team's members' standings added up per currency.
-/// An audited read.
-#[debug_handler]
-async fn team_attainment(
-    State(ctx): State<AppContext>,
-    caller: MaybeAuthUser,
-    headers: axum::http::HeaderMap,
-    axa::extract::Query(query): axa::extract::Query<TeamQuery>,
-) -> Result<Response> {
-    let at = match query.at {
-        Some(at) => at,
-        None => super::organization::caller_today(crate::db::pool(&ctx), &headers).await?,
-    };
-    let teams = all_teams(&ctx).await?;
-    let standing = standings(crate::db::pool(&ctx), &caller, at, None).await?;
+/// Index standings once, then combine each team's shares by currency.
+fn roll_up(
+    teams: Vec<TeamView>,
+    standing: &[super::quotas::Attainment],
+) -> Result<Vec<TeamStanding>> {
+    let mut by_owner = BTreeMap::new();
+    for row in standing {
+        by_owner
+            .entry(&row.owner_ref)
+            .or_insert_with(Vec::new)
+            .push(row);
+    }
     let mut rows = Vec::with_capacity(teams.len());
     for team in teams {
-        let mine: Vec<_> = standing
-            .iter()
-            .filter(|s| team.members.contains(&s.owner_ref))
-            .collect();
+        let mine = || {
+            team.members
+                .iter()
+                .filter_map(|m| by_owner.get(m))
+                .flatten()
+        };
         let mut per: BTreeMap<String, (i64, i64, i64, usize)> = BTreeMap::new();
         let mut other: BTreeMap<String, i64> = BTreeMap::new();
-        for s in &mine {
+        for s in mine() {
             let slot = per.entry(s.currency.clone()).or_default();
             slot.0 = slot
                 .0
@@ -300,12 +296,16 @@ async fn team_attainment(
             slot.2 = slot.2.tally(s.won_deals);
             slot.3 = slot.3.tally(1);
         }
-        // A worker's revenue in a currency the team has a quota in is already counted there.
-        for s in &mine {
-            for (code, minor) in &s.other_currencies {
-                if !per.contains_key(code) {
-                    let slot = other.entry(code.clone()).or_default();
-                    *slot = slot.checked_add(*minor).or_overflow("team_other_revenue")?;
+        // One share can occur in several overlapping quota periods. Other
+        // workers on the same split still contribute their own shares.
+        let mut seen = std::collections::BTreeSet::new();
+        for s in mine() {
+            for credit in &s.other_credits {
+                if !per.contains_key(&credit.currency) && seen.insert((&s.owner_ref, credit.deal)) {
+                    let slot = other.entry(credit.currency.clone()).or_default();
+                    *slot = slot
+                        .checked_add(credit.minor)
+                        .or_overflow("team_other_revenue")?;
                 }
             }
         }
@@ -315,7 +315,7 @@ async fn team_attainment(
             without_quota: team
                 .members
                 .iter()
-                .filter(|m| !mine.iter().any(|s| &s.owner_ref == *m))
+                .filter(|m| !by_owner.contains_key(*m))
                 .cloned()
                 .collect(),
             members: team.members,
@@ -344,6 +344,25 @@ async fn team_attainment(
             other_currencies: other,
         });
     }
+    Ok(rows)
+}
+
+/// `GET /api/quotas/team-attainment?at=` — each team's members' standings added up per currency.
+/// An audited read.
+#[debug_handler]
+async fn team_attainment(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    headers: axum::http::HeaderMap,
+    axa::extract::Query(query): axa::extract::Query<TeamQuery>,
+) -> Result<Response> {
+    let at = match query.at {
+        Some(at) => at,
+        None => super::organization::caller_today(crate::db::pool(&ctx), &headers).await?,
+    };
+    let teams = all_teams(&ctx).await?;
+    let standing = standings(crate::db::pool(&ctx), &caller, at, None).await?;
+    let rows = roll_up(teams, &standing)?;
     Audit::record_read_on(
         crate::db::pool(&ctx),
         "team",

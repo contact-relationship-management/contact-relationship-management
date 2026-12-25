@@ -20,8 +20,10 @@ pub const MEASURES: &[&str] = &["count", "sum_amount"];
 /// Most groups a report returns; more is flagged, not hidden.
 pub const MAX_GROUPS: usize = 200;
 
-/// Most group, currency and closing-day cells a report converted at close-day rates may read.
-pub const MAX_DAY_CELLS: usize = 20_000;
+/// Maximum intermediate cells before suppression and conversion, including dated cells.
+pub const MAX_INPUT_CELLS: usize = 20_000;
+/// Maximum group, currency and closing-day cells (retained for existing callers).
+pub const MAX_DAY_CELLS: usize = MAX_INPUT_CELLS;
 /// Most reports one worker keeps.
 pub const MAX_PER_OWNER: i64 = 50;
 /// Longest report name.
@@ -572,11 +574,7 @@ fn build(
         "SELECT {select} FROM {from}{join} WHERE {where_} GROUP BY {group_by} ORDER BY {order} LIMIT {limit}",
         from = table.from,
         where_ = conditions.join(" AND "),
-        limit = if by_day {
-            MAX_DAY_CELLS + 1
-        } else {
-            MAX_GROUPS + 1
-        },
+        limit = MAX_INPUT_CELLS + 1,
     );
     Ok(Plan {
         sql,
@@ -769,7 +767,7 @@ mod tests {
         );
         assert!(
             p.sql
-                .contains("GROUP BY grp ORDER BY value DESC, grp LIMIT 201")
+                .contains("GROUP BY grp ORDER BY value DESC, grp LIMIT 20001")
         );
         assert!(p.binds.is_empty());
         assert!(!p.per_currency && !p.uses_tags && !p.uses_money);
