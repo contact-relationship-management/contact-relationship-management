@@ -288,6 +288,18 @@ export default {
   "jobs.cleared": "作业已清除。",
   "jobs.cannotRun":
     "此营销活动已无法运行，例如因为它已完成或已取消。请改为清除此作业。",
+  "contact.stopTitle": "营销已停止",
+  "contact.stopBounce": "发往此地址的邮件因无法投递而被退回。",
+  "contact.stopComplaint": "此人将一封邮件举报为不受欢迎。",
+  "contact.stopAsked": "此人在其先前的记录被删除之前，曾要求不要与其联系。",
+  "contact.stopSince": "起始日期",
+  "contact.stopHint":
+    "即使再次记录同意，在有人解除停止之前也不会发送任何营销信息。",
+  "contact.stopLift": "解除停止",
+  "contact.stopLiftConfirm":
+    "要解除停止吗？仅当此人要求重新接收您的消息，或地址已更正时才这样做。这不会记录同意。",
+  "contact.stopLifted": "停止已解除。只有在记录了同意时才会发送营销信息。",
+  "contact.stopUnknown": "无法检查营销是否已停止",
   "contact.eraseConfirm": "删除此联系人？此操作无法撤销。",
   "lead.score": "评分",
   "lead.breakdown": "评分明细",

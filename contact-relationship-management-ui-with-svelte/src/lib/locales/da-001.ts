@@ -307,6 +307,21 @@ export default {
   "jobs.cleared": "Jobbet er fjernet.",
   "jobs.cannotRun":
     "Denne kampagne kan ikke længere køres, for eksempel fordi den er afsluttet eller annulleret. Fjern jobbet i stedet.",
+  "contact.stopTitle": "Markedsføring er stoppet",
+  "contact.stopBounce":
+    "Mail til denne adresse kom retur, fordi den ikke kunne leveres.",
+  "contact.stopComplaint": "Personen har meldt en besked som uønsket.",
+  "contact.stopAsked":
+    "Personen havde bedt om ikke at blive kontaktet, før en tidligere post om vedkommende blev slettet.",
+  "contact.stopSince": "Siden",
+  "contact.stopHint":
+    "Der sendes ingen markedsføring, heller ikke hvis samtykke registreres igen, før nogen ophæver stoppet.",
+  "contact.stopLift": "Ophæv stoppet",
+  "contact.stopLiftConfirm":
+    "Ophæv stoppet? Gør det kun, når personen har bedt om at høre fra jer igen, eller adressen er rettet. Det registrerer ikke samtykke.",
+  "contact.stopLifted":
+    "Stoppet er ophævet. Der sendes kun markedsføring, hvis samtykke er registreret.",
+  "contact.stopUnknown": "Kunne ikke undersøge, om markedsføring er stoppet",
   "contact.eraseConfirm": "Slet denne kontakt? Det kan ikke fortrydes.",
   "lead.score": "Score",
   "lead.breakdown": "Scoreopdeling",

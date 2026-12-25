@@ -346,6 +346,21 @@ export default {
   "jobs.cleared": "Mae'r dasg wedi'i chlirio.",
   "jobs.cannotRun":
     "Ni ellir rhedeg yr ymgyrch hon mwyach, er enghraifft am ei bod wedi'i chwblhau neu ei chanslo. Cliriwch y dasg yn lle hynny.",
+  "contact.stopTitle": "Mae marchnata wedi'i atal",
+  "contact.stopBounce":
+    "Dychwelwyd post i'r cyfeiriad hwn am na ellid ei ddanfon.",
+  "contact.stopComplaint": "Rhoddodd y person hwn wybod bod neges yn ddiangen.",
+  "contact.stopAsked":
+    "Roedd y person hwn wedi gofyn am beidio â chael ei gysylltu cyn i gofnod cynharach ohono gael ei ddileu.",
+  "contact.stopSince": "Ers",
+  "contact.stopHint":
+    "Ni anfonir unrhyw farchnata, hyd yn oed os cofnodir caniatâd eto, nes i rywun godi'r ataliad.",
+  "contact.stopLift": "Codi'r ataliad",
+  "contact.stopLiftConfirm":
+    "Codi'r ataliad? Gwnewch hyn dim ond pan fydd y person wedi gofyn am glywed gennych eto, neu pan fydd y cyfeiriad wedi'i gywiro. Nid yw'n cofnodi caniatâd.",
+  "contact.stopLifted":
+    "Mae'r ataliad wedi'i godi. Anfonir marchnata dim ond os cofnodir caniatâd.",
+  "contact.stopUnknown": "Methu gwirio a yw marchnata wedi'i atal",
   "contact.eraseConfirm": "Dileu'r cyswllt hwn? Ni ellir dadwneud hyn.",
   "lead.score": "Sgôr",
   "lead.breakdown": "Dadansoddiad sgôr",

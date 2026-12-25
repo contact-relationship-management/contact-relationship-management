@@ -321,6 +321,22 @@ export default {
   "jobs.cleared": "La tâche est retirée.",
   "jobs.cannotRun":
     "Cette campagne ne peut plus être lancée, par exemple parce qu’elle est terminée ou annulée. Retirez plutôt la tâche.",
+  "contact.stopTitle": "Le marketing est arrêté",
+  "contact.stopBounce":
+    "Le courrier envoyé à cette adresse est revenu, car il n'a pas pu être remis.",
+  "contact.stopComplaint":
+    "Cette personne a signalé un message comme indésirable.",
+  "contact.stopAsked":
+    "Cette personne avait demandé à ne pas être contactée avant l'effacement d'une fiche précédente à son sujet.",
+  "contact.stopSince": "Depuis",
+  "contact.stopHint":
+    "Aucun message marketing n'est envoyé, même si le consentement est de nouveau enregistré, tant que personne ne lève l'arrêt.",
+  "contact.stopLift": "Lever l'arrêt",
+  "contact.stopLiftConfirm":
+    "Lever l'arrêt ? Ne le faites que si la personne a demandé à recevoir à nouveau de vos nouvelles, ou si l'adresse a été corrigée. Cela n'enregistre pas de consentement.",
+  "contact.stopLifted":
+    "L'arrêt est levé. Le marketing n'est envoyé que si le consentement est enregistré.",
+  "contact.stopUnknown": "Impossible de vérifier si le marketing est arrêté",
   "contact.eraseConfirm": "Effacer ce contact ? Cette action est irréversible.",
   "lead.score": "Score",
   "lead.breakdown": "Détail du score",

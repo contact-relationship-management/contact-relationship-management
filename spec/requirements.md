@@ -401,7 +401,9 @@ data, and show that data past its retention horizon does not linger.*
   campaign or nurture message whatever consent is recorded, `GET /api/contacts/{pid}/email-suppression` says so
   (`do_not_contact`), the subject-access export includes it, and `DELETE` on that route lifts it, audited. It follows a merge to the
   surviving contact, and an unmerge does not lift it. The erasure's
-  answer says whether one was kept (`do_not_contact_kept`). A hard bounce keeps none: it is about a mailbox. A
+  answer says whether one was kept (`do_not_contact_kept`). The contact's page in the web UI says that marketing is stopped,
+  why and since when, whether for a bounce, a complaint or this, and lifts it after a confirmation; the policy must let the
+  user delete the contact (in the reference policy, an administrator) (CRM-T448). A hard bounce keeps none: it is about a mailbox. A
   deployment should treat the fingerprints as personal data and take advice before setting the key.
   Destructive-classified; audited with per-table counts of every row the erasure
   touched, deleted rows and merged duplicates' rows included (CRM-T367).

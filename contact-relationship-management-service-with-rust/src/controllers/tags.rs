@@ -7,6 +7,8 @@
 //!
 //! Everything runs on `sqlx` (CRM-D24, CRM-T205); the readers other modules call since CRM-T216.
 
+use std::collections::BTreeMap;
+
 use axa::prelude::*;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -14,6 +16,7 @@ use uuid::Uuid;
 
 use super::custom_fields::subject;
 use super::{PidPath, PidRef, record_rejection, unprocessable};
+use crate::arith::OrOverflow;
 use crate::auth::MaybeAuthUser;
 use crate::db;
 use crate::json::Json;
@@ -42,7 +45,7 @@ pub(crate) struct RecordTagsPayload {
     from: Option<Vec<String>>,
 }
 
-/// One tag, with how many records carry it.
+/// One tag, with how many records whose tags the caller may see carry it.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Tag")]
 pub(crate) struct TagView {
@@ -65,23 +68,64 @@ fn taken() -> Error {
 
 /// `GET /api/tags`.
 #[debug_handler]
-async fn list(State(ctx): State<AppContext>) -> Result<Response> {
-    let rows = sqlx::query!(
-        r#"SELECT t.pid, t.name,
-             (SELECT count(*) FROM taggings g WHERE g.tag_pid = t.pid) AS "uses!"
-           FROM tags t ORDER BY lower(t.name), t.id"#,
-    )
-    .fetch_all(db::pool(&ctx))
-    .await?;
+async fn list(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> Result<Response> {
+    let rows = sqlx::query!("SELECT pid, name FROM tags ORDER BY lower(name), id")
+        .fetch_all(db::pool(&ctx))
+        .await?;
+    let mut uses = uses(db::pool(&ctx), &caller).await?;
     format::json(
         rows.into_iter()
             .map(|row| TagView {
                 pid: row.pid.to_string(),
                 name: row.name,
-                uses: row.uses,
+                // A tag with no row here is on no record whose tags the caller may see.
+                uses: uses.remove(&row.pid).unwrap_or(0),
             })
             .collect::<Vec<_>>(),
     )
+}
+
+/// How many records carry each tag, leaving out those whose tags `caller` could not read: one they may
+/// not read, and one they read masked (CRM-T447). One decision for each combination of what the
+/// policy decides on, however many records there are. With enforcement off every one counts.
+async fn uses(pool: &sqlx::PgPool, caller: &MaybeAuthUser) -> Result<BTreeMap<Uuid, i64>> {
+    let rows = sqlx::query!(
+        "SELECT g.tag_pid, g.subject_kind, \
+           COALESCE(c.owner_ref, d.owner_ref, l.owner_ref, a.owner_ref) AS owner_ref, \
+           COALESCE(c.status, l.status, CASE WHEN d.pid IS NULL THEN NULL \
+             WHEN d.closed_at IS NULL THEN 'open' WHEN d.won THEN 'won' ELSE 'lost' END) AS status, \
+           l.source AS \"source?\", a.tier AS \"tier?\", count(*) AS \"n!\" \
+         FROM taggings g \
+         LEFT JOIN contacts c ON g.subject_kind = 'contact' AND c.pid = g.subject_pid \
+         LEFT JOIN deals d ON g.subject_kind = 'deal' AND d.pid = g.subject_pid \
+         LEFT JOIN leads l ON g.subject_kind = 'lead' AND l.pid = g.subject_pid \
+         LEFT JOIN accounts a ON g.subject_kind = 'account' AND a.pid = g.subject_pid \
+         /* deleted_at set or not: a deleted record keeps its tags until it is swept */ \
+         GROUP BY 1, 2, 3, 4, 5, 6",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut uses: BTreeMap<Uuid, i64> = BTreeMap::new();
+    for row in rows {
+        let attrs = crate::auth::record_attrs_of(
+            row.owner_ref.as_deref(),
+            &[
+                ("status", row.status.as_deref()),
+                ("source", row.source.as_deref()),
+                ("tier", row.tier.as_deref()),
+            ],
+        );
+        let seen =
+            crate::auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs)
+                .is_ok_and(|obligations| {
+                    row.subject_kind == "account" || !obligations.iter().any(|o| o == "mask")
+                });
+        if seen {
+            let slot = uses.entry(row.tag_pid).or_insert(0);
+            *slot = slot.checked_add(row.n).or_overflow("tag_uses")?;
+        }
+    }
+    Ok(uses)
 }
 
 /// `POST /api/tags`.

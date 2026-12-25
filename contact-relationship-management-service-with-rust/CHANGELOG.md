@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- How many records carry a tag, what a workflow's dry run would do, and the retention report leave out the records the caller may not read (CRM-T447). The actions themselves still reach every record.
+
+### Fixed
+
+- A setting refused at start-up says what it must be. A secret that is too short was said to need to be "a number within its range" (CRM-T449).
+
 ## [0.7.0] — 2026-12-24
 
 ### Added

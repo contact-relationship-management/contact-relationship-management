@@ -380,6 +380,23 @@ export function recordConsent(
   });
 }
 
+/** Why a contact is sent no marketing whatever their consent, and since when. */
+export interface MarketingStop {
+  suppressed: boolean;
+  /** `bounce_hard`, `complaint` or `do_not_contact`; `null` when nothing stops it. */
+  reason: string | null;
+  since: string | null;
+}
+
+export function getMarketingStop(pid: string): Promise<MarketingStop> {
+  return api(`/contacts/${pid}/email-suppression`);
+}
+
+/** Lift the stop. It records no consent. */
+export function liftMarketingStop(pid: string): Promise<unknown> {
+  return api(`/contacts/${pid}/email-suppression`, { method: "DELETE" });
+}
+
 /**
  * Change a contact's own fields (CRM-R38). Only the members sent change;
  * `null` clears an optional one.

@@ -299,6 +299,20 @@ export default {
   "jobs.cleared": "작업을 지웠습니다.",
   "jobs.cannotRun":
     "이 캠페인은 완료되었거나 취소되는 등의 이유로 더 이상 실행할 수 없습니다. 대신 작업을 지우세요.",
+  "contact.stopTitle": "마케팅이 중지되었습니다",
+  "contact.stopBounce": "이 주소로 보낸 메일이 배달되지 못하고 반송되었습니다.",
+  "contact.stopComplaint": "이 사람이 메시지를 원치 않는 메일로 신고했습니다.",
+  "contact.stopAsked":
+    "이 사람은 이전 기록이 삭제되기 전에 연락하지 말아 달라고 요청했습니다.",
+  "contact.stopSince": "시작일",
+  "contact.stopHint":
+    "동의가 다시 기록되더라도 누군가 중지를 해제할 때까지 마케팅을 보내지 않습니다.",
+  "contact.stopLift": "중지 해제",
+  "contact.stopLiftConfirm":
+    "중지를 해제하시겠습니까? 본인이 다시 연락받기를 요청했거나 주소가 수정된 경우에만 하십시오. 동의는 기록되지 않습니다.",
+  "contact.stopLifted":
+    "중지가 해제되었습니다. 동의가 기록된 경우에만 마케팅을 보냅니다.",
+  "contact.stopUnknown": "마케팅이 중지되었는지 확인할 수 없습니다",
   "contact.eraseConfirm": "이 연락처를 삭제하시겠습니까? 되돌릴 수 없습니다.",
   "lead.score": "점수",
   "lead.breakdown": "점수 세부 내역",

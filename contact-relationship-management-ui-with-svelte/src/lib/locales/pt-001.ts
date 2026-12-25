@@ -318,6 +318,23 @@ export default {
   "jobs.cleared": "A tarefa foi removida.",
   "jobs.cannotRun":
     "Esta campanha já não pode ser executada, por exemplo porque está concluída ou foi cancelada. Remova antes a tarefa.",
+  "contact.stopTitle": "O marketing está suspenso",
+  "contact.stopBounce":
+    "O e-mail enviado para este endereço voltou porque não pôde ser entregue.",
+  "contact.stopComplaint":
+    "Esta pessoa denunciou uma mensagem como indesejada.",
+  "contact.stopAsked":
+    "Esta pessoa tinha pedido para não ser contatada antes de um registro anterior dela ser apagado.",
+  "contact.stopSince": "Desde",
+  "contact.stopHint":
+    "Nenhum marketing é enviado, mesmo que o consentimento seja registrado de novo, até que alguém retire a suspensão.",
+  "contact.stopLift": "Retirar a suspensão",
+  "contact.stopLiftConfirm":
+    "Retirar a suspensão? Faça isso apenas se a pessoa pediu para voltar a receber contato, ou se o endereço foi corrigido. Isso não registra consentimento.",
+  "contact.stopLifted":
+    "A suspensão foi retirada. O marketing só é enviado se houver consentimento registrado.",
+  "contact.stopUnknown":
+    "Não foi possível verificar se o marketing está suspenso",
   "contact.eraseConfirm": "Apagar este contato? Isso não pode ser desfeito.",
   "lead.score": "Pontuação",
   "lead.breakdown": "Detalhamento da pontuação",

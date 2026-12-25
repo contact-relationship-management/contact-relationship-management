@@ -11,6 +11,18 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Added
+
+- The contact's page says when marketing to the contact is stopped, why and since when, and lets a user who may delete the contact lift the stop (CRM-T448).
+
+### Changed
+
+- How many records carry a tag, what a workflow's dry run would do, and the retention report leave out the records the caller may not read (CRM-T447). The actions themselves still reach every record.
+
+### Fixed
+
+- A setting refused at start-up says what it must be. A secret that is too short was said to need to be "a number within its range" (CRM-T449).
+
 ## [0.7.0] — 2026-12-24
 
 ### Added

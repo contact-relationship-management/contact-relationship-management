@@ -296,6 +296,22 @@ export default {
   "jobs.cleared": "Đã xóa tác vụ.",
   "jobs.cannotRun":
     "Chiến dịch này không thể chạy được nữa, chẳng hạn vì đã hoàn tất hoặc đã bị hủy. Hãy xóa tác vụ.",
+  "contact.stopTitle": "Tiếp thị đã bị dừng",
+  "contact.stopBounce":
+    "Thư gửi đến địa chỉ này bị trả lại vì không thể gửi tới.",
+  "contact.stopComplaint":
+    "Người này đã báo cáo một tin nhắn là không mong muốn.",
+  "contact.stopAsked":
+    "Người này đã yêu cầu không liên hệ trước khi hồ sơ trước đây của họ bị xóa.",
+  "contact.stopSince": "Từ",
+  "contact.stopHint":
+    "Không gửi tiếp thị, kể cả khi sự đồng ý được ghi lại lần nữa, cho đến khi có người gỡ lệnh dừng.",
+  "contact.stopLift": "Gỡ lệnh dừng",
+  "contact.stopLiftConfirm":
+    "Gỡ lệnh dừng? Chỉ làm việc này khi người đó đã yêu cầu nhận tin trở lại, hoặc địa chỉ đã được sửa. Việc này không ghi nhận sự đồng ý.",
+  "contact.stopLifted":
+    "Đã gỡ lệnh dừng. Chỉ gửi tiếp thị nếu sự đồng ý được ghi nhận.",
+  "contact.stopUnknown": "Không thể kiểm tra tiếp thị có bị dừng hay không",
   "contact.eraseConfirm": "Xóa liên hệ này? Không thể hoàn tác.",
   "lead.score": "Điểm",
   "lead.breakdown": "Chi tiết điểm",

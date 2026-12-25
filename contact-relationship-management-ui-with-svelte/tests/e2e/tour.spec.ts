@@ -2254,3 +2254,29 @@ test("every proxy answer the browser sees says no-store", async ({ page }) => {
   expect(seen.length).toBeGreaterThan(3);
   expect(seen.filter(([, value]) => value !== "no-store")).toEqual([]);
 });
+
+test("a contact marketing is stopped for says why, and the stop outlasts a new consent until it is lifted (CRM-T448)", async ({
+  page,
+}) => {
+  await startTour(page);
+  await page.goto("/contacts/con-8");
+  const panel = page.getByTestId("marketing-stop");
+  await expect(panel).toContainText("asked not to be contacted");
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-testid="marketing-stop"]')
+    .analyze();
+  expect(violations).toEqual([]);
+
+  const grant = page.getByRole("button", { name: "Grant consent" });
+  if (await grant.isVisible()) await grant.click();
+  await expect(page.getByTestId("consent")).toHaveText("granted");
+  await expect(panel).toBeVisible();
+
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByTestId("stop-lift").click();
+  await expect(panel).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByTestId("stop-lift").click();
+  await expect(page.getByTestId("stop-lifted")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});

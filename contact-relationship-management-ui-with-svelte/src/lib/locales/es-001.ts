@@ -318,6 +318,21 @@ export default {
   "jobs.cleared": "El trabajo se ha retirado.",
   "jobs.cannotRun":
     "Esta campaña ya no se puede ejecutar, por ejemplo porque está completada o se canceló. Retire el trabajo.",
+  "contact.stopTitle": "El marketing está detenido",
+  "contact.stopBounce":
+    "El correo a esta dirección fue devuelto porque no se pudo entregar.",
+  "contact.stopComplaint": "Esta persona marcó un mensaje como no deseado.",
+  "contact.stopAsked":
+    "Esta persona había pedido que no se la contactara antes de que se borrara un registro anterior suyo.",
+  "contact.stopSince": "Desde",
+  "contact.stopHint":
+    "No se envía marketing, aunque se vuelva a registrar el consentimiento, hasta que alguien levante la detención.",
+  "contact.stopLift": "Levantar la detención",
+  "contact.stopLiftConfirm":
+    "¿Levantar la detención? Hágalo solo si la persona ha pedido volver a recibir noticias suyas o si se ha corregido la dirección. Esto no registra el consentimiento.",
+  "contact.stopLifted":
+    "La detención se ha levantado. Solo se envía marketing si hay consentimiento registrado.",
+  "contact.stopUnknown": "No se pudo comprobar si el marketing está detenido",
   "contact.eraseConfirm": "¿Borrar este contacto? Esto no se puede deshacer.",
   "lead.score": "Puntuación",
   "lead.breakdown": "Desglose de puntuación",

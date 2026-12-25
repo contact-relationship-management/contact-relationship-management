@@ -313,6 +313,23 @@ export default {
   "jobs.cleared": "Der Auftrag ist entfernt.",
   "jobs.cannotRun":
     "Diese Kampagne kann nicht mehr ausgeführt werden, zum Beispiel weil sie abgeschlossen ist oder abgebrochen wurde. Entfernen Sie den Auftrag stattdessen.",
+  "contact.stopTitle": "Werbung ist gestoppt",
+  "contact.stopBounce":
+    "E-Mails an diese Adresse kamen als unzustellbar zurück.",
+  "contact.stopComplaint":
+    "Diese Person hat eine Nachricht als unerwünscht gemeldet.",
+  "contact.stopAsked":
+    "Diese Person hatte darum gebeten, nicht kontaktiert zu werden, bevor ein früherer Datensatz zu ihr gelöscht wurde.",
+  "contact.stopSince": "Seit",
+  "contact.stopHint":
+    "Es wird keine Werbung gesendet, auch wenn erneut eine Einwilligung erfasst wird, bis jemand den Stopp aufhebt.",
+  "contact.stopLift": "Stopp aufheben",
+  "contact.stopLiftConfirm":
+    "Stopp aufheben? Tun Sie dies nur, wenn die Person wieder von Ihnen hören möchte oder die Adresse berichtigt wurde. Eine Einwilligung wird dadurch nicht erfasst.",
+  "contact.stopLifted":
+    "Der Stopp ist aufgehoben. Werbung wird nur gesendet, wenn eine Einwilligung erfasst ist.",
+  "contact.stopUnknown":
+    "Es konnte nicht geprüft werden, ob Werbung gestoppt ist",
   "contact.eraseConfirm":
     "Diesen Kontakt löschen? Dies kann nicht rückgängig gemacht werden.",
   "lead.score": "Score",

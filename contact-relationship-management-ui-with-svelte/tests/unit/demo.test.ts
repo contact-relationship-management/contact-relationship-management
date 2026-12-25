@@ -198,6 +198,24 @@ describe("the sample data hangs together", () => {
     expect(row.contact.display_name).toBe("Erased contact");
   });
 
+  it("keeps marketing stopped through a new consent until it is lifted", () => {
+    const path = "contacts/con-8/email-suppression";
+    post("contacts/con-8/consent", { action: "granted" });
+    expect(get(path).body).toMatchObject({
+      suppressed: true,
+      reason: "do_not_contact",
+    });
+    const lift = () =>
+      demoHandle("DELETE", path, new URLSearchParams(), null).status;
+    expect(lift()).toBe(200);
+    expect(get(path).body).toMatchObject({ suppressed: false, reason: null });
+    expect(lift()).toBe(404);
+    expect(get("contacts/con-1/email-suppression").body).toMatchObject({
+      suppressed: false,
+    });
+    expect(get("contacts/missing/email-suppression").status).toBe(404);
+  });
+
   it("records consent and resolves a ticket", () => {
     post("contacts/con-9/consent", { action: "granted" });
     expect(

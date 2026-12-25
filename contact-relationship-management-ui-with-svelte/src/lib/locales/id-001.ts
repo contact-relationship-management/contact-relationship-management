@@ -302,6 +302,22 @@ export default {
   "jobs.cleared": "Pekerjaan telah dihapus.",
   "jobs.cannotRun":
     "Kampanye ini tidak dapat dijalankan lagi, misalnya karena sudah selesai atau dibatalkan. Hapus saja pekerjaannya.",
+  "contact.stopTitle": "Pemasaran dihentikan",
+  "contact.stopBounce":
+    "Surat ke alamat ini kembali karena tidak dapat terkirim.",
+  "contact.stopComplaint":
+    "Orang ini melaporkan sebuah pesan sebagai tidak diinginkan.",
+  "contact.stopAsked":
+    "Orang ini pernah meminta agar tidak dihubungi sebelum catatan terdahulunya dihapus.",
+  "contact.stopSince": "Sejak",
+  "contact.stopHint":
+    "Tidak ada pemasaran yang dikirim, meskipun persetujuan dicatat lagi, sampai seseorang mencabut penghentian ini.",
+  "contact.stopLift": "Cabut penghentian",
+  "contact.stopLiftConfirm":
+    "Cabut penghentian? Lakukan ini hanya jika orang tersebut meminta untuk menerima kabar lagi, atau alamatnya sudah diperbaiki. Ini tidak mencatat persetujuan.",
+  "contact.stopLifted":
+    "Penghentian telah dicabut. Pemasaran hanya dikirim jika persetujuan tercatat.",
+  "contact.stopUnknown": "Tidak dapat memeriksa apakah pemasaran dihentikan",
   "contact.eraseConfirm":
     "Hapus kontak ini? Tindakan ini tidak dapat dibatalkan.",
   "lead.score": "Skor",

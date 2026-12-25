@@ -23246,7 +23246,7 @@ export interface components {
             created_at: string;
             reason: string;
         };
-        /** @description One tag, with how many records carry it. */
+        /** @description One tag, with how many records whose tags the caller may see carry it. */
         Tag: {
             name: string;
             /** Format: uuid */
@@ -23837,12 +23837,12 @@ export interface components {
         WorkflowDryRun: {
             /**
              * Format: int64
-             * @description How many contacts were looked at (at most 500).
+             * @description How many contacts or leads were looked at (at most 500), of those the caller may read.
              */
             examined: number;
             /** @description The first few that meet them, with what would happen. */
             samples: components["schemas"]["WorkflowDryRunSample"][];
-            /** @description Whether there were more contacts than were looked at. */
+            /** @description Whether there were more than 500 to look at, before those the caller may not read are left out. */
             truncated: boolean;
             /**
              * Format: int64

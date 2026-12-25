@@ -4,6 +4,8 @@
 //! readable: the trigger, the conditions (the segment filter language) and the actions. A dry run
 //! shows what it would do to the current data, and every real run is in the run log.
 
+use std::collections::BTreeMap;
+
 use axa::prelude::*;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -331,7 +333,8 @@ async fn may_read_subject(
 }
 
 /// `POST /api/workflows/{pid}/dry-run` — what the workflow would do to the current data.
-/// Nothing is changed, sent or logged as a run; the dry run itself is audited.
+/// Nothing is changed, sent or logged as a run; the dry run itself is audited. Contacts and leads the
+/// caller may not read are left out of its counts and samples (CRM-T447).
 #[debug_handler]
 async fn dry_run(
     State(ctx): State<AppContext>,
@@ -347,14 +350,10 @@ async fn dry_run(
         conditions: stored.conditions,
         actions: stored.actions,
     };
-    let mut result: DryRun = engine::dry_run(&mut *pool.acquire().await?, &workflow).await?;
-    let mut samples = Vec::with_capacity(result.samples.len());
-    for sample in result.samples {
-        if may_read_subject(pool, &caller, &sample.subject_kind, sample.subject_pid).await? {
-            samples.push(sample);
-        }
-    }
-    result.samples = samples;
+    let may_read = |attrs: &BTreeMap<String, Vec<String>>| {
+        crate::auth::authorize_record(&caller, authentication_verifier::Action::Read, attrs).is_ok()
+    };
+    let result: DryRun = engine::dry_run(&mut *pool.acquire().await?, &workflow, &may_read).await?;
     Audit::record_read_on(
         pool,
         "workflow",

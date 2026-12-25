@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The contact's page says when marketing to the contact is stopped, why and since when, and lets a user who may delete the contact lift the stop (CRM-T448).
+
 ## [0.7.0] — 2026-12-24
 
 ### Changed

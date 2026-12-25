@@ -544,6 +544,105 @@ describe("a contact's page", () => {
   });
 });
 
+describe("a contact marketing is stopped for", () => {
+  const page = {
+    "GET /contacts/c1": () => ({
+      json: {
+        contact: {
+          pid: "c1",
+          person_ref: "person:1",
+          account_pid: null,
+          owner_ref: null,
+          display_name: "Ada",
+          given_name: null,
+          family_name: null,
+          status: "active",
+          job_title: null,
+          preferred_channel: "email",
+          marketing_consent: "granted",
+        },
+        activities: [],
+        deals: [],
+        tickets: [],
+        consent: [],
+        truncated: { activities: false, deals: false, tickets: false },
+      },
+    }),
+    "GET /contacts/c1/merges": () => ({ json: { merges: [] } }),
+    "GET /contacts/c1/duplicates": () => ({
+      json: {
+        contact_pid: "c1",
+        compared: 0,
+        truncated: false,
+        duplicates: [],
+      },
+    }),
+    "GET /contacts/c1/external-links": () => ({ json: { links: [] } }),
+  };
+  const stop = {
+    suppressed: true,
+    reason: "do_not_contact",
+    since: "2026-12-01T00:00:00Z",
+  };
+  const PATH = "/contacts/c1/email-suppression";
+
+  it("says why, and a person lifts it only after confirming", async () => {
+    let stopped = true;
+    stubApi({
+      ...page,
+      [`GET ${PATH}`]: () => ({
+        json: stopped ? stop : { suppressed: false, reason: null, since: null },
+      }),
+      [`DELETE ${PATH}`]: () => {
+        stopped = false;
+        return { json: {} };
+      },
+    });
+    address.params = { pid: "c1" };
+    const confirmed = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmed);
+    render(Contact);
+    const panel = await screen.findByTestId("marketing-stop");
+    expect(panel.textContent).toContain("asked not to be contacted");
+    expect(panel.textContent).toContain("2026");
+    expect(panel.textContent).toContain("even if consent is recorded again");
+
+    await fireEvent.click(screen.getByTestId("stop-lift"));
+    expect(sent("DELETE", PATH)).toHaveLength(0);
+
+    confirmed.mockReturnValue(true);
+    await fireEvent.click(screen.getByTestId("stop-lift"));
+    await screen.findByTestId("stop-lifted");
+    expect(sent("DELETE", PATH)).toHaveLength(1);
+    expect(screen.queryByTestId("marketing-stop")).toBeNull();
+  });
+
+  it("keeps the stop on screen when the reader may not lift it", async () => {
+    stubApi({
+      ...page,
+      [`GET ${PATH}`]: () => ({ json: { ...stop, reason: "complaint" } }),
+      [`DELETE ${PATH}`]: () => ({ status: 403, json: {} }),
+    });
+    address.params = { pid: "c1" };
+    vi.stubGlobal("confirm", () => true);
+    render(Contact);
+    await fireEvent.click(await screen.findByTestId("stop-lift"));
+    await screen.findByTestId("stop-error");
+    expect(screen.getByTestId("marketing-stop").textContent).toContain(
+      "reported a message as unwanted",
+    );
+    expect(screen.queryByTestId("stop-lifted")).toBeNull();
+  });
+
+  it("does not pass a failed check off as no stop", async () => {
+    stubApi({ ...page, [`GET ${PATH}`]: () => ({ status: 503, json: {} }) });
+    address.params = { pid: "c1" };
+    render(Contact);
+    const said = await screen.findByTestId("stop-unknown");
+    expect(said.textContent).toContain("Could not check");
+  });
+});
+
 describe("the layout", () => {
   it("asks for the unread count again when the inbox changes", async () => {
     let unread = 3;

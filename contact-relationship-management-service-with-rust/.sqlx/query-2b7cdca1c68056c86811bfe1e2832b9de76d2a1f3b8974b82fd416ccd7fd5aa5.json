@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.pid, t.name,\n             (SELECT count(*) FROM taggings g WHERE g.tag_pid = t.pid) AS \"uses!\"\n           FROM tags t ORDER BY lower(t.name), t.id",
+  "query": "SELECT pid, name FROM tags ORDER BY lower(name), id",
   "describe": {
     "columns": [
       {
@@ -24,12 +24,6 @@
             "name": "name"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "uses!",
-        "type_info": "Int8",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -37,9 +31,8 @@
     },
     "nullable": [
       false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "892a51b26e68eaef4e9efe013e608e73d7bb654b8d13f7893b7517ea14b0f943"
+  "hash": "2b7cdca1c68056c86811bfe1e2832b9de76d2a1f3b8974b82fd416ccd7fd5aa5"
 }

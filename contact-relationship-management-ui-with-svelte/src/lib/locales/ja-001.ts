@@ -298,6 +298,21 @@ export default {
   "jobs.cleared": "ジョブを消去しました。",
   "jobs.cannotRun":
     "このキャンペーンは、完了または中止されているなどの理由で、もう実行できません。代わりにジョブを消去してください。",
+  "contact.stopTitle": "マーケティングは停止中です",
+  "contact.stopBounce":
+    "このアドレス宛てのメールは配信できずに戻ってきました。",
+  "contact.stopComplaint": "この人はメッセージを迷惑メールとして報告しました。",
+  "contact.stopAsked":
+    "この人は、以前の記録が消去される前に、連絡しないよう求めていました。",
+  "contact.stopSince": "開始日",
+  "contact.stopHint":
+    "同意が再び記録されても、誰かが停止を解除するまでマーケティングは送信されません。",
+  "contact.stopLift": "停止を解除",
+  "contact.stopLiftConfirm":
+    "停止を解除しますか？本人が再び連絡を希望した場合、またはアドレスが訂正された場合にのみ行ってください。同意は記録されません。",
+  "contact.stopLifted":
+    "停止を解除しました。マーケティングは同意が記録されている場合にのみ送信されます。",
+  "contact.stopUnknown": "マーケティングが停止中かどうかを確認できませんでした",
   "contact.eraseConfirm":
     "この連絡先を消去しますか? この操作は元に戻せません。",
   "lead.score": "スコア",

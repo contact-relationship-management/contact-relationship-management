@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.tag_pid, g.subject_kind, COALESCE(c.owner_ref, d.owner_ref, l.owner_ref, a.owner_ref) AS owner_ref, COALESCE(c.status, l.status, CASE WHEN d.pid IS NULL THEN NULL WHEN d.closed_at IS NULL THEN 'open' WHEN d.won THEN 'won' ELSE 'lost' END) AS status, l.source AS \"source?\", a.tier AS \"tier?\", count(*) AS \"n!\" FROM taggings g LEFT JOIN contacts c ON g.subject_kind = 'contact' AND c.pid = g.subject_pid LEFT JOIN deals d ON g.subject_kind = 'deal' AND d.pid = g.subject_pid LEFT JOIN leads l ON g.subject_kind = 'lead' AND l.pid = g.subject_pid LEFT JOIN accounts a ON g.subject_kind = 'account' AND a.pid = g.subject_pid /* deleted_at set or not: a deleted record keeps its tags until it is swept */ GROUP BY 1, 2, 3, 4, 5, 6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tag_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "taggings",
+            "name": "tag_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subject_kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "taggings",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_ref",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "source?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "leads",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tier?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "0859f66a7c1db8bf41fa6fae8258e574c605c5c36203adac57945986deb38892"
+}

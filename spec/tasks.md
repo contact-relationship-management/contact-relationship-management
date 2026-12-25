@@ -4042,8 +4042,8 @@ Assessment, 2026-12-04:
       - **Limits:** it matches only the same person reference, so someone who comes back under a new one, or whose
       reference is changed later, is not recognised. Another contact on file with the same reference is stopped too. A
       person who opts in again on a web form stays stopped until a user lifts it. Consent withdrawn for a purpose other than
-      marketing keeps none. Fingerprints have no expiry, and changing the key loses them. The web UI shows neither the
-      stop nor a way to lift it; the API does.
+      marketing keeps none. Fingerprints have no expiry, and changing the key loses them. The web UI shows the
+      stop and lifts it since CRM-T448.
 - [x] CRM-T380 **Decide what a campaign does with an unknown outcome.** `deliveries::claim` takes a `sending` row up
       again after ten minutes whatever happened to it, so a stopped run can mail a person twice. CRM-T366 chose not to
       resend for nurture steps; make the two agree, or record why they differ. The owner's decision. (S)
@@ -4926,8 +4926,8 @@ finding was checked again before it was changed.
       account. Each is one statement grouped by the columns a decision reads. A consent event whose contact has been
       swept is decided as an unowned record's. `lead_and_contact_counts_leave_out_what_the_caller_may_not_read` failed on
       the code before.
-      - **Not done:** how many records carry a tag, a workflow's dry run and the retention report still count everything:
-      each says what an action would do to all the data. Reports of accounts: done since, CRM-T403.
+      - **Not done:** how many records carry a tag, a workflow's dry run and the retention report still counted everything;
+      done since, CRM-T447. Reports of accounts: done since, CRM-T403.
 - [x] CRM-T445 **Quota standings are refused when they would credit a deal the caller may not read.** Decided by the owner
       on 2026-12-24 ("reject page"): a commission that left the deal out would be wrong. (CRM-R59, CRM-R67; S)
       - **Done 2026-12-24:** `GET /api/quotas/attainment` and `/api/quotas/team-attainment` answer `403` with the error
@@ -4945,3 +4945,27 @@ finding was checked again before it was changed.
       - **Not done:** a snapshot does not record whose deals it added up, so one that counted a deal since purged, or
       since given to an owner the caller may read, still opens. One string in 21 locales, machine-written and not
       reviewed.
+- [x] CRM-T447 **Tag use, the workflow dry run and the retention report leave out what the caller may not read.** Asked for by
+      the owner on 2026-12-25, the last counts left by CRM-T444. (CRM-R8, CRM-R20, CRM-R40, CRM-R47; M)
+      - **Done 2026-12-25:** `GET /api/tags` counts the records whose tags the caller could read, so not a contact, lead or
+      deal read masked. The dry run neither counts nor samples a contact or lead the caller may not read, nor a contact
+      found only through a deal they may not read. `GET /api/retention` decides each row by the record it is about: an
+      activity by its subject, a membership or partnership by its account, an enrolment, delivery or delivery event by its
+      contact. Its `derivation` says that the sweep deletes the rest too.
+      `tag_workflow_and_retention_counts_leave_out_what_the_caller_may_not_read`.
+      - **Limits:** the dry run still looks at the first 500 records and then leaves out the unreadable ones, so a reader of
+      few records may see few; `truncated` is judged before that. An assignment to the worker with the fewest open leads or
+      deals still weighs all of them. Rows of the service's own logs and of settings are counted whole.
+- [x] CRM-T448 **The contact's page shows that marketing is stopped, and lifts it.** Asked for by the owner on 2026-12-25:
+      a stop could be seen and lifted only through the API. (CRM-R20; S)
+      - **Done 2026-12-25:** a section on `/contacts/[pid]` with the reason (a bounce, a complaint, or a do-not-contact kept
+      through an erasure), the date, a note that a new consent does not lift it, and a button that asks first. A refusal
+      is shown and the stop stays on screen; a check that fails is said and is not shown as "no stop". Unit tests and one
+      browser test in the tour, with an accessibility scan of the section.
+      - **Not done:** the iOS and Android apps show no stop. Opening a contact's page now writes one more audit row
+      (`email_suppression_read`). No reason for lifting is asked for or recorded, only who and when. Ten strings in 21
+      locales, machine-written and not reviewed.
+- [x] CRM-T449 **A refused setting says what it must be.** Start-up said that every refused setting "must be a number
+      within its range", also of a secret that is too short, the event transport, the organization reference and the web
+      forms. Each now says what is wanted. `a_short_webhook_secret_is_refused`,
+      `a_refused_setting_that_is_not_a_number_is_not_called_one`. (RCA-IN-4; S)

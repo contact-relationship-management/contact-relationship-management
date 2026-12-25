@@ -186,6 +186,8 @@ interface State {
   followups: FollowupSeed[];
   accounts: Account[];
   contacts: Contact[];
+  /** Why a contact is sent no marketing whatever their consent (CRM-T448), by contact pid. */
+  stops: Record<string, { reason: string; since: string }>;
   links: Record<string, Link>;
   /** Links to the same contact in other systems (CRM-R27), by contact pid. */
   external: Record<string, ExternalLinkRow[]>;
@@ -1089,6 +1091,9 @@ function build(): State {
         set_by: "person:demo",
       },
     ],
+    stops: {
+      "con-8": { reason: "do_not_contact", since: "2026-09-14T00:00:00Z" },
+    },
     kb: {
       views: { "kb-1": 41, "kb-3": 27, "kb-2": 12 },
       yes: { "kb-1": 22, "kb-3": 15, "kb-2": 5 },
@@ -2157,6 +2162,22 @@ function eraseContact(pid: string): DemoReply {
   });
 }
 
+/** Whether marketing to a contact is stopped, and lifting it (CRM-T448). */
+function marketingStop(pid: string, method: string): DemoReply {
+  if (!state.contacts.some((c) => c.pid === pid))
+    return problem(404, "contact not found");
+  const stop = state.stops[pid];
+  if (method === "GET")
+    return ok({
+      suppressed: stop !== undefined,
+      reason: stop?.reason ?? null,
+      since: stop?.since ?? null,
+    });
+  if (method !== "DELETE" || !stop) return problem(404, "not found");
+  delete state.stops[pid];
+  return ok({});
+}
+
 function leadDetail(pid: string): DemoReply {
   const lead = state.leads.find((l) => l.pid === pid);
   if (!lead) return problem(404, "lead not found");
@@ -2895,6 +2916,7 @@ export function demoHandle(
     if (seg.length === 2 && method === "PUT") return editContact(id!, body);
     if (tail === "erase" && post) return eraseContact(id!);
     if (tail === "merge" && post) return mergeContact(id!, body);
+    if (tail === "email-suppression") return marketingStop(id!, method);
     if (tail === "merges" && get) return contactMerges(id!);
     if (tail === "unmerge" && post) return unmergeContact(id!, body);
     if (tail === "external-links" && (get || post))

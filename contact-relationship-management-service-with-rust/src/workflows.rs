@@ -11,6 +11,7 @@
 
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -823,11 +824,11 @@ pub struct Sample {
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "WorkflowDryRun")]
 pub struct DryRun {
-    /// How many contacts were looked at (at most 500).
+    /// How many contacts or leads were looked at (at most 500), of those the caller may read.
     pub examined: i64,
     /// How many of them meet the conditions.
     pub would_fire: i64,
-    /// Whether there were more contacts than were looked at.
+    /// Whether there were more than 500 to look at, before those the caller may not read are left out.
     pub truncated: bool,
     /// The first few that meet them, with what would happen.
     pub samples: Vec<Sample>,
@@ -836,22 +837,53 @@ pub struct DryRun {
 /// How many matching contacts a dry run describes in full.
 const SAMPLES: usize = 5;
 
-/// Try a workflow against the current data. Nothing is changed, sent or logged.
+/// Whether the caller of a dry run may read a record with these attributes.
+pub type MayRead<'a> = &'a (dyn Fn(&BTreeMap<String, Vec<String>>) -> bool + Send + Sync);
+
+/// Whether `contact` is the primary contact of a deal that `may_read` lets through.
+async fn has_readable_deal(
+    db: &mut PgConnection,
+    contact: Uuid,
+    may_read: MayRead<'_>,
+) -> Result<bool> {
+    let deals = sqlx::query!(
+        "SELECT DISTINCT owner_ref, CASE WHEN closed_at IS NULL THEN 'open' \
+           WHEN won THEN 'won' ELSE 'lost' END AS \"status!\" \
+         FROM deals WHERE primary_contact_pid = $1 AND deleted_at IS NULL",
+        contact,
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(deals.iter().any(|deal| {
+        may_read(&crate::auth::record_attrs_of(
+            deal.owner_ref.as_deref(),
+            &[("status", Some(&deal.status))],
+        ))
+    }))
+}
+
+/// Try a workflow against the current data. Nothing is changed, sent or logged. A record that
+/// `may_read` refuses is neither counted nor shown (CRM-T447).
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn dry_run(db: &mut PgConnection, workflow: &Workflow) -> Result<DryRun> {
+pub async fn dry_run(
+    db: &mut PgConnection,
+    workflow: &Workflow,
+    may_read: MayRead<'_>,
+) -> Result<DryRun> {
     if workflow.trigger == "lead_created" {
-        return dry_run_leads(db, workflow).await;
+        return dry_run_leads(db, workflow, may_read).await;
     }
+    let of_deals = workflow.trigger == "deal_stage_changed";
     // A `deal_stage_changed` workflow looks only at contacts that are a deal's primary contact.
     let rows = sqlx::query_scalar!(
         "SELECT c.pid FROM contacts c WHERE c.deleted_at IS NULL \
          AND c.merged_into_pid IS NULL AND (NOT $2 OR EXISTS (SELECT 1 FROM deals d \
          WHERE d.primary_contact_pid = c.pid AND d.deleted_at IS NULL)) ORDER BY c.id LIMIT $1",
         limit(SCHEDULE_SCAN + 1),
-        workflow.trigger == "deal_stage_changed",
+        of_deals,
     )
     .fetch_all(&mut *db)
     .await?;
@@ -863,10 +895,15 @@ pub async fn dry_run(db: &mut PgConnection, workflow: &Workflow) -> Result<DryRu
         samples: Vec::new(),
     };
     for row in rows.iter().take(SCHEDULE_SCAN) {
-        out.examined = out.examined.tally(1);
         let Some((contact, tier)) = load(&mut *db, *row).await? else {
             continue;
         };
+        if !may_read(&crate::auth::contact_resource_attrs(&contact))
+            || (of_deals && !has_readable_deal(&mut *db, contact.pid, may_read).await?)
+        {
+            continue;
+        }
+        out.examined = out.examined.tally(1);
         if !meets(&workflow.conditions, &contact, tier) {
             continue;
         }
@@ -889,7 +926,11 @@ pub async fn dry_run(db: &mut PgConnection, workflow: &Workflow) -> Result<DryRu
 /// The dry run of a `lead_created` workflow: the newest leads, and what would be done for each.
 /// A lead that already has an owner shows the assignment skipped; for the others the pool is
 /// walked from where the cursor now stands, without moving it.
-async fn dry_run_leads(db: &mut PgConnection, workflow: &Workflow) -> Result<DryRun> {
+async fn dry_run_leads(
+    db: &mut PgConnection,
+    workflow: &Workflow,
+    may_read: MayRead<'_>,
+) -> Result<DryRun> {
     let rows = rows::newest_leads(&mut *db, limit(SCHEDULE_SCAN + 1)).await?;
     let cursor = sqlx::query_scalar!(
         "SELECT assign_cursor FROM workflows WHERE pid = $1",
@@ -906,11 +947,17 @@ async fn dry_run_leads(db: &mut PgConnection, workflow: &Workflow) -> Result<Dry
     };
     let mut turn = 0_i64;
     for lead in rows.iter().take(SCHEDULE_SCAN) {
-        out.examined = out.examined.tally(1);
+        let shown = may_read(&crate::auth::lead_resource_attrs(lead));
+        if shown {
+            out.examined = out.examined.tally(1);
+        }
+        // A lead that is not shown still takes its turn, so the owner named for the next is right.
         if !Target::Lead(Box::new(lead.clone())).meets(&workflow.conditions) {
             continue;
         }
-        out.would_fire = out.would_fire.tally(1);
+        if shown {
+            out.would_fire = out.would_fire.tally(1);
+        }
         let mut steps = Vec::new();
         for action in &workflow.actions {
             steps.push(match action {
@@ -936,7 +983,7 @@ async fn dry_run_leads(db: &mut PgConnection, workflow: &Workflow) -> Result<Dry
                 _ => step(action, "would_do", ""),
             });
         }
-        if out.samples.len() < SAMPLES {
+        if shown && out.samples.len() < SAMPLES {
             out.samples.push(Sample {
                 subject_kind: "lead".to_string(),
                 subject_pid: lead.pid,

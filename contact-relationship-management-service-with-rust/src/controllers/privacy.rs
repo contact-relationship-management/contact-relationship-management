@@ -1177,6 +1177,124 @@ async fn scrub_merged(txn: &mut PgConnection, days: i64) -> Result<u64> {
     .rows_affected())
 }
 
+/// The records a row of `table` is about, for [`readable_count`]: how to join them to the row, `r`.
+/// `None` for a table whose rows are about no one record the policy decides on: the counts of those
+/// are of the deployment, and are the same for everyone.
+fn records_of(table: &str) -> Option<&'static str> {
+    Some(match table {
+        "contacts" => "LEFT JOIN contacts c ON c.pid = r.pid",
+        "accounts" => "LEFT JOIN accounts a ON a.pid = r.pid",
+        "deals" => "LEFT JOIN deals d ON d.pid = r.pid",
+        "leads" => "LEFT JOIN leads l ON l.pid = r.pid",
+        "tickets" => "LEFT JOIN tickets t ON t.pid = r.pid",
+        "memberships" | "partnerships" => "LEFT JOIN accounts a ON a.pid = r.account_pid",
+        "nurture_enrollments" | "email_deliveries" => {
+            "LEFT JOIN contacts c ON c.pid = r.contact_pid"
+        }
+        // An event names its message, and the delivery that sent the message names the contact.
+        "email_events" => {
+            "LEFT JOIN LATERAL (SELECT contact_pid FROM email_deliveries \
+               WHERE message_id = r.message_id OR past_message_ids @> ARRAY[r.message_id] \
+               LIMIT 1) e ON true \
+             LEFT JOIN contacts c ON c.pid = e.contact_pid"
+        }
+        "activities" => {
+            "LEFT JOIN contacts c ON r.subject_kind = 'contact' AND c.pid = r.subject_pid \
+             LEFT JOIN accounts a ON r.subject_kind = 'account' AND a.pid = r.subject_pid \
+             LEFT JOIN deals d ON r.subject_kind = 'deal' AND d.pid = r.subject_pid \
+             LEFT JOIN leads l ON r.subject_kind = 'lead' AND l.pid = r.subject_pid \
+             LEFT JOIN tickets t ON r.subject_kind = 'ticket' AND t.pid = r.subject_pid"
+        }
+        _ => return None,
+    })
+}
+
+/// What a policy decides on, for a group of rows, and how many there are.
+#[derive(sqlx::FromRow)]
+struct Decided {
+    owner_ref: Option<String>,
+    status: Option<String>,
+    source: Option<String>,
+    priority: Option<String>,
+    channel: Option<String>,
+    tier: Option<String>,
+    n: i64,
+}
+
+/// How many rows of `table` meet `condition`, leaving out those about a record `caller` may not read
+/// (CRM-T447). The record is decided on as it was last, deleted or not; a row whose record is gone is
+/// decided as an unowned one. With enforcement off every row counts.
+///
+/// The statement is built from the lists above and a condition made in this module, and never from a
+/// request; reviewed by hand (see the module documentation).
+async fn readable_count(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    table: &str,
+    condition: &str,
+) -> Result<i64> {
+    let joins = records_of(table).filter(|_| crate::auth::require_auth());
+    let Some(joins) = joins else {
+        return Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE {condition}"
+        )))
+        .fetch_one(pool)
+        .await?);
+    };
+    let shown = |alias: &str, column: &str| {
+        if joins.contains(&format!(" {alias} ON ")) {
+            format!("{alias}.{column}")
+        } else {
+            "NULL::varchar".to_string()
+        }
+    };
+    let deal_status = if joins.contains(" d ON ") {
+        "CASE WHEN d.pid IS NULL THEN NULL WHEN d.closed_at IS NULL THEN 'open' \
+         WHEN d.won THEN 'won' ELSE 'lost' END"
+    } else {
+        "NULL::varchar"
+    };
+    let rows: Vec<Decided> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT COALESCE({}, {}, {}, {}, {}) AS owner_ref, \
+         COALESCE({}, {}, {}, {deal_status}) AS status, {} AS source, {} AS priority, \
+         {} AS channel, {} AS tier, COUNT(*) AS n \
+         FROM (SELECT * FROM {table} WHERE {condition}) r {joins} GROUP BY 1, 2, 3, 4, 5, 6",
+        shown("c", "owner_ref"),
+        shown("a", "owner_ref"),
+        shown("d", "owner_ref"),
+        shown("l", "owner_ref"),
+        shown("t", "assignee_ref"),
+        shown("c", "status"),
+        shown("l", "status"),
+        shown("t", "status"),
+        shown("l", "source"),
+        shown("t", "priority"),
+        shown("t", "channel"),
+        shown("a", "tier"),
+    )))
+    .fetch_all(pool)
+    .await?;
+    let mut count = 0_i64;
+    for row in rows {
+        let attrs = crate::auth::record_attrs_of(
+            row.owner_ref.as_deref(),
+            &[
+                ("status", row.status.as_deref()),
+                ("source", row.source.as_deref()),
+                ("priority", row.priority.as_deref()),
+                ("channel", row.channel.as_deref()),
+                ("tier", row.tier.as_deref()),
+            ],
+        );
+        if crate::auth::authorize_record(caller, authentication_verifier::Action::Read, &attrs)
+            .is_ok()
+        {
+            count = count.checked_add(row.n).or_overflow("retention_count")?;
+        }
+    }
+    Ok(count)
+}
+
 /// `GET /api/retention` — the report: per table, soft-deleted rows
 /// older than the horizon, plus a count of contacts whose marketing
 /// consent has stood `withdrawn` since before the horizon. That count
@@ -1188,55 +1306,54 @@ async fn scrub_merged(txn: &mut PgConnection, days: i64) -> Result<u64> {
 /// count and erases individually. Read-only; the sweep is the
 /// separate destructive POST.
 #[debug_handler]
-async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
+async fn retention_report(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+) -> Result<Response> {
     let days = horizon_days()?;
     let pool = db::pool(&ctx);
     let mut tables = std::collections::BTreeMap::new();
     for table in rules::SOFT_DELETED_TABLES {
-        // Built from the list at run time; reviewed by hand (see the module documentation).
-        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM {table} WHERE {}",
-            sweep_condition(table, days)
-        )))
-        .fetch_one(pool)
-        .await?;
+        let count = readable_count(pool, &caller, table, &sweep_condition(table, days)).await?;
         if count > 0 {
             tables.insert((*table).to_string(), count);
         }
     }
     // Past the horizon and named, less those whose rows go.
-    let merged_contacts_past_horizon: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT COUNT(*) FROM contacts WHERE merged_into_pid IS NOT NULL \
-         AND (display_name <> $1 OR person_ref <> $2) \
-         AND deleted_at < now() - interval '{days} days' AND NOT ({})",
-        sweep_condition("contacts", days)
-    )))
-    .bind(ERASED)
-    .bind(TOMBSTONE_PERSON)
-    .fetch_one(pool)
+    let merged_contacts_past_horizon = readable_count(
+        pool,
+        &caller,
+        "contacts",
+        &format!(
+            "merged_into_pid IS NOT NULL \
+             AND (display_name <> '{ERASED}' OR person_ref <> '{TOMBSTONE_PERSON}') \
+             AND deleted_at < now() - interval '{days} days' AND NOT ({})",
+            sweep_condition("contacts", days)
+        ),
+    )
     .await?;
     let horizon = crate::clock::now()
         .checked_sub_days(days)
         .or_overflow("consent_horizon")?;
-    let withdrawn = sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"n!\" FROM contacts WHERE deleted_at IS NULL \
-         AND marketing_consent = 'withdrawn' AND consent_changed_at < $1",
+    let withdrawn = sqlx::query!(
+        "SELECT owner_ref, status, COUNT(*) AS \"n!\" FROM contacts WHERE deleted_at IS NULL \
+         AND marketing_consent = 'withdrawn' AND consent_changed_at < $1 GROUP BY 1, 2",
         horizon,
     )
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await?;
-    let withdrawn_consent_past_horizon = usize::try_from(withdrawn)
-        .ok()
+    let withdrawn_consent_past_horizon = withdrawn
+        .iter()
+        .filter(|row| {
+            crate::auth::may_read_contact(&caller, row.owner_ref.as_deref(), Some(&row.status))
+        })
+        .try_fold(0_usize, |sum, row| {
+            sum.checked_add(usize::try_from(row.n).ok()?)
+        })
         .or_overflow("withdrawn_consent")?;
     let mut logs = std::collections::BTreeMap::new();
     for rule in rules::log_rules(crate::models::deliveries::MAX_ATTEMPTS) {
-        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM {} WHERE {}",
-            rule.table,
-            log_condition(&rule)?
-        )))
-        .fetch_one(pool)
-        .await?;
+        let count = readable_count(pool, &caller, rule.table, &log_condition(&rule)?).await?;
         if count > 0 {
             logs.insert(rule.table.to_string(), count);
         }
@@ -1258,7 +1375,8 @@ async fn retention_report(State(ctx): State<AppContext>) -> Result<Response> {
                      /erase gate, CRM-R20); a horizon under 30 days stops start-up (CRM-D14); delivery \
                      and event rows that are finished with are deleted by their own, separate \
                      horizons (CRM-R81); no default is any jurisdiction's retention period \
-                     (horizon_basis says whose each is, CRM-T165)",
+                     (horizon_basis says whose each is, CRM-T165); the counts leave out the \
+                     records the caller may not read, and the sweep deletes those too (CRM-T447)",
     })
 }
 

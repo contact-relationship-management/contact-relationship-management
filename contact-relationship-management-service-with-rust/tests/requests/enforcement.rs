@@ -3898,3 +3898,272 @@ async fn accounts_are_decided_by_owner_and_tier_wherever_they_are_shown() {
     })
     .await;
 }
+
+/// CRM-T447: how often a tag is used, what a workflow would do, and what the retention sweep would
+/// delete leave out the records the caller may not read. The count of a tag also leaves out those
+/// whose tags a masked reader is not shown.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test enforcement -- --ignored`"]
+#[allow(clippy::too_many_lines)] // one planted estate, then one walk over every count
+async fn tag_workflow_and_retention_counts_leave_out_what_the_caller_may_not_read() {
+    let (keys, kid) = keys_and_kid();
+    let hidden = uuid::Uuid::new_v4().to_string();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "deny", "actions": ["read"], "when": { "resource.owner": [hidden] } },
+                { "effect": "allow", "actions": ["read"], "when": { "clerk": ["true"] },
+                  "obligations": ["mask"] },
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+    let reader = sign_as(&kid, "count-reader", &[]);
+    let clerk = sign_as(&kid, "count-clerk", &[("clerk", &["true"])]);
+    let service = sign_as(&kid, "count-svc", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let run = |sql: &'static str, ids: Vec<uuid::Uuid>, owner: Option<String>| async move {
+            let mut query = sqlx::query(sql).bind(owner);
+            for id in ids {
+                query = query.bind(id);
+            }
+            query.execute(pool).await.unwrap();
+        };
+        let send = |method: &'static str, path: String, token: &str, body: Value| {
+            let (request, token) = (&request, token.to_string());
+            async move {
+                let builder = if method == "GET" {
+                    request.get(&path)
+                } else {
+                    request.post(&path).json(&body)
+                };
+                let answer = builder
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .await;
+                assert_eq!(answer.status_code(), 200, "{method} {path}");
+                answer.json::<Value>()
+            }
+        };
+        let tag = send(
+            "POST",
+            "/api/tags".into(),
+            &service,
+            json!({ "name": "vip" }),
+        )
+        .await;
+        let tag: uuid::Uuid = tag["pid"].as_str().unwrap().parse().unwrap();
+
+        // One of each kind the reader may not read, and one of each they may.
+        let mut contacts = Vec::new();
+        let mut deals = Vec::new();
+        for owner in [Some(format!("person:{hidden}")), None] {
+            let [contact, account, lead, deal, ticket] = [(); 5].map(|()| uuid::Uuid::new_v4());
+            for (sql, pid) in [
+                (
+                    "INSERT INTO contacts (owner_ref, pid, person_ref, display_name, status, \
+                     preferred_channel, marketing_consent) VALUES ($1, $2, 'person:' || $2::text, \
+                     'Counted', 'active', 'email', 'unknown')",
+                    contact,
+                ),
+                (
+                    "INSERT INTO accounts (owner_ref, pid, organization_ref, display_name, tier) \
+                     VALUES ($1, $2, 'organization:' || $2::text, 'Counted', 'customer')",
+                    account,
+                ),
+                (
+                    "INSERT INTO leads (owner_ref, pid, source, display_name, status) \
+                     VALUES ($1, $2, 'web', 'Counted', 'new')",
+                    lead,
+                ),
+                (
+                    "INSERT INTO deals (owner_ref, pid, pipeline_pid, stage_pid, name, \
+                     amount_minor, currency) VALUES ($1, $2, $2, $2, 'Counted', 1, 'GBP')",
+                    deal,
+                ),
+                (
+                    "INSERT INTO tickets (assignee_ref, pid, title, priority, channel, status, \
+                     opened_at) VALUES ($1, $2, 'Counted', 'normal', 'email', 'open', now())",
+                    ticket,
+                ),
+            ] {
+                run(sql, vec![pid], owner.clone()).await;
+            }
+            for (kind, pid) in [
+                ("contact", contact),
+                ("account", account),
+                ("lead", lead),
+                ("deal", deal),
+                ("ticket", ticket),
+            ] {
+                run(
+                    "INSERT INTO activities (subject_kind, subject_pid, pid, kind, occurred_at, \
+                     summary) VALUES ($1, $2, $3, 'note', now(), 'Counted')",
+                    vec![pid, uuid::Uuid::new_v4()],
+                    Some(kind.to_string()),
+                )
+                .await;
+                if kind != "ticket" {
+                    run(
+                        "INSERT INTO taggings (subject_kind, tag_pid, subject_pid) \
+                         VALUES ($1, $2, $3)",
+                        vec![tag, pid],
+                        Some(kind.to_string()),
+                    )
+                    .await;
+                }
+            }
+            for sql in [
+                "INSERT INTO memberships (status, pid, account_pid, joined_on) \
+                 VALUES (COALESCE($1, 'active'), $2, $3, '2020-01-01')",
+                "INSERT INTO partnerships (summary, pid, account_pid, kind) \
+                 VALUES (COALESCE($1, 'Counted'), $2, $3, 'reseller')",
+            ] {
+                run(sql, vec![uuid::Uuid::new_v4(), account], None).await;
+            }
+            run(
+                "INSERT INTO nurture_enrollments (status, pid, sequence_pid, contact_pid) \
+                 VALUES ($1, $2, $2, $3)",
+                vec![uuid::Uuid::new_v4(), contact],
+                Some("completed".to_string()),
+            )
+            .await;
+            let message = format!("<{contact}@example.org>");
+            run(
+                "INSERT INTO email_deliveries (message_id, pid, campaign_pid, contact_pid, state, \
+                 sent_at) VALUES ($1, $2, $2, $3, 'sent', now() - interval '3 years')",
+                vec![uuid::Uuid::new_v4(), contact],
+                Some(message.clone()),
+            )
+            .await;
+            run(
+                "INSERT INTO email_events (message_id, event, received_at) \
+                 VALUES ($1, 'delivered', now() - interval '3 years')",
+                vec![],
+                Some(message),
+            )
+            .await;
+            contacts.push((owner, contact));
+            deals.push(deal);
+        }
+
+        for (token, uses, who) in [
+            (&service, 8, "service"),
+            (&reader, 4, "reader"),
+            (&clerk, 1, "clerk"),
+        ] {
+            let tags = send("GET", "/api/tags".into(), token, Value::Null).await;
+            assert_eq!(tags[0]["uses"], uses, "{who}");
+        }
+
+        // Each contact is the primary contact of the other's deal, so the reader may read the
+        // contact or the deal of a pair and never both.
+        run(
+            "UPDATE deals SET primary_contact_pid = CASE pid WHEN $2 THEN $5::uuid \
+             ELSE $4::uuid END WHERE pid IN ($2, $3) AND $1::varchar IS NULL",
+            vec![deals[0], deals[1], contacts[0].1, contacts[1].1],
+            None,
+        )
+        .await;
+        for (trigger, reader_sees) in [
+            ("contact_created", 1),
+            ("lead_created", 1),
+            ("deal_stage_changed", 0),
+        ] {
+            let workflow = send(
+                "POST",
+                "/api/workflows".into(),
+                &service,
+                json!({ "name": trigger, "trigger": trigger, "enabled": false,
+                        "actions": [{ "type": "create_task", "summary": "Call" }] }),
+            )
+            .await;
+            let path = format!(
+                "/api/workflows/{}/dry-run",
+                workflow["pid"].as_str().unwrap()
+            );
+            for (token, sees, who) in [(&service, 2, "service"), (&reader, reader_sees, "reader")] {
+                let result = send("POST", path.clone(), token, json!({})).await;
+                assert_eq!(result["examined"], sees, "{who} {trigger}");
+                assert_eq!(result["would_fire"], sees, "{who} {trigger}");
+                assert_eq!(
+                    result["samples"].as_array().unwrap().len(),
+                    sees,
+                    "{who} {trigger}"
+                );
+            }
+        }
+
+        // Everything so far is past the horizon; then a live contact of each owner that withdrew
+        // before it, with a duplicate merged into it.
+        for table in [
+            "contacts",
+            "accounts",
+            "leads",
+            "deals",
+            "tickets",
+            "activities",
+            "memberships",
+            "partnerships",
+            "nurture_enrollments",
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET deleted_at = now() - interval '3 years'"
+            )))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        for (owner, _) in &contacts {
+            let live = uuid::Uuid::new_v4();
+            run(
+                "INSERT INTO contacts (owner_ref, pid, person_ref, display_name, status, \
+                 preferred_channel, marketing_consent, consent_changed_at) VALUES ($1, $2, \
+                 'person:' || $2::text, 'Counted', 'active', 'email', 'withdrawn', \
+                 now() - interval '3 years')",
+                vec![live],
+                owner.clone(),
+            )
+            .await;
+            run(
+                "INSERT INTO contacts (owner_ref, pid, merged_into_pid, person_ref, display_name, \
+                 status, preferred_channel, marketing_consent, deleted_at) VALUES ($1, $2, $3, \
+                 'person:' || $2::text, 'Counted', 'active', 'email', 'unknown', \
+                 now() - interval '3 years')",
+                vec![uuid::Uuid::new_v4(), live],
+                owner.clone(),
+            )
+            .await;
+        }
+        for (token, sees, who) in [(&service, 2, "service"), (&reader, 1, "reader")] {
+            let report = send("GET", "/api/retention".into(), token, Value::Null).await;
+            assert_eq!(report["merged_contacts_past_horizon"], sees, "{who}");
+            assert_eq!(report["withdrawn_consent_past_horizon"], sees, "{who}");
+            let rows = &report["soft_deleted_past_horizon"];
+            for table in [
+                "contacts",
+                "accounts",
+                "leads",
+                "deals",
+                "tickets",
+                "memberships",
+                "partnerships",
+                "nurture_enrollments",
+            ] {
+                assert_eq!(rows[table], sees, "{who} {table}");
+            }
+            assert_eq!(rows["activities"], sees * 5, "{who}");
+            for table in ["email_deliveries", "email_events"] {
+                assert_eq!(report["logs_past_horizon"][table], sees, "{who} {table}");
+            }
+        }
+    })
+    .await;
+}

@@ -301,6 +301,20 @@ export default {
   "jobs.cleared": "The job is cleared.",
   "jobs.cannotRun":
     "This campaign can no longer be run, for example because it is completed or was cancelled. Clear the job instead.",
+  "contact.stopTitle": "Marketing is stopped",
+  "contact.stopBounce": "Mail to this address was returned as undeliverable.",
+  "contact.stopComplaint": "This person reported a message as unwanted.",
+  "contact.stopAsked":
+    "This person had asked not to be contacted before an earlier record of them was erased.",
+  "contact.stopSince": "Since",
+  "contact.stopHint":
+    "No marketing is sent, even if consent is recorded again, until someone lifts the stop.",
+  "contact.stopLift": "Lift the stop",
+  "contact.stopLiftConfirm":
+    "Lift the stop? Do this only when the person has asked to hear from you again, or the address has been corrected. It does not record consent.",
+  "contact.stopLifted":
+    "The stop is lifted. Marketing is sent only if consent is recorded.",
+  "contact.stopUnknown": "Could not check whether marketing is stopped",
   "contact.eraseConfirm": "Erase this contact? This cannot be undone.",
   "lead.score": "Score",
   "lead.breakdown": "Score breakdown",

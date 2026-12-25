@@ -307,6 +307,21 @@ export default {
   "jobs.cleared": "Kazi imeondolewa.",
   "jobs.cannotRun":
     "Kampeni hii haiwezi kuendeshwa tena, kwa mfano kwa sababu imekamilika au ilighairiwa. Ondoa kazi badala yake.",
+  "contact.stopTitle": "Uuzaji umesimamishwa",
+  "contact.stopBounce":
+    "Barua kwa anwani hii ilirudishwa kwa sababu haikuweza kufikishwa.",
+  "contact.stopComplaint": "Mtu huyu aliripoti ujumbe kuwa hautakiwi.",
+  "contact.stopAsked":
+    "Mtu huyu alikuwa ameomba asiwasiliane naye kabla ya rekodi yake ya awali kufutwa.",
+  "contact.stopSince": "Tangu",
+  "contact.stopHint":
+    "Hakuna ujumbe wa uuzaji unaotumwa, hata idhini ikirekodiwa tena, hadi mtu aondoe usimamisho.",
+  "contact.stopLift": "Ondoa usimamisho",
+  "contact.stopLiftConfirm":
+    "Kuondoa usimamisho? Fanya hivi tu ikiwa mtu ameomba kupokea ujumbe wako tena, au anwani imesahihishwa. Hili halirekodi idhini.",
+  "contact.stopLifted":
+    "Usimamisho umeondolewa. Ujumbe wa uuzaji hutumwa tu ikiwa idhini imerekodiwa.",
+  "contact.stopUnknown": "Imeshindwa kuangalia ikiwa uuzaji umesimamishwa",
   "contact.eraseConfirm": "Kufuta mwasiliani huyu? Hili haliwezi kutenguliwa.",
   "lead.score": "Alama",
   "lead.breakdown": "Mchanganuo wa alama",

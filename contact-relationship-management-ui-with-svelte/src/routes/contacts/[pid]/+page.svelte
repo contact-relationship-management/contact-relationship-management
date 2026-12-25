@@ -15,10 +15,12 @@
     eraseContact,
     getContact,
     getContactDuplicates,
+    getMarketingStop,
     getContactMerges,
     mergeContact,
     unmergeContact,
     recordConsent,
+    liftMarketingStop,
     type Duplicate,
     type DuplicateField,
     type MergeEntry,
@@ -109,7 +111,44 @@
     }
   });
   const merges = $derived<MergeEntry[]>(mergeLog.value ?? []);
-  const reloadAll = () => Promise.all([record.reload(), refreshDuplicates(), mergeLog.reload()]);
+  // Why the contact is sent no marketing whatever their consent (CRM-R20): a bounce, a complaint, or
+  // a request kept through an earlier erasure. Only a person lifts it, never a new consent.
+  const stopped = resource(() => getMarketingStop(pid));
+  const STOP_REASONS = {
+    bounce_hard: "contact.stopBounce",
+    complaint: "contact.stopComplaint",
+    do_not_contact: "contact.stopAsked",
+  } as const;
+  const stopReason = $derived(
+    STOP_REASONS[(stopped.value?.reason ?? "") as keyof typeof STOP_REASONS],
+  );
+  let lifting = $state(false);
+  let lifted = $state(false);
+  let liftError = $state<string | null>(null);
+
+  async function liftStop() {
+    if (lifting || !confirm(t("contact.stopLiftConfirm"))) return;
+    liftError = null;
+    lifting = true;
+    try {
+      await liftMarketingStop(pid);
+      if (!viewing) return;
+      lifted = true;
+      await stopped.reload();
+    } catch (cause) {
+      liftError = errorMessage(cause);
+    } finally {
+      lifting = false;
+    }
+  }
+
+  const reloadAll = () =>
+    Promise.all([
+      record.reload(),
+      refreshDuplicates(),
+      mergeLog.reload(),
+      stopped.reload(),
+    ]);
   // Rough client-side gate from data already on the page — the
   // service is the authority (CRM-R20 also checks nurture
   // enrolments, which this page does not load); this only avoids
@@ -316,6 +355,26 @@
     {/if}
     {#if actionError}
       <p class="error" data-testid="action-error">{actionError}</p>
+    {/if}
+    {#if stopped.error}
+      <p class="error" data-testid="stop-unknown">{t("contact.stopUnknown")}: {stopped.error}</p>
+    {:else if stopped.value?.suppressed}
+      <section data-testid="marketing-stop" aria-labelledby="stop-heading">
+        <h2 id="stop-heading">{t("contact.stopTitle")}</h2>
+        <p>
+          {#if stopReason}{t(stopReason)}{/if}
+          {#if stopped.value.since}
+            {t("contact.stopSince")}: {formatDate(stopped.value.since)}.
+          {/if}
+        </p>
+        <p class="muted">{t("contact.stopHint")}</p>
+        <button onclick={() => void liftStop()} disabled={lifting} data-testid="stop-lift">
+          {t("contact.stopLift")}
+        </button>
+        {#if liftError}<p class="error" role="alert" data-testid="stop-error">{liftError}</p>{/if}
+      </section>
+    {:else if lifted}
+      <p role="status" data-testid="stop-lifted">{t("contact.stopLifted")}</p>
     {/if}
   </div>
 

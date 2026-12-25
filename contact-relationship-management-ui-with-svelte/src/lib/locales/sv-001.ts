@@ -307,6 +307,22 @@ export default {
   "jobs.cleared": "Jobbet är borttaget.",
   "jobs.cannotRun":
     "Den här kampanjen kan inte längre köras, till exempel för att den är slutförd eller avbruten. Ta bort jobbet i stället.",
+  "contact.stopTitle": "Marknadsföring är stoppad",
+  "contact.stopBounce":
+    "E-post till den här adressen kom tillbaka eftersom den inte kunde levereras.",
+  "contact.stopComplaint": "Personen har anmält ett meddelande som oönskat.",
+  "contact.stopAsked":
+    "Personen hade bett om att inte bli kontaktad innan en tidigare post om personen raderades.",
+  "contact.stopSince": "Sedan",
+  "contact.stopHint":
+    "Ingen marknadsföring skickas, även om samtycke registreras igen, förrän någon häver stoppet.",
+  "contact.stopLift": "Häv stoppet",
+  "contact.stopLiftConfirm":
+    "Häva stoppet? Gör det bara när personen har bett om att höra från er igen, eller när adressen har rättats. Det registrerar inget samtycke.",
+  "contact.stopLifted":
+    "Stoppet är hävt. Marknadsföring skickas bara om samtycke är registrerat.",
+  "contact.stopUnknown":
+    "Det gick inte att kontrollera om marknadsföring är stoppad",
   "contact.eraseConfirm": "Radera den här kontakten? Det går inte att ångra.",
   "lead.score": "Poäng",
   "lead.breakdown": "Poängfördelning",

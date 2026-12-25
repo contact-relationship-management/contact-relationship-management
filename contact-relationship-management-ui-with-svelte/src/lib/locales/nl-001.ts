@@ -313,6 +313,21 @@ export default {
   "jobs.cleared": "De taak is verwijderd.",
   "jobs.cannotRun":
     "Deze campagne kan niet meer worden uitgevoerd, bijvoorbeeld omdat die is voltooid of geannuleerd. Verwijder de taak.",
+  "contact.stopTitle": "Marketing is stopgezet",
+  "contact.stopBounce": "E-mail naar dit adres kwam terug als onbestelbaar.",
+  "contact.stopComplaint":
+    "Deze persoon heeft een bericht als ongewenst gemeld.",
+  "contact.stopAsked":
+    "Deze persoon had gevraagd niet benaderd te worden voordat een eerder record over deze persoon werd gewist.",
+  "contact.stopSince": "Sinds",
+  "contact.stopHint":
+    "Er wordt geen marketing verstuurd, ook niet als er opnieuw toestemming wordt vastgelegd, totdat iemand de stop opheft.",
+  "contact.stopLift": "Stop opheffen",
+  "contact.stopLiftConfirm":
+    "Stop opheffen? Doe dit alleen als de persoon heeft gevraagd weer van u te horen, of als het adres is gecorrigeerd. Hiermee wordt geen toestemming vastgelegd.",
+  "contact.stopLifted":
+    "De stop is opgeheven. Marketing wordt alleen verstuurd als er toestemming is vastgelegd.",
+  "contact.stopUnknown": "Kan niet nagaan of marketing is stopgezet",
   "contact.eraseConfirm":
     "Deze contactpersoon wissen? Dit kan niet ongedaan worden gemaakt.",
   "lead.score": "Score",

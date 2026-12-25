@@ -321,6 +321,22 @@ export default {
   "jobs.cleared": "L’attività è stata rimossa.",
   "jobs.cannotRun":
     "Questa campagna non può più essere eseguita, per esempio perché è completata o annullata. Rimuovi invece l’attività.",
+  "contact.stopTitle": "Il marketing è bloccato",
+  "contact.stopBounce":
+    "La posta inviata a questo indirizzo è tornata indietro perché non consegnabile.",
+  "contact.stopComplaint":
+    "Questa persona ha segnalato un messaggio come indesiderato.",
+  "contact.stopAsked":
+    "Questa persona aveva chiesto di non essere contattata prima che una sua scheda precedente fosse cancellata.",
+  "contact.stopSince": "Dal",
+  "contact.stopHint":
+    "Non viene inviato alcun messaggio di marketing, anche se il consenso viene registrato di nuovo, finché qualcuno non rimuove il blocco.",
+  "contact.stopLift": "Rimuovi il blocco",
+  "contact.stopLiftConfirm":
+    "Rimuovere il blocco? Fallo solo se la persona ha chiesto di ricevere di nuovo comunicazioni, o se l'indirizzo è stato corretto. Questo non registra il consenso.",
+  "contact.stopLifted":
+    "Il blocco è stato rimosso. Il marketing viene inviato solo se il consenso è registrato.",
+  "contact.stopUnknown": "Impossibile verificare se il marketing è bloccato",
   "contact.eraseConfirm":
     "Cancellare questo contatto? L'operazione non si può annullare.",
   "lead.score": "Punteggio",

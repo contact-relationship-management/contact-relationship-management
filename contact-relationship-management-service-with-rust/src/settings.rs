@@ -288,6 +288,19 @@ fn secret(
     Some(raw)
 }
 
+/// What a setting named in [`Settings::unusable`] must be. Every one not listed is a number.
+fn must_be(name: &str) -> String {
+    match name.trim_start_matches("CONTACT_RELATIONSHIP_MANAGEMENT_") {
+        "WEBHOOK_SECRET" | "WPM_WEBHOOK_SECRET" | "DO_NOT_CONTACT_KEY" => {
+            format!("must be at least {MIN_WEBHOOK_SECRET} bytes")
+        }
+        "EVENT_TRANSPORT" => "must be `memory` or `outbox`".to_string(),
+        "WPM_ORGANIZATION_REF" => "must be an `organization:` reference".to_string(),
+        "WEB_FORMS" => "must be a JSON list of valid web forms".to_string(),
+        _ => "must be a number within its range".to_string(),
+    }
+}
+
 /// The web forms (CRM-R31): none when the setting is not set or blank, the forms when it is a JSON
 /// list of forms that each pass [`WebForm::valid`], and otherwise none with the setting recorded in
 /// `unusable`, so that start-up refuses (RCA-IN-4) rather than run without a form, or without some
@@ -470,8 +483,8 @@ impl Settings {
         }
     }
 
-    /// `Err` naming each numeric setting that was blank, not a number or out of range, so that start-up
-    /// stops (RCA-IN-4). The message names the settings and never their values.
+    /// `Err` naming each setting that could not be used, with what it must be, so that start-up stops
+    /// (RCA-IN-4). The message names the settings and never their values.
     ///
     /// # Errors
     ///
@@ -480,10 +493,12 @@ impl Settings {
         if self.unusable.is_empty() {
             Ok(())
         } else {
-            Err(format!(
-                "{} must be a number within its range",
-                self.unusable.join(", ")
-            ))
+            let refused: Vec<String> = self
+                .unusable
+                .iter()
+                .map(|name| format!("{name} {}", must_be(name)))
+                .collect();
+            Err(refused.join("; "))
         }
     }
 
@@ -777,6 +792,24 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_setting_that_is_not_a_number_is_not_called_one() {
+        for (name, value, must) in [
+            ("EVENT_TRANSPORT", "kafka", "must be `memory` or `outbox`"),
+            (
+                "WPM_ORGANIZATION_REF",
+                "Acme",
+                "must be an `organization:` reference",
+            ),
+            ("WEB_FORMS", "{}", "must be a JSON list of valid web forms"),
+            ("MAIL_BATCH", "many", "must be a number within its range"),
+        ] {
+            let name = format!("CONTACT_RELATIONSHIP_MANAGEMENT_{name}");
+            let refused = Settings::from_lookup(&lookup(&[(&name, value)]));
+            assert_eq!(refused.refuse_unusable(), Err(format!("{name} {must}")));
+        }
+    }
+
+    #[test]
     fn a_short_webhook_secret_is_refused() {
         let short = "x".repeat(MIN_WEBHOOK_SECRET - 1);
         let long = "x".repeat(MIN_WEBHOOK_SECRET);
@@ -819,10 +852,13 @@ mod tests {
         for name in [
             "CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET",
             "CONTACT_RELATIONSHIP_MANAGEMENT_WPM_WEBHOOK_SECRET",
+            "CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY",
         ] {
+            let refused = Settings::from_lookup(&lookup(&[(name, &short)]));
+            assert_eq!(refused.unusable, [name]);
             assert_eq!(
-                Settings::from_lookup(&lookup(&[(name, &short)])).unusable,
-                [name]
+                refused.refuse_unusable(),
+                Err(format!("{name} must be at least 32 bytes"))
             );
             assert!(
                 Settings::from_lookup(&lookup(&[(name, "  ")]))
