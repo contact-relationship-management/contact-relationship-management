@@ -2,7 +2,7 @@
 // All strings come from repository metadata and Markdown documents, never from reader input.
 import { REPO_URL, SITE_URL, langTag } from "#lib/site.js";
 
-const SOFTWARE_VERSION = "0.7.0";
+const SOFTWARE_VERSION = "0.7.1";
 
 const LICENSES = [
   "https://spdx.org/licenses/MIT.html",

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-25
+
 ### Changed
 
 - How many records carry a tag, what a workflow's dry run would do, and the retention report leave out the records the caller may not read (CRM-T447). The actions themselves still reach every record.

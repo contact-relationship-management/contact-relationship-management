@@ -11,6 +11,8 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-25
+
 ### Added
 
 - The contact's page says when marketing to the contact is stopped, why and since when, and lets a user who may delete the contact lift the stop (CRM-T448).
