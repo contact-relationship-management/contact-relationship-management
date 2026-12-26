@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.5 — 2026-12-26
+
 ### Changed
 
 - `rust-version` is now `1.99` (up from `1.98`) to match the service workspace after upgrading to `axa` `0.31.0` (CRM-T451).

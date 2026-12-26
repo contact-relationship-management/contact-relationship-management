@@ -5097,3 +5097,7 @@ finding was checked again before it was changed.
       Podman VM clock had drifted 5m43s behind the host (`12:22:18Z` vs `12:28:01Z`). Hosted CI (`ci.yml`) runs
       the database and service on one clock. Mobile stages (`mobile-swift`, `mobile-kotlin`), `coverage`, `mutants`,
       and local container image builds were not run for this dependency round.
+- [x] CRM-T454 **Release 0.7.3 and contact-relationship-management-matcher 0.2.5.** Requested by the product owner on
+      2026-12-26. The service, the domain crate and the UI go from 0.7.2 to 0.7.3; the matcher goes from 0.2.4 to
+      0.2.5 for its `rust-version` 1.99 bump. (S)
+      - **Not done:** the mobile apps are not released.

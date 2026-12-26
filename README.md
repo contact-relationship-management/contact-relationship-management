@@ -10,6 +10,14 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.7.3
+
+Upgraded `axa` to `0.31.0` (`rust-version` is now `1.99`; timed-out write requests return `504`
+instead of `408`). `/metrics.prom` now exposes outbound TLS key-exchange group counts
+(`tls_key_exchanges_total`). Cleared Svelte 5 deprecation warnings in the web UI and documentation
+site, adapted deal-board undo to `@lilydesignsystem/svelte-kanban-board` `0.9.2`, and updated
+dependencies within the two-day cooldown (`CRM-T451`–`CRM-T454`).
+
 ## What changed in 0.7.2
 
 Tickets keep their original service targets when work resumes. Campaigns keep their first

@@ -11,6 +11,8 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.7.3] — 2026-12-26
+
 ### Added
 
 - Exposed outbound TLS key-exchange group counts (`tls_key_exchanges_total{group="…"}`) on `/metrics.prom` using `axa::tls::install_counting_provider()` so classical fallbacks are observable (`CRM-R112`, `CRM-T451`, `CRM-T452`).

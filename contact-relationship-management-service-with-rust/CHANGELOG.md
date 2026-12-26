@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] — 2026-12-26
+
 ### Added
 
 - `tls_key_exchanges_total{group="…"}` counter on `GET /metrics.prom`, populated from `axa::tls::install_counting_provider()` for outbound TLS connections using the process provider (`reqwest`, `lettre`, `redis`), plus the example alert rule `CrmTlsClassicalKeyExchange` (`CRM-R112`, `CRM-T451`, `CRM-T452`).

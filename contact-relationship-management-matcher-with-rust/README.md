@@ -78,7 +78,7 @@ with the printed report. The precision and recall floors run independently of th
 
 <!-- matcher-calibration:start -->
 
-Matcher 0.2.4 with default settings. The fixture contains 47 pairs labelled as the same person and 63 labelled as different people.
+Matcher 0.2.5 with default settings. The fixture contains 47 pairs labelled as the same person and 63 labelled as different people.
 
 ### Full records
 
