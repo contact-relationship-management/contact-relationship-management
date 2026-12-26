@@ -1247,10 +1247,15 @@ mod sent_tests {
         );
         let (outage, _) = one(Kind::Brevo, "/x", &brevo, 503, "{}").await;
         assert!(matches!(outage, Err(SendError::Transient(_))), "{outage:?}");
-        // Nothing listening: transient, and the address is not in the text.
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = closed.local_addr().unwrap();
-        drop(closed);
+        // Nothing listening (below the ephemeral port range so no concurrent `bind("127.0.0.1:0")`
+        // can take the port): transient, and the address is not in the text.
+        let address = (1..1024_u16)
+            .map(|port| std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+            .find(|addr| {
+                std::net::TcpStream::connect(addr)
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+            })
+            .expect("a closed privileged port on loopback");
         let gone = sender(Kind::Brevo, &format!("http://{address}/x"), &brevo)
             .send(&message())
             .await;

@@ -74,7 +74,7 @@
   </p>
   <ol class="results">
     {#each hits as hit (hit.entry.route)}
-      {@const hitLocale = hit.entry.locale}
+      {const hitLocale = $derived(hit.entry.locale)}
       <li lang={hitLocale ? langTag(hitLocale) : "en"} dir={hitLocale && isRtl(hitLocale) ? "rtl" : "ltr"}>
         <a href={href(hit.entry.route)}>{hit.entry.title}</a>
         {#if hitLocale}<span class="locale">{hitLocale}</span>{/if}

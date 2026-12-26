@@ -961,9 +961,12 @@ mod tests {
     /// the text was sent: it may have been, so the outcome is unknown (CRM-T426).
     #[tokio::test]
     async fn a_failure_to_connect_is_transient_and_a_lost_answer_unknown() {
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
+        let port = (1..1024_u16)
+            .find(|&port| {
+                std::net::TcpStream::connect(("127.0.0.1", port))
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+            })
+            .expect("a closed privileged port on loopback");
         let sender = plain_smtp(port);
         let refused = sender.send(&a_message(&sender)).await;
         assert!(

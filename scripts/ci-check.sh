@@ -30,6 +30,14 @@ need_nextest() {
     echo "ci-check: cargo-nextest is not installed: cargo install --locked cargo-nextest" >&2
     exit 2
   }
+  # kache's target runner spawns its daemon inside the first test's process group, which
+  # cargo-nextest flags as a leaky test; clear it while leaving compiler wrappers alone.
+  local var
+  while IFS='=' read -r var _; do
+    if [[ "${var}" == CARGO_TARGET_*_RUNNER && "${!var:-}" == *kache* ]]; then
+      unset "${var}"
+    fi
+  done < <(env)
 }
 
 # Strip kache shims and wrapper variables unless CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE=1 (CRM-T418).

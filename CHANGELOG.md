@@ -11,6 +11,15 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Added
+
+- Exposed outbound TLS key-exchange group counts (`tls_key_exchanges_total{group="…"}`) on `/metrics.prom` using `axa::tls::install_counting_provider()` so classical fallbacks are observable (`CRM-R112`, `CRM-T451`, `CRM-T452`).
+
+### Changed
+
+- Upgraded `axa` to `0.31.0` and `axa-test` to `0.22.0` (skipping the two-day publish-age cooldown on the owner's instruction) and raised the minimum supported Rust version (`rust-version`) from `1.98` to `1.99` across all three Rust crates (CRM-T451). Timed-out write requests now return `504` instead of `408` (`code` remains `request_timeout`).
+- Migrated deprecated Svelte `{@const}`, `class:`, and `use:enhance` usages in the web UI and documentation site to Svelte 5 `{const ... = $derived(...)}`, `class` arrays/objects, and `{@attach fromAction(enhance)}` (`CRM-T452`).
+
 ## [0.7.2] — 2026-12-25
 
 ### Fixed

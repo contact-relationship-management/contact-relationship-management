@@ -8,6 +8,7 @@
 <script lang="ts">
   import type { ActionData, PageData } from "./$types";
   import { enhance } from "$app/forms";
+  import { fromAction } from "svelte/attachments";
   import { t } from "#lib/i18n.svelte.js";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -30,7 +31,7 @@
     <p class="error" role="alert">{message}</p>
   {/if}
   {#if data.token && (!error || error === "serviceUnavailable")}
-    <form method="POST" action="/verify" use:enhance data-testid="verify-form">
+    <form method="POST" action="/verify" {@attach fromAction(enhance)} data-testid="verify-form">
       <input type="hidden" name="token" value={data.token} />
       <button class="primary" type="submit">{t("auth.signin")}</button>
     </form>

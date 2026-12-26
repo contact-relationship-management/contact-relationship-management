@@ -611,7 +611,7 @@ the way the Keycloak path already accepts one. They have no server of their own.
 
 ## CRM-D29 — The process installs `aws-lc-rs`
 
-*Decided 2026-12-04, for CRM-R112; revised 2026-12-06 for `axa` 0.25.*
+*Decided 2026-12-04, for CRM-R112; revised 2026-12-06 for `axa` 0.25 and 2026-12-26 for `axa` 0.31.*
 
 `ring` has no post-quantum key exchange, and it was the provider of every connection the service made. The binary
 installs `aws-lc-rs` as the process default first in `main`.
@@ -623,6 +623,9 @@ installs `aws-lc-rs` as the process default first in `main`.
 - **Why `ring` stays in the tree.** `authentication-verifier` and `axum-keycloak-auth` select it, and `rusty_paseto`
   and `jsonwebtoken` 9 require it. Banning it would fail the build for a thing this repository cannot remove.
 - **The guard.** The `clippy` stage fails if any dependency puts `sqlx` back on `ring`.
+- **Counting what was agreed.** `axa::tls::install_counting_provider` wraps `aws-lc-rs`'s groups and counts each
+  completed handshake by group, exposed as `tls_key_exchanges_total{group="…"}` on `/metrics.prom` so a fallback to a
+  classical group shows. `sqlx` names `aws-lc-rs` itself and is not counted.
 - **What would change it.** Those four dropping `ring`: then it can be banned in `deny.toml`.
 
 ## CRM-D30 — The Lily Design System is exempt from the npm release cooldown

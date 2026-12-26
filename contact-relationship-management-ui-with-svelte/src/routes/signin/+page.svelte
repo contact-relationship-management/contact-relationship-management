@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ActionData, PageData } from "./$types";
   import { enhance } from "$app/forms";
+  import { fromAction } from "svelte/attachments";
   import { PUBLIC_OIDC_SIGNIN_ENABLED } from '$app/env/public';
   import { t } from "#lib/i18n.svelte.js";
 
@@ -25,7 +26,7 @@
   </div>
 {:else}
   <div class="panel">
-    <form class="row" method="POST" use:enhance>
+    <form class="row" method="POST" {@attach fromAction(enhance)}>
       <label>
         Email
         <input type="email" name="email" required autocomplete="email" />

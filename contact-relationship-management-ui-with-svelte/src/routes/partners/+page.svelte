@@ -117,7 +117,7 @@
         <tr>
           <th>{influence}</th>
           {#each SCALE as interest (interest)}
-            <td class:hot={influence >= 4 && interest >= 4}>{cell(influence, interest) || ""}</td>
+            <td class={{ hot: influence >= 4 && interest >= 4 }}>{cell(influence, interest) || ""}</td>
           {/each}
         </tr>
       {/each}

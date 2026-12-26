@@ -18,7 +18,7 @@ repository, or the **deployer**.
 | iOS and Android apps to the service | `URLSession`, `HttpURLConnection`; nothing is pinned | whatever the operating system does; not established | depends on the device | platform, deployer |
 | Administration: SSH, VPN, backups in transit | the deployer's | not set by this repository | possibly | deployer |
 
-**The database hop.** Since `axa` 0.25 (2026-12-06; now `axa` 0.27.0) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
+**The database hop.** Since `axa` 0.25 (2026-12-06; now `axa` 0.31.0) `sqlx` uses `aws-lc-rs`. The deployer still has to turn TLS on in
 `DB_URL`, and the server needs `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on PostgreSQL 18 or later (19 here) with OpenSSL 3.5
 or later; its default does not offer the hybrid. The compose files here run the database without TLS and are for
 synthetic data.
@@ -70,6 +70,11 @@ An ML-DSA-65 signature is 3,309 bytes, 4,412 characters in base64url, so a token
   proxy, mail server and identity provider; it shows what the peer offers, not what this service negotiated.
 - `client <command>`: which group a client of ours agrees with a local server.
 
+Inside the service, `GET /metrics.prom` publishes `tls_key_exchanges_total{group="…"}` from
+`axa::tls::key_exchanges()` for connections that use the process provider (`reqwest`, `lettre`, `redis`), with example
+alert `CrmTlsClassicalKeyExchange` in `config/prometheus-alerts.example.yml`. `sqlx` names `aws-lc-rs` directly and
+is not counted there.
+
 Seen on 2026-12-05 from images built that day from the working tree, both `X25519MLKEM768`: the service image
 fetching its token key set, and Node 24.14.0 (OpenSSL 3.5.5) in the UI image fetching a URL. The peer was a local
 `openssl s_server` (4.1.0) with a self-signed certificate: the group is agreed before the certificate is judged. No
@@ -88,7 +93,7 @@ manifests, development dependencies or transitive dependencies.
 | `lettre` | SMTP over TLS |
 | `redis` | Redis over TLS |
 | `sqlx` | PostgreSQL over TLS (`aws-lc-rs`) |
-| `axa` | turns on `aws-lc-rs` for `rustls` and `sqlx`; installs a provider if none is |
+| `axa` | installs the counting `aws-lc-rs` provider and turns on `aws-lc-rs` for `rustls` and `sqlx` |
 | `authentication-verifier` | verifies sign-in tokens |
 | `aes-gcm` | field encryption |
 | `hmac` | signed links and webhooks |
@@ -105,7 +110,7 @@ manifests, development dependencies or transitive dependencies.
 | 6 Values name their algorithm and key | sealed fields do, and an unknown format is refused (CRM-R113); PASETO and webhook signatures do; unsubscribe tokens name their format and key, and audit hashes their algorithm (CRM-R116); link-token, fingerprint and attachment hashes name neither |
 | 7 One small interface | HMAC and SHA-256 in one module (CRM-R115); changing the algorithm is a code change, not configuration; AES-GCM is in `src/crypto.rs` |
 | 8 Sizes not assumed | checked for sign-in tokens, as below; the deployer's proxy and the identity provider were not (CRM-T359) |
-| 9 A fallback is seen | **partly**: no metric, as the client libraries do not report the group; `scripts/check-tls-group.sh` asks from outside, and is run by hand (CRM-T360) |
+| 9 A fallback is seen | **partly**: `tls_key_exchanges_total{group="…"}` on `/metrics.prom` counts completed handshakes by group on the process provider (`reqwest`, `lettre`, `redis`); `sqlx` names `aws-lc-rs` itself and is not counted, and `scripts/check-tls-group.sh` asks a peer from outside by hand (CRM-T360, CRM-T451) |
 | 10 Availability | classical groups are kept; nothing is refused |
 | 11 Inventory cannot go stale | CRM-R114, within the limits above |
 | 12 No claim | none made |

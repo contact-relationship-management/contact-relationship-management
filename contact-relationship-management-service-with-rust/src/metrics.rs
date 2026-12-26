@@ -4,9 +4,9 @@
 //! counters plus live gauges (open deals, open tickets, active
 //! nurture enrolments), rendered at `GET /metrics.prom`.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-use prometheus::{Counter, Encoder, Gauge, IntGauge, Opts, Registry, TextEncoder};
+use prometheus::{Counter, Encoder, Gauge, IntCounterVec, IntGauge, Opts, Registry, TextEncoder};
 
 /// Content type for the Prometheus text-exposition format.
 pub const CONTENT_TYPE: &str = "text/plain; version=0.0.4";
@@ -45,6 +45,9 @@ pub struct Metrics {
     pub jobs_ready: IntGauge,
     /// Seconds the oldest ready job has waited; rising means jobs are not being run.
     pub jobs_oldest_ready_seconds: Gauge,
+    /// Outbound TLS key exchanges completed on the process provider, by group (CRM-R112).
+    pub tls_key_exchanges_total: IntCounterVec,
+    tls_sync: Mutex<()>,
 }
 
 /// The job counts a scrape shows.
@@ -108,7 +111,18 @@ impl Metrics {
             "Seconds the oldest ready job has waited.",
         ))
         .expect("static gauge opts are always valid");
-        let collectors: [Box<dyn prometheus::core::Collector>; 14] = [
+        let tls_key_exchanges_total = IntCounterVec::new(
+            Opts::new(
+                "tls_key_exchanges_total",
+                "Outbound TLS key exchanges completed on the process provider, by group.",
+            ),
+            &["group"],
+        )
+        .expect("static counter vec opts are always valid");
+        // Touch the preferred hybrid group so `# TYPE tls_key_exchanges_total counter` is always
+        // emitted even before the first outbound TLS connection.
+        let _ = tls_key_exchanges_total.with_label_values(&["X25519MLKEM768"]);
+        let collectors: [Box<dyn prometheus::core::Collector>; 15] = [
             Box::new(lead_captured_total.clone()),
             Box::new(lead_converted_total.clone()),
             Box::new(deal_won_total.clone()),
@@ -123,6 +137,7 @@ impl Metrics {
             Box::new(jobs_failed.clone()),
             Box::new(jobs_ready.clone()),
             Box::new(jobs_oldest_ready_seconds.clone()),
+            Box::new(tls_key_exchanges_total.clone()),
         ];
         for collector in collectors {
             registry
@@ -145,6 +160,24 @@ impl Metrics {
             jobs_failed,
             jobs_ready,
             jobs_oldest_ready_seconds,
+            tls_key_exchanges_total,
+            tls_sync: Mutex::new(()),
+        }
+    }
+
+    /// Copy the cumulative TLS key-exchange counts from [`crate::tls::key_exchanges`] into
+    /// [`Self::tls_key_exchanges_total`].
+    pub fn sync_tls_key_exchanges(&self) {
+        let _guard = self.tls_sync.lock().unwrap_or_else(PoisonError::into_inner);
+        for (group, total) in crate::tls::key_exchanges() {
+            let counter = self
+                .tls_key_exchanges_total
+                .with_label_values(&[group.as_str()]);
+            if let Some(delta) = total.checked_sub(counter.get())
+                && delta > 0
+            {
+                counter.inc_by(delta);
+            }
         }
     }
 
@@ -184,6 +217,7 @@ impl Metrics {
         reason = "the text encoder writes UTF-8 to a Vec, which cannot fail"
     )]
     pub fn render(&self) -> String {
+        self.sync_tls_key_exchanges();
         let encoder = TextEncoder::new();
         let mut buf = Vec::new();
         encoder

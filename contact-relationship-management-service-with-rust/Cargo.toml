@@ -6,7 +6,7 @@ members = [".", "contact-relationship-management-domain"]
 name = "contact-relationship-management"
 version = "0.7.2"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.99"
 publish = true
 default-run = "contact-relationship-management"
 # The integration tests are one binary, tests/main.rs (CRM-T263): each file in tests/ was its own,
@@ -24,14 +24,14 @@ include = ["src/**/*", "migrations/**/*", ".sqlx/**/*", ".cargo/config.toml", "s
 
 [workspace.dependencies]
 # The shared plumbing. `sqlx`: `AppContext::db` is the `PgPool` (CRM-D24); `queue` is the Postgres job queue.
-axa = { version = "0.27.0", features = ["postgres-sqlx", "queue", "redis", "problem", "ratelimit", "cursor-pagination"] }
+axa = { version = "0.31.0", features = ["postgres-sqlx", "queue", "redis", "problem", "ratelimit", "cursor-pagination"] }
 
 [dependencies]
 axa = { workspace = true }
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip", "arbitrary_precision"] }
-tokio = { version = "1.54", default-features = false, features = [
+tokio = { version = "1.55", default-features = false, features = [
   "rt-multi-thread",
   "net",
   "fs",
@@ -67,7 +67,7 @@ thiserror = "2.0"
 csv = "1.4"
 # A combining mark stays in a search word (CRM-T170); already in the tree through the matcher.
 unicode-normalization = "0.1.26"
-uuid = { version = "1.29", features = ["v4", "serde"] }
+uuid = { version = "1.30", features = ["v4", "serde"] }
 # Request schemas for the OpenAPI document come from the payload structs themselves (CRM-T83).
 schemars = { version = "1.2", features = ["uuid1"] }
 
@@ -140,11 +140,11 @@ contact-relationship-management-domain = { path = "contact-relationship-manageme
 # A local OIDC provider so tests/keycloak_guard.rs can push a Keycloak access
 # token through the real guard without a Keycloak container. Tests only.
 authentication-verifier = { version = "0.10.0", default-features = false, features = ["test-idp"] }
-axa-test = { version = "0.18.0" }
+axa-test = { version = "0.22.0" }
 # `TestServer` for the unit tests that serve a bare router (src/controllers).
 axum-test = { version = "21.1.0" }
 # Drive a single middleware with `oneshot` in its unit tests.
-tokio = { version = "1.54", default-features = false, features = [
+tokio = { version = "1.55", default-features = false, features = [
   "rt-multi-thread",
   "macros",
   "net",

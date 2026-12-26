@@ -2,7 +2,7 @@
 name = "contact-relationship-management-domain"
 version = "0.7.2"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.99"
 publish = true
 authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
 description = "Contact Relationship Management (CRM): the domain rules, with no web routes or database storage"
@@ -40,7 +40,7 @@ sqlx = { version = "0.9", default-features = false, features = ["postgres"], opt
 thiserror = "2.0"
 unicode-normalization = "0.1.26"
 url = "2.5"
-uuid = { version = "1.29", features = ["v4", "serde"] }
+uuid = { version = "1.30", features = ["v4", "serde"] }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }

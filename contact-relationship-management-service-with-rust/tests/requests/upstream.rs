@@ -52,12 +52,16 @@ async fn answering(status: u16, body: &'static str) -> (String, Arc<AtomicUsize>
     (url, calls)
 }
 
-/// An address with nothing listening on it.
-async fn nobody() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    url
+/// An address with nothing listening on it, below the ephemeral port range so no concurrent
+/// `bind("127.0.0.1:0")` can take it before the client connects.
+fn nobody() -> String {
+    let port = (1..1024_u16)
+        .find(|&port| {
+            std::net::TcpStream::connect(("127.0.0.1", port))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+        })
+        .expect("a closed privileged port on loopback");
+    format!("http://127.0.0.1:{port}")
 }
 
 const PERSON: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL";
@@ -111,7 +115,7 @@ async fn a_person_and_an_organization_are_found_or_made_over_http_and_each_failu
             env.set(var, &url);
             assert_eq!(ask(var).await, expected, "{kind} {status} {body}");
         }
-        env.set(var, &nobody().await);
+        env.set(var, &nobody());
         assert_eq!(
             ask(var).await,
             Err(format!("the {kind} service could not be reached"))
@@ -152,7 +156,7 @@ async fn a_display_name_is_looked_up_once_and_kept_and_a_failed_lookup_is_none()
         "a title serves as a name"
     );
 
-    env.set(PERSON, &nobody().await);
+    env.set(PERSON, &nobody());
     let grace: EntityRef = format!("person:{}", uuid::Uuid::new_v4()).parse().unwrap();
     assert_eq!(display_name(&grace).await, None);
     let (url, _) = answering(200, r#"{"other":"x"}"#).await;
@@ -182,7 +186,7 @@ async fn a_mailbox_is_read_from_the_person_service_at_send_time() {
         email_address(&person).await.as_deref(),
         Some("home@example.test")
     );
-    env.set(PERSON, &nobody().await);
+    env.set(PERSON, &nobody());
     assert_eq!(email_address(&person).await, None);
     assert_eq!(email_address("not a reference").await, None);
     // A primed address wins over the service.

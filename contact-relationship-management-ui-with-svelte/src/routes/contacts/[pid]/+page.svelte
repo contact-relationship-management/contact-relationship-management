@@ -443,7 +443,7 @@
             · <span data-testid="duplicate-probability">{percent(d)}</span>
             {#if !d.deterministic}
               {#each OUTCOME_LABELS as [outcome, label] (outcome)}
-                {@const names = fieldNames(d, outcome)}
+                {const names = $derived(fieldNames(d, outcome))}
                 {#if names}
                   <div class="muted small">{t(label)}: {names}.</div>
                 {/if}

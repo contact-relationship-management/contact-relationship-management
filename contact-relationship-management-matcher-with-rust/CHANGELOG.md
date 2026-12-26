@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `rust-version` is now `1.99` (up from `1.98`) to match the service workspace after upgrading to `axa` `0.31.0` (CRM-T451).
+
 ## 0.2.4 — 2026-12-23
 
 - Vowel signs, tone marks and voicing marks in Indic, Thai, Japanese and other scripts are part of a name and are compared; accents in Latin, Greek and Cyrillic, Hebrew points and Arabic vowel signs are still ignored. Scores for names in those scripts change (CRM-T425).

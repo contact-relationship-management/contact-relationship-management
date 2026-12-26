@@ -2181,6 +2181,9 @@ From the [post-quantum guidance](post-quantum-cryptography/index.md); the uses, 
 - The `clippy` stage fails if any dependency puts `sqlx` back on `ring`.
 - Tested in `src/tls.rs`: the hybrid is agreed between two ends that have it, `X25519` with one that does not, and
   `main` installs the provider before the application runs.
+- The process installs `axa::tls::install_counting_provider()` before anything connects and publishes completed
+  handshakes on that provider as `tls_key_exchanges_total{group="…"}` at `GET /metrics.prom` (`sqlx` names
+  `aws-lc-rs` directly and is not counted there).
 
 ## CRM-R113 — A sealed value in an unknown format is refused
 

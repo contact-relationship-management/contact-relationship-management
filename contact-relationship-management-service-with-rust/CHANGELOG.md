@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tls_key_exchanges_total{group="…"}` counter on `GET /metrics.prom`, populated from `axa::tls::install_counting_provider()` for outbound TLS connections using the process provider (`reqwest`, `lettre`, `redis`), plus the example alert rule `CrmTlsClassicalKeyExchange` (`CRM-R112`, `CRM-T451`, `CRM-T452`).
+
+### Changed
+
+- `axa` `0.27.1` → `0.31.0` and `axa-test` `0.18.1` → `0.22.0` (with `axa-cursor-pagination` `0.1.7`, `axa-environment` `0.2.2`, `axa-postgres-job-queue` `0.8.1`, `axa-postgres-sqlx` `0.2.5`, `axa-redis-cache` `0.3.6` and `axa-request-rate-limit` `0.3.9`), taken inside the two-day publish-age cooldown on the owner's instruction without changing the cooldown setting (CRM-T451).
+- `rust-version` is now `1.99` (up from `1.98`), as required by `axa` `0.30+`.
+- Inherited from `axa` `0.28`–`0.31`: timed-out write requests (`POST`, `PUT`, `PATCH`, `DELETE`) return `504` instead of `408` (`code` stays `request_timeout`), `--environment development` or `test` is refused when `APP_ENV` names a deployment, and `Queue::connect` creates the `axa_queue_running` partial index and refuses a broader unique index beside `axa_queue_unique`.
+
 ## [0.7.2] — 2026-12-25
 
 ### Fixed

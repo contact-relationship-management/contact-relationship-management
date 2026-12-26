@@ -230,7 +230,7 @@
       <span class="muted small tagline">{t("brand.tagline")}</span></a
     >
     {#if signedIn}
-      <nav id="primary-nav" class="primary-nav" class:open={menuOpen}>
+      <nav id="primary-nav" class={["primary-nav", { open: menuOpen }]}>
         <ul>
           {#each navLinks as item (item.href)}
             <li>

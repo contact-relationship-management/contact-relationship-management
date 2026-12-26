@@ -19,6 +19,10 @@ tests:
         values: "700x30"
       - series: job_queue_counts_read
         values: "1x30"
+      - series: tls_key_exchanges_total{group="X25519MLKEM768"}
+        values: "0 1 2 3"
+      - series: tls_key_exchanges_total{group="X25519"}
+        values: "0 0 1 1"
     alert_rule_test:
       - eval_time: 3m
         alertname: CrmWriteWithoutAudit
@@ -55,9 +59,24 @@ tests:
       - eval_time: 10m
         alertname: CrmJobsFailed
         exp_alerts: []
+      - eval_time: 10m
+        alertname: CrmTlsClassicalKeyExchange
+        exp_alerts: []
       - eval_time: 20m
         alertname: CrmJobCountsNotRead
         exp_alerts: []
+      - eval_time: 3m
+        alertname: CrmTlsClassicalKeyExchange
+        exp_alerts:
+          - exp_labels:
+              group: X25519
+              severity: ticket
+            exp_annotations:
+              summary: An outbound TLS connection agreed a classical key-exchange group.
+              description: >-
+                A connection using the process TLS provider completed without the post-quantum hybrid
+                X25519MLKEM768 (CRM-R112). Drop or narrow this rule while a configured peer does not yet
+                offer the hybrid.
 
   # A process that has not read the queue: its zeros and stale gauges fire nothing but the
   # rule that says so.
@@ -70,6 +89,8 @@ tests:
       - series: jobs_oldest_ready_seconds
         values: "900x20"
       - series: job_queue_counts_read
+        values: "0x20"
+      - series: tls_key_exchanges_total{group="X25519MLKEM768"}
         values: "0x20"
     alert_rule_test:
       - eval_time: 16m
@@ -92,4 +113,7 @@ tests:
                 that should have one, the read is failing and the other job rules cannot fire.
       - eval_time: 10m
         alertname: CrmJobsFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CrmTlsClassicalKeyExchange
         exp_alerts: []

@@ -6,9 +6,9 @@
 //! middleware around all of them turns every `4xx`/`5xx` into
 //! `application/problem+json` so a client parses one shape. It sits inside
 //! `axa`'s stack, so it reads a body before compression, and what that stack
-//! answers itself (a `408`, the `500` for a panic) does not pass through it.
+//! answers itself (a `408` or `504`, the `500` for a panic) does not pass through it.
 //!
-//! The machine code is sent as `code`, the member axa itself uses from 0.6 (and so on a `408`
+//! The machine code is sent as `code`, the member axa itself uses from 0.6 (and so on a `408`, `504`
 //! or a panic's `500`, which do not pass through here), and again as `error`. The human
 //! message is `detail` and again `description`. The two earlier members are kept next to the
 //! standard `type`, `title`, `status`, `detail` and `instance`, so a client written against the

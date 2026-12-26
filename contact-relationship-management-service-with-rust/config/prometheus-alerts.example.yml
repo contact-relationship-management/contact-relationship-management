@@ -68,3 +68,14 @@ groups:
           description: >-
             Expected for a process with no queue; drop this rule for those targets. On a process
             that should have one, the read is failing and the other job rules cannot fire.
+
+      - alert: CrmTlsClassicalKeyExchange
+        expr: increase(tls_key_exchanges_total{group!="X25519MLKEM768"}[1h]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: An outbound TLS connection agreed a classical key-exchange group.
+          description: >-
+            A connection using the process TLS provider completed without the post-quantum hybrid
+            X25519MLKEM768 (CRM-R112). Drop or narrow this rule while a configured peer does not yet
+            offer the hybrid.

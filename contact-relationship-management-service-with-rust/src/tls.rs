@@ -17,13 +17,23 @@ pub fn provider() -> CryptoProvider {
     rustls::crypto::aws_lc_rs::default_provider()
 }
 
-/// Make [`provider`] the process default.
+/// Make `aws-lc-rs` the process default, counting completed TLS handshakes by key-exchange
+/// group ([`axa::tls::install_counting_provider`], CRM-R112).
 ///
 /// Call it first in `main`: some libraries can install `ring`, which has no post-quantum group,
 /// if nothing is installed yet, and the first installation is the one that stays. Calling it again is harmless.
 pub fn install_provider() {
-    // An error means a default is installed already.
-    let _ = provider().install_default();
+    let _ = axa::tls::install_counting_provider();
+}
+
+/// Outbound TLS key exchanges completed on the process provider since [`install_provider`],
+/// by group name (such as `"X25519MLKEM768"` or `"X25519"`).
+///
+/// Covers connections that use the process default (`reqwest`, `lettre`, `redis`). `sqlx` names
+/// `aws-lc-rs` directly and is not counted here.
+#[must_use]
+pub fn key_exchanges() -> Vec<(String, u64)> {
+    axa::tls::key_exchanges()
 }
 
 #[cfg(test)]
@@ -45,14 +55,14 @@ mod tests {
         }
     }
 
-    /// The group a client with this service's provider agrees with a server that has `server`'s.
-    fn negotiated(server: CryptoProvider) -> NamedGroup {
+    /// The group a client with `client_provider` agrees with a server that has `server`'s.
+    fn negotiated_with(client_provider: Arc<CryptoProvider>, server: CryptoProvider) -> NamedGroup {
         let signed = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
         let cert = signed.cert.der().clone();
         let key = PrivatePkcs8KeyDer::from(signed.signing_key.serialize_der());
         let mut roots = RootCertStore::empty();
         roots.add(cert.clone()).unwrap();
-        let client_config = ClientConfig::builder_with_provider(Arc::new(provider()))
+        let client_config = ClientConfig::builder_with_provider(client_provider)
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_root_certificates(roots)
@@ -93,9 +103,70 @@ mod tests {
         client.negotiated_key_exchange_group().unwrap().name()
     }
 
+    /// The group a client with this service's provider agrees with a server that has `server`'s.
+    fn negotiated(server: CryptoProvider) -> NamedGroup {
+        negotiated_with(Arc::new(provider()), server)
+    }
+
     #[test]
     fn the_hybrid_group_is_negotiated() {
         assert_eq!(negotiated(provider()), NamedGroup::X25519MLKEM768);
+    }
+
+    #[test]
+    fn the_installed_provider_counts_negotiated_groups_and_renders_the_metric() {
+        let installed_here = axa::tls::install_counting_provider();
+        if !installed_here && super::key_exchanges().is_empty() {
+            assert!(
+                std::env::var_os("CRM_TLS_COUNTING_SUBPROCESS").is_none(),
+                "counting provider could not be installed even in a fresh process"
+            );
+            let output = std::process::Command::new(
+                std::env::current_exe().expect("test binary path"),
+            )
+            .args([
+                "--exact",
+                "tls::tests::the_installed_provider_counts_negotiated_groups_and_renders_the_metric",
+                "--nocapture",
+            ])
+            .env("CRM_TLS_COUNTING_SUBPROCESS", "1")
+            .output()
+            .expect("isolated test subprocess runs");
+            assert!(
+                output.status.success(),
+                "isolated test failed:\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            );
+            return;
+        }
+        super::install_provider();
+        let installed = CryptoProvider::get_default().expect("installed").clone();
+        let count_of = |name: &str| {
+            super::key_exchanges()
+                .into_iter()
+                .find(|(group, _)| group == name)
+                .map_or(0, |(_, count)| count)
+        };
+        let hybrid_before = count_of("X25519MLKEM768");
+        let classical_before = count_of("X25519");
+        assert_eq!(
+            negotiated_with(installed.clone(), provider()),
+            NamedGroup::X25519MLKEM768
+        );
+        assert_eq!(negotiated_with(installed, classical()), NamedGroup::X25519);
+        assert!(
+            count_of("X25519MLKEM768") > hybrid_before,
+            "hybrid group count did not increase"
+        );
+        assert!(
+            count_of("X25519") > classical_before,
+            "classical group count did not increase"
+        );
+        let rendered = crate::metrics::Metrics::global().render();
+        assert!(rendered.contains("# TYPE tls_key_exchanges_total counter"));
+        assert!(rendered.contains("tls_key_exchanges_total{group=\"X25519MLKEM768\"} "));
+        assert!(rendered.contains("tls_key_exchanges_total{group=\"X25519\"} "));
     }
 
     /// An older peer is not refused.

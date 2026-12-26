@@ -4986,3 +4986,70 @@ finding was checked again before it was changed.
       Lists remain unpaged. No production load test, live mail, mobile or site build, or new Rust coverage census.
       (CRM-R8, CRM-R11, CRM-R36, CRM-R45, CRM-R47–CRM-R51, CRM-R55, CRM-R59, CRM-R64, CRM-R67,
       CRM-R69, CRM-R78, CRM-R82, CRM-D24)
+- [x] CRM-T451 **Move to axa 0.31.0 and axa-test 0.22.0 (CRM-D23, CRM-R112).** Asked for by the product owner on
+      2026-12-25 ("upgrade axa. skip cooldown."). Taken inside the two-day publish-age cooldown with a one-off
+      `--config 'registry.global-min-publish-age="0 seconds"'` override on `cargo update -p axa -p axa-test`;
+      neither `~/.cargo/config.toml` nor `.github/dependabot.yml` was changed. (S)
+      - **Done 2026-12-25:** `axa` 0.27.1 → 0.31.0 and `axa-test` 0.18.1 → 0.22.0 (manifest requirements
+      0.27.0 → 0.31.0 and 0.18.0 → 0.22.0), with `axa-cursor-pagination` 0.1.7, `axa-environment` 0.2.2,
+      `axa-postgres-job-queue` 0.8.1, `axa-postgres-sqlx` 0.2.5, `axa-redis-cache` 0.3.6 and
+      `axa-request-rate-limit` 0.3.9. `axa-problem` stays at 0.2.2. Three `windows-sys` entries in the lockfile
+      unified from 0.52.0 onto the already-locked 0.61.2.
+      - **Minimum Rust:** `axa` 0.30+ requires Rust 1.99, so `rust-version` moves from 1.98 to 1.99 in the service,
+      domain and matcher `Cargo.toml` manifests (with `AGENTS.md`, `INSTALL.md` and the site's synced `docs.json`
+      updated; `rust-toolchain.toml` stays pinned at 1.100.1).
+      - **Runtime changes inherited from `axa` 0.28–0.31:** a write request that times out (`POST`, `PUT`, `PATCH`,
+      `DELETE`) now answers `504` instead of `408` (`code` stays `request_timeout`; `src/app.rs` and
+      `src/problem.rs` comments updated); `--environment development` or `test` is refused when `APP_ENV` names a
+      deployment; `Queue::connect` creates the `axa_queue_running` partial index and refuses a broader unique index
+      beside `axa_queue_unique`; plus session, job-queue, rate-limit, non-UTF-8 config and `DB_URL` hardening.
+      No SeaORM schema helpers, `maud`, or `axa::outbox` are used here.
+      - **Ran:** `scripts/ci-check.sh pins`, `lint`, `fmt`, `clippy` (all four builds, checked arithmetic, and
+      `sqlx-core` still on `_tls-rustls-aws-lc-rs` with no `_tls-rustls-ring`), `test` (service workspace nextest:
+      734 passed, 1 leaky, 454 skipped; local matcher patch: 348 passed, 3 ignored; matcher: 58 passed, 1 skipped,
+      1 doctest), `api-types` (OpenAPI `schema.d.ts` unchanged; `svelte-check`: 0 errors, 8 pre-existing warnings),
+      `cargo audit` and `cargo deny check advisories bans licenses sources` (`advisories ok, bans ok, licenses ok,
+      sources ok`; only the pre-existing allowed `RUSTSEC-2026-0543` warning on `chrono`),
+      `scripts/ci-services.sh run test-db` on PostgreSQL 19 and Redis 8 (`db migrate` created `axa_queue_running`
+      and `axa_queue_unique`, `cargo sqlx prepare --check` passed, 451 passed in the DB suite with strict write
+      audit, 3 ignored lib tests, 3 Redis store tests), and `bin/make-ci-minimum-supported-rust-version` on Rust
+      1.99 and 1.100 (matcher: 31 lib + 27 integration + 1 doctest; service: 348 lib + 27 integration, each).
+      An earlier MSRV run hit one transient loopback ephemeral-port error in
+      `provider::sent_tests::a_refusal_is_permanent_an_outage_transient_and_a_lost_answer_unknown` and passed on
+      rerun.
+      - **Not done / not verified:** `e2e`, `front-end` tests, `site` build/tests, `coverage`, `mutants`,
+      `mobile-swift`, `mobile-kotlin`, `secrets`, `scripts`, and container image builds were not run.
+- [x] CRM-T452 **Wire TLS key-exchange metrics and clear test/UI warnings (CRM-R112, CRM-D29, CRM-T451).** Follow-up
+      requested by the owner on 2026-12-26 for the four items flagged after `CRM-T451`. (S)
+      - **TLS key-exchange counting:** `src/tls.rs` now calls `axa::tls::install_counting_provider()` and re-exports
+      `key_exchanges()`; `src/metrics.rs` registers `tls_key_exchanges_total{group="…"}` (always pre-initialising
+      `X25519MLKEM768` so `# TYPE` is emitted before the first handshake) and syncs counts with `checked_sub` on
+      each `render()`. Added `CrmTlsClassicalKeyExchange` to `config/prometheus-alerts.example.yml` and
+      `config/prometheus-alerts.test.yml`, plus unit test
+      `the_installed_provider_counts_negotiated_groups_and_renders_the_metric` (which re-runs itself in a fresh
+      subprocess when an earlier test in single-process `cargo test --lib` installed a non-counting provider via
+      `AppContext::new`). Updated `spec/requirements.md`,
+      `spec/design.md` and `spec/post-quantum-cryptography/inventory.md`.
+      - **Flaky closed-port helpers:** replaced `TcpListener::bind("127.0.0.1:0")` + `drop` in `src/provider.rs`,
+      `src/mail.rs` and `tests/requests/upstream.rs` (`nobody()` is now synchronous) with probing privileged loopback
+      ports `1..1024` for `ConnectionRefused`, so concurrent tests cannot claim the port between `drop` and
+      `connect`.
+      - **Nextest leaky-process report:** `need_nextest()` in `scripts/ci-check.sh` clears any
+      `CARGO_TARGET_*_RUNNER` variable naming `kache` (leaving compiler wrappers intact), preventing `kache
+      test-runner` from spawning its daemon inside the first test's process group. Added regression checks in
+      `scripts/test-ci-check-smoke.sh` and updated `spec/tests/optimizations/index.md` (`TO-RUST-3`).
+      - **Svelte 5 deprecation warnings:** migrated `{@const ...}` → `{const ... = $derived(...)}` in
+      `DataTable.svelte`, `LinksPanel.svelte`, `contacts/[pid]/+page.svelte` and site `SearchView.svelte`;
+      `class:open` / `class:hot` → `class={[...]}` / `class={{ ... }}` in `+layout.svelte` and
+      `partners/+page.svelte`; and `use:enhance` → `{@attach fromAction(enhance)}` in `signin/+page.svelte` and
+      `verify/+page.svelte`.
+      - **Ran:** `scripts/ci-check.sh pins`, `lint`, `shellcheck -S warning scripts/*.sh bin/*`,
+      `scripts/test-ci-check-smoke.sh` (all 22 checks, including both `need_nextest` runner checks), `fmt`,
+      `clippy` (all four builds, checked arithmetic, and `sqlx-core` on `_tls-rustls-aws-lc-rs`), `test` (service
+      workspace nextest: 735 passed, 0 leaky, 454 skipped; local matcher patch: 349 passed, 3 ignored; matcher:
+      58 passed, 1 skipped, 1 doctest), `front-end` (`syncpack lint`, `svelte-check`: 0 errors and 0 warnings,
+      43/43 files, 497/497 tests, 64.34% lines, build, Prettier, ESLint), and site (`sync-content.mjs --check`,
+      `svelte-check`: 0 errors and 0 warnings, static build).
+      - **Not done / not verified:** `promtool` was not run against `config/prometheus-alerts.test.yml`; `e2e`,
+      `site` Playwright tests, `coverage`, `mutants`, `test-db`, `mobile-swift`, `mobile-kotlin`, and container
+      image builds were not re-run for this follow-up.

@@ -95,7 +95,7 @@
   {:else}
     <ul data-testid="links">
       {#each links as link (link.pid)}
-        {@const parsed = safeHttpUrl(link.url)}
+        {const parsed = $derived(safeHttpUrl(link.url))}
         <li data-testid="link">
           <span class="chip">{systemName(link.system)}</span>
           {#if parsed}

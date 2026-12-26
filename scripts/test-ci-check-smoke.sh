@@ -261,6 +261,36 @@ for codes in "2 0 2" "0 3 3" "4 2 4" "2 4 4" "0 0 0"; do
   fi
 done
 
+# 10. need_nextest strips kache test-runner from CARGO_TARGET_*_RUNNER while keeping custom runners
+mkdir -p "${repo}/contact-relationship-management-service-with-rust" "${repo}/contact-relationship-management-matcher-with-rust"
+: >"${repo}/contact-relationship-management-service-with-rust/Cargo.lock"
+cat >"${stubs}/cargo-nextest" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+chmod +x "${stubs}/cargo-nextest"
+cat >"${stubs}/cargo" <<STUB
+#!/usr/bin/env bash
+printf '%s | RUNNER=%s\n' "\$*" "\${CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER:-}" >>"${log}"
+STUB
+chmod +x "${stubs}/cargo"
+: >"${log}"
+if PATH="${stubs}:${PATH}" CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="kache test-runner" \
+   "${repo}/scripts/ci-check.sh" test >/dev/null 2>&1 \
+   && grep -q '^nextest run .* | RUNNER=$' "${log}"; then
+  pass "test clears kache CARGO_TARGET_*_RUNNER before invoking nextest"
+else
+  fail "test did not clear kache CARGO_TARGET_*_RUNNER: $(cat "${log}")"
+fi
+: >"${log}"
+if PATH="${stubs}:${PATH}" CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="custom-runner" \
+   "${repo}/scripts/ci-check.sh" test >/dev/null 2>&1 \
+   && grep -q '^nextest run .* | RUNNER=custom-runner$' "${log}"; then
+  pass "test preserves non-kache CARGO_TARGET_*_RUNNER"
+else
+  fail "test did not preserve custom CARGO_TARGET_*_RUNNER: $(cat "${log}")"
+fi
+
 if ((failures > 0)); then
   echo "test-ci-check-smoke: ${failures} failed" >&2
   exit 1

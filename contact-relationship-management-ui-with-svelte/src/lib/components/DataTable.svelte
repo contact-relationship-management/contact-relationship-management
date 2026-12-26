@@ -196,7 +196,7 @@
 </script>
 
 {#snippet richCell(ctx: DataGridCellContext)}
-  {@const column = ctx.column as Column}
+  {const column = $derived(ctx.column as Column)}
   {#if column.href}
     <a href={column.href(ctx.row)}>{ctx.formatted}</a>
   {:else if column.kind === "chip" && ctx.formatted}
@@ -214,7 +214,7 @@
   {#if hasTotals}
     <tr class="grid-totals">
       {#each ctx.columns as column, index (column.id)}
-        {@const source = columns.find((c) => c.id === column.id)}
+        {const source = $derived(columns.find((c) => c.id === column.id))}
         {#if index === 0}
           <th scope="row">{t("grid.shown")}</th>
         {:else}

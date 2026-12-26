@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Migrated `{@const}`, `class:`, and `use:enhance` usages across seven components and routes to Svelte 5 `{const ... = $derived(...)}`, `class` arrays/objects, and `{@attach fromAction(enhance)}`, eliminating all `svelte-check` deprecation warnings (`CRM-T452`).
+
 ## [0.7.2] — 2026-12-25
 
 ### Fixed

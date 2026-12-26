@@ -12,7 +12,7 @@ Entry point for AI coding agents at the repository root. Five projects live here
 | iOS app (Swift, SwiftUI, Lily for Swift) | `contact-relationship-management-mobile-app-with-swift` | [AGENTS.md](contact-relationship-management-mobile-app-with-swift/AGENTS.md) |
 | Android app (Kotlin, Jetpack Compose, Lily for Kotlin) | `contact-relationship-management-mobile-app-with-kotlin` | [AGENTS.md](contact-relationship-management-mobile-app-with-kotlin/AGENTS.md) |
 
-Rust 1.100.1 (pinned in `rust-toolchain.toml`; the crates declare `rust-version = "1.98"`, two releases back), Node 26, pnpm,
+Rust 1.100.1 (pinned in `rust-toolchain.toml`; the crates declare `rust-version = "1.99"`, two releases behind stable 1.101), Node 26, pnpm,
 Podman. The mobile apps need Xcode 16 or later (Swift 6) or a JDK 17+ with the Android SDK; Lily for Swift and Kotlin is fetched
 at a pinned commit by `scripts/fetch-lily.sh` ([spec/mobile-apps](spec/mobile-apps/index.md), CRM-D28).
 
