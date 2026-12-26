@@ -5117,3 +5117,18 @@ finding was checked again before it was changed.
 - [x] CRM-T456 **Release 0.7.4.** Requested by the product owner on 2026-12-26. The service, the domain crate and
       the UI go from 0.7.3 to 0.7.4; `contact-relationship-management-matcher` stays at 0.2.5 (unchanged). (S)
       - **Not done:** the mobile apps are not released; no Homebrew or Winget packages exist for this project.
+- [ ] CRM-T457 **Follow up the second [25 December audit](../docs/audits/2026-12-25.md), C-01 through C-24.**
+      Open findings on attachments, mobile logging, imports, boards, and the five items withheld under
+      `SECURITY.md` (`CRM-R8`, `CRM-R20`, `CRM-R36`, `CRM-R38`, `CRM-R111`). (L)
+- [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
+      cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
+      - Take third-party Cargo releases (`proc-macro2` 1.0.112, `async-trait` 0.1.94, `curve25519-dalek` 5.1.1,
+      `cc` 1.16.0, `async-compression` 0.4.55, `compression-codecs` 0.4.50, `inventory` 0.3.29, `wasm-bindgen`
+      0.2.131) and `taiki-e/install-action` 2.91.9–2.91.10 once past the two-day publish-age cooldown.
+      - Adopt TypeScript 7 in the UI and documentation site once `svelte-check` loads it.
+      - Advance `lily-design-system.lock` and verify `scripts/ci-check.sh mobile-swift` and `mobile-kotlin`.
+      - Scope job-level `pages: write` and `id-token: write` permissions in
+      `contact-relationship-management.github.io/.github/workflows/deploy.yml` so
+      `zizmor --offline contact-relationship-management.github.io/.github` passes cleanly.
+      - Remove `committedAmounts` in `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte`
+      once `@lilydesignsystem/svelte-kanban-board` passes `card.values` to `field.parse`.
