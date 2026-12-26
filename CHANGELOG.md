@@ -11,6 +11,10 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- Moved the service dependency on `contact-relationship-management-matcher` from `0.2.4` to `0.2.5`, updated `taiki-e/install-action` to `2.91.8`, and updated the GitHub Pages workflow's pinned actions (`pnpm/action-setup` `6.1.1`, `actions/setup-node` `7.2.0`, `actions/upload-pages-artifact` `5.0.1`) (`CRM-T455`).
+
 ## [0.7.3] — 2026-12-26
 
 ### Added

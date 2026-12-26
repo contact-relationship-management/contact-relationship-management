@@ -971,9 +971,9 @@ dependencies = [
 
 [[package]]
 name = "contact-relationship-management-matcher"
-version = "0.2.4"
+version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c0add2b55844d7ad824d2db74c03c5b394dc6c043da4d99e6a4b8534be56bc7"
+checksum = "220afce6df8287faadae231a38d77337f4afc05c128db73bb7ee1764ebfa8fc0"
 dependencies = [
  "serde",
  "strsim",

@@ -43,7 +43,7 @@ async-trait = { version = "0.1" }
 tower = { version = "0.5", features = ["util"] }
 axum = { version = "0.8" }
 tracing = { version = "0.1" }
-contact-relationship-management-matcher = "0.2.4"
+contact-relationship-management-matcher = "0.2.5"
 # Plain SQL, checked at build time against `.sqlx/` (CRM-D24). TLS to the database is rustls with
 # the webpki roots and `aws-lc-rs`, as axa's own sqlx is (CRM-R112). sqlx uses `ring` while any crate
 # asks for it; the `clippy` stage fails if one does.

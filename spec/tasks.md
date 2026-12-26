@@ -5101,3 +5101,16 @@ finding was checked again before it was changed.
       2026-12-26. The service, the domain crate and the UI go from 0.7.2 to 0.7.3; the matcher goes from 0.2.4 to
       0.2.5 for its `rust-version` 1.99 bump. (S)
       - **Not done:** the mobile apps are not released.
+- [x] CRM-T455 **Move the service to contact-relationship-management-matcher 0.2.5 and update workflow action pins.**
+      Follow-up pass on 2026-12-26 after `v0.7.3`. (S)
+      - **Done:** `contact-relationship-management-service-with-rust/Cargo.toml` and `Cargo.lock` move
+      `contact-relationship-management-matcher` 0.2.4 → 0.2.5; `taiki-e/install-action` moves 2.91.7 → 2.91.8
+      (`f3a5dec8ce3745cc672898b7480dc5425573cb87`) in `ci.yml`, `mutants.yml` and `release.yml`;
+      `contact-relationship-management.github.io/.github/workflows/deploy.yml` moves `pnpm/action-setup` 6.1.0 →
+      6.1.1, `actions/setup-node` 7.1.0 → 7.2.0 and `actions/upload-pages-artifact` 5.0.0 → 5.0.1.
+      - **Held back / not taken:** external Cargo releases under the two-day cooldown (`proc-macro2` 1.0.112,
+      `async-trait` 0.1.94, `curve25519-dalek` 5.1.1, `cc` 1.16.0, `async-compression` 0.4.55, `compression-codecs`
+      0.4.50, `inventory` 0.3.29, `wasm-bindgen` 0.2.131), `taiki-e/install-action` 2.91.9–2.91.10, and TypeScript
+      7 (`svelte-check` cannot load it).
+      - **Not done / not verified:** mobile stages, `coverage`, `mutants`, `test-db`, `front-end`, `e2e`, and
+      `site` Playwright tests were not re-run for this pass (no UI or site source changed).
