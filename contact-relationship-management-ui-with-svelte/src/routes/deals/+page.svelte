@@ -77,6 +77,14 @@
     (deals ?? []).filter((deal) => deal.closed_at === null),
   );
   const UNASSIGNED = "__unassigned";
+  // KanbanBoard 0.9.2 checks that `card.values.amount` still equals the exact committed draft
+  // before allowing Ctrl+Z / Ctrl+Y (`typed-fields.js` passes `{}` rather than `card.values`
+  // to `field.parse`). Keep the last committed text while stored minor units and locale still
+  // match; any external edit changes `minor` and falls back to `minorToInput`, preserving P80-T2.
+  let committedAmounts = $state<
+    Record<string, { minor: string; locale: string; text: string }>
+  >({});
+
   const cards = $derived<KanbanCard[]>(
     openDeals.map((deal) => ({
       id: deal.pid,
@@ -89,9 +97,16 @@
         // The amount as the page's own number format types it, in the deal's own minor unit.
         amount: (() => {
           const minor = deal.amount_minor_text ?? deal.amount_minor;
-          return minor === null
-            ? null
-            : minorToInput(minor, deal.currency, i18n.locale);
+          if (minor === null) return null;
+          const last = committedAmounts[deal.pid];
+          if (
+            last &&
+            last.minor === String(minor) &&
+            last.locale === i18n.locale
+          ) {
+            return last.text;
+          }
+          return minorToInput(minor, deal.currency, i18n.locale);
         })(),
         close: deal.expected_close_on ?? null,
         currency: deal.currency,
@@ -149,6 +164,14 @@
       edit.fieldId === "amount" ? minorOf(edit.value, currency) : null;
     if (minor !== null) {
       await editDeal(edit.cardId, { amount_minor_text: minor });
+      committedAmounts = {
+        ...committedAmounts,
+        [edit.cardId]: {
+          minor,
+          locale: i18n.locale,
+          text: String(edit.value),
+        },
+      };
     } else if (edit.fieldId === "close" && typeof edit.value === "string") {
       await editDeal(edit.cardId, { expected_close_on: edit.value });
     }

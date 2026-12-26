@@ -5053,3 +5053,47 @@ finding was checked again before it was changed.
       - **Not done / not verified:** `promtool` was not run against `config/prometheus-alerts.test.yml`; `e2e`,
       `site` Playwright tests, `coverage`, `mutants`, `test-db`, `mobile-swift`, `mobile-kotlin`, and container
       image builds were not re-run for this follow-up.
+- [x] CRM-T453 **Dependency round, 2026-12-26.** Requested by the product owner ("update dependencies. fix any open
+      dependabot issues for this project."). (S)
+      - **Dependabot / open issues:** checked GitHub on both `contact-relationship-management` and
+      `contact-relationship-management.github.io`: 0 open PRs and 0 open issues. Dependabot alerts are disabled on
+      GitHub; local advisories are checked via `scripts/ci-check.sh supply-chain`.
+      - **Updated within the two-day cooldown (and Lily Design System exempt per CRM-D30):** UI
+      (`contact-relationship-management-ui-with-svelte`): `@lilydesignsystem/svelte-calendar` 0.8.0 → 0.8.2,
+      `svelte-data-grid` 0.12.0 → 0.12.2, `svelte-gantt-chart` 0.9.0 → 0.9.2, `svelte-headless` 0.23.0 → 0.24.0,
+      `svelte-kanban-board` 0.9.0 → 0.9.2, `svelte-locale-translations` 0.10.0 → 0.11.0, `svelte-record-editor`
+      0.3.0 → 0.4.0, `@sveltejs/adapter-node` 6.0.7 → 6.0.8, `@sveltejs/kit` 3.5.3 → 3.7.0, and `vite` 8.4.5 →
+      8.4.6. Site (`contact-relationship-management.github.io`): `@lilydesignsystem/svelte-headless` 0.23.0 → 0.24.0,
+      `marked` 18.4.2 → 18.4.4, `@sveltejs/adapter-static` 4.0.1 → 4.0.2, `@sveltejs/kit` 3.5.3 → 3.7.0, and
+      `vite` 8.4.5 → 8.4.6. Service Cargo (`contact-relationship-management-service-with-rust`): `croner` 5.1.0 →
+      5.1.2, `jsonschema` (with `jsonschema-graph`, `jsonschema-regex`, `jsonschema-value` and `referencing`) 0.66.1
+      → 0.67.0, and `thiserror` / `thiserror-impl` 2.0.21 → 2.0.24, updated with targeted `-p` flags so `<48h`
+      non-`axa` crates were not pulled in. GitHub Actions SHA pins: `taiki-e/install-action` 2.91.3 → 2.91.7
+      (`4fead11d320dd82fe0017341561c0da863a5896b`) in `ci.yml`, `mutants.yml` and `release.yml`;
+      `github/codeql-action` 4.39.6 → 4.39.7 (`536ab0cf61cdc964bbc218ac93b5274e7c297b2c`) in `codeql.yml` and
+      `codeql-swift.yml`.
+      - **Held back / not taken:** `taiki-e/install-action` 2.91.8–2.91.10 and Cargo releases under two days old
+      (`proc-macro2` 1.0.109, `cc` 1.16.0, `async-compression` 0.4.55, `inventory` 0.3.29, `wasm-bindgen` 0.2.131);
+      `generic-array` 0.14.7 is pinned exactly by `crypto-common` 0.1.7; `typescript` stays on 6.x (`svelte-check`
+      cannot load TypeScript 7, ignored in `.github/dependabot.yml`); `lily-design-system.lock` for the mobile apps
+      was not moved.
+      - **Deal board undo (P80-T2):** `@lilydesignsystem/svelte-kanban-board` 0.9.2 checks that
+      `card.values.amount` still equals the exact committed draft before allowing Ctrl+Z/Ctrl+Y (and its
+      `typed-fields.js` passes `{}` rather than `card.values` to `field.parse`).
+      `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte` now remembers the last
+      committed amount text while stored minor units and locale still match, so Ctrl+Z/Ctrl+Y keep working while
+      external edits still change `minor` and drop stale undos.
+      - **Ran:** `fmt`, `lint` (`zizmor`, `rumdl`: 0 issues across 940 files, assurance pack), `scripts`, `pins`,
+      `secrets` (1,171 commits, 0 leaks), `semver` (202/202), `clippy` (all four builds, checked arithmetic, and
+      `sqlx-core` on `_tls-rustls-aws-lc-rs`), `test` (service workspace nextest, local matcher patch, matcher
+      nextest and doctests), `api-types` (`schema.d.ts` unchanged; `svelte-check`: 0 errors and 0 warnings),
+      `front-end` (`syncpack lint`, `svelte-check`: 0 errors and 0 warnings, 43/43 files, 497/497 tests, 64.34%
+      lines, build, Prettier, ESLint), `e2e` (259/259 Playwright tests), `site` (`sync-content.mjs --check`,
+      `svelte-check`: 0 errors and 0 warnings, static build, 706/706 Playwright tests), and `supply-chain`
+      (`cargo audit`, `cargo deny`, `pnpm audit --prod`, CycloneDX SBOMs).
+      - **Not done / not verified:** in `scripts/ci-services.sh run test-db`, `sqlx prepare --check`, 3/3 ignored
+      lib tests, 3/3 Redis store tests, and 450/451 DB request tests passed; the single failure was
+      `requests::clock::the_service_and_the_database_stamp_a_ticket_on_one_clock` (`-343199 ms`) because the local
+      Podman VM clock had drifted 5m43s behind the host (`12:22:18Z` vs `12:28:01Z`). Hosted CI (`ci.yml`) runs
+      the database and service on one clock. Mobile stages (`mobile-swift`, `mobile-kotlin`), `coverage`, `mutants`,
+      and local container image builds were not run for this dependency round.

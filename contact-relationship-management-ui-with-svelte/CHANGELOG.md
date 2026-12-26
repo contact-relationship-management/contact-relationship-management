@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated `@lilydesignsystem/*` (calendar 0.8.2, data-grid 0.12.2, gantt-chart 0.9.2, headless 0.24.0, kanban-board 0.9.2, locale-translations 0.11.0, record-editor 0.4.0), `@sveltejs/adapter-node` 6.0.8, `@sveltejs/kit` 3.7.0, and `vite` 8.4.6 (`CRM-T453`). Adapted the deal board (`src/routes/deals/+page.svelte`) to `svelte-kanban-board` 0.9.2's undo check by retaining committed amount text while stored minor units and locale match.
 - Migrated `{@const}`, `class:`, and `use:enhance` usages across seven components and routes to Svelte 5 `{const ... = $derived(...)}`, `class` arrays/objects, and `{@attach fromAction(enhance)}`, eliminating all `svelte-check` deprecation warnings (`CRM-T452`).
 
 ## [0.7.2] — 2026-12-25

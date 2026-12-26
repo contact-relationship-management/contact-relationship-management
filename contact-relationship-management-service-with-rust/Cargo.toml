@@ -158,7 +158,7 @@ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "
 # the auth path is verified without the auth service or a network.
 ed25519-dalek = { version = "3.0.0" }
 rusty_paseto = { version = "0.10", default-features = false, features = ["v4_public", "serde_json"] }
-jsonschema = { version = "0.66", default-features = false }
+jsonschema = { version = "0.67", default-features = false }
 
 # Mutation testing (CRM-T259): each mutant is built once and thrown away, so it skips the debug
 # information a test build makes, most of a mutant's link time. `.cargo/mutants.toml` selects it.

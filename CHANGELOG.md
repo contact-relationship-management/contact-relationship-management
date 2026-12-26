@@ -17,6 +17,7 @@ subproject keeps a detailed changelog:
 
 ### Changed
 
+- Updated dependencies within the two-day cooldown and Lily Design System packages (`CRM-D30`): `croner` 5.1.2, `jsonschema` 0.67.0, `thiserror` 2.0.24, `@sveltejs/kit` 3.7.0, adapters, `vite` 8.4.6, `marked` 18.4.4, `@lilydesignsystem/*`, `taiki-e/install-action` 2.91.7, and `github/codeql-action` 4.39.7 (`CRM-T453`).
 - Upgraded `axa` to `0.31.0` and `axa-test` to `0.22.0` (skipping the two-day publish-age cooldown on the owner's instruction) and raised the minimum supported Rust version (`rust-version`) from `1.98` to `1.99` across all three Rust crates (CRM-T451). Timed-out write requests now return `504` instead of `408` (`code` remains `request_timeout`).
 - Migrated deprecated Svelte `{@const}`, `class:`, and `use:enhance` usages in the web UI and documentation site to Svelte 5 `{const ... = $derived(...)}`, `class` arrays/objects, and `{@attach fromAction(enhance)}` (`CRM-T452`).
 
