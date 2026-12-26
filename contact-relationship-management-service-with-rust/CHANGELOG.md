@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] — 2026-12-26
+
 ### Changed
 
 - `contact-relationship-management-matcher` `0.2.4` → `0.2.5` (`CRM-T455`).

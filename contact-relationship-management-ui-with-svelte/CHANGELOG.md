@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] — 2026-12-26
+
+No changes to the web UI; the version follows the service.
+
 ## [0.7.3] — 2026-12-26
 
 ### Changed

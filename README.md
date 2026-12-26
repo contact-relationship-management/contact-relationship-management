@@ -10,6 +10,13 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.7.4
+
+The service now uses `contact-relationship-management-matcher` `0.2.5`, and GitHub Actions SHA
+pins were updated in the repository workflows (`taiki-e/install-action` `2.91.8`) and the GitHub
+Pages deploy workflow (`pnpm/action-setup` `6.1.1`, `actions/setup-node` `7.2.0`,
+`actions/upload-pages-artifact` `5.0.1`) (`CRM-T455`, `CRM-T456`).
+
 ## What changed in 0.7.3
 
 Upgraded `axa` to `0.31.0` (`rust-version` is now `1.99`; timed-out write requests return `504`

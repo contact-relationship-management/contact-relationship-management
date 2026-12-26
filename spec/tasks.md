@@ -5114,3 +5114,6 @@ finding was checked again before it was changed.
       7 (`svelte-check` cannot load it).
       - **Not done / not verified:** mobile stages, `coverage`, `mutants`, `test-db`, `front-end`, `e2e`, and
       `site` Playwright tests were not re-run for this pass (no UI or site source changed).
+- [x] CRM-T456 **Release 0.7.4.** Requested by the product owner on 2026-12-26. The service, the domain crate and
+      the UI go from 0.7.3 to 0.7.4; `contact-relationship-management-matcher` stays at 0.2.5 (unchanged). (S)
+      - **Not done:** the mobile apps are not released; no Homebrew or Winget packages exist for this project.
