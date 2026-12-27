@@ -22,11 +22,15 @@ LABEL org.opencontainers.image.title="Contact Relationship Management service" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /src/target/release/contact-relationship-management /app/crm-service
 COPY --from=build /src/config /app/config
+# The crates inside the program, for vulnerability scanners.
+COPY --from=build /src/Cargo.lock /usr/share/doc/crm-service/Cargo.lock
 WORKDIR /app
 ENV APP_ENV=production \
     CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH=1 \
     PORT=1241
 USER nonroot:nonroot
+# Run the program once, so that a missing library fails the build.
+RUN ["/app/crm-service", "--version"]
 EXPOSE 1241
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["/app/crm-service", "health"]

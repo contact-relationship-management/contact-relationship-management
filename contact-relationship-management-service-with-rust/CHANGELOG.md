@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The container image ships `Cargo.lock`, so that a scanner sees its crates. The image build runs `--version` once, so that a missing library fails the build.
+
 ## [0.7.5] — 2026-12-27
 
 ### Added
