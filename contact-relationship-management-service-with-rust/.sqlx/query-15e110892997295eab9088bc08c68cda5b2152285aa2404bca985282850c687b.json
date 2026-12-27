@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, error = $6, updated_at = now() WHERE id = $2 AND attempts = $3 AND campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( state IN ('pending', 'no_address', 'suppressed') OR (state = 'failed' AND attempts < $4 AND (error IS NULL OR error NOT LIKE 'permanent:%')) OR (state = 'sending' AND updated_at < now() - make_interval(mins => $5) AND (error = $6 OR EXISTS (SELECT 1 FROM campaigns c WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) RETURNING id, contact_pid, attempts AS attempt",
+  "query": "UPDATE email_deliveries d SET state = 'sending', attempts = attempts + 1, handed_off = false, failure_kind = NULL, error = $6, updated_at = now() WHERE id = $2 AND attempts = $3 AND campaign_pid = $1 AND crm_delivery_due(d, $4, $5) RETURNING id, contact_pid, attempts AS attempt",
   "describe": {
     "columns": [
       {
@@ -44,7 +44,7 @@
         "Int4",
         "Int4",
         "Int4",
-        "Text"
+        "Varchar"
       ]
     },
     "nullable": [
@@ -53,5 +53,5 @@
       false
     ]
   },
-  "hash": "56ba8431d592e5525e0b5b48130401d2ae24cff832a7ca62acb7d1adcd7ae8df"
+  "hash": "15e110892997295eab9088bc08c68cda5b2152285aa2404bca985282850c687b"
 }

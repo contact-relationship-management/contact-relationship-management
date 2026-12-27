@@ -231,7 +231,7 @@ about 340 fewer contacts), and is the read to watch as the data grows.
 
 **Mixed workload:** `basic-load.test.js`, 10 users for 1 minute: 427 requests, none failed, p50
 2.6 ms, p95 116 ms, p99 423 ms. **Breakpoint:** `breakpoint.test.js` with `MAX_RATE=100` over 3
-minutes stopped at about 72 iterations a second, when p95 passed 2 s (2.23 s; no request failed).
+minutes stopped at a target of about 72 iterations per second when p95 reached 2.23 s. No request failed.
 Near the end every route was slow, not one, so the limit is the service as a whole on this machine;
 segment previews (2% of the mix) were the slowest.
 
@@ -255,9 +255,9 @@ above, so every group was faster, not only segments:
 | audit-chain check | 16.4 | 19.2 | 21.0 | 50.8 | 0% | 2,000 | pass |
 
 One preview on an idle service: 6 ms, against 0.35–0.44 s before. The breakpoint test to 200 a
-second over 3 minutes stopped at about 140 iterations a second (p95 2.15 s; none of 8,805
-requests failed), against about 72 before; near the end every route was slow together again, so
-the limit is the service as a whole on this machine.
+second over 3 minutes stopped at a target of 140.30 iterations per second. It completed 8,232
+iterations, averaging 65.33 per second, with 332 dropped and 337 interrupted. Request p95 was
+2.15 seconds and none of 8,805 requests failed. The target at abort is not sustained throughput.
 
 **The other load tests**, on a fresh demo seeded with 500 contacts at `fcbd054`, at small sizes:
 stress (`VUS=3`, 30 s steps) 1,725 requests, p95 40 ms; spike (`VUS=2`, a 15 s spike) 643
@@ -276,8 +276,8 @@ on top. A one-off script, not kept in `tests/load/`, as it grants consent to syn
   with `-e DURATION=1m` for basic and `-e MAX_RATE=100 -e DURATION=3m` for breakpoint. The
   container network was used because another service held port 1241 on the host; with the port
   free, `make <test> K6=podman-k6` does the same.
-- **Limits:** one run of each; nothing with sign-in on; stress, spike and soak were checked with
-  `k6 inspect`, not run; no run at the scripts' default sizes for basic or breakpoint.
+- **Limits:** one run of each; sign-in was off. Stress, spike and soak ran at the small sizes
+  above. None of these or basic and breakpoint ran at their default sizes.
 
 ## UI browser code (CRM-T242)
 
@@ -336,10 +336,10 @@ reload). Times are milliseconds from the start of the navigation; LCP is the lar
 
 What they say: on the throttled phone every page paints its largest element in 1.4 to 1.8 s, under
 the 2.5 s that Core Web Vitals counts as good, and a warm reload takes about 0.2 s. About 30 to 40
-requests and 85 to 157 KiB of JavaScript (as sent: `vite preview` does not compress) load before
-the page is usable; the campaigns and deals pages carry the most. The server's own time is a
-millisecond or two here, because the demo data is in memory: with a real service, its API time
-(see above) comes before the first byte.
+requests and 85 to 157 KiB of JavaScript were observed. Navigation time to first byte measures
+the document. The SPA fetches records later. These figures do not measure when records are
+usable or include a live service. The benchmark now opts into the tour and checks a known
+contact on both cold and warm visits before accepting the readings.
 
 - **Commit:** `a1d9825` plus the benchmark script.
 - **Hardware:** Apple M4 Max, macOS 27.2.1, Node 26.8.1, Playwright 1.65.1 (Chromium), load average

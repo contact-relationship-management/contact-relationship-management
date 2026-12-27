@@ -386,13 +386,29 @@ fn smtp_failure(error: &lettre::transport::smtp::Error) -> SendError {
     if error.is_permanent() {
         return SendError::Permanent(text);
     }
-    // `lettre` has a kind for a failed connection but no question for it, only its text; a test
-    // pins that text.
+    // Only a typed connection failure establishes that no message reached the server.
+    // A reset or timeout can also happen after DATA.
+    let mut cause = std::error::Error::source(error);
+    let mut refused = false;
+    while let Some(source) = cause {
+        if let Some(io) = source.downcast_ref::<std::io::Error>() {
+            use std::io::ErrorKind;
+            refused = matches!(
+                io.kind(),
+                ErrorKind::ConnectionRefused
+                    | ErrorKind::NetworkUnreachable
+                    | ErrorKind::HostUnreachable
+                    | ErrorKind::AddrNotAvailable
+            );
+            break;
+        }
+        cause = source.source();
+    }
     let not_taken = error.is_transient()
         || error.is_client()
         || error.is_tls()
         || error.is_transport_shutdown()
-        || text.starts_with("Connection error");
+        || refused;
     if not_taken {
         SendError::Transient(text)
     } else {
@@ -476,10 +492,8 @@ pub fn from_settings(
                 None | Some("starttls") => Security::StartTls,
                 Some("implicit") => Security::Implicit,
                 Some("none") => Security::None,
-                Some(other) => {
-                    return Err(format!(
-                        "CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_TLS must be starttls, implicit or none, not {other:?}"
-                    ));
+                Some(_) => {
+                    return Err("CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_TLS must be starttls, implicit or none".to_string());
                 }
             };
             if production && security == Security::None {
@@ -490,7 +504,7 @@ pub fn from_settings(
             }
             let port = match get("CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_PORT") {
                 Some(text) => text.parse::<u16>().map_err(|_| {
-                    format!("CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_PORT is not a port: {text:?}")
+                    "CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_PORT is not a port".to_string()
                 })?,
                 None => match security {
                     Security::Implicit => 465,
@@ -518,8 +532,11 @@ pub fn from_settings(
                 accept_invalid,
             )?)))
         }
-        Some(other) => Err(format!(
-            "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE must be simulated, smtp, brevo or mailjet, not {other:?}"
+        Some(_) => Err(format!(
+            "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE must be one of simulated, smtp, {}",
+            crate::provider::Kind::ALL
+                .map(crate::provider::Kind::name)
+                .join(", ")
         )),
     }
 }

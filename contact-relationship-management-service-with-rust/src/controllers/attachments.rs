@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use axa::error::ErrorDetail;
 use axa::prelude::*;
 use axum::body::Bytes;
-use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, StatusCode, header};
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
@@ -27,9 +26,6 @@ use crate::db;
 use crate::models::audit_logs::Model as Audit;
 use crate::rules::attachments as rules;
 use crate::settings;
-
-/// The hard ceiling on a request body here; the configured limit is checked inside.
-const BODY_CEILING: usize = 101 * 1024 * 1024;
 
 /// `POST /api/{records}/{pid}/attachments?name=`.
 #[derive(Debug, Deserialize)]
@@ -468,29 +464,17 @@ pub(crate) async fn remove_files(pool: &sqlx::PgPool, keys: &[Uuid]) -> usize {
 
 /// The attachment routes.
 pub fn routes() -> Routes {
-    let limit = || DefaultBodyLimit::max(BODY_CEILING);
+    // The route limit is applied before the idempotency layer reads the bytes.
     Routes::new()
         .prefix("/api")
         .add("/contacts/{pid}/attachments", get(contact_files))
-        .add(
-            "/contacts/{pid}/attachments",
-            post(upload_contact_file).layer(limit()),
-        )
+        .add("/contacts/{pid}/attachments", post(upload_contact_file))
         .add("/accounts/{pid}/attachments", get(account_files))
-        .add(
-            "/accounts/{pid}/attachments",
-            post(upload_account_file).layer(limit()),
-        )
+        .add("/accounts/{pid}/attachments", post(upload_account_file))
         .add("/leads/{pid}/attachments", get(lead_files))
-        .add(
-            "/leads/{pid}/attachments",
-            post(upload_lead_file).layer(limit()),
-        )
+        .add("/leads/{pid}/attachments", post(upload_lead_file))
         .add("/deals/{pid}/attachments", get(deal_files))
-        .add(
-            "/deals/{pid}/attachments",
-            post(upload_deal_file).layer(limit()),
-        )
+        .add("/deals/{pid}/attachments", post(upload_deal_file))
         .add("/attachments/{pid}/content", get(content))
         .add("/attachments/{pid}", delete(remove))
 }

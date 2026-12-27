@@ -53,9 +53,9 @@ script against a URL you give it and uploads the results.
 | Stress | `stress.test.js` | Steps of one, two and four times `VUS`, less pause | `VUS=10`, `DURATION=2m` per step | over 5% fail, p95 ≥ 2 s |
 | Spike | `spike.test.js` | `VUS`, then ten times as many within 10 s, then back | `VUS=5`, `DURATION=1m` of spike | over 5% fail, p95 ≥ 3 s |
 | Soak | `soak.test.js` | The mixed workload for hours | `VUS=10`, `DURATION=2h` | as basic |
-| Breakpoint | `breakpoint.test.js` | The mixed workload, no pause, at a rate rising from 1 a second to `MAX_RATE` | `MAX_RATE=200`, `DURATION=10m` | stops the run once over 5% fail or p95 ≥ 2 s; the rate reached is the result |
+| Breakpoint | `breakpoint.test.js` | The mixed workload, no pause, at a rate rising from 1 a second to `MAX_RATE` | `MAX_RATE=200`, `DURATION=10m` | stops the run once over 5% fail or p95 ≥ 2 s. Report the target at abort separately from completed throughput |
 | Seed | `seed.test.js` | `SEED` contacts, each with an activity and tags, and accounts, leads, deals and tickets in proportion | `SEED=1000`, `VUS=5` | over 1% fail (a setup step, not a test of speed) |
-| Endpoints | `endpoints.test.js` | Eleven groups of routes, one after another, each at `RATE` requests a second | `RATE=20`, `DURATION=30s` per group | a group's p95 is over its limit, or over 1% of its requests fail |
+| Endpoints | `endpoints.test.js` | Eleven groups of routes, one after another, each at `RATE` requests a second | `RATE=20`, `DURATION=30s` per group | a group reaches or exceeds its p95 limit or 1% failures, or either result is missing |
 
 The mixed workload (`WORKLOAD` in `lib/crm.js`) is mostly reads, as a CRM's use is:
 
@@ -85,6 +85,8 @@ script's think time, so a user behaves like a person, not a loop. `setup()` chec
 use and the one segment the previews read.
 
 ## The endpoint benchmark
+
+Run `node --test thresholds.test.mjs` from `tests/load` to check the verdict logic without a server.
 
 `endpoints.test.js` runs these groups one after another, each at a constant arrival rate, so each
 group's figures are its own: lists; search; contact reads; contact writes (creates and updates);

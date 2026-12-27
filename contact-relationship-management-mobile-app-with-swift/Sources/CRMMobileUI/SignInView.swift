@@ -13,6 +13,7 @@ struct SignInView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let problem { LilyAlert(kind: .error, heading: S.problemTitle, message: problem) }
+            if model.needsSignIn { LilyAlert(kind: .error, heading: S.problemTitle, message: S.signInExpired) }
             Text(verbatim: S.signInBody)
             Button(S.signInButton) { Task { await signIn() } }
                 .buttonStyle(.borderedProminent)

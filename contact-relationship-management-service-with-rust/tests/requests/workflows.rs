@@ -749,6 +749,14 @@ async fn a_dry_run_names_who_a_lead_would_go_to_and_a_gone_sequence_is_skipped_w
             "{free}"
         );
 
+        assert!(free["detail"].as_str().unwrap().contains(&second));
+        sqlx::query("UPDATE leads SET owner_ref = NULL WHERE pid = $1::uuid")
+            .bind(&leads[0]).execute(pool).await.unwrap();
+        let tie = dry(on_leads.clone()).await;
+        for (index, worker) in [first, second].iter().enumerate() {
+            assert!(tie["samples"][index]["steps"][0]["detail"].as_str().unwrap().contains(worker), "{tie}");
+        }
+
         // An empty pool is said so. (The API refuses one, so it is written into the row.)
         sqlx::query("UPDATE workflows SET actions = $2 WHERE pid = $1::uuid")
             .bind(&on_leads)
@@ -895,6 +903,69 @@ async fn a_workflow_that_sets_an_owner_that_is_not_a_worker_is_refused() {
             ))
             .await;
         assert_eq!(refused.status_code(), 422, "{}", refused.text());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn least_open_at_the_scan_limit_counts_hidden_turns_like_live_assignments() {
+    use contact_relationship_management::workflows::{Event, Workflow, dry_run, run_one};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let workers: Vec<_> = (0..20).map(|_| a_user()).collect();
+        let actions =
+            json!([{"type":"assign_owner","pool":workers,"strategy":"least_open","notify":false}]);
+        let pid = workflow!(
+            &request,
+            json!({"name":"Spread", "trigger":"lead_created","conditions":{},"actions": actions})
+        );
+        let rule = Workflow {
+            pid: uuid::Uuid::parse_str(&pid).unwrap(),
+            name: "Spread".into(),
+            trigger: "lead_created".into(),
+            conditions: serde_json::from_value(json!({})).unwrap(),
+            actions: serde_json::from_value(actions).unwrap(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO leads (pid, source, display_name, status)
+            SELECT gen_random_uuid(), 'import', 'Lead ' || n, 'new' FROM generate_series(1, 501) n",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let visited = AtomicUsize::new(0);
+        let preview = dry_run(&mut tx, &rule, &|_| {
+            visited.fetch_add(1, Ordering::Relaxed) != 0
+        })
+        .await
+        .unwrap();
+        assert!(preview.truncated);
+        assert_eq!((preview.examined, preview.would_fire), (499, 499));
+        assert_eq!(preview.samples.len(), 5);
+        let newest = contact_relationship_management::models::rows::newest_leads(&mut *tx, 6)
+            .await
+            .unwrap();
+        for (index, lead) in newest.iter().enumerate() {
+            run_one(&mut tx, &rule, &Event::lead(lead.pid), 0, None)
+                .await
+                .unwrap();
+            let owner: String = sqlx::query_scalar("SELECT owner_ref FROM leads WHERE pid=$1")
+                .bind(lead.pid)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(owner, workers[index]);
+            if index > 0 {
+                let sample = &preview.samples[index - 1];
+                assert_eq!(lead.pid, sample.subject_pid);
+                assert!(sample.steps[0].detail.contains(&owner));
+            }
+        }
+        tx.rollback().await.unwrap();
     })
     .await;
 }

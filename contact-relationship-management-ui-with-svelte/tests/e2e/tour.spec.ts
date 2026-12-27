@@ -619,6 +619,11 @@ test.describe("editing, order and rescheduling", () => {
     await startTour(page);
     await page.goto("/deals");
     const board = page.getByTestId("deal-board");
+    await page.getByTestId("forecast-convert").fill("USD");
+    const conversion = page.getByTestId("forecast-converted").locator("strong");
+    await expect(conversion).toBeVisible();
+    const before = await conversion.innerText();
+    await expect(page.getByTestId("forecast").locator("time")).toBeVisible();
     await expect(board).toContainText("£74,000.00");
     await board.getByRole("button", { name: /£74,000\.00/ }).click();
     const editor = board.getByRole("textbox", { name: "Amount" });
@@ -626,6 +631,8 @@ test.describe("editing, order and rescheduling", () => {
     await editor.press("Enter");
     await expect(board).toContainText("£80,000.00");
     await expect(board).not.toContainText("£74,000.00");
+    await expect(conversion).toBeVisible();
+    await expect(conversion).not.toHaveText(before);
     // It was saved, not only shown.
     await page.reload();
     await expect(page.getByTestId("deal-board")).toContainText("£80,000.00");

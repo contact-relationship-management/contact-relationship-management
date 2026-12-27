@@ -257,8 +257,9 @@ async fn every_delivery_of_a_finished_campaign_goes_by_age() {
                 db,
                 format!(
                     "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid, state, attempts, \
-                     error, updated_at) VALUES (gen_random_uuid(), '{owner}', gen_random_uuid(), \
-                     '{state}', 1, '{error}', now() - interval '{days} days')"
+                     error, failure_kind, updated_at) VALUES (gen_random_uuid(), '{owner}', gen_random_uuid(), \
+                     '{state}', 1, 'diagnostic changed', '{kind}', now() - interval '{days} days')",
+                    kind = if error == "permanent: x" { "permanent" } else { "transient" }
                 ),
             )
             .await;

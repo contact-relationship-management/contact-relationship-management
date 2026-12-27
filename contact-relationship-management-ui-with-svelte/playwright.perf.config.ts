@@ -12,6 +12,7 @@ export default defineConfig({
   use: { baseURL: "http://localhost:4374" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
+    env: { CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR: "on" },
     command: "npm run build && npm run preview -- --port 4374 --strictPort",
     url: "http://localhost:4374",
     reuseExistingServer: false,

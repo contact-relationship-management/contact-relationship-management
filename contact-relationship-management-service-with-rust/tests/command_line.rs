@@ -21,6 +21,42 @@ fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
 
 #[test]
 #[serial]
+fn check_rejects_bad_modes_independently_without_revealing_values() {
+    for mode in ["MAIL_MODE", "EVENT_TRANSPORT"] {
+        let key = format!("CONTACT_RELATIONSHIP_MANAGEMENT_{mode}");
+        let result = Command::new(env!("CARGO_BIN_EXE_contact-relationship-management"))
+            .env_clear()
+            .env("APP_ENV", "development")
+            .env(&key, "private-value")
+            .arg("check")
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(!result.status.success() && text.contains(&key), "{text}");
+        assert!(!text.contains("private-value"));
+        if mode == "MAIL_MODE" {
+            for name in [
+                "simulated",
+                "smtp",
+                "brevo",
+                "mailjet",
+                "ses",
+                "azure",
+                "mailgun",
+                "sendgrid",
+            ] {
+                assert!(text.contains(name), "{text}");
+            }
+        }
+    }
+}
+
+#[test]
+#[serial]
 fn version_names_this_service_and_not_axa() {
     let text = String::from_utf8(run(&["--version"], &[]).stdout).unwrap();
     assert!(text.starts_with(env!("CARGO_PKG_NAME")), "{text}");
@@ -222,7 +258,13 @@ fn task_lists_what_can_be_run_and_refuses_one_it_does_not_have() {
     let listed = operate(&["task"]);
     assert!(listed.status.success(), "{}", err(&listed));
     let text = out(&listed);
-    for name in ["seed", "rotate_field_keys", "orphan_files", "stream_audit"] {
+    for name in [
+        "seed",
+        "rotate_field_keys",
+        "orphan_files",
+        "stream_audit",
+        "publish_events",
+    ] {
         assert!(text.contains(name), "{name} is not listed: {text}");
     }
     let unknown = operate(&["task", "no_such_task"]);

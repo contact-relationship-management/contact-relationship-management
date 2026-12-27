@@ -43,6 +43,19 @@ nightly_schedule='<key>Hour</key><integer>2</integer><key>Minute</key><integer>1
 weekly_schedule='<key>Weekday</key><integer>0</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>17</integer>'
 
 case "${1:-}" in
+  --status)
+    status=0
+    for kind in nightly weekly; do
+      label="com.contact-relationship-management.${kind}"
+      if [[ -f "${agents}/${label}.plist" ]] && launchctl print "${domain}/${label}" >/dev/null 2>&1; then
+        echo "${kind} registered"
+      else
+        echo "${kind} missing or unloaded" >&2
+        status=1
+      fi
+    done
+    exit "${status}"
+    ;;
   --print)
     plist nightly "${nightly_schedule}"
     ;;
@@ -66,7 +79,7 @@ case "${1:-}" in
     echo "installed; results go to $(git rev-parse --git-common-dir)/ci-nightly-last-run.md and ci-weekly-last-run.md"
     ;;
   *)
-    echo "usage: $0 [--print|--remove]" >&2
+    echo "usage: $0 [--print|--remove|--status]" >&2
     exit 2
     ;;
 esac

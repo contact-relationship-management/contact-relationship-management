@@ -60,10 +60,15 @@ data class LogForm(
     val error: Message? = null,
 ) {
     /** A change to what would be sent is a new write, so it takes a new key (MOB-7). */
-    fun withKind(kind: String): LogForm = copy(kind = kind, sent = false, key = IdempotencyKey())
+    fun withKind(kind: String): LogForm =
+        if (sending || kind == this.kind) this else copy(kind = kind, sent = false, key = IdempotencyKey())
 
     fun withSummary(summary: String): LogForm =
-        copy(summary = summary, summaryMissing = false, sent = false, key = IdempotencyKey())
+        if (sending || summary == this.summary) this
+        else copy(summary = summary, summaryMissing = false, sent = false, key = IdempotencyKey())
+
+    fun acceptsReply(submitted: LogForm, pid: String, screen: Screen): Boolean =
+        sending && key == submitted.key && screen == Screen.LogActivity(pid)
 
     /** The send failed: the same write is tried again, under the same key. */
     fun failed(error: Message): LogForm = copy(sending = false, error = error)
@@ -309,7 +314,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: SessionSuperseded) {
                 return@launch
             }
-            if (epoch != session.epoch) return@launch
+            if (epoch != session.epoch || !logForm.acceptsReply(form, pid, screen)) return@launch
             if (failure == null) {
                 loadDetail(pid)
                 logForm = LogForm(kind = form.kind, sent = true)

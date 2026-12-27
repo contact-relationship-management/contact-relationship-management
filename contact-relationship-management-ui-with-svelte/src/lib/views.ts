@@ -75,7 +75,7 @@ export function applyFilter<T extends object>(
 /** Sort rows and keep the view's columns, in its order. */
 export function applyShape<
   R extends Record<string, unknown>,
-  C extends { id: string },
+  C extends { id: string; compare?: (a: unknown, b: unknown) => number },
 >(
   rows: readonly R[],
   columns: readonly C[],
@@ -85,9 +85,11 @@ export function applyShape<
   const sort = view?.sort;
   if (sort) {
     const sign = sort.direction === "desc" ? -1 : 1;
+    const compare = columns.find((c) => c.id === sort.field)?.compare;
     out.sort((a, b) => {
       const x = a[sort.field];
       const y = b[sort.field];
+      if (compare) return sign * compare(x, y);
       if (typeof x === "number" && typeof y === "number") return sign * (x - y);
       return (
         sign *

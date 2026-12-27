@@ -8,6 +8,7 @@ use super::{
 };
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
+use crate::models::deliveries::Settlement;
 use crate::rules::absent::OrEmpty;
 use sqlx::PgConnection;
 
@@ -376,14 +377,11 @@ pub(super) async fn skip_reason(
     Ok(None)
 }
 
-/// What every delivery of one batch shares: the campaign, how it is sent, the
-/// consent profiles and the organization's date it is checked against, and
-/// the audience listed at the start of the batch.
+/// The batch shares its campaign, sender and starting audience. The consent profile
+/// and organization date are live inputs to every final decision.
 pub(super) struct Run<'a> {
     pub(super) campaign: &'a campaigns::Model,
     pub(super) sender: &'a mail::Sender,
-    pub(super) profiles: &'a crate::consent_profiles::Loaded,
-    pub(super) as_of: crate::time::Date,
     pub(super) audience: &'a std::collections::HashSet<Uuid>,
 }
 
@@ -395,22 +393,25 @@ async fn eligible(
     run: &Run<'_>,
     item: &deliveries::Claimed,
     outcome: &mut RunOutcome,
+    resolved_for: Option<&str>,
 ) -> Result<Option<contacts::Model>> {
     let Run {
-        campaign,
-        profiles,
-        as_of,
-        audience,
-        ..
+        campaign, audience, ..
     } = *run;
     // The audience was listed a moment ago and consent can change at any time,
     // so read the contact again immediately before sending (CRM-D6).
-    let contact = rows::contact(&mut *conn, item.contact_pid).await?;
+    // Keep the final recipient stable until the claim is marked handed off. The
+    // caller opens this transaction only after the person service has answered.
+    let contact = if resolved_for.is_some() {
+        rows::contact_for_update(&mut *conn, item.contact_pid).await?
+    } else {
+        rows::contact(&mut *conn, item.contact_pid).await?
+    };
     let Some(contact) = contact else {
         if settle(
             &mut *conn,
             item,
-            "suppressed",
+            Settlement::Suppressed,
             Some("contact is no longer available"),
         )
         .await?
@@ -419,9 +420,24 @@ async fn eligible(
         }
         return Ok(None);
     };
+    if resolved_for.is_some_and(|person| person != contact.person_ref) {
+        if settle(
+            conn,
+            item,
+            Settlement::Transient,
+            Some("transient: recipient changed"),
+        )
+        .await?
+        {
+            outcome.failed = outcome.failed.tally(1);
+        }
+        return Ok(None);
+    }
+    let profiles = crate::consent_profiles::load(conn).await?;
+    let as_of = crate::controllers::organization::organization_today(&mut *conn).await?;
     let decision = crate::consent_profiles::decide(
         conn,
-        profiles,
+        &profiles,
         &contact,
         &campaign.purpose,
         crate::rules::consent_regime::SEND_CHANNEL,
@@ -439,13 +455,13 @@ async fn eligible(
     }
     if !decision.sends() {
         let why = "consent profile blocked the send at send time";
-        if settle(&mut *conn, item, "suppressed", Some(why)).await? {
+        if settle(&mut *conn, item, Settlement::Suppressed, Some(why)).await? {
             outcome.suppressed = outcome.suppressed.tally(1);
         }
         return Ok(None);
     }
     if let Some(reason) = skip_reason(&mut *conn, &contact, audience).await? {
-        if settle(&mut *conn, item, "suppressed", Some(reason)).await? {
+        if settle(&mut *conn, item, Settlement::Suppressed, Some(reason)).await? {
             outcome.suppressed = outcome.suppressed.tally(1);
         }
         return Ok(None);
@@ -481,7 +497,7 @@ pub(super) async fn deliver_one(
     } = *run;
     let pool = db::pool(ctx);
     let mut conn = pool.acquire().await?;
-    let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
+    let Some(contact) = eligible(&mut conn, run, &item, outcome, None).await? else {
         return Ok(true);
     };
     let (contact, message_id, provider_id) = if sender.needs_address() {
@@ -489,8 +505,11 @@ pub(super) async fn deliver_one(
         // before it is decided again after it: consent can be withdrawn meanwhile (CRM-T365).
         drop(conn);
         let address = clients::look_up_address(&contact.person_ref).await;
-        conn = pool.acquire().await?;
-        let Some(contact) = eligible(&mut conn, run, &item, outcome).await? else {
+        let mut txn = pool.begin().await?;
+        let Some(contact) =
+            eligible(&mut txn, run, &item, outcome, Some(&contact.person_ref)).await?
+        else {
+            txn.commit().await?;
             return Ok(true);
         };
         let address = match address {
@@ -498,24 +517,33 @@ pub(super) async fn deliver_one(
             Err(why) => {
                 // No answer is not "no address": it is tried again (CRM-T426).
                 let why = format!("transient: address lookup: {why}");
-                if settle(&mut conn, &item, "failed", Some(&why)).await? {
+                if settle(&mut txn, &item, Settlement::Transient, Some(&why)).await? {
                     outcome.failed = outcome.failed.tally(1);
                 }
+                txn.commit().await?;
                 return Ok(true);
             }
         };
         let Some(address) = address else {
-            if settle(&mut conn, &item, "no_address", Some("no address on file")).await? {
+            if settle(
+                &mut txn,
+                &item,
+                Settlement::NoAddress,
+                Some("no address on file"),
+            )
+            .await?
+            {
                 outcome.no_address = outcome.no_address.tally(1);
             }
+            txn.commit().await?;
             return Ok(true);
         };
-        if !still_running(&mut conn, campaign.id).await? {
+        if !still_running(&mut txn, campaign.id).await? {
             return Ok(false);
         }
         // The connection goes in, and is given back before the provider is called (CRM-T414).
         match send_mail(
-            pool, conn, campaign, sender, &contact, address, &item, outcome,
+            pool, txn, campaign, sender, &contact, address, &item, outcome,
         )
         .await?
         {
@@ -532,7 +560,9 @@ pub(super) async fn deliver_one(
     // The delivery row and the touch activity commit together.
     let now: DateTimeWithTimeZone = crate::clock::now();
     let mut txn = pool.begin().await?;
-    if !deliveries::settle_claim(&mut *txn, &item, "sent", Some(&message_id), None).await? {
+    if !deliveries::settle_claim(&mut *txn, &item, Settlement::Sent, Some(&message_id), None)
+        .await?
+    {
         // A later run took the row up before this one settled it: that run records the outcome
         // and the touch, and this one records neither (CRM-T395).
         txn.rollback().await?;
@@ -562,7 +592,7 @@ pub(super) async fn deliver_one(
 async fn settle(
     conn: &mut PgConnection,
     item: &deliveries::Claimed,
-    state: &str,
+    state: Settlement,
     why: Option<&str>,
 ) -> Result<bool> {
     let held = deliveries::settle_claim(conn, item, state, None, why).await?;
@@ -584,14 +614,14 @@ fn lost_claim(item: &deliveries::Claimed) {
 /// Render and hand one message to the sender at `address`. `None` when the delivery was settled
 /// as not sent (no template, a send error); otherwise the message id and the provider's id for it.
 /// No database connection is held while the provider is called, which can take as long as the
-/// provider takes: `conn` is given back first, and a failure is settled on a fresh one (CRM-T414).
+/// provider takes: the transaction commits first, and a failure is settled on a fresh one (CRM-T414).
 #[expect(
     clippy::too_many_arguments,
     reason = "one send: the pool, its connection and the run's parts"
 )]
 async fn send_mail(
     pool: &sqlx::PgPool,
-    mut conn: sqlx::pool::PoolConnection<sqlx::Postgres>,
+    mut txn: sqlx::Transaction<'_, sqlx::Postgres>,
     campaign: &campaigns::Model,
     sender: &mail::Sender,
     contact: &contacts::Model,
@@ -603,7 +633,7 @@ async fn send_mail(
     let Some((subject, text)) =
         // On the connection this send holds: a second one from the pool would wait on it.
         campaign_content(
-            &mut conn,
+            &mut txn,
             campaign,
             contact,
             unsubscribe_url.as_deref(),
@@ -611,9 +641,10 @@ async fn send_mail(
         .await?
     else {
         let why = "permanent: the email template is gone";
-        if settle(&mut conn, item, "failed", Some(why)).await? {
+        if settle(&mut txn, item, Settlement::Permanent, Some(why)).await? {
             outcome.failed = outcome.failed.tally(1);
         }
+        txn.commit().await?;
         return Ok(None);
     };
     let message = mail::Message {
@@ -626,11 +657,12 @@ async fn send_mail(
     };
     // The hand-off: only the live claim sends, and the row's clock starts again here, so a slow
     // address lookup does not leave the row looking abandoned (CRM-T395).
-    if !deliveries::hold(&mut *conn, item, &message.message_id).await? {
+    if !deliveries::hold(&mut *txn, item, &message.message_id).await? {
         lost_claim(item);
+        txn.commit().await?;
         return Ok(None);
     }
-    drop(conn);
+    txn.commit().await?;
     match sender.send(&message).await {
         Ok(provider_id) => Ok(Some((message.message_id, provider_id))),
         Err(error) => {
@@ -643,7 +675,13 @@ async fn send_mail(
             if given_up {
                 why = format!("permanent: outcome {why}; the campaign does not resend");
             }
-            if settle(&mut conn, item, "failed", Some(&why)).await? {
+            let settlement = match error {
+                mail::SendError::Transient(_) => Settlement::Transient,
+                mail::SendError::Permanent(_) => Settlement::Permanent,
+                mail::SendError::Unknown(_) if given_up => Settlement::UnknownFinal,
+                mail::SendError::Unknown(_) => Settlement::Unknown,
+            };
+            if settle(&mut conn, item, settlement, Some(&why)).await? {
                 outcome.failed = outcome.failed.tally(1);
                 outcome.unknown_not_resent = outcome.unknown_not_resent.tally(u64::from(given_up));
             }
@@ -863,11 +901,6 @@ pub(super) async fn run_batch(
         let pids: Vec<_> = matches.into_iter().map(|c| c.pid).collect();
         deliveries::fix_audience(pool, campaign.pid, &pids).await?;
     }
-    let mut profile_connection = pool.acquire().await?;
-    let profiles = crate::consent_profiles::load(&mut profile_connection).await?;
-    let as_of =
-        crate::controllers::organization::organization_today(&mut *profile_connection).await?;
-    drop(profile_connection);
 
     let campaign_pid = campaign.pid;
     let campaign = if campaign.status == "scheduled" {
@@ -895,8 +928,6 @@ pub(super) async fn run_batch(
     let run = Run {
         campaign: &campaign,
         sender: &sender,
-        profiles: &profiles,
-        as_of,
         audience: &audience_pids,
     };
     let any_due = !due.is_empty();

@@ -58,16 +58,17 @@ impl Kind {
     /// The kind named in a webhook path, if it is one.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "brevo" => Some(Self::Brevo),
-            "mailjet" => Some(Self::Mailjet),
-            "ses" => Some(Self::Ses),
-            "azure" => Some(Self::Azure),
-            "mailgun" => Some(Self::Mailgun),
-            "sendgrid" => Some(Self::SendGrid),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
+
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Brevo,
+        Self::Mailjet,
+        Self::Ses,
+        Self::Azure,
+        Self::Mailgun,
+        Self::SendGrid,
+    ];
 }
 
 /// A sender that posts each message to a provider's API.

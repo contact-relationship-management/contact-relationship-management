@@ -39,7 +39,8 @@ fi
 trap 'rmdir "${lock}"' EXIT
 mkdir -p "${logs}"
 
-if ! why="$(scripts/machine-idle.sh)"; then
+skip_run() {
+  local why="$1"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "${now} ${kind}: ${why}" >>"${logs}/skips.log"
   # With no run on record the time counts from the first skip, kept in <kind>-waiting.
@@ -62,6 +63,13 @@ if ! why="$(scripts/machine-idle.sh)"; then
   } >"${page}"
   cat "${page}"
   exit "${overdue}"
+}
+
+if ! why="$(scripts/machine-idle.sh)"; then
+  skip_run "${why}"
+fi
+if [[ "${kind}" == weekly ]] && ! podman info >/dev/null 2>&1; then
+  skip_run "Podman does not answer"
 fi
 
 rows=()
@@ -86,13 +94,13 @@ git fetch --quiet origin main || {
   echo "nightly: could not fetch origin main" >&2
   exit 1
 }
-commit="$(git rev-parse "${CONTACT_RELATIONSHIP_MANAGEMENT_NIGHTLY_REF:-FETCH_HEAD}")"
-git worktree prune
+commit="$(git rev-parse --verify --end-of-options "${CONTACT_RELATIONSHIP_MANAGEMENT_NIGHTLY_REF:-FETCH_HEAD}^{commit}")" || exit 1
+git worktree prune || exit 1
 if [[ -d "${checkout}" ]]; then
-  git -C "${checkout}" checkout --quiet --force --detach "${commit}"
-  git -C "${checkout}" clean -fdq
+  git -C "${checkout}" checkout --quiet --force --detach "${commit}" || exit 1
+  git -C "${checkout}" clean -fdq || exit 1
 else
-  git worktree add --quiet --detach "${checkout}" "${commit}"
+  git worktree add --quiet --detach "${checkout}" "${commit}" || exit 1
 fi
 
 if [[ "${kind}" == nightly ]]; then
@@ -121,7 +129,7 @@ if [[ "${kind}" == nightly ]]; then
   run_job mutants
   mutants_dirs=("${checkout}/${service}/contact-relationship-management-domain/mutants-out/mutants.out"
     "${checkout}/contact-relationship-management-matcher-with-rust/mutants-out/mutants.out")
-  # gather <missed|timeout>: keep both crates' list in the logs, and print how many it names.
+  # gather <missed|timeout|caught|unviable>: keep both crates' list in the logs, and print how many it names.
   gather() {
     local list="${logs}/${kind}-mutants-$1.txt" dir
     : >"${list}"
@@ -131,6 +139,7 @@ if [[ "${kind}" == nightly ]]; then
     wc -l <"${list}" | tr -d ' '
   }
   missed="$(gather missed)" timeouts="$(gather timeout)"
+  caught="$(gather caught)" unviable="$(gather unviable)"
   # cargo-mutants exits 2 for a missed mutant and 3 for a timeout: findings, not a broken run.
   case "${outcome}" in
     "FAILED (exit 2)" | "FAILED (exit 3)")
@@ -142,6 +151,7 @@ if [[ "${kind}" == nightly ]]; then
       ;;
     passed) outcome="passed, ${missed} missed, ${timeouts} timed out" ;;
   esac
+  outcome="${outcome}, ${caught} caught, ${unviable} unviable"
   lost="$(grep -rl 'daemon compilation did not complete' "${mutants_dirs[@]/%//log}" 2>/dev/null | wc -l | tr -d ' ')"
   if ((lost > 0)); then
     outcome="${outcome}, ${lost} lost to kache and not tested"
@@ -153,10 +163,6 @@ else
   for each in "image-smoke service ${service}" "ui-image-smoke ui contact-relationship-management-ui-with-svelte"; do
     read -r smoke name context <<<"${each}"
     image="localhost/crm-${name}:weekly"
-    if ! podman info >/dev/null 2>&1; then
-      record "${smoke}" "skipped: Podman does not answer" 0 "-"
-      continue
-    fi
     started="${SECONDS}"
     outcome=passed
     if ! (cd "${checkout}" \

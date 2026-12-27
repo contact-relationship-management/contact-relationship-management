@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM nurture_enrollments WHERE sequence_pid = $1 AND contact_pid = $2 AND current_step > $3 AND deleted_at IS NULL) AS \"passed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "passed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6a356384f0d97c24ca69d7895a3b89d2d74b1c862527efee26d3b9ccaf4b2d85"
+}

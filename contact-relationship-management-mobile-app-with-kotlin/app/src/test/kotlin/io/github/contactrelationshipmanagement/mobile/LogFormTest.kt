@@ -8,12 +8,24 @@ import kotlin.test.assertNotEquals
 class LogFormTest {
     @Test fun anEditIsANewWriteWithANewKey() {
         val form = LogForm()
-        val other = form.withKind("call")
+        val other = form.withKind("meeting")
         val worded = other.withSummary("Rang back")
         assertNotEquals(form.key, other.key)
         assertNotEquals(other.key, worded.key)
-        assertEquals("call", worded.kind)
+        assertEquals("meeting", worded.kind)
         assertEquals("Rang back", worded.summary)
+    }
+
+    @Test fun onlyTheSubmittingDraftReceivesTheReply() {
+        val form = LogForm().withSummary("Rang")
+        val waiting = form.copy(sending = true)
+        val screen = Screen.LogActivity("a")
+        assertEquals(waiting, waiting.withSummary("Changed").withKind("note"))
+        assertEquals(true, waiting.acceptsReply(form, "a", screen))
+        assertEquals(false, waiting.acceptsReply(form, "a", Screen.LogActivity("b")))
+        assertEquals(false, LogForm(sending = true).acceptsReply(form, "a", screen))
+        val retry = waiting.failed(Message(0))
+        assertEquals(retry, retry.withKind("call").withSummary("Rang"))
     }
 
     @Test fun aRetryAfterAFailureKeepsTheKey() {

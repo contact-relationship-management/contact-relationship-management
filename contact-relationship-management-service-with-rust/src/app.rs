@@ -359,7 +359,14 @@ impl App {
             .map_or_else(Environment::from_env, Environment::parse);
         if matches!(cli.command, Command::Check) {
             cli::check(&environment, &defaults())?;
-            return refuse_redis_in_the_clear(&environment);
+            refuse_redis_in_the_clear(&environment)?;
+            refuse_unusable_settings()?;
+            crate::mail::from_settings(
+                &|name| std::env::var(name).ok(),
+                environment.is_production_like(),
+            )
+            .map_err(|why| Error::string(&why))?;
+            return Ok(());
         }
         // `health` asks the server already running on this machine, so it connects to nothing.
         if let Command::Health { ready, port } = cli.command {
@@ -587,6 +594,7 @@ impl App {
         tasks.register(tasks::restore_suppressions::RestoreSuppressions);
         tasks.register(tasks::rotate_field_keys::RotateFieldKeys);
         tasks.register(tasks::stream_audit::StreamAudit);
+        tasks.register(tasks::publish_events::PublishEvents);
         // tasks-inject (do not remove)
     }
 

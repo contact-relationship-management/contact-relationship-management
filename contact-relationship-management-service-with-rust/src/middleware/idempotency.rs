@@ -95,6 +95,61 @@ pub(crate) async fn idempotency_mw(
     req: Request,
     next: Next,
 ) -> Response {
+    use axum::extract::MatchedPath;
+    use tower::ServiceExt as _;
+
+    // axa bounds both wire and decoded bytes at the first read. Apply the matched
+    // route's exception outside fingerprinting, including for unkeyed requests.
+    if req.method() == axum::http::Method::POST {
+        let limit = match req
+            .extensions()
+            .get::<MatchedPath>()
+            .map(MatchedPath::as_str)
+        {
+            Some(
+                "/api/contacts/{pid}/attachments"
+                | "/api/accounts/{pid}/attachments"
+                | "/api/leads/{pid}/attachments"
+                | "/api/deals/{pid}/attachments",
+            ) => {
+                // One extra byte lets the domain report the boundary violation as 422.
+                usize::try_from(crate::settings::current().attachment_max_bytes)
+                    .ok()
+                    .and_then(|n| n.checked_add(1))
+            }
+            // A JSON escape can occupy six bytes. Allow room for mapping and provenance.
+            Some(
+                "/api/lead-imports"
+                | "/api/contact-imports"
+                | "/api/account-imports"
+                | "/api/lead-imports/preview"
+                | "/api/contact-imports/preview"
+                | "/api/account-imports/preview",
+            ) => Some(6 * crate::rules::imports::MAX_BYTES + 65_536),
+            _ => None,
+        };
+        if let Some(bytes) = limit {
+            let route = axum::routing::post_service(next)
+                .layer(axum::middleware::from_fn_with_state((db, bytes), replay));
+            return match axa::middleware::body_limit(route, bytes).oneshot(req).await {
+                Ok(response) => response,
+                Err(never) => match never {},
+            };
+        }
+    }
+    replay(
+        axum::extract::State((db, crate::idempotency::MAX_BODY)),
+        req,
+        next,
+    )
+    .await
+}
+
+async fn replay(
+    axum::extract::State((db, limit)): axum::extract::State<(sqlx::PgPool, usize)>,
+    req: Request,
+    next: Next,
+) -> Response {
     use axum::http::{StatusCode, header};
     let wants = req.method() == axum::http::Method::POST
         && req.uri().path().starts_with("/api/")
@@ -115,7 +170,7 @@ pub(crate) async fn idempotency_mw(
         .await
         .map_or_else(|_| "anon".to_string(), |c| c.sub);
     let (parts, body) = req.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, crate::idempotency::MAX_BODY).await else {
+    let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
         return idempotency_problem(StatusCode::PAYLOAD_TOO_LARGE, "request body too large");
     };
     let fingerprint = crate::idempotency::fingerprint(

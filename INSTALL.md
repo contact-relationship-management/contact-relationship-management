@@ -131,6 +131,13 @@ Mail lands in the `crm@crm.test` mailbox; read it over JMAP at
 ports. Details are in
 `contact-relationship-management-service-with-rust/compose.email.yaml`.
 
+## Publishing events
+
+If you use the event outbox, set `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL` and
+schedule `cargo run -- task publish_events` from the service directory. Review the
+[receiver and acknowledgement requirements](spec/integrations.md#publishing-the-event-outbox-crm-t466)
+before enabling publication.
+
 ## Family bridges
 
 The CRM has four bridges to its sibling services, the project portfolio
@@ -168,7 +175,7 @@ data, held in memory (at most 200 at a time).
 ```bash
 cd contact-relationship-management-ui-with-svelte
 pnpm install
-pnpm dev
+CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev
 ```
 
 To use a running service instead of the tour, the UI needs the service's

@@ -68,6 +68,10 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   UTC text it arrived as; a date with no time (a deal's expected close) is shown as sent (CRM-R117).
 - **MOB-7 A write is sent once.** `POST /api/activities` carries an `Idempotency-Key`; a retry of the same form reuses
   the key, so a dropped connection followed by a retry records one activity.
+  The original and replayed success are HTTP 200 with just `{"pid":"<uuid>"}`. Decode that ID and refresh
+  the contact to read its activities (CRM-T459). A missing ID is an unreadable response.
+  While saving, keep the draft fixed. A completion belongs only to the submitting session, contact
+  and draft. Reselecting a kind or setting the same text keeps the retry key (CRM-T463).
   When the service refuses the repeat with `409` and the code `idempotency` (the first request is still running, or it
   made its change and its answer was lost), the app says the activity may already be saved and to check the
   contact's activities before sending again; it does not show `HTTP 409` or the service's words.
@@ -151,8 +155,9 @@ published coordinates and the fetch script goes.
 | Build of the app | `xcodebuild` for the iOS Simulator | `./gradlew :app:assembleDebug` |
 | No API newer than the oldest supported system | The compiler checks availability against iOS 18 | `core` compiles against the Java 8 API; `./gradlew :app:lintDebug` (`NewApi`) for `app` and Lily |
 
-`scripts/ci-check.sh mobile-swift` and `scripts/ci-check.sh mobile-kotlin` run them. They are not in `all` and not in
-GitHub Actions yet: the Swift stage needs macOS with Xcode and the Kotlin stage the Android SDK (CRM-T304).
+`scripts/ci-check.sh mobile-swift` and `scripts/ci-check.sh mobile-kotlin` run them. The local `all` stage omits them.
+GitHub Actions runs them through CodeQL's manual builds in `codeql.yml` (Kotlin) and `codeql-swift.yml`
+(Swift, with path filters on changes). Both workflows also run on a schedule.
 
 ## Not built
 

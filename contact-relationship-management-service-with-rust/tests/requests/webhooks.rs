@@ -159,6 +159,37 @@ async fn a_subscription_is_registered_listed_without_its_secret_and_refused_when
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn unreadable_events_are_visible_and_repair_fans_out_once() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let _ = subscribe!(request, ["contact.*"]).await;
+        let now = contact_relationship_management::clock::now();
+        emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        assert!(
+            contact_relationship_management::models::event_outbox::Model::recent(pool, 1)
+                .await
+                .is_err()
+        );
+        let sender = Recorder::answering(200);
+        sqlx::query("UPDATE webhook_subscriptions SET events = '[1]'")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert!(run(pool, &sender, now).await.is_err());
+        sqlx::query("UPDATE webhook_subscriptions SET events = '[\"contact.*\"]'")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(run(pool, &sender, now).await.unwrap().delivered, 1);
+        assert_eq!(run(pool, &sender, now).await.unwrap().deliveries_created, 0);
+        assert_eq!(sender.calls().len(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
 async fn a_matching_event_is_sent_signed_once_with_ids_and_no_contact_values() {
     request::<App, _, _>(|request, ctx| async move {
         let made = subscribe!(request, ["contact.*"]).await;
@@ -200,7 +231,10 @@ async fn a_matching_event_is_sent_signed_once_with_ids_and_no_contact_values() {
             assert_eq!(call.url, "https://hooks.example.com/crm");
             assert_eq!(call.header("webhook-id"), event.to_string());
             let timestamp: i64 = call.header("webhook-timestamp").parse().unwrap();
-            assert_eq!(timestamp, now.as_second());
+            assert!(
+                (now.as_second()..=contact_relationship_management::clock::now().as_second())
+                    .contains(&timestamp)
+            );
             let expected = rules::sign(secret, &event.to_string(), timestamp, &call.body).unwrap();
             assert_eq!(call.header("webhook-signature"), expected);
             let body: Value = serde_json::from_str(&call.body).unwrap();
@@ -764,6 +798,114 @@ async fn a_stale_relay_run_does_not_undo_or_repeat_a_newer_ones_delivery() {
         for row in rows {
             assert_eq!(row["status"], "delivered", "{row}");
             assert_eq!(row["last_status"], 204, "{row}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn publication_acknowledgement_and_pending_webhooks_control_retention() {
+    use contact_relationship_management::audit_stream::Target;
+    use contact_relationship_management::streaming::EventTransport;
+    use contact_relationship_management::tasks::publish_events::publish;
+    let _scope = crate::scoped_auth::scoped(|s| s.event_transport = EventTransport::Outbox);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let _ = subscribe!(request, ["contact.*"]).await;
+        let contact = seed_contact!(&request, "Private Person Name").await;
+        let pid = Uuid::parse_str(&contact).unwrap();
+        let target = Target::new("https://events.example.org/stream", None).unwrap();
+        let receiver = Recorder::answering(503);
+        assert!(publish(pool, &receiver, &target).await.is_err());
+        let count = |published: bool| async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM event_outbox WHERE entity_pid = $1 AND (published_at IS NOT NULL) = $2")
+                .bind(pid).bind(published).fetch_one(pool).await.unwrap()
+        };
+        assert!(count(false).await > 0);
+        receiver.respond_with(204);
+        assert!(publish(pool, &receiver, &target).await.unwrap() > 0);
+        assert_eq!(count(false).await, 0);
+        assert_eq!(publish(pool, &receiver, &target).await.unwrap(), 0);
+        {
+            let calls = receiver.calls();
+            assert_eq!(calls.len(), 2);
+            assert_eq!(calls[0].body, calls[1].body);
+            assert!(calls[0].body.contains(&contact));
+            assert!(!calls[0].body.contains("Private Person Name"));
+        }
+        let hooks = Recorder::answering(500);
+        let now = contact_relationship_management::clock::now();
+        assert!(run(pool, &hooks, now).await.unwrap().retrying > 0);
+        sqlx::query("UPDATE event_outbox SET published_at = now() - interval '800 days' WHERE entity_pid = $1")
+            .bind(pid).execute(pool).await.unwrap();
+        request.post("/api/retention/sweep").await.assert_status_ok();
+        assert!(count(true).await > 0);
+        hooks.respond_with(200);
+        assert!(run(pool, &hooks, now + SignedDuration::from_hours(1)).await.unwrap().delivered > 0);
+        request.post("/api/retention/sweep").await.assert_status_ok();
+        assert_eq!(count(true).await, 0);
+    }).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn slow_receivers_get_fresh_signatures_and_the_full_retry_delay() {
+    use contact_relationship_management::webhooks::run_with_clock;
+
+    struct Slow {
+        recorder: Recorder,
+        time: Mutex<Timestamp>,
+    }
+    #[async_trait::async_trait]
+    impl Sender for Slow {
+        async fn post(
+            &self,
+            url: &str,
+            headers: &[(&'static str, String)],
+            body: String,
+        ) -> Outcome {
+            {
+                let mut time = self.time.lock().unwrap();
+                *time += SignedDuration::from_secs(2);
+            }
+            self.recorder.post(url, headers, body).await
+        }
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let _ = subscribe!(request, ["contact.*"]).await;
+        let now = contact_relationship_management::clock::now();
+        for _ in 0..2 {
+            emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        }
+        let sender = Slow {
+            recorder: Recorder::answering(500),
+            time: Mutex::new(now),
+        };
+        let clock = || *sender.time.lock().unwrap();
+        let report = run_with_clock(pool, &sender, now, &clock).await.unwrap();
+        assert_eq!(report.retrying, 2);
+        {
+            let calls = sender.recorder.calls();
+            let stamp = |i: usize| calls[i].header("webhook-timestamp").parse::<i64>().unwrap();
+            assert_eq!(stamp(0), now.as_second());
+            assert_eq!(stamp(1), (now + SignedDuration::from_secs(2)).as_second());
+        }
+        let retries: Vec<Timestamp> = sqlx::query_scalar(
+            "SELECT next_attempt_at FROM webhook_deliveries ORDER BY next_attempt_at",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(retries.len(), 2);
+        for (retry, seconds) in retries.iter().zip([32, 34]) {
+            assert_eq!(
+                retry.as_second(),
+                (now + SignedDuration::from_secs(seconds)).as_second()
+            );
         }
     })
     .await;

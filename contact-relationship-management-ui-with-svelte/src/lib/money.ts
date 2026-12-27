@@ -325,6 +325,21 @@ export function minorToMajor(
   return Number(`${minor}e-${exponentOf(currency, locale)}`);
 }
 
+/** Compare canonical decimal amounts exactly, including currencies of different scales. */
+export function compareAmounts(left: unknown, right: unknown): number {
+  const a = String(left);
+  const b = String(right);
+  if (a === b) return 0;
+  if (a === "—") return 1;
+  if (b === "—") return -1;
+  const [x, xf = ""] = a.split(".");
+  const [y, yf = ""] = b.split(".");
+  const scale = Math.max(xf.length, yf.length);
+  const delta =
+    BigInt(x + xf.padEnd(scale, "0")) - BigInt(y + yf.padEnd(scale, "0"));
+  return delta < 0n ? -1 : delta > 0n ? 1 : 0;
+}
+
 /** A plain number of major units of `currency` as minor units, or `null` when it is not finite. */
 export function majorToMinor(
   major: number,

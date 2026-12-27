@@ -150,3 +150,12 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 - The weekly job builds the service and UI images from the checkout and smokes those. It used to smoke the v0.3.0 images, named in the scripts, so nothing released later was covered. `scripts/image-smoke.sh` and `scripts/ui-image-smoke.sh` now need an image and have no default.
 - A skip is not a failure until the job has not run for 3 days (nightly) or 15 (weekly); then the page says OVERDUE and the job exits 1.
 - A release tag builds nothing until the CI workflow has succeeded for that commit on `main` (`scripts/require-ci-success.sh`, the first job of `release.yml`). It waits for a run still going, and refuses a commit with no run, which includes a tag on a commit that is not on `main`.
+
+### Verified work (CRM-T472, CRM-T473)
+
+- A weekly run needs Podman before starting. Skips retain the previous run time, including when Podman
+  is unavailable. An unresolved revision, failed checkout or failed clean stops the job before testing.
+  The summary keeps caught, unviable, missed and timed-out counts with the revision.
+  Check optional launchd registration with `scripts/install-nightly.sh --status` on the intended runner.
+- An unknown mirror base requires every smoke slice including Swift and Kotlin. A run that permits
+  missing prerequisites cannot populate the cache. Legacy blanket smoke stamps are ignored.

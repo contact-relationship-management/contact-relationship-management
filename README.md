@@ -59,7 +59,7 @@ Before upgrading, apply the [database migration described in the service changel
 ## Quick start
 
 See [INSTALL.md](INSTALL.md). In short: `cd
-contact-relationship-management-ui-with-svelte && pnpm install && pnpm dev`,
+contact-relationship-management-ui-with-svelte && pnpm install && CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`,
 then sign in as `example@example.com` for a guided tour on fictitious data, with
 no service needed. [The first-tour tutorial](docs/tutorial-first-tour.md) walks
 through it.

@@ -447,3 +447,56 @@ async fn files_nothing_names_are_found_and_removed() {
     })
     .await;
 }
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn keyed_upload_and_escaped_import_reach_their_domain_limits() {
+    const SIZE: usize = 10 * 1024 * 1024;
+    let dir = Dir::new();
+    let _scope = scoped(|s| {
+        s.attachment_dir = Some(dir.0.to_string_lossy().to_string());
+        s.attachment_max_bytes = 10_485_760;
+    });
+    request::<App, _, _>(|request, _ctx| async move {
+        let contact = seed_contact!(&request, "Limit").await;
+        for n in [SIZE, SIZE, SIZE + 1] {
+            let reply = request
+                .post(&format!(
+                    "/api/contacts/{contact}/attachments?name=large.txt"
+                ))
+                .add_header("idempotency-key", format!("file-{n}"))
+                .content_type("application/octet-stream")
+                .bytes(Bytes::from(vec![b'x'; n]))
+                .await;
+            if n == SIZE {
+                reply.assert_status_ok();
+            } else {
+                reply.assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            }
+        }
+        assert_eq!(dir.files(), 1);
+        for kind in ["lead", "contact", "account"] {
+            for n in [1_000_000, 1_000_001] {
+                let csv = format!("Name\n{}", "\u{1}".repeat(n - 5));
+                let reply = request
+                    .post(&format!("/api/{kind}-imports/preview"))
+                    .add_header("idempotency-key", format!("{kind}-{n}"))
+                    .json(&json!({"csv": csv}))
+                    .await;
+                if n == 1_000_000 {
+                    reply.assert_status_ok();
+                } else {
+                    reply.assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+                }
+            }
+        }
+        request
+            .post("/api/contacts")
+            .add_header("idempotency-key", "ordinary")
+            .json(&json!({"display_name": "x".repeat(1_048_576)}))
+            .await
+            .assert_status(axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+    })
+    .await;
+}

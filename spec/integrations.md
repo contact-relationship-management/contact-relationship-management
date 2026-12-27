@@ -191,3 +191,18 @@ earlier rows of the same file.
 A commit writes the import record in its own transaction first, then saves leads in transactions of 100, appending their pids to the
 record in the same transaction as the leads. A crash between batches leaves a `running` record naming exactly the leads that exist, so
 undo is still correct. Undo locks the record row, so two undo calls cannot both remove leads.
+
+## Publishing the event outbox (CRM-T466)
+
+For outbox deployments, schedule `cargo run -- task publish_events` with
+`CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL` set to an approved HTTPS receiver and
+optionally `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_TOKEN` for bearer authentication.
+The task reports the unpublished count and age in seconds of the oldest row even when no receiver
+is configured. Without a receiver it exits with an error and keeps the rows.
+
+Each invocation posts up to 500 events as newline-delimited JSON in the webhook body format.
+Only event IDs, record references, types and timestamps leave the service. A 2xx accepts the
+whole batch. Receivers must deduplicate by event ID because a lost reply or a failed commit
+leaves the batch for the next invocation. Concurrent workers skip locked rows. Run webhook
+fan-out separately. The retention clock starts at acknowledgement and pending deliveries
+protect the event until they settle.

@@ -22,6 +22,7 @@ mkdir "${base}/stubs"
 cat >"${base}/stubs/podman" <<'STUB'
 #!/usr/bin/env bash
 echo "podman $*" >>"${CALLS}"
+[[ "$1" != info || ! -e "${BUSY}.no-info" ]] || exit 1
 [[ "$1" != build || ! -e "${BUSY}.no-build" ]]
 STUB
 chmod +x "${base}/stubs/podman"
@@ -49,6 +50,8 @@ echo "matcher missed" >"${matcher}/missed.txt"
 echo "matcher timeout" >"${matcher}/timeout.txt"
 printf 'domain missed 1\ndomain missed 2\n' >"${domain}/missed.txt"
 : >"${domain}/timeout.txt"
+echo "domain caught" >"${domain}/caught.txt"
+echo "matcher unviable" >"${matcher}/unviable.txt"
 exit 2
 STUB
 for smoke in image-smoke ui-image-smoke; do
@@ -65,7 +68,7 @@ git push -q origin main
 logs=.git/ci-nightly-logs
 
 scripts/nightly.sh nightly >/dev/null 2>&1 || true
-if grep -q 'ran, 3 missed, 1 timed out' .git/ci-nightly-last-run.md; then
+if grep -q 'ran, 3 missed, 1 timed out, 1 caught, 1 unviable' .git/ci-nightly-last-run.md; then
   pass "missed and timed-out mutants of both crates are counted"
 else
   fail "missed and timed-out mutants of both crates are counted: $(cat .git/ci-nightly-last-run.md)"
@@ -89,6 +92,20 @@ for each in "service image-smoke" "ui ui-image-smoke"; do
   fi
 done
 
+echo 0 >"${logs}/weekly-ran"
+touch "${BUSY}.no-info"
+if scripts/nightly.sh weekly >/dev/null 2>&1 || [[ "$(cat "${logs}/weekly-ran")" != 0 ]] || ! grep -q OVERDUE .git/ci-weekly-last-run.md; then
+  fail "missing Podman hid an overdue run"
+else
+  pass "missing Podman preserves the overdue run"
+fi
+rm "${BUSY}.no-info"
+: >"${CALLS}"
+if CONTACT_RELATIONSHIP_MANAGEMENT_NIGHTLY_REF=missing-revision scripts/nightly.sh weekly >/dev/null 2>&1 || grep -q 'podman build' "${CALLS}"; then
+  fail "a missing revision ran the previous checkout"
+else
+  pass "a missing revision stops the run"
+fi
 touch "${BUSY}.no-build"
 : >"${CALLS}"
 if scripts/nightly.sh weekly >/dev/null 2>&1; then

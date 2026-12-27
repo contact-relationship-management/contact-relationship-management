@@ -183,7 +183,7 @@ pub fn log_rules(max_attempts: i32) -> Vec<LogRule> {
             // for good: a sweep may still act on another. A running campaign may still send or retry.
             condition: format!(
                 "(state IN ('sent', 'suppressed') \
-                  OR (state = 'failed' AND (attempts >= {max_attempts} OR error LIKE 'permanent:%')) \
+                  OR (state = 'failed' AND (attempts >= {max_attempts} OR failure_kind IN ('permanent', 'unknown_final'))) \
                   OR NOT EXISTS (SELECT 1 FROM nurture_steps s \
                                  WHERE s.pid = email_deliveries.campaign_pid AND s.deleted_at IS NULL)) \
                  AND COALESCE(sent_at, updated_at) < now() - interval '{{days}} days' \
@@ -202,6 +202,8 @@ pub fn log_rules(max_attempts: i32) -> Vec<LogRule> {
             // Only an event that has been published and handed to the webhooks: an unpublished one
             // is still owed to a subscriber.
             condition: "published_at IS NOT NULL AND webhook_fanned_out_at IS NOT NULL \
+                        AND NOT EXISTS (SELECT 1 FROM webhook_deliveries w \
+                          WHERE w.event_id = event_outbox.event_id AND w.status = 'pending') \
                         AND published_at < now() - interval '{days} days'"
                 .to_string(),
         },
@@ -437,7 +439,7 @@ mod tests {
         // that can run, or of a nurture step.
         assert!(by("email_deliveries").contains("state IN ('sent', 'suppressed')"));
         assert!(by("email_deliveries").contains("attempts >= 5"));
-        assert!(by("email_deliveries").contains("error LIKE 'permanent:%'"));
+        assert!(by("email_deliveries").contains("failure_kind IN ('permanent', 'unknown_final')"));
         assert!(by("email_deliveries").contains("NOT EXISTS (SELECT 1 FROM nurture_steps"));
         assert!(by("email_deliveries").contains("NOT IN ('completed', 'cancelled')"));
         assert!(!by("email_deliveries").contains("'pending'"));

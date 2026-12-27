@@ -215,14 +215,11 @@ class ApiClientTest {
     }
 
     @Test fun aRetriedWriteReusesItsKey() {
-        route("POST /api/activities", status = 201) {
-            """{"pid":"$pidB","kind":"call","summary":"Rang","done":false,"occurred_at":"2026-11-01T10:00:00Z","subject_kind":"contact","subject_pid":"$pidA"}"""
-        }
+        route("POST /api/activities", status = 200) { """{"pid":"$pidB"}""" }
         val client = ApiClient(base) { "t" }
         val key = IdempotencyKey()
         val payload = ActivityPayload("call", "Rang", "contact", pidA)
-        client.logActivity(payload, key)
-        client.logActivity(payload, key)
+        repeat(2) { assertEquals(pidB, client.logActivity(payload, key).pid) }
         assertEquals(2, seen.size)
         assertEquals(listOf(key.value, key.value), seen.map { it.headers["Idempotency-Key"] })
         assertTrue(IdempotencyKey() != key)

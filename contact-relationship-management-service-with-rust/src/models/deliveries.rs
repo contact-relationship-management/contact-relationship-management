@@ -28,13 +28,10 @@ pub const MAX_ATTEMPTS: i32 = 5;
 /// A `sending` row not touched for this long is taken to be abandoned.
 pub const ABANDONED_MINUTES: i32 = 10;
 
-/// What a nurture claim records until the moment it hands the message to the provider. An abandoned
-/// claim that still says this was never sent, and may be taken up again (CRM-T366); any other may
-/// have been.
+/// Diagnostic for a new claim. The hand-off flag determines recovery.
 pub const NOT_YET_HANDED_OFF: &str = "claimed; not yet handed to the provider";
 
-/// What a claim records once it hands the message to the provider (a campaign's [`hold`], a nurture
-/// step's hand-off). An abandoned claim that says this may have been sent: its outcome is unknown.
+/// Diagnostic for a claim handed to the provider and awaiting settlement.
 pub const HANDED_OFF: &str = "handed to the provider; outcome not yet recorded";
 
 /// Why a campaign's delivery with an unknown outcome was not sent again (CRM-T380).
@@ -165,22 +162,14 @@ pub struct Due {
 pub async fn due<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid, limit: i64) -> Result<Vec<Due>> {
     Ok(sqlx::query_as!(
         Due,
-        "SELECT id, contact_pid, attempts FROM email_deliveries \
-         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
-           state IN ('pending', 'no_address', 'suppressed') \
-           OR (state = 'failed' AND attempts < $3 \
-               AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
-           OR (state = 'sending' \
-               AND updated_at < now() - make_interval(mins => $4) \
-               AND (error = $5 OR EXISTS (SELECT 1 FROM campaigns c \
-                    WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
+        "SELECT id, contact_pid, attempts FROM email_deliveries d \
+         WHERE campaign_pid = $1 AND crm_delivery_due(d, $3, $4) \
          ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'failed' THEN 1 WHEN 'sending' THEN 1 \
            ELSE 2 END, CASE WHEN state <> 'pending' THEN updated_at END, id LIMIT $2",
         campaign_pid,
         limit,
         MAX_ATTEMPTS,
         ABANDONED_MINUTES,
-        NOT_YET_HANDED_OFF,
     )
     .fetch_all(db)
     .await?)
@@ -201,17 +190,9 @@ pub async fn claim<'e>(
 ) -> Result<Option<Claimed>> {
     Ok(sqlx::query_as!(
         Claimed,
-        "UPDATE email_deliveries SET state = 'sending', attempts = attempts + 1, \
-           error = $6, updated_at = now() \
-         WHERE id = $2 AND attempts = $3 \
-           AND campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
-             state IN ('pending', 'no_address', 'suppressed') \
-             OR (state = 'failed' AND attempts < $4 \
-                 AND (error IS NULL OR error NOT LIKE 'permanent:%')) \
-             OR (state = 'sending' \
-                 AND updated_at < now() - make_interval(mins => $5) \
-                 AND (error = $6 OR EXISTS (SELECT 1 FROM campaigns c \
-                      WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend')))) \
+        "UPDATE email_deliveries d SET state = 'sending', attempts = attempts + 1, \
+           handed_off = false, failure_kind = NULL, error = $6, updated_at = now() \
+         WHERE id = $2 AND attempts = $3 AND campaign_pid = $1 AND crm_delivery_due(d, $4, $5) \
          RETURNING id, contact_pid, attempts AS attempt",
         campaign_pid,
         due.id,
@@ -234,17 +215,16 @@ pub async fn claim<'e>(
 /// When the statement fails.
 pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<u64> {
     let given_up = sqlx::query!(
-        "UPDATE email_deliveries d SET state = 'failed', error = $3, updated_at = now() \
+        "UPDATE email_deliveries d SET state = 'failed', failure_kind = 'unknown_final', error = $3, updated_at = now() \
          FROM campaigns c \
          WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'do_not_resend' \
            AND d.campaign_pid = $1 AND d.superseded_by_merge_pid IS NULL \
            AND ((d.state = 'sending' AND d.updated_at < now() - make_interval(mins => $2) \
-                 AND d.error IS DISTINCT FROM $4) \
-                OR (d.state = 'failed' AND d.error LIKE 'unknown:%'))",
+                 AND d.handed_off) \
+                OR (d.state = 'failed' AND d.failure_kind = 'unknown'))",
         campaign_pid,
         ABANDONED_MINUTES,
         UNKNOWN_NOT_RESENT,
-        NOT_YET_HANDED_OFF,
     )
     .execute(db)
     .await?;
@@ -263,7 +243,7 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
 /// When the statement fails.
 pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed, message_id: &str) -> Result<bool> {
     let held = sqlx::query!(
-        "UPDATE email_deliveries SET error = $3, updated_at = now(), message_id = $4, \
+        "UPDATE email_deliveries SET handed_off = true, error = $3, updated_at = now(), message_id = $4, \
            past_message_ids = CASE WHEN message_id <> $4::varchar \
              THEN array_append(past_message_ids, message_id) ELSE past_message_ids END \
          WHERE id = $1 AND attempts = $2 AND state = 'sending'",
@@ -277,6 +257,42 @@ pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed, message_id: &str
     Ok(held.rows_affected() == 1)
 }
 
+/// A settlement determines retry eligibility independently of the diagnostic text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settlement {
+    /// Held before hand-off.
+    Pending,
+    /// Accepted by the provider.
+    Sent,
+    /// Excluded by policy.
+    Suppressed,
+    /// No recipient address available.
+    NoAddress,
+    /// Safe to retry within the attempt budget.
+    Transient,
+    /// Definitive refusal.
+    Permanent,
+    /// Possibly accepted, subject to campaign policy.
+    Unknown,
+    /// Possibly accepted and closed to retries.
+    UnknownFinal,
+}
+
+impl Settlement {
+    fn columns(self) -> (&'static str, Option<&'static str>) {
+        match self {
+            Self::Pending => ("pending", None),
+            Self::Sent => ("sent", None),
+            Self::Suppressed => ("suppressed", None),
+            Self::NoAddress => ("no_address", None),
+            Self::Transient => ("failed", Some("transient")),
+            Self::Permanent => ("failed", Some("permanent")),
+            Self::Unknown => ("failed", Some("unknown")),
+            Self::UnknownFinal => ("failed", Some("unknown_final")),
+        }
+    }
+}
+
 /// Record the outcome of a campaign's claimed row, if this claim is still the live one. With no
 /// `message_id` the row keeps the one of its last hand-off. `false`
 /// when it is not: a later run holds the row, and nothing was written (CRM-T395).
@@ -287,12 +303,13 @@ pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed, message_id: &str
 pub async fn settle_claim<'e>(
     db: impl PgExecutor<'e>,
     claim: &Claimed,
-    state: &str,
+    settlement: Settlement,
     message_id: Option<&str>,
     error: Option<&str>,
 ) -> Result<bool> {
+    let (state, failure) = settlement.columns();
     let settled = sqlx::query!(
-        "UPDATE email_deliveries SET state = $3, message_id = COALESCE($4, message_id), error = $5, \
+        "UPDATE email_deliveries SET failure_kind = $7, state = $3, message_id = COALESCE($4, message_id), error = $5, \
            sent_at = CASE WHEN $6 THEN now() ELSE sent_at END, updated_at = now() \
          WHERE id = $1 AND attempts = $2 AND state = 'sending'",
         claim.id,
@@ -301,6 +318,7 @@ pub async fn settle_claim<'e>(
         message_id,
         error,
         state == "sent",
+        failure,
     )
     .execute(db)
     .await?;
@@ -317,12 +335,13 @@ pub async fn settle_claim<'e>(
 pub async fn settle<'e>(
     db: impl PgExecutor<'e>,
     id: i32,
-    state: &str,
+    settlement: Settlement,
     message_id: Option<&str>,
     error: Option<&str>,
 ) -> Result<()> {
+    let (state, failure) = settlement.columns();
     sqlx::query!(
-        "UPDATE email_deliveries SET state = $2, message_id = COALESCE($3, message_id), error = $4, \
+        "UPDATE email_deliveries SET failure_kind = $6, state = $2, message_id = COALESCE($3, message_id), error = $4, \
            sent_at = CASE WHEN $5 THEN now() ELSE sent_at END, updated_at = now() \
          WHERE id = $1",
         id,
@@ -330,6 +349,7 @@ pub async fn settle<'e>(
         message_id,
         error,
         state == "sent",
+        failure,
     )
     .execute(db)
     .await?;
@@ -412,18 +432,14 @@ pub async fn summary<'e>(
 /// When the query fails.
 pub async fn retriable<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Result<i64> {
     Ok(sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"n!\" FROM email_deliveries \
-         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL AND ( \
-           state = 'pending' \
-           OR (state = 'sending' AND (updated_at >= now() - make_interval(mins => $3) \
-               OR error = $4 OR EXISTS (SELECT 1 FROM campaigns c \
-                  WHERE c.pid = $1 AND c.deleted_at IS NULL AND c.unknown_outcome = 'resend'))) \
-           OR (state = 'failed' AND attempts < $2 \
-               AND (error IS NULL OR error NOT LIKE 'permanent:%')))",
+        "SELECT COUNT(*) AS \"n!\" FROM email_deliveries d \
+         WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL \
+           AND state NOT IN ('no_address', 'suppressed') \
+           AND (crm_delivery_due(d, $2, $3) OR \
+                (state = 'sending' AND updated_at >= now() - make_interval(mins => $3)))",
         campaign_pid,
         MAX_ATTEMPTS,
         ABANDONED_MINUTES,
-        NOT_YET_HANDED_OFF,
     )
     .fetch_one(db)
     .await?)

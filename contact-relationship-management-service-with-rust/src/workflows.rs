@@ -945,6 +945,7 @@ async fn dry_run_leads(
         truncated: rows.len() > SCHEDULE_SCAN,
         samples: Vec::new(),
     };
+    let mut projected = std::collections::HashMap::new();
     let mut turn = 0_i64;
     for lead in rows.iter().take(SCHEDULE_SCAN) {
         let shown = may_read(&crate::auth::lead_resource_attrs(lead));
@@ -969,11 +970,23 @@ async fn dry_run_leads(
                     let mut loads = Vec::new();
                     if strategy == "least_open" {
                         for worker in pool {
-                            loads.push(open_load(&mut *db, worker).await?);
+                            let count = match projected.entry(worker) {
+                                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                                std::collections::hash_map::Entry::Vacant(entry) => {
+                                    *entry.insert(open_load(&mut *db, worker).await?)
+                                }
+                            };
+                            loads.push(count);
                         }
                     }
                     let chosen = pick(strategy, pool.len(), cursor.tally(turn), &loads)
                         .and_then(|i| pool.get(i));
+                    if let Some(worker) = chosen
+                        && matches!(lead.status.as_str(), "new" | "contacted" | "qualified")
+                        && let Some(count) = projected.get_mut(worker)
+                    {
+                        *count = count.tally(1);
+                    }
                     turn = turn.tally(1);
                     chosen.map_or_else(
                         || step(action, "would_skip", "the pool is empty"),

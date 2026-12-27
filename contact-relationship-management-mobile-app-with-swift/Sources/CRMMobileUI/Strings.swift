@@ -32,6 +32,7 @@ enum S {
     static var settingsClientRequired: String { t("settings.clientRequired") }
 
     static var signInTitle: String { t("signin.title") }
+    static var signInExpired: String { t("signin.expired") }
     static var signInBody: String { t("signin.body") }
     static var signInButton: String { t("signin.button") }
 

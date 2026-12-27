@@ -5132,3 +5132,79 @@ finding was checked again before it was changed.
       `zizmor --offline contact-relationship-management.github.io/.github` passes cleanly.
       - Remove `committedAmounts` in `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte`
       once `@lilydesignsystem/svelte-kanban-board` passes `card.values` to `field.parse`.
+
+## 26 December 2026 audit and follow-up review
+
+The numbers below refer to the [26 December audit](../docs/audits/2026-12-26.md). Cross-check
+overlapping work with CRM-T457 before closing it. Its C-01, C-02, C-14 and C-15 overlap
+CRM-T462, CRM-T459, CRM-T463 and CRM-T474 respectively. The other 25 December findings
+remain tracked separately. Tests use synthetic records.
+
+- [x] CRM-T459 **P0 01. Accept the activity creation response** (CRM-R111, CRM-D28, MOB-7).
+      Match both mobile clients and their retry fixtures to the service. Check a replay returns the same ID.
+- [x] CRM-T460 **P0 02. Keep nurture decisions through re-enrolment and retention** (CRM-R9, CRM-R81, CRM-D8).
+      Test lost replies, abandoned sends, aged logs and five failed attempts together with subsequent sweeps.
+      Bound the message ID history by preventing further hand-offs after exhaustion.
+- [x] CRM-T461 **P0 03. Verify the recipient at hand-off** (CRM-R6, CRM-R8, CRM-R9, CRM-D6).
+      Cover both delivery paths with paused lookups and a recording sender. Follow SECURITY.md for disclosure.
+- [x] CRM-T462 **P1 04. Align upload and import limits** (CRM-R42, CRM-R34, CRM-R43).
+      Test keyed binary uploads and JSON-escaped CSV at the advertised limits through all middleware.
+- [x] CRM-T463 **P1 05 and P2 18. Protect mobile drafts and retry keys** (CRM-R111, CRM-D28).
+      Test delayed success and failure across draft and contact changes. Preserve the Android key on reselect.
+- [x] CRM-T464 **P1 06–07. Correct deal amounts and forecasts** (CRM-R4, CRM-R53, CRM-D19).
+      Keep list, sort and export exact. Refresh both totals together after edits and show timestamp, errors and masking.
+- [x] CRM-T465 **P1 08. Record the final consent decision** (CRM-R6, CRM-D6).
+      Test a profile change, midnight and withdrawal during lookup, including the stored blocking reason.
+- [x] CRM-T466 **P1 09. Connect outbox publication to acknowledgement** (CRM-R16, CRM-R81).
+      Verify retention after a real publication and fan-out, pending-row protection and backlog reporting.
+- [x] CRM-T467 **P1 10–11. Correct webhook retries and decoding failures** (CRM-R28, CRM-R16).
+      Sign each dispatch at send time and delay from failure. Surface malformed subscriptions and recent events,
+      preserve fan-out progress on failure and test exactly one delivery after repair.
+- [x] CRM-T468 **P1 12. Simulate least-open assignments** (CRM-R40, CRM-R44).
+      Load counts once, include hidden turns and compare preview with live assignments at the scan limit.
+- [x] CRM-T469 **P1 13. Share configuration validation with startup** (CRM-R25).
+      Reject invalid mail and event modes independently without a database. Check redaction and all provider names.
+- [x] CRM-T470 **P1 14. Make the demo opt-in explicit** (CRM-R100). Verify the quick start, tour and page
+      benchmark from a clean shell while retaining the default-off behaviour.
+- [x] CRM-T471 **P1 15 and P2 21–22. Correct benchmark verdicts and claims** (CRM-R25).
+      Require both k6 thresholds, test missing results, distinguish data readiness from first byte and
+      reconcile small runs, dropped iterations and completed throughput with the logs.
+- [x] CRM-T472 **P1 16 and P2 23. Count only scheduled work that ran** (CRM-R25, CRM-T423).
+      Reproduced with both Podman probes failing. Preserve overdue stamps on skips, stop on checkout failure,
+      keep mutation counts with the revision and check registration with `scripts/install-nightly.sh --status`.
+      Neither optional launchd job was installed or loaded on this machine. No schedule was installed.
+- [x] CRM-T473 **P1 17 and P2 20. Record actual CI coverage** (CRM-R111, CRM-D28).
+      Cache only passed slices across mirrors. Test unknown bases, skipped SDKs and restored tools.
+      Document the mobile CodeQL callers.
+- [x] CRM-T474 **P2 19. Explain iOS session expiry** (CRM-R111, CRM-D28, MOB-9).
+      Check the reason appears after a 401 and is absent on first sign-in.
+- [x] CRM-T475 **Make mail retries maintainable** (CRM-R8, CRM-R9, CRM-D6, CRM-D8).
+      Replace dependence on SMTP display text and database error prefixes with typed outcomes and explicit
+      stored states. Consolidate duplicated eligibility rules for listing, claiming and counting retries.
+      Test how policy changes and diagnostic edits affect a later run after an uncertain hand-off.
+- [x] CRM-T476 **Verify earlier interaction fixes** (CRM-R8, CRM-R11, CRM-R55, CRM-T450).
+      Checked the fixes in `1631fdb8` for empty campaign audiences and paused tickets after policy edits or
+      removal. Keep the interruption and resume regressions. The historical review traced these in source.
+
+### Verification of the 26 December follow-up
+
+- The original service failed five new delivery regressions. The activity replay test passed on the
+  original service, isolating the response mismatch to the clients.
+- Both migrations ran on isolated PostgreSQL 19. Regenerated SQLx metadata and checked ten retry
+  cases in a rolled-back transaction. The 23 focused database tests and the broader set of 142
+  passed. After extracting the progress update and replacing a fixed pause with a controlled
+  webhook clock, reran 27 affected database cases successfully. Delivery and publication used
+  recording adapters. No external receiver was configured.
+- The final Rust build passed 349 service unit tests, 29 offline integration tests and eight domain
+  privacy tests. Formatting and workspace Clippy passed with offline query metadata. The full
+  database suite and all-platform CI were not run.
+- Swift passed 43 core and 14 UI tests and built for the simulator. Android passed JVM and app tests,
+  lint and the debug build. No physical device or live identity provider was used.
+- Svelte diagnostics, 41 money and view tests, ESLint and four Chromium scenarios passed. The grid
+  test checks both cells, their order and the downloaded CSV. The page benchmark passed using the
+  production build prepared separately because the server startup timeout expired under load.
+  A clean development tour reached the seeded contact. The endpoint verdict test used synthetic
+  summaries and k6 loaded the script with `inspect`. No new load or performance baseline was taken.
+- The site content check, nightly and pre-push fixtures, ShellCheck, checked arithmetic, workflow
+  pins, CI entry-point checks, lint and secret scans passed. No hosted workflow, mutation shard or
+  weekly image job ran.

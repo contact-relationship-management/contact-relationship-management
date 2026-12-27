@@ -2,6 +2,7 @@
 // the stubs mirror the service contract; any unstubbed /api/proxy
 // call 404s loudly, so contract drift fails the suite.
 
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
@@ -307,7 +308,18 @@ test.describe("signed-in smoke coverage", () => {
       }),
     );
     await page.route("**/api/proxy/deals?pipeline=p1", (route) =>
-      route.fulfill({ json: [DEAL] }),
+      route.fulfill({
+        json: [
+          DEAL,
+          ...["9007199254740993", "9007199254740992"].map((value) => ({
+            ...DEAL,
+            pid: value,
+            name: value,
+            amount_minor_text: value,
+            amount_minor: Number(value),
+          })),
+        ],
+      }),
     );
     await page.goto("/deals");
     const board = page.getByTestId("deal-board");
@@ -315,7 +327,35 @@ test.describe("signed-in smoke coverage", () => {
     await expect(board).toContainText("Proposal");
     await expect(board).toContainText("Big Deal");
     await expect(board).toContainText("£50,000.00");
-    await expect(page.getByTestId("forecast")).toContainText("£48,875.00");
+    const list = page.getByTestId("deal-list");
+    await expect(list).toContainText("90,071,992,547,409.92");
+    await expect(list).toContainText("90,071,992,547,409.93");
+    const header = list.getByRole("columnheader", { name: "Amount" });
+    await header.getByRole("button").click();
+    await expect(header).toHaveAttribute("aria-sort", "ascending");
+    const rows = list.locator("tbody tr");
+    await expect(rows.nth(1)).toContainText("90,071,992,547,409.92");
+    await expect(rows.nth(2)).toContainText("90,071,992,547,409.93");
+    const download = page.waitForEvent("download");
+    await list.getByRole("button", { name: "CSV", exact: true }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("deal-list.csv");
+    const csv = await readFile(await file.path(), "utf8");
+    expect(csv).toContain("90071992547409.92");
+    expect(csv).toContain("90071992547409.93");
+    const forecast = page.getByTestId("forecast");
+    await expect(forecast).toContainText("£48,875.00");
+    await page.route("**/api/proxy/forecast?convert_to=EUR", (route) =>
+      route.fulfill({ json: { totals_minor: null, converted_minor: null } }),
+    );
+    await page.getByTestId("forecast-convert").fill("EUR");
+    await expect(forecast).toContainText("Hidden");
+    await expect(forecast).not.toContainText("£48,875.00");
+    await page.route("**/api/proxy/forecast?convert_to=USD", (route) =>
+      route.fulfill({ status: 500, json: {} }),
+    );
+    await page.getByTestId("forecast-convert").fill("USD");
+    await expect(forecast.getByRole("alert")).toBeVisible();
   });
 
   test("lead queue expands the score breakdown", async ({ page }) => {

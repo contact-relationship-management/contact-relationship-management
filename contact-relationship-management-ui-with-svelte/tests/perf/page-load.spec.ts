@@ -107,6 +107,15 @@ async function read(page: Page): Promise<Reading> {
 const median = (xs: number[]) =>
   [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
+async function ready(page: Page, path: string) {
+  await expect(page.locator("h1").first()).toBeVisible();
+  if (path === "/contacts") {
+    await expect(
+      page.getByRole("link", { name: "Imogen Hartley" }),
+    ).toHaveAttribute("href", "/contacts/con-1");
+  }
+}
+
 test("page load times of the tour", async ({ browser }) => {
   const cookies = await tourCookies(browser);
   const results: Record<string, Record<string, Record<string, Reading>>> = {};
@@ -121,10 +130,11 @@ test("page load times of the tour", async ({ browser }) => {
         const page = await context.newPage();
         await throttle(page, profile);
         await page.goto(path, { waitUntil: "load" });
-        await expect(page.locator("h1").first()).toBeVisible();
+        await ready(page, path);
         cold.push(await read(page));
         if (run === RUNS - 1) {
           await page.reload({ waitUntil: "load" });
+          await ready(page, path);
           warm = await read(page);
         }
         await context.close();

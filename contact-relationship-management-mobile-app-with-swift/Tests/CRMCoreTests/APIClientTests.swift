@@ -179,16 +179,17 @@ struct APIClientTests {
 
     @Test func logsAnActivityWithItsIdempotencyKey() async throws {
         let contact = UUID()
-        let activity = """
-            {"pid":"\(UUID().uuidString)","kind":"call","summary":"Rang","occurred_at":"2026-11-23T10:00:00Z",
-             "done":false,"due_on":null,"subject_kind":"contact","subject_pid":"\(contact.uuidString)"}
-            """
-        StubProtocol.reset(["\(base)/api/activities": .init(status: 201, body: activity)])
-        let saved = try await client().log(NewActivity(kind: .call, contact: contact, summary: "Rang"), idempotencyKey: "k-1")
-        #expect(saved.summary == "Rang")
-        let request = try #require(StubProtocol.seen.withLock { $0.first })
+        let pid = UUID()
+        StubProtocol.reset(["\(base)/api/activities": .init(status: 200, body: #"{"pid":"\#(pid.uuidString)"}"#)])
+        let payload = NewActivity(kind: .call, contact: contact, summary: "Rang")
+        for _ in 0..<2 {
+            let saved = try await client().log(payload, idempotencyKey: "k-1")
+            #expect(saved.pid == pid)
+        }
+        let requests = StubProtocol.seen.withLock { $0 }
+        #expect(requests.map { $0.value(forHTTPHeaderField: "Idempotency-Key") } == ["k-1", "k-1"])
+        let request = try #require(requests.first)
         #expect(request.httpMethod == "POST")
-        #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == "k-1")
         let body = try #require(request.httpBody)
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
         #expect(json == ["kind": "call", "subject_kind": "contact", "subject_pid": contact.uuidString, "summary": "Rang"])

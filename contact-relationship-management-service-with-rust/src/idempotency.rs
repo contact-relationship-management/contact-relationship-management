@@ -23,7 +23,7 @@
 pub const HEADER: &str = "idempotency-key";
 /// Longest accepted key.
 pub const MAX_KEY_LEN: usize = 255;
-/// Largest request or response body held for fingerprinting or replay.
+/// Ordinary request limit and replay limit. Uploads and imports have separate request bounds.
 pub const MAX_BODY: usize = 1024 * 1024;
 
 /// A key is 1 to [`MAX_KEY_LEN`] visible ASCII characters (no spaces).
@@ -48,11 +48,15 @@ pub fn validate_key(key: &str) -> Result<(), String> {
 #[must_use]
 pub fn fingerprint(method: &str, path: &str, query: &str, body: &[u8]) -> String {
     let mut bytes = Vec::new();
-    for part in [method.as_bytes(), path.as_bytes(), query.as_bytes(), body] {
+    for part in [method.as_bytes(), path.as_bytes(), query.as_bytes()] {
         bytes.extend_from_slice(&crate::rules::bounds::len_u64(part.len()).to_be_bytes());
         bytes.extend_from_slice(part);
     }
-    crate::rules::digest::hex(&crate::rules::digest::sha256(&[&bytes]))
+    crate::rules::digest::hex(&crate::rules::digest::sha256(&[
+        &bytes,
+        &crate::rules::bounds::len_u64(body.len()).to_be_bytes(),
+        body,
+    ]))
 }
 
 /// Whether a response is worth replaying: only successes are remembered, so a

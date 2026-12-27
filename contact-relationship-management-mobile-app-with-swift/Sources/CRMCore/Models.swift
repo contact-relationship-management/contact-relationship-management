@@ -18,6 +18,11 @@ public struct Contact: Codable, Sendable, Identifiable, Hashable {
     public var id: UUID { pid }
 }
 
+/// The service acknowledges a write with the ID. Contact detail supplies the activity.
+public struct Created: Decodable, Sendable {
+    public let pid: UUID
+}
+
 public struct Activity: Codable, Sendable, Identifiable, Hashable {
     public var pid: UUID
     public var kind: String

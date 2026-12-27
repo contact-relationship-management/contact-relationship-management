@@ -27,6 +27,18 @@ struct SessionTests {
         }
     }
 
+    @Test func aCurrentRefusalExplainsTheReturnToSignIn() async {
+        await configured { model in
+            #expect(!model.needsSignIn)
+            model.signedIn("token", startedIn: model.session)
+            _ = await model.run { _ throws(APIError) -> Int in throw .unauthorized }
+            #expect(model.needsSignIn)
+            #expect(S.signInExpired.contains("Sign in again"))
+            model.signedIn("new", startedIn: model.session)
+            #expect(!model.needsSignIn)
+        }
+    }
+
     @Test func aLateRefusalDoesNotAskTheNextSessionToSignIn() async {
         await configured { model in
             _ = await model.run { _ throws(APIError) -> Int in

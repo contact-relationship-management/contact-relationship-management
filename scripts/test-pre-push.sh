@@ -221,6 +221,18 @@ else
   fail "PRE_PUSH_NO_CACHE=1 did not bypass stamp"
 fi
 
+# An unknown base must cover mobile. A skipped SDK check cannot certify the next push.
+: >"${run_log}"
+git commit --allow-empty -qm unknown-base
+ref_line="refs/heads/main $(git rev-parse HEAD) refs/heads/main ffffffffffffffffffffffffffffffffffffffff"
+echo "${ref_line}" | CRM_CI_ALLOW_SKIP=1 scripts/pre-push-gate.sh
+echo "${ref_line}" | scripts/pre-push-gate.sh
+if [[ "$(grep -c '^smoke .*swift kotlin$' "${run_log}")" == 2 ]]; then
+  pass "all smoke slices run after an uncached optional check"
+else
+  fail "missing mobile coverage or cached optional check: $(cat "${run_log}")"
+fi
+
 # Failed run does NOT stamp
 touch FAIL
 git add FAIL

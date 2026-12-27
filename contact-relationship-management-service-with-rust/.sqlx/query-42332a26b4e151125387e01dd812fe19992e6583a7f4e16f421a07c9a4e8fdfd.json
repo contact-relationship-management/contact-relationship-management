@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE nurture_enrollments SET current_step = current_step + 1 WHERE id = $1 AND current_step = $2 AND status = 'exited' AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42332a26b4e151125387e01dd812fe19992e6583a7f4e16f421a07c9a4e8fdfd"
+}

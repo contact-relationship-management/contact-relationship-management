@@ -179,9 +179,11 @@ struct LogActivityView: View {
                     .focused($summaryFocused)
             }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
         .navigationTitle(S.logTitle)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(S.logCancel) { done(false) } }
+            ToolbarItem(placement: .cancellationAction) { Button(S.logCancel) { done(false) }.disabled(saving) }
             ToolbarItem(placement: .confirmationAction) {
                 Button(S.logSave) { Task { await save() } }.disabled(saving)
             }
@@ -192,6 +194,7 @@ struct LogActivityView: View {
     }
 
     private func save() async {
+        guard !saving else { return }
         let text = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             summaryError = S.logSummaryMissing
@@ -203,7 +206,10 @@ struct LogActivityView: View {
         defer { saving = false }
         let activity = NewActivity(kind: kind, contact: contact, summary: text)
         let key = idempotencyKey
-        switch await model.run({ api throws(APIError) in try await api.log(activity, idempotencyKey: key) }) {
+        let session = model.session
+        let result = await model.run { api throws(APIError) in try await api.log(activity, idempotencyKey: key) }
+        guard session == model.session, key == idempotencyKey else { return }
+        switch result {
         case .success: done(true)
         case .failure(let error): failure = error.message
         }

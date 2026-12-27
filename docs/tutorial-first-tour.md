@@ -21,7 +21,7 @@ cd contact-relationship-management/contact-relationship-management-ui-with-svelt
 
 ```bash
 pnpm install
-pnpm dev
+CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev
 ```
 
 Open the address that `pnpm dev` prints.

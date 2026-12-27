@@ -532,9 +532,15 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
                 .unwrap()
         );
         assert!(
-            !deliveries::settle_claim(pool, &first, "sent", Some("<stale@example.test>"), None)
-                .await
-                .unwrap()
+            !deliveries::settle_claim(
+                pool,
+                &first,
+                deliveries::Settlement::Sent,
+                Some("<stale@example.test>"),
+                None
+            )
+            .await
+            .unwrap()
         );
         deliveries::release(pool, &first).await.unwrap();
         let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries WHERE id = $1")
@@ -551,14 +557,26 @@ async fn a_claim_taken_over_by_a_later_run_cannot_send_or_settle() {
                 .unwrap()
         );
         assert!(
-            deliveries::settle_claim(pool, &second, "sent", Some("<live@example.test>"), None)
-                .await
-                .unwrap()
+            deliveries::settle_claim(
+                pool,
+                &second,
+                deliveries::Settlement::Sent,
+                Some("<live@example.test>"),
+                None
+            )
+            .await
+            .unwrap()
         );
         assert!(
-            !deliveries::settle_claim(pool, &second, "failed", None, Some("again"))
-                .await
-                .unwrap(),
+            !deliveries::settle_claim(
+                pool,
+                &second,
+                deliveries::Settlement::Transient,
+                None,
+                Some("again")
+            )
+            .await
+            .unwrap(),
             "a settled row is not settled twice"
         );
         let (state, message): (String, Option<String>) =
@@ -2004,6 +2022,11 @@ async fn consent_withdrawn_during_the_address_lookup_stops_a_nurture_send() {
         let swept = withdraw_during_lookup!(&request, "/api/nurture/advance", ada, asked, answer);
 
         assert_eq!(recorder.sent().len(), 0, "mailed after the withdrawal");
+        let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+        assert_eq!(basis["blocked"], "withdrawn", "{basis}");
         assert_eq!(swept["sent"], 0, "{swept}");
         let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries")
             .fetch_one(contact_relationship_management::db::pool(&ctx))
@@ -2032,6 +2055,11 @@ async fn consent_withdrawn_during_the_address_lookup_stops_a_campaign_send() {
         withdraw_during_lookup!(&request, &path, ada, asked, answer);
 
         assert_eq!(recorder.sent().len(), 0, "mailed after the withdrawal");
+        let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
+            .fetch_one(contact_relationship_management::db::pool(&ctx))
+            .await
+            .unwrap();
+        assert_eq!(basis["blocked"], "withdrawn", "{basis}");
         let state: String = sqlx::query_scalar("SELECT state FROM email_deliveries")
             .fetch_one(contact_relationship_management::db::pool(&ctx))
             .await
@@ -2468,13 +2496,14 @@ macro_rules! left_in_flight {
             .assert_status_ok();
         sqlx::query(
             "INSERT INTO email_deliveries (pid, campaign_pid, contact_pid, state, attempts, \
-             updated_at, error) SELECT $1, s.pid, $2::uuid, 'sending', 1, \
-             now() - $3::interval, $4 FROM nurture_steps s WHERE s.position = 0",
+             updated_at, error, handed_off) SELECT $1, s.pid, $2::uuid, 'sending', 1, \
+             now() - $3::interval, $4, $5 FROM nurture_steps s WHERE s.position = 0",
         )
         .bind(Uuid::new_v4())
         .bind(&ada)
         .bind($age)
         .bind($note)
+        .bind($note.is_none())
         .execute(contact_relationship_management::db::pool($ctx))
         .await
         .unwrap();
@@ -3749,6 +3778,13 @@ async fn a_lost_provider_answer_is_an_unknown_outcome_and_its_complaint_still_co
                 assert_eq!(first["status"], "completed", "{first}");
             } else {
                 assert!(error.starts_with("unknown:"), "{error}");
+                // Wording is not a state transition (CRM-T475).
+                sqlx::query(
+                    "UPDATE email_deliveries SET error = 'permanent: misleading diagnostic'",
+                )
+                .execute(contact_relationship_management::db::pool(&ctx))
+                .await
+                .unwrap();
                 assert_eq!(first["status"], "running", "{first}");
                 let second: Value = run().await.json();
                 assert_eq!(second["status"], "completed", "{second}");
@@ -3984,6 +4020,13 @@ async fn a_contact_is_in_a_sequence_once_and_a_step_already_sent_leaves_no_secon
             let first: Value = request.post("/api/nurture/advance").await.json();
             assert_eq!(first["sent"], 1, "{name}: {first}");
 
+            enrol().await.assert_status_ok();
+            let retained: Value = request.post("/api/nurture/advance").await.json();
+            assert_eq!(retained["sent"], 0, "{name}: {retained}");
+            sqlx::query("UPDATE email_deliveries SET sent_at = now() - interval '800 days' WHERE contact_pid = $1::uuid")
+                .bind(&pid).execute(pool).await.unwrap();
+            let swept: Value = request.post("/api/retention/sweep").await.json();
+            assert_eq!(swept["logs_deleted"]["email_deliveries"], 1, "{swept}");
             enrol().await.assert_status_ok();
             let again: Value = request.post("/api/nurture/advance").await.json();
             assert_eq!(again["sent"], 0, "{name}: {again}");
@@ -4316,6 +4359,263 @@ async fn audit_450_late_batch_keeps_the_completed_count() {
         assert_eq!(row["status"], "completed");
         assert_eq!(row["recipients"], 1);
         assert!(recorder.sent().is_empty());
+    })
+    .await;
+}
+
+macro_rules! enrol_in_one_step {
+    ($request:expr, $contact:expr) => {{
+        let sequence: Value = $request.post("/api/nurture-sequences")
+            .json(&json!({"name":"Welcome","steps":[{"delay_hours":0,"template_ref":"welcome-1","body":"One"}]}))
+            .await.json();
+        let path = format!("/api/nurture-sequences/{}/enrollments", sequence["pid"].as_str().unwrap());
+        $request.post(&path).json(&json!({"contact_pid":$contact})).await.assert_status_ok();
+        path
+    }};
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn nurture_progress_survives_lost_answers_and_log_retention() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = recording();
+        let (sender, taken) = provider_losing_answers(1).await;
+        mail::set(sender);
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let path = enrol_in_one_step!(&request, ada);
+        let first: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(first["completed"], 1, "{first}");
+        assert_eq!(taken.lock().unwrap().len(), 1);
+        assert_eq!(first_delivery(pool).await.0, "failed");
+        for prune in [false, true] {
+            if prune {
+                sqlx::query("UPDATE email_deliveries SET updated_at = now() - interval '800 days'")
+                    .execute(pool)
+                    .await
+                    .unwrap();
+                let swept: Value = request.post("/api/retention/sweep").await.json();
+                assert_eq!(swept["logs_deleted"]["email_deliveries"], 1, "{swept}");
+                mail::set(Sender::Simulated);
+            } else {
+                mail::set(Sender::Recording(recorder.clone()));
+            }
+            request
+                .post(&path)
+                .json(&json!({"contact_pid":ada}))
+                .await
+                .assert_status_ok();
+            let again: Value = request.post("/api/nurture/advance").await.json();
+            assert_eq!(again["sent"], 0, "{again}");
+            assert_eq!(again["completed"], 1, "{again}");
+            assert!(recorder.sent().is_empty());
+        }
+        let touches: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM activities WHERE kind = 'email'")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(touches, 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn nurture_progress_stops_at_five_failed_attempts() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        recorder.fail_for("ada@example.test");
+        let path = enrol_in_one_step!(&request, ada);
+        for _ in 0..5 {
+            request
+                .post("/api/nurture/advance")
+                .await
+                .assert_status_ok();
+        }
+        recorder.heal("ada@example.test");
+        request
+            .post("/api/nurture/advance")
+            .await
+            .assert_status_ok();
+        assert!(recorder.sent().is_empty());
+        let state: (i32, String) = sqlx::query_as(
+            "SELECT attempts, status FROM email_deliveries CROSS JOIN nurture_enrollments",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(state, (5, "exited".to_string()));
+        request
+            .post(&path)
+            .json(&json!({"contact_pid":ada}))
+            .await
+            .assert_status_ok();
+        request
+            .post("/api/nurture/advance")
+            .await
+            .assert_status_ok();
+        assert!(recorder.sent().is_empty());
+    })
+    .await;
+}
+
+async fn check_recipient_at_handoff(nurture: bool) {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+    request::<App, _, _>(|request, _ctx| async move {
+        let (recorder, _restore) = recording();
+        let pid = seed_contact!(&request, "Ada").await;
+        let path = if nurture {
+            enrol_in_one_step!(&request, pid);
+            "/api/nurture/advance".to_string()
+        } else {
+            let campaign = scheduled_campaign!(&request, Some("Hello"));
+            format!("/api/campaigns/{campaign}/run")
+        };
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http
+        });
+        let change = async {
+            asked.notified().await;
+            request
+                .post(&format!("/api/contacts/{pid}/repoint"))
+                .json(&json!({"person_ref": super::a_person(), "reason":"Registry change"}))
+                .await
+                .assert_status_ok();
+            answer.notify_one();
+        };
+        let (response, ()) = tokio::join!(async { request.post(&path).await }, change);
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Stub
+        });
+        if nurture {
+            response.assert_status_ok();
+        } else {
+            response.assert_status(StatusCode::ACCEPTED);
+            assert_eq!(response.json::<Value>()["status"], "running");
+        }
+        assert!(recorder.sent().is_empty());
+        give_address!(&request, pid, "current@example.test");
+        request.post(&path).await.assert_status_ok();
+        let sent = recorder.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, "current@example.test");
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn campaign_checks_recipient_at_handoff() {
+    check_recipient_at_handoff(false).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn nurture_checks_recipient_at_handoff() {
+    check_recipient_at_handoff(true).await;
+}
+
+/// Cross a local day during lookup without sleeping until midnight. These two
+/// zones are one day apart. Both the new profile and new day are required.
+async fn profile_changed_at_handoff(nurture: bool) {
+    let (url, asked, answer) = paused_person_service().await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = recording();
+        let pid = seed_contact!(&request, "Ada").await;
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('ZZ', 'national')")
+            .execute(pool).await.unwrap();
+        sqlx::query("UPDATE contacts SET consent_jurisdiction = 'ZZ' WHERE pid = $1::uuid")
+            .bind(&pid).execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO organization_settings (id, time_zone, fiscal_year_start_month, stalled_after_days, set_by)
+                     VALUES (1, 'Pacific/Honolulu', 1, 30, 'test') ON CONFLICT (id) DO UPDATE SET time_zone = EXCLUDED.time_zone")
+            .execute(pool).await.unwrap();
+        let path = if nurture {
+            enrol_in_one_step!(&request, pid);
+            "/api/nurture/advance".to_string()
+        } else {
+            let campaign = scheduled_campaign!(&request, Some("Hello"));
+            format!("/api/campaigns/{campaign}/run")
+        };
+        settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Http);
+        let change = async {
+            asked.notified().await;
+            sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
+                VALUES ('ZZ', 'consent.regime.email', '\"opt_in\"', (now() AT TIME ZONE 'Pacific/Kiritimati')::date, 'statute', 'read')")
+                .execute(pool).await.unwrap();
+            sqlx::query("UPDATE organization_settings SET time_zone = 'Pacific/Kiritimati'")
+                .execute(pool).await.unwrap();
+            answer.notify_one();
+        };
+        let (response, ()) = tokio::join!(async {request.post(&path).await}, change);
+        settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Stub);
+        response.assert_status_ok();
+        assert_eq!(recorder.sent().len(), 1);
+        let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
+            .fetch_one(pool).await.unwrap();
+        assert_eq!(basis["profile"]["source"], "statute", "{basis}");
+    }).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn profile_and_day_at_handoff_are_recorded() {
+    profile_changed_at_handoff(false).await;
+    profile_changed_at_handoff(true).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn tightening_the_resend_rule_closes_an_unknown_even_after_a_diagnostic_edit() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (_recorder, _restore) = recording();
+        let (sender, taken) = provider_losing_answers(1).await;
+        mail::set(sender);
+        let pid = seed_contact!(&request, "Ada").await;
+        give_address!(&request, pid, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("Hello"));
+        let policy = format!("/api/campaigns/{campaign}/unknown-outcome");
+        let run = format!("/api/campaigns/{campaign}/run");
+        request
+            .put(&policy)
+            .json(&json!({"unknown_outcome":"resend"}))
+            .await
+            .assert_status_ok();
+        let uncertain = request.post(&run).await;
+        uncertain.assert_status(StatusCode::ACCEPTED);
+        assert_eq!(uncertain.json::<Value>()["status"], "running");
+        sqlx::query("UPDATE email_deliveries SET error = 'diagnostic rewritten'")
+            .execute(pool)
+            .await
+            .unwrap();
+        request
+            .put(&policy)
+            .json(&json!({"unknown_outcome":"do_not_resend"}))
+            .await
+            .assert_status_ok();
+        request.post(&run).await.assert_status_ok();
+        assert_eq!(taken.lock().unwrap().len(), 1);
+        let kind: String = sqlx::query_scalar("SELECT failure_kind FROM email_deliveries")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(kind, "unknown_final");
     })
     .await;
 }

@@ -121,7 +121,7 @@ fun LogActivityScreen(model: CrmViewModel, pid: String) {
                 val label = Messages.kind(kind)?.let { stringResource(it) } ?: kind
                 Row(
                     Modifier.fillMaxWidth()
-                        .selectable(selected = form.kind == kind, role = Role.RadioButton) { model.setLogKind(kind) }
+                        .selectable(selected = form.kind == kind, enabled = !form.sending, role = Role.RadioButton) { model.setLogKind(kind) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -141,6 +141,7 @@ fun LogActivityScreen(model: CrmViewModel, pid: String) {
                 OutlinedTextField(
                     form.summary,
                     model::setLogSummary,
+                    enabled = !form.sending,
                     isError = summaryError != null,
                     minLines = 3,
                     keyboardOptions = NoAutocorrect,

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { compareAmounts } from "../../src/lib/money";
 import { applyFilter, applyShape, KINDS } from "../../src/lib/views";
 
 const tickets = [
@@ -74,4 +75,32 @@ describe("saved views", () => {
     ]);
     expect(KINDS.ticket.filters.channel).toContain("chat");
   });
+});
+
+it("orders exact decimal amounts in saved views across currency scales", () => {
+  const amounts = [
+    "90071992547409.93",
+    "—",
+    "90071992547409.92",
+    "10",
+    "-0.001",
+    "9.99",
+  ];
+  const sorted = applyShape(
+    amounts.map((amount) => ({ amount })),
+    [{ id: "amount", compare: compareAmounts }],
+    { sort: { field: "amount", direction: "asc" }, columns: null },
+  );
+  expect(sorted.rows.map((row) => row.amount)).toEqual([
+    "-0.001",
+    "9.99",
+    "10",
+    "90071992547409.92",
+    "90071992547409.93",
+    "—",
+  ]);
+  expect(compareAmounts("1", "1.000")).toBe(0);
+  expect(compareAmounts("—", "—")).toBe(0);
+  expect(compareAmounts("1", "—")).toBe(-1);
+  expect(compareAmounts("—", "1")).toBe(1);
 });

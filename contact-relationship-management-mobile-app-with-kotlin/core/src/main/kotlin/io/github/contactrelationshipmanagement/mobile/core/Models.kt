@@ -22,6 +22,10 @@ public data class Contact(
     @SerialName("account_pid") val accountPid: String? = null,
 )
 
+/** The ID returned by a successful write. Contact detail supplies the activity. */
+@Serializable
+public data class Created(val pid: String)
+
 @Serializable
 public data class Activity(
     val pid: String,

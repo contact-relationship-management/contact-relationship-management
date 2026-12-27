@@ -101,7 +101,7 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
     public fun tickets(): List<Ticket> = all("/api/tickets", Ticket.serializer()).rows
 
     /** `POST /api/activities`, sent with [key]; a retry with the same key records one activity (MOB-7). */
-    public fun logActivity(payload: ActivityPayload, key: IdempotencyKey): Activity {
+    public fun logActivity(payload: ActivityPayload, key: IdempotencyKey): Created {
         val answer = Http.send(
             server.resolve("/api/activities"),
             "POST",
@@ -109,7 +109,7 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
             ApiJson.encodeToString(ActivityPayload.serializer(), payload),
             "application/json",
         )
-        return decode(checked(answer).body, Activity.serializer())
+        return decode(checked(answer).body, Created.serializer())
     }
 
     private fun <T> one(path: String, serializer: KSerializer<T>): T {

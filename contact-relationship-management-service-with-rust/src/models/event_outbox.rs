@@ -6,7 +6,7 @@
 //! in-transaction `INSERT` on the handler's own connection, giving the
 //! entity write and the event one commit boundary. [`Model::unpublished`] /
 //! [`Model::mark_published`] are the Phase-3 relay's poll + ack
-//! (roadmap; the relay itself is not built yet).
+//! used by the optional `publish_events` task.
 
 use axa::prelude::*;
 use sqlx::{PgConnection, PgPool};
@@ -97,16 +97,19 @@ impl Model {
     ///
     /// When the query fails.
     pub async fn recent(pool: &PgPool, limit: i64) -> Result<Vec<EventView>, sqlx::Error> {
-        Ok(sqlx::query_scalar!(
+        sqlx::query_scalar!(
             "SELECT payload FROM event_outbox ORDER BY id DESC LIMIT $1",
             limit,
         )
         .fetch_all(pool)
         .await?
         .into_iter()
-        .filter_map(|payload| serde_json::from_value::<Envelope>(payload).ok())
-        .map(|env| EventView::from(&env))
-        .collect())
+        .map(|payload| {
+            serde_json::from_value::<Envelope>(payload)
+                .map(|env| EventView::from(&env))
+                .map_err(|_| sqlx::Error::Decode("invalid event_outbox.payload".into()))
+        })
+        .collect()
     }
 
     /// The Phase-3 relay poll: oldest unpublished rows in id order,

@@ -94,6 +94,8 @@ for ((i = 0; i < ${#commits[@]}; i++)); do
   remote_sha="${remotes[i]}"
   stamped="$(read_stamp "${mode}" "${commit}")"
 
+  # An older blanket smoke stamp omitted the mobile slices.
+  if [[ "${mode}" == smoke && "${stamped}" == all ]]; then stamped=""; fi
   if [[ "${stamped}" == "all" ]]; then
     echo "pre-push gate: ${commit:0:9} already verified (all); skipping duplicate mirror push" >&2
     continue
@@ -134,6 +136,9 @@ for ((i = 0; i < ${#commits[@]}; i++)); do
     needed="all"
   fi
 
+  if [[ "${mode}" == smoke && "${needed}" == all ]]; then
+    needed="docs scripts site matcher ui service swift kotlin"
+  fi
   run_projects=""
   merged=""
   if [[ "${needed}" == "all" ]]; then
@@ -163,5 +168,7 @@ for ((i = 0; i < ${#commits[@]}; i++)); do
     (cd "${checkout}" && CRM_CI_ONLY="${run_projects}" CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE="${mode}" scripts/ci-check.sh pre-push </dev/null) >&2
   fi
 
-  write_stamp "${mode}" "${commit}" "${merged}"
+  if [[ "${CRM_CI_ALLOW_SKIP:-}" != 1 ]]; then
+    write_stamp "${mode}" "${commit}" "${merged}"
+  fi
 done

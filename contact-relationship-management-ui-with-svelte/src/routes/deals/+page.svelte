@@ -20,7 +20,7 @@
   import {
     formMinorText,
     minorToInput,
-    minorToMajor,
+    compareAmounts,
     money,
   } from "#lib/money.js";
   import { i18n, t, tf } from "#lib/i18n.svelte.js";
@@ -37,9 +37,9 @@
 
   /** A currency to show the forecast in too (CRM-R53); empty shows per-currency totals only. */
   let showIn = $state("");
-  const converted = resource(async () => {
+  const projection = resource(() => {
     const to = showIn.trim().toUpperCase();
-    return /^[A-Z]{3}$/.test(to) ? await forecast({ convertTo: to }) : null;
+    return forecast(/^[A-Z]{3}$/.test(to) ? { convertTo: to } : {});
   });
 
   /** The pipeline the visitor picked; empty means the first. */
@@ -51,15 +51,17 @@
       const active =
         pipelines.find((p) => p.pipeline.pid === want) ?? pipelines[0];
       const deals = active ? await listDeals(active.pipeline.pid) : [];
-      const totals = (await forecast()).totals_minor ?? {};
       const stageFunnel = active ? await funnel(active.pipeline.pid) : null;
-      return { pipelines, active, deals, totals, stageFunnel };
+      return { pipelines, active, deals, stageFunnel };
     },
     { keepWhileLoading: true },
   );
   const stages = $derived<Stage[]>(board.value?.active?.stages ?? []);
   const deals = $derived<ListedDeal[] | null>(board.value?.deals ?? null);
-  const totals = $derived<Record<string, number>>(board.value?.totals ?? {});
+  async function refresh() {
+    projection.value = null;
+    await Promise.all([board.reload(), projection.reload()]);
+  }
   const pipelines = $derived(board.value?.pipelines ?? []);
   const selectedPipeline = $derived(
     board.value?.active?.pipeline.pid ?? chosen,
@@ -175,15 +177,15 @@
     } else if (edit.fieldId === "close" && typeof edit.value === "string") {
       await editDeal(edit.cardId, { expected_close_on: edit.value });
     }
-    await board.reload();
+    await refresh();
   }
   async function onRename(id: string, name: string) {
     await editDeal(id, { name });
-    await board.reload();
+    await refresh();
   }
   const onPosition = async (id: string, position: number) => {
     await placeCard("deals", id, position);
-    await board.reload();
+    await refresh();
   };
 
   // Drag between stage columns = the stage-move API (a lost target
@@ -192,7 +194,7 @@
   // number after every move — never client math. A refusal puts the card back.
   async function onMove(id: string, stagePid: string) {
     await moveDeal(id, stagePid, boardLostReason(stages, stagePid));
-    await board.reload();
+    await refresh();
   }
 
   // The plain list of deals can be viewed through a saved view (CRM-R35). A masked amount is
@@ -204,7 +206,11 @@
       header: t("common.name"),
       href: (row: Record<string, unknown>) => `/deals/${row.id}`,
     },
-    { id: "amount_minor", kind: "number", header: t("kanban.amount") },
+    { id: "amount_minor", kind: "money", header: t("kanban.amount"),
+      compare: compareAmounts,
+      format: (value: unknown) => formatDecimalText(String(value), i18n.locale),
+      exportValue: (row: Record<string, unknown>) => row.amount_minor,
+    },
     { id: "currency", header: t("rpt.currency") },
     { id: "state", kind: "chip", header: t("common.status") },
     { id: "expected_close_on", kind: "date", header: t("kanban.closeOn") },
@@ -215,9 +221,8 @@
       return {
         id: deal.pid,
         name: deal.name,
-        // Major units of the deal's own currency, so the column sorts as numbers; masked amounts show "—".
-        amount_minor:
-          minor === null ? "—" : minorToMajor(minor, deal.currency, i18n.locale),
+        // Keep canonical decimal text through sorting and export. Localize only the cell.
+        amount_minor: minor === null ? "—" : minorToInput(String(minor), deal.currency, "en-US"),
         currency: deal.currency,
         state: deal.closed_at === null ? "open" : deal.won ? "won" : "lost",
         expected_close_on: deal.expected_close_on ?? "",
@@ -267,11 +272,24 @@
 
 <p data-testid="forecast">
   {t("dash.forecast")}:
-  {#each Object.entries(totals) as [currency, minor] (currency)}
-    <strong>{money(minor, currency, i18n.locale)}</strong>&nbsp;<wbr />
+  {#if projection.error}
+    <span class="error" role="alert">{t("common.error")}: {projection.error}</span>
+  {:else if !projection.value}
+    {t("common.loading")}
   {:else}
-    <span class="muted">{t("dash.noData")}</span>
-  {/each}
+    {#if projection.value.totals_minor === null}
+      {t("common.masked")}
+    {:else}
+      {#each Object.entries(projection.value.totals_minor) as [currency, minor] (currency)}
+        <strong>{money(minor, currency, i18n.locale)}</strong>&nbsp;<wbr />
+      {:else}
+        <span class="muted">{t("dash.noData")}</span>
+      {/each}
+    {/if}
+    {#if projection.value.as_of}
+      {t("rpt.asOf")} <time datetime={projection.value.as_of}>{formatDateTime(projection.value.as_of)}</time>
+    {/if}
+  {/if}
   <label>
     {t("rpt.convertTo")}
     <input
@@ -282,24 +300,24 @@
     />
   </label>
 </p>
-{#if converted.value?.converted_minor != null}
+{#if projection.value?.totals_minor && projection.value.converted_minor != null}
   <p data-testid="forecast-converted">
-    {t("dash.forecast")} ({converted.value.convert_to}):
+    {t("dash.forecast")} ({projection.value.convert_to}):
     <strong
       >{money(
-        converted.value.converted_minor,
-        converted.value.convert_to!,
+        projection.value.converted_minor,
+        projection.value.convert_to!,
         i18n.locale,
       )}</strong
     >
-    {#each converted.value.rates as used (used.from)}
+    {#each projection.value.rates as used (used.from)}
       <span class="chip muted small">
         1 {used.from} = {formatDecimalText(used.rate)}
         {used.to}, {formatDate(used.effective_on)}, {used.source}
         {#if used.inverted}({t("rpt.inverted")}){/if}
       </span>
     {/each}
-    {#each converted.value.unconverted as left (left.currency)}
+    {#each projection.value.unconverted as left (left.currency)}
       <span class="chip">
         {t("rpt.unconverted")}: {left.currency}
         {money(left.amount_minor, left.currency, i18n.locale)}

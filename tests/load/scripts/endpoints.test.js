@@ -11,6 +11,7 @@
  */
 
 import exec from 'k6/execution';
+import { passes } from '../lib/thresholds.mjs';
 import {
   ANALYTICS,
   COMMON_THRESHOLDS,
@@ -155,7 +156,7 @@ export function handleSummary(summary) {
     const f = summary.metrics[`http_req_failed{scenario:${name}}`];
     const v = (d && d.values) || {};
     const failed = f && f.values ? (f.values.rate * 100).toFixed(2) : '';
-    const ok = d && d.thresholds && Object.values(d.thresholds).every((t) => t.ok);
+    const ok = passes(d, f, limit);
     return `| ${name} | ${ms(v.med)} | ${ms(v['p(95)'])} | ${ms(v['p(99)'])} | ${ms(v.max)} | ${failed}% | < ${limit} | ${ok ? 'pass' : 'FAIL'} |`;
   });
   const reqs = summary.metrics.http_reqs ? summary.metrics.http_reqs.values.count : 0;

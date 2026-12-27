@@ -20,6 +20,7 @@
 "settings.stored" = "Only these settings are stored on this device. Contacts, deals and tickets are not, and signing in lasts until the app is closed.";
 
 "signin.title" = "Sign in";
+"signin.expired" = "Your session is no longer valid. Sign in again to continue.";
 "signin.body" = "Sign in with your organization's account. The sign-in page opens in the system browser.";
 "signin.button" = "Sign in";
 

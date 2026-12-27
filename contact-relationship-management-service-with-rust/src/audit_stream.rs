@@ -67,22 +67,31 @@ impl Target {
     ///
     /// What is wrong with the address, without repeating it.
     pub fn new(url: &str, token: Option<String>) -> Result<Self, String> {
+        Self::validated(url, token, URL_SETTING, TOKEN_SETTING)
+    }
+
+    fn validated(
+        url: &str,
+        token: Option<String>,
+        url_name: &str,
+        token_name: &str,
+    ) -> Result<Self, String> {
         let parsed =
-            url::Url::parse(url).map_err(|_| format!("{URL_SETTING} is not a web address"))?;
+            url::Url::parse(url).map_err(|_| format!("{url_name} is not a web address"))?;
         if parsed.scheme() != "https" {
-            return Err(format!("{URL_SETTING} must start with https://"));
+            return Err(format!("{url_name} must start with https://"));
         }
         if !parsed.username().is_empty() || parsed.password().is_some() {
             return Err(format!(
-                "{URL_SETTING} must not hold a name or password; use {TOKEN_SETTING}"
+                "{url_name} must not hold a name or password; use {token_name}"
             ));
         }
         let Some(host) = parsed.host_str() else {
-            return Err(format!("{URL_SETTING} has no host"));
+            return Err(format!("{url_name} has no host"));
         };
         if !crate::residency::permits(host) {
             return Err(format!(
-                "{URL_SETTING} names a host that is not in \
+                "{url_name} names a host that is not in \
                  CONTACT_RELATIONSHIP_MANAGEMENT_OUTBOUND_HOSTS (CRM-R106)"
             ));
         }
@@ -98,14 +107,26 @@ impl Target {
     ///
     /// No address is set, or it is refused ([`Target::new`]).
     pub fn from_env() -> Result<Self, String> {
-        let setting = |name| {
+        Self::from_settings(URL_SETTING, TOKEN_SETTING)
+    }
+
+    pub(crate) fn from_settings(url_name: &str, token_name: &str) -> Result<Self, String> {
+        let setting = |name: &str| {
             std::env::var(name)
                 .ok()
                 .map(|value: String| value.trim().to_string())
                 .filter(|value| !value.is_empty())
         };
-        let url = setting(URL_SETTING).ok_or_else(|| format!("{URL_SETTING} is not set"))?;
-        Self::new(&url, setting(TOKEN_SETTING))
+        let url = setting(url_name).ok_or_else(|| format!("{url_name} is not set"))?;
+        Self::validated(&url, setting(token_name), url_name, token_name)
+    }
+
+    pub(crate) async fn post_lines(&self, sender: &dyn Sender, body: String) -> Outcome {
+        let mut headers = vec![("content-type", "application/x-ndjson".to_string())];
+        if let Some(token) = &self.token {
+            headers.push(("authorization", format!("Bearer {token}")));
+        }
+        sender.post(&self.url, &headers, body).await
     }
 }
 
@@ -146,13 +167,9 @@ pub async fn run(pool: &PgPool, sender: &dyn Sender, target: &Target) -> Result<
         .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())?;
-    let mut headers = vec![("content-type", "application/x-ndjson".to_string())];
-    if let Some(token) = &target.token {
-        headers.push(("authorization", format!("Bearer {token}")));
-    }
     let mut accepted = 0_u64;
     loop {
-        let sent = send_batch(pool, sender, target, &headers, deployment.as_deref()).await?;
+        let sent = send_batch(pool, sender, target, deployment.as_deref()).await?;
         if sent == 0 {
             return Ok(accepted);
         }
@@ -165,7 +182,6 @@ async fn send_batch(
     pool: &PgPool,
     sender: &dyn Sender,
     target: &Target,
-    headers: &[(&'static str, String)],
     deployment: Option<&str>,
 ) -> Result<u64, String> {
     let failed = |e: sqlx::Error| e.to_string();
@@ -214,7 +230,7 @@ async fn send_batch(
         body.push('\n');
         count = count.tally(1);
     }
-    match sender.post(&target.url, headers, body).await {
+    match target.post_lines(sender, body).await {
         Outcome::Status(200..=299) => {}
         Outcome::Status(status) => {
             return Err(format!(

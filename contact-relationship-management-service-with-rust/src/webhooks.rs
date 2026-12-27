@@ -162,11 +162,12 @@ async fn fan_out(pool: &PgPool, now: Timestamp, report: &mut Report) -> Result<(
             .fetch_all(&mut *txn)
             .await?
             .into_iter()
-            .filter_map(|s| {
-                let patterns: Vec<String> = serde_json::from_value(s.events).ok()?;
-                Some((s.id, patterns, s.created_at))
+            .map(|s| {
+                serde_json::from_value(s.events)
+                    .map(|patterns| (s.id, patterns, s.created_at))
+                    .map_err(|_| sqlx::Error::Decode("invalid webhook_subscriptions.events".into()))
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
     let mut ids: Vec<i32> = Vec::with_capacity(rows.len());
     for row in &rows {
         for (subscription, patterns, since) in &subscriptions {
@@ -251,19 +252,32 @@ pub async fn run(
     sender: &dyn Sender,
     now: Timestamp,
 ) -> Result<Report, sqlx::Error> {
+    let started = std::time::Instant::now();
+    let clock = || {
+        jiff::SignedDuration::try_from(started.elapsed())
+            .ok()
+            .and_then(|elapsed| now.checked_add(elapsed))
+            .unwrap_or(Timestamp(jiff::Timestamp::MAX))
+    };
+    run_with_clock(pool, sender, now, &clock).await
+}
+
+/// Run one relay batch with a fixed cut-off for due work and a clock for each dispatch and reply.
+///
+/// # Errors
+///
+/// Returns a database error if reading or recording a delivery fails.
+pub async fn run_with_clock(
+    pool: &PgPool,
+    sender: &dyn Sender,
+    now: Timestamp,
+    clock: &(dyn Fn() -> Timestamp + Sync),
+) -> Result<Report, sqlx::Error> {
     let mut report = Report::default();
     fan_out(pool, now, &mut report).await?;
-    let started = std::time::Instant::now();
     for claim in claim_due(pool, now).await? {
-        // `now` plus the time this run has taken; a time past the end of the calendar stops it.
-        let Some(at) = jiff::SignedDuration::try_from(started.elapsed())
-            .ok()
-            .and_then(|taken| now.checked_add(taken))
-        else {
-            break;
-        };
-        if let Some(claim) = renew(pool, claim, at).await? {
-            send_one(pool, sender, claim, now, &mut report).await?;
+        if let Some(claim) = renew(pool, claim, clock()).await? {
+            send_one(pool, sender, claim, clock, &mut report).await?;
         }
     }
     Ok(report)
@@ -309,7 +323,11 @@ impl Closed {
 }
 
 /// Load a claimed delivery with its subscription and event, and sign it.
-async fn prepare(pool: &PgPool, id: i32, now: Timestamp) -> Result<Loaded, sqlx::Error> {
+async fn prepare(
+    pool: &PgPool,
+    id: i32,
+    clock: &(dyn Fn() -> Timestamp + Sync),
+) -> Result<Loaded, sqlx::Error> {
     // The event is a left join: it may have been pruned since the delivery was made.
     let Some(row) = sqlx::query!(
         "SELECT d.attempts, d.event_id, d.subscription_id AS sub, s.pid AS sub_pid, s.url, \
@@ -343,6 +361,7 @@ async fn prepare(pool: &PgPool, id: i32, now: Timestamp) -> Result<Loaded, sqlx:
     if let Ok(secret) = crate::crypto::open(&row.secret) {
         secrets.push(secret);
     }
+    let now = clock();
     let previous_valid = row
         .previous_secret_expires_at
         .is_some_and(|until| until > now);
@@ -383,13 +402,13 @@ async fn send_one(
     pool: &PgPool,
     sender: &dyn Sender,
     claim: Claim,
-    now: Timestamp,
+    clock: &(dyn Fn() -> Timestamp + Sync),
     report: &mut Report,
 ) -> Result<(), sqlx::Error> {
     let id = claim.id;
     // What a result that is not a receiver's acceptance may be written over: this claim only.
     let held = Some(claim.until);
-    let prepared = match prepare(pool, id, now).await? {
+    let prepared = match prepare(pool, id, clock).await? {
         Loaded::Skip => return Ok(()),
         Loaded::Close(closed, why, attempts) => {
             if closed == Closed::Dead {
@@ -424,6 +443,7 @@ async fn send_one(
     let outcome = sender
         .post(&prepared.url, &prepared.headers, prepared.body.clone())
         .await;
+    let now = clock();
     match outcome {
         Outcome::Status(code) if (200..300).contains(&code) => {
             report.delivered = report.delivered.tally(1);

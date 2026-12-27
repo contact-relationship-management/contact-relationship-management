@@ -470,3 +470,36 @@ async fn a_request_whose_key_was_taken_over_cannot_commit() {
     })
     .await;
 }
+
+/// MOB-7: both native clients decode the ID, then fetch the activity on the contact.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn mobile_activity_replay_returns_only_the_created_id() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let pid = super::seed_contact!(&request, "Mobile").await;
+        let key = uuid::Uuid::new_v4().to_string();
+        let payload =
+            json!({"kind":"call","summary":"Rang","subject_kind":"contact","subject_pid":pid});
+        let send = || {
+            request
+                .post("/api/activities")
+                .add_header("idempotency-key", key.clone())
+                .json(&payload)
+        };
+        let first = send().await;
+        first.assert_status_ok();
+        let body: Value = first.json();
+        let id = uuid::Uuid::parse_str(body["pid"].as_str().unwrap()).unwrap();
+        assert_eq!(body, json!({"pid": id}));
+        let replay = send().await;
+        replay.assert_status_ok();
+        assert_eq!(replay.headers().get("idempotent-replayed").unwrap(), "true");
+        assert_eq!(replay.json::<Value>(), body);
+        let detail: Value = request.get(&format!("/api/contacts/{pid}")).await.json();
+        let activities = detail["activities"].as_array().unwrap();
+        assert_eq!(activities.len(), 1);
+        assert_eq!(activities[0]["pid"], body["pid"]);
+    })
+    .await;
+}

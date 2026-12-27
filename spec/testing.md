@@ -126,3 +126,9 @@ Three kinds of measure, each with synthetic data only and each recorded in
 None of these is a CI gate: a figure from a shared runner, or from a laptop, is a reading, not a
 limit. The k6 limits fail a run, and the endpoint limits are the ones a change should not
 cross on the same machine.
+
+### Performance evidence (CRM-T470, CRM-T471)
+
+The performance harness explicitly enables the synthetic tour. Navigation timings measure the SPA
+document. Verify the demo contact appears on cold and warm contact list loads. A k6 group passes only
+when its latency and failure-rate measurements and both passing thresholds are present.

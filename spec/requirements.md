@@ -59,6 +59,9 @@ is hot.*
 *As a rep I move deals through stages; as a manager I see the board
 truthfully.*
 
+- Native and converted totals share one dated forecast response after each edit. Show loading, errors and
+  masked amounts explicitly. Deal grids keep exact decimal text for display, sorting and export
+  (CRM-T464).
 - Pipeline + ordered stages with probabilities and terminal
   won/lost flags; Deal CRUD with amount in minor units + ISO-4217.
 - Every deal read carries the exact decimal text of its signed 64-bit minor-unit amount alongside
@@ -103,6 +106,8 @@ basis under the profile in force; with no profile the only basis is
 opt-in consent.* (Reworded 2026-10-31 by the product owner's CRM-D21
 decision 12; was "every marketing touch was consented to".)
 
+- Re-read consent profiles and the organization’s calendar day at the final send check. Store that
+  decision, including withdrawal during the address lookup, with the attempt (CRM-T465).
 - `marketing_consent` per contact with append-only ConsentEvent
   history; unsubscribe withdraws immediately, exits active nurture
   enrolments, and blocks all sends until an explicit re-grant. Consent is held
@@ -138,6 +143,9 @@ before sending.*
 
 *As a marketer I run email campaigns and see what they returned.*
 
+- Delivery eligibility uses explicit hand-off and outcome fields. Failure text is diagnostic only. Retries
+  of uncertain hand-offs follow the live campaign policy. Unknown SMTP outcomes stay uncertain unless a
+  typed error establishes refusal (CRM-T475).
 - Campaign lifecycle `draft → scheduled → running → completed |
   cancelled` (pure core); demo-mode simulated delivery writes
   per-contact touch activities + engagement counters via a `bg_pg`
@@ -179,6 +187,10 @@ themselves.*
   sent is then passed over: nothing goes, and no touch, event or count is added. Duplicates
   from before the rule are ended (`exited`, none deleted) when the service is upgraded, the
   furthest along kept.
+- **Progress survives log retention (CRM-T460).** A later enrolment passes over steps already sent or
+  advanced after an unknown outcome, even after the delivery log is pruned. This applies to simulated
+  and real sends. Progress uses existing enrolment records and their retention rules.
+  A failed fifth attempt ends the enrolment. A missing address or employment hold alone does not end it.
 - Enrolling a contact needs write access to that contact, checked before its consent, so a
   refusal does not say what they consented to (CRM-T426).
 - A real send, from a nurture step or a campaign, asks for the address first and
@@ -186,7 +198,9 @@ themselves.*
   employment, and that the contact and enrolment are still there), immediately
   before it hands the message to the mail provider (CRM-D6, CRM-T365). A change
   made while the provider is being called is not caught. No database connection
-  is held while the provider is called (CRM-T414).
+  is held while the provider is called (CRM-T414). The recipient reference used for address resolution
+  must still match the contact at hand-off. On a change, discard the lookup and defer delivery for a
+  fresh decision and lookup (CRM-T461).
 - A nurture step's claim is a lease of ten minutes (CRM-T366). A claim abandoned
   before the hand-off is taken up again. One abandoned at or after the hand-off
   has an unknown outcome: it is recorded as failed, **not sent again**, and the
@@ -317,6 +331,10 @@ tickets.*
 - Every mutation audited + evented (family envelope,
   `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_TRANSPORT` memory/outbox); consent history + sensitive
   reads audited; reasoned actions carry their reasons.
+- The optional `publish_events` task reports pending count and oldest age, sends a bounded batch by HTTPS
+  and acknowledges only accepted rows. Retention requires publication, fan-out and no pending webhook
+  (CRM-T466).
+- Recent events report a decoding failure if any selected envelope is unreadable (CRM-T467).
 - **Fail closed:** when a write's audit row cannot be written, the write is refused (the
   transaction rolls back and the caller gets a `500`); an audited read whose audit row cannot
   be written is refused too. No mutation exists without its audit entry
@@ -601,6 +619,8 @@ than either record was, and that the merge is recorded.*
 *As an operator, I know what the service does when PostgreSQL or Redis stops,
 freezes or returns, and when the service itself is killed mid-write.*
 
+- The offline check uses the startup validators for CRM settings and mail configuration. It refuses
+  invalid modes without printing their values (CRM-T469).
 - PostgreSQL stopped or frozen: a request fails fast as a `5xx` (never a
   success it did not make, never a hang), the process keeps running, and the
   service serves again when the database returns, without a restart.
@@ -675,6 +695,8 @@ same record there.*
 *As an administrator, I can register a web address that is told when records here
 change, so another system can react without polling.*
 
+- Each signature uses dispatch time. Backoff starts when the receiver fails. Invalid stored subscriptions
+  fail the batch before any fan-out marker advances (CRM-T467).
 - An admin or service caller registers a **subscription**: an `https` address, and
   which events it wants (`contact.created`, `deal.*`, or `*`). The service makes up
   the signing secret and shows it once. A subscription can be listed, have its secret
@@ -1152,6 +1174,8 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As someone who wants the CRM to do routine follow-up, I can write a rule from a trigger, conditions and a few actions, try it on today's data first, and read afterwards why it ran and what it did.*
 
+- A least-open preview reads each worker’s starting load once and counts each simulated open assignment,
+  including turns hidden from the viewer (CRM-T468).
 - A workflow has a name (unique, any case), an on/off switch, one **trigger**, **conditions** and one to five **actions**, done in order.
   - Triggers: `contact_created`, `contact_updated`, `deal_stage_changed` (a move to a non-closing stage; the actions are about the deal's primary contact) and `schedule` (with `every_minutes`, 5 to 43 200: the least time between runs on the same contact).
   - Conditions use the segment filter language (`statuses`, `channels`, `account_tiers`; empty means any). An unknown clause is refused, so a typo cannot match everyone. There is no consent clause; consent is checked inside the actions that need it.
@@ -1184,6 +1208,9 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As someone who keeps the documents that go with a relationship, I can attach a file to a contact, account, lead or deal, and trust that only safe kinds are accepted, that it is scanned, and that it goes when the person is erased.*
 
+- Attachment requests, including keyed uploads, support the configured file size. Import requests allow
+  JSON escaping of the full CSV allowance. Ordinary keyed requests and stored replies retain their 1 MiB
+  limit (CRM-T462).
 - `POST /api/{contacts|accounts|leads|deals}/{pid}/attachments?name=` takes the file itself as the body. `GET` lists a record's files (metadata); `GET /api/attachments/{pid}/content` downloads one; `DELETE /api/attachments/{pid}` removes the row and the stored file.
 - **Accepted files:** an allow-list by extension (pdf, png, jpg, jpeg, gif, webp, txt, csv, md, docx, xlsx, pptx, odt, ods). Archives, scripts, executables, HTML and SVG are not on it. The stored content type comes from the list, never from the request. For formats with a recognisable start the first bytes must agree with the extension (a `.pdf` that starts with `<script>` is refused). The name is cleaned: no directory part, no control characters, no quotes, at most 120 characters (a longer one is cut before its extension, which is read first; CRM-T425). At most 20 files per record, and a size limit (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_MAX_BYTES`, default 10 MiB, at most 100 MiB). A file refused is `422` and leaves nothing behind. The UI's server accepts a request body of the default size (`BODY_SIZE_LIMIT=10M` in its image, CRM-T345); a larger service limit needs a larger one there.
 - **Scan hook:** with `CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_SCAN_COMMAND` set (a program and arguments, split on spaces, run without a shell, with the file's path last), each upload is written to `incoming/`, scanned, and moved into place only on exit 0. Exit 1 is an infected file (`422`, audited as `refused_infected`); any other result, a timeout or a failure to start is `503` and the file is not stored: an unscannable file is refused, not trusted.

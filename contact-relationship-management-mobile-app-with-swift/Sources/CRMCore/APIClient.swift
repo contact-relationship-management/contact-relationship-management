@@ -39,7 +39,7 @@ public struct APIClient: Sendable {
 
     /// Records `activity`. Pass the same `idempotencyKey` when retrying the same form, so it is recorded once.
     @discardableResult
-    public func log(_ activity: NewActivity, idempotencyKey: String) async throws(APIError) -> Activity {
+    public func log(_ activity: NewActivity, idempotencyKey: String) async throws(APIError) -> Created {
         guard let url = server.appending("/api/activities") else { throw .badURL }
         var request = request(url)
         request.httpMethod = "POST"
