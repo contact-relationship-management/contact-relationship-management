@@ -11,6 +11,10 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- Updated Rust dependencies including matcher 0.2.6 and axa 0.31.1, mobile Lily and Android libraries, build tools and pinned images. Scoped Pages deployment permissions to the deploy job (CRM-T477).
+
 ## [0.7.4] — 2026-12-26
 
 ### Changed

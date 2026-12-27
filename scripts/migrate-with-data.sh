@@ -23,8 +23,8 @@ run() { (cd "$SVC" && "$BIN" "$@" 2>&1); }
 cleanup() { [[ -n "${SP:-}" ]] && kill "$SP" 2>/dev/null; podman rm -f $PG $RD >/dev/null 2>&1; }
 trap cleanup EXIT
 podman rm -f $PG $RD >/dev/null 2>&1
-podman run -d --name $PG -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=legacy -p $PGP:5432 docker.io/library/postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa >/dev/null
-podman run -d --name $RD -p $RDP:6379 docker.io/library/redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537 >/dev/null
+podman run -d --name $PG -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=legacy -p $PGP:5432 docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 >/dev/null
+podman run -d --name $RD -p $RDP:6379 docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 >/dev/null
 for _ in $(seq 40); do podman exec $PG pg_isready -U postgres -d legacy >/dev/null 2>&1 && break; sleep 1; done
 
 echo "== 1. build a populated database"

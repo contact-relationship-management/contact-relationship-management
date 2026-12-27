@@ -1,5 +1,5 @@
 # promtool unit tests for prometheus-alerts.example.yml (CRM-T384). Run from this directory:
-#   podman run --rm -v "$PWD":/r:ro,Z -w /r --entrypoint promtool docker.io/prom/prometheus:v3.16.0@sha256:c523006440e714e0e53405b77e9f6ee668871d9855fc1c853fd43f5b990c34d2 \
+#   podman run --rm -v "$PWD":/r:ro,Z -w /r --entrypoint promtool docker.io/prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
 #     test rules prometheus-alerts.test.yml
 # Each rule fires on the series it is written for, and the job rules stay quiet while the process
 # has not read the queue (job_queue_counts_read 0).
@@ -59,15 +59,12 @@ tests:
       - eval_time: 10m
         alertname: CrmJobsFailed
         exp_alerts: []
-      - eval_time: 10m
-        alertname: CrmTlsClassicalKeyExchange
-        exp_alerts: []
       - eval_time: 20m
         alertname: CrmJobCountsNotRead
         exp_alerts: []
       - eval_time: 3m
         alertname: CrmTlsClassicalKeyExchange
-        exp_alerts:
+        exp_alerts: &classical_alert
           - exp_labels:
               group: X25519
               severity: ticket
@@ -77,6 +74,13 @@ tests:
                 A connection using the process TLS provider completed without the post-quantum hybrid
                 X25519MLKEM768 (CRM-R112). Drop or narrow this rule while a configured peer does not yet
                 offer the hybrid.
+      # The increase at minute two remains in the one-hour window at minute ten.
+      - eval_time: 10m
+        alertname: CrmTlsClassicalKeyExchange
+        exp_alerts: *classical_alert
+      - eval_time: 62m
+        alertname: CrmTlsClassicalKeyExchange
+        exp_alerts: []
 
   # A process that has not read the queue: its zeros and stale gauges fire nothing but the
   # rule that says so.

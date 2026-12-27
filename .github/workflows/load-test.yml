@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      K6_IMAGE: docker.io/grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+      K6_IMAGE: docker.io/grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
       TEST_TYPE: ${{ inputs.test_type }}
       TEST_URL: ${{ inputs.url }}
       VUS: ${{ inputs.vus }}

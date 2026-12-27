@@ -5122,14 +5122,11 @@ finding was checked again before it was changed.
       `SECURITY.md` (`CRM-R8`, `CRM-R20`, `CRM-R36`, `CRM-R38`, `CRM-R111`). (L)
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
-      - Take third-party Cargo releases (`proc-macro2` 1.0.112, `async-trait` 0.1.94, `curve25519-dalek` 5.1.1,
-      `cc` 1.16.0, `async-compression` 0.4.55, `compression-codecs` 0.4.50, `inventory` 0.3.29, `wasm-bindgen`
-      0.2.131) and `taiki-e/install-action` 2.91.9–2.91.10 once past the two-day publish-age cooldown.
-      - Adopt TypeScript 7 in the UI and documentation site once `svelte-check` loads it.
-      - Advance `lily-design-system.lock` and verify `scripts/ci-check.sh mobile-swift` and `mobile-kotlin`.
-      - Scope job-level `pages: write` and `id-token: write` permissions in
-      `contact-relationship-management.github.io/.github/workflows/deploy.yml` so
-      `zizmor --offline contact-relationship-management.github.io/.github` passes cleanly.
+      - Updated Cargo, Actions and the Lily pin in CRM-T477. The Pages workflow now grants deployment
+      permissions only to the deploy job. Its offline zizmor check passed.
+      - Retry the shared TypeScript 7 upgrade when `typescript-eslint` supports it. Both projects passed
+      Svelte checks with TypeScript 7.1.2 and `@sveltejs/ts-content-mapper` in temporary copies, but
+      the UI linter refused TypeScript 7. Keep both projects aligned at 6.0.3 until then.
       - Remove `committedAmounts` in `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte`
       once `@lilydesignsystem/svelte-kanban-board` passes `card.values` to `field.parse`.
 
@@ -5211,8 +5208,17 @@ remain tracked separately. Tests use synthetic records.
 
 ## 27 December 2026 release
 
-- [ ] CRM-T477 **Refresh dependencies for release** (CRM-T458, CRM-D28, CRM-D30). Check both
+- [x] CRM-T477 **Refresh dependencies for release** (CRM-T458, CRM-D28, CRM-D30). Check both
       repositories for Dependabot work. Update Rust lockfiles, mobile Lily and workflow pins,
       skip the cooldown for this release only and verify package compatibility.
+      - Published matcher 0.2.6 and moved the service to it. Updated axa, axa-test, lettre, Redis,
+      mobile libraries, Gradle, pnpm, the install action and image digests. Kept AGP, Kotlin and the
+      Compose BOM aligned with Lily. The remaining TypeScript constraint is in CRM-T458.
+      - Both Rust audits and deny checks, matcher tests and 202 API checks passed. All three pnpm
+      audits were clean. No open Dependabot issues or pull requests were found. GitHub security
+      alerts were disabled on the main repository. No repository settings were changed.
+      - k6 2.4.0 inspected all nine scripts. Prometheus 3.17.0 exposed a mistaken expectation
+      at ten minutes in the one-hour alert test. Checked firing and expiry without changing the rule.
+      No live load test ran.
 - [ ] CRM-T478 **Release and hand off** (CRM-R25, CRM-T423). Publish changed crates, the tagged
       service and UI images and the website. Verify registry and workflow results and record gaps.

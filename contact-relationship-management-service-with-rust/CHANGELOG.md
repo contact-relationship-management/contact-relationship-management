@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated matcher to 0.2.6, axa to 0.31.1, axa-test to 0.22.1, lettre to 0.11.27 and Redis to 1.8.6 (CRM-T477).
+
 ## [0.7.4] — 2026-12-26
 
 ### Changed

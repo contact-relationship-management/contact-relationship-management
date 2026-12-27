@@ -82,9 +82,9 @@ serves() { [[ "$(status '' GET /_health/live)" == 200 ]]; }
 say "setup"
 podman rm -f "${SVC}" "${WRK}" "${PG}" "${RD}" "${MAIL}" >/dev/null 2>&1; podman network rm "${NET}" >/dev/null 2>&1
 podman network create "${NET}" >/dev/null
-podman run -d --name "${PG}" --network "${NET}" -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=crm docker.io/library/postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa >/dev/null
-podman run -d --name "${RD}" --network "${NET}" docker.io/library/redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537 >/dev/null
-podman run -d --name "${MAIL}" --network "${NET}" -p "${MAIL_API}:8025" docker.io/axllent/mailpit:latest@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231 >/dev/null
+podman run -d --name "${PG}" --network "${NET}" -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=crm docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 >/dev/null
+podman run -d --name "${RD}" --network "${NET}" docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 >/dev/null
+podman run -d --name "${MAIL}" --network "${NET}" -p "${MAIL_API}:8025" docker.io/axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 >/dev/null
 wait_for 60 podman exec "${PG}" pg_isready -U postgres -d crm || { echo "postgres did not start"; exit 2; }
 sleep 2
 printf '  image: %s\n' "${IMAGE}"

@@ -4,17 +4,17 @@ when:
 
 variables:
   # rust-toolchain.toml carries the exact pin; rustup honours it.
-  - &rust_image 'rust:1.100-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea'
+  - &rust_image 'rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d'
 
 services:
   - name: postgres
-    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
   - name: redis
-    image: redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
 
 steps:
   - name: fmt
@@ -46,16 +46,16 @@ steps:
       - scripts/ci-check.sh test-db
 
   - name: front-end
-    image: 'node:26-bookworm@sha256:fa52d1669505e29b58c042875b1d65c229e0787a3610fd52869b22b68e480853'
+    image: 'node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be'
     commands:
       # Node 25+ no longer ships corepack.
-      - npm install --global pnpm@11.0.8
+      - npm install --global pnpm@12.31.0
       - scripts/ci-check.sh front-end
 
   - name: e2e
-    image: 'node:26-bookworm@sha256:fa52d1669505e29b58c042875b1d65c229e0787a3610fd52869b22b68e480853'
+    image: 'node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be'
     commands:
-      - npm install --global pnpm@11.0.8
+      - npm install --global pnpm@12.31.0
       - scripts/ci-check.sh e2e
 
   - name: api-types
@@ -66,7 +66,7 @@ steps:
       - curl -fsSLO https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
       - echo "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1  node-v26.14.0-linux-x64.tar.xz" | sha256sum -c -
       - tar -xJf node-v26.14.0-linux-x64.tar.xz -C /usr/local --strip-components=1
-      - npm install --global pnpm@11.0.8
+      - npm install --global pnpm@12.31.0
       - scripts/ci-check.sh api-types
 
   - name: coverage
@@ -81,7 +81,7 @@ steps:
       - scripts/ci-check.sh coverage
 
   - name: scripts
-    image: 'debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3'
+    image: 'debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c'
     commands:
       - apt-get update && apt-get install -y --no-install-recommends shellcheck
       - scripts/ci-check.sh scripts
@@ -102,5 +102,5 @@ steps:
       - curl -fsSLO https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
       - echo "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1  node-v26.14.0-linux-x64.tar.xz" | sha256sum -c -
       - tar -xJf node-v26.14.0-linux-x64.tar.xz -C /usr/local --strip-components=1
-      - npm install --global pnpm@11.0.8
+      - npm install --global pnpm@12.31.0
       - scripts/ci-check.sh supply-chain

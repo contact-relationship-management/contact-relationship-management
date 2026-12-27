@@ -20,7 +20,7 @@ RAMP ?= 5m
 # k6 from the host. Set K6=podman-k6 to run the pinned image with Podman
 # instead; inside the container the host's loopback is host.containers.internal.
 K6 ?= k6
-K6_IMAGE ?= docker.io/grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+K6_IMAGE ?= docker.io/grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
 RESULTS_DIR := results
 
