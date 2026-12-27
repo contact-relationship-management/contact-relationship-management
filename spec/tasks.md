@@ -5208,3 +5208,11 @@ remain tracked separately. Tests use synthetic records.
 - The site content check, nightly and pre-push fixtures, ShellCheck, checked arithmetic, workflow
   pins, CI entry-point checks, lint and secret scans passed. No hosted workflow, mutation shard or
   weekly image job ran.
+
+## 27 December 2026 release
+
+- [ ] CRM-T477 **Refresh dependencies for release** (CRM-T458, CRM-D28, CRM-D30). Check both
+      repositories for Dependabot work. Update Rust lockfiles, mobile Lily and workflow pins,
+      skip the cooldown for this release only and verify package compatibility.
+- [ ] CRM-T478 **Release and hand off** (CRM-R25, CRM-T423). Publish changed crates, the tagged
+      service and UI images and the website. Verify registry and workflow results and record gaps.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.6 — 2026-12-27
+
+### Changed
+
+- Updated the packaged lockfile to `cc` 1.16.0 and `proc-macro2` 1.0.112. Matching rules are unchanged (CRM-T477).
+
 ## 0.2.5 — 2026-12-26
 
 ### Changed
