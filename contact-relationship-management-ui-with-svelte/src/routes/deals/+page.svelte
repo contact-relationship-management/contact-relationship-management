@@ -286,8 +286,9 @@
         <span class="muted">{t("dash.noData")}</span>
       {/each}
     {/if}
-    {#if projection.value.as_of}
-      {t("rpt.asOf")} <time datetime={projection.value.as_of}>{formatDateTime(projection.value.as_of)}</time>
+    {const forecastTime = $derived(projection.value.as_of)}
+    {#if forecastTime}
+      {t("rpt.asOf")} <time datetime={forecastTime}>{formatDateTime(forecastTime)}</time>
     {/if}
   {/if}
   <label>

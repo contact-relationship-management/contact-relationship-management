@@ -326,9 +326,9 @@ export function minorToMajor(
 }
 
 /** Compare canonical decimal amounts exactly, including currencies of different scales. */
-export function compareAmounts(left: unknown, right: unknown): number {
-  const a = String(left);
-  const b = String(right);
+export function compareAmounts(first: unknown, second: unknown): number {
+  const a = String(first);
+  const b = String(second);
   if (a === b) return 0;
   if (a === "—") return 1;
   if (b === "—") return -1;
