@@ -3,7 +3,6 @@
 ## Unreleased
 
 - The app accepts the activity ID returned on save and protects drafts during a pending request. The sign-in screen explains session expiry.
-
 - Pulling to refresh keeps the list on screen, and a load the app abandoned is no longer shown as an error (CRM-T423). Tested in the package; not seen in the Simulator or on a device.
 - An activity's time is shown in the device's time zone and language. It was shown as the text the service sends, which is UTC, so a call late in the evening far from UTC read as another day (CRM-R117, CRM-T383). Tested in the core library with two zones and a change of summer time; not seen in the Simulator or on a device.
 - When the service refuses a repeat of an activity it already holds (`409`, code `idempotency`), the app says it may already be saved and to check the contact's activities before sending again; it showed `HTTP 409` (CRM-T343, MOB-7). Tested in the core library; not seen in the Simulator or on a device.
