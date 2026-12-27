@@ -5220,7 +5220,32 @@ remain tracked separately. Tests use synthetic records.
       - k6 2.4.0 inspected all nine scripts. Prometheus 3.17.0 exposed a mistaken expectation
       at ten minutes in the one-hour alert test. Checked firing and expiry without changing the rule.
       No live load test ran.
-- [ ] CRM-T478 **Release and hand off** (CRM-R25, CRM-T423). Publish changed crates, the tagged
+- [x] CRM-T478 **Release and hand off** (CRM-R25, CRM-T423). Publish changed crates, the tagged
       service and UI images and the website. Verify registry and workflow results and record gaps.
-      - Prepared service, domain and UI 0.7.5 with two database migrations. Mobile builds remain
-      unreleased. There are no Homebrew or WinGet manifests or configured production application target.
+      - Released [v0.7.5](https://github.com/contact-relationship-management/contact-relationship-management/releases/tag/v0.7.5)
+      at `d13859a8`. The signed tag and release commit were verified across GitHub, GitLab and
+      Codefloe. All 16 [CI jobs](https://github.com/contact-relationship-management/contact-relationship-management/actions/runs/52105185873)
+      passed, including database, coverage, supply chain, site and browser tests. The separate
+      Kotlin scan encountered download failures (CRM-T479).
+      - Verified the service and domain 0.7.5 and matcher 0.2.6 checksums against crates.io. Both
+      migrations are in the service package. Verified the amd64 and arm64 image indexes for the
+      service and UI with Cosign and GitHub provenance against the workflow, tag and source SHA.
+      Verified all four CycloneDX signatures. Pages deployed `90676685`. The live homepage reported
+      0.7.5 and the security contact was reachable.
+      - The Swift package tests and simulator build and Android unit tests, lint and debug build
+      passed locally. No physical device, live identity provider, TalkBack or emulator check ran.
+      Mobile builds remain unreleased. No Homebrew or WinGet packages or configured production
+      application deployment target were found. The release publishes images and the website.
+- [x] CRM-T479 **Tolerate slow Gradle downloads in Kotlin CI** (CRM-R111, CRM-D28). The hosted
+      CodeQL build saw two Maven Central HTTP 429 responses for Robolectric and then a Gradle
+      distribution timeout after 10 seconds. Configured two retries and a 60-second timeout for
+      the Gradle distribution only. The checksum is unchanged. Downloaded and verified 9.9.4 with an
+      empty wrapper cache and passed the Android stage. Maven Central throttling is separate.
+- [ ] CRM-T480 **Review release artifact metadata** (CRM-T423). The release workflow signed
+      and attested both indexes, but GitHub reported that storage records were missing and
+      suggested `artifact-metadata: write`. Check whether the organization wants these optional
+      records before granting any additional permissions. Verify on the next tagged release.
+- [ ] CRM-T481 **Review Android dependency caching and Gradle 10 compatibility** (CRM-D28).
+      Check whether caching the verified Robolectric dependency on hosted runners would prevent
+      repeat Maven Central throttling. Review the Lily Kotlin build warnings before adopting
+      Gradle 10. Keep the Compose BOM, AGP and Kotlin aligned with the vendor build.
