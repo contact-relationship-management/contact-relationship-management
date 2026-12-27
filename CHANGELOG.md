@@ -11,6 +11,18 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.7.5] — 2026-12-27
+
+### Added
+
+- Added the optional `publish_events` task for acknowledged event outbox delivery (CRM-T466).
+
+### Fixed
+
+- Fixed mobile activity saves and retries, deal forecasts, amount precision and upload limits.
+- Preserved delivery progress through retention, enforced retry limits and corrected final consent checks, webhook timing, workflow previews and configuration validation.
+- Corrected demo setup, benchmark verdicts and CI records (CRM-T459 through CRM-T476).
+
 ### Changed
 
 - Updated Rust dependencies including matcher 0.2.6 and axa 0.31.1, mobile Lily and Android libraries, build tools and pinned images. Scoped Pages deployment permissions to the deploy job (CRM-T477).

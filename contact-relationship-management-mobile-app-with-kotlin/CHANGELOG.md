@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The app accepts the activity ID returned on save and protects drafts during a pending request. Reselecting an activity kind keeps the retry key.
+
 - Sign-in no longer calls functions that Android has only since API 33, so it does not fail for that reason on Android 8 to 12 (CRM-T423). Not seen on an emulator or a device.
 - An amount in a currency whose ISO 4217 minor unit differs from the platform's display digits, such as IQD, is no longer shown wrong by a power of ten (CRM-T423, MOB-6).
 - When a server refuses the session, the Server tab says why (CRM-T423, MOB-9).

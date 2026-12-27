@@ -10,6 +10,13 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.7.5
+
+This release fixes activity saves on mobile, preserves nurture progress across re-enrolment,
+checks consent at delivery and keeps deal totals and exported amounts accurate. Apply both new
+database migrations before starting the service. Outbox deployments can enable the
+[optional event publisher](INSTALL.md#publishing-events).
+
 ## What changed in 0.7.4
 
 The service now uses `contact-relationship-management-matcher` `0.2.5`, and GitHub Actions SHA

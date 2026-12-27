@@ -5222,3 +5222,5 @@ remain tracked separately. Tests use synthetic records.
       No live load test ran.
 - [ ] CRM-T478 **Release and hand off** (CRM-R25, CRM-T423). Publish changed crates, the tagged
       service and UI images and the website. Verify registry and workflow results and record gaps.
+      - Prepared service, domain and UI 0.7.5 with two database migrations. Mobile builds remain
+      unreleased. There are no Homebrew or WinGet manifests or configured production application target.

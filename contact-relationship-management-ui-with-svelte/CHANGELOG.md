@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] — 2026-12-27
+
+### Fixed
+
+- Refreshed native and converted forecasts together. Deal amounts retain exact minor units through display, sorting and export.
+- Enabled the demo explicitly in the page benchmark and checked for the loaded contact in both runs.
+
 ## [0.7.4] — 2026-12-26
 
 No changes to the web UI; the version follows the service.

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] — 2026-12-27
+
+### Added
+
+- Added the optional `publish_events` task for acknowledged event outbox delivery (CRM-T466).
+
+### Fixed
+
+- Preserved nurture progress, bounded retries and recorded the final consent decision. Run the two new migrations for progress and delivery outcomes before starting the service.
+- Aligned keyed upload and import limits, corrected webhook retry timing and error handling, and fixed least-open previews and configuration checks.
+
 ### Changed
 
 - Updated matcher to 0.2.6, axa to 0.31.1, axa-test to 0.22.1, lettre to 0.11.27 and Redis to 1.8.6 (CRM-T477).
