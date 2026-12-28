@@ -59,6 +59,8 @@ enum S {
 
     static var logTitle: String { t("log.title") }
     static var logKind: String { t("log.kind") }
+    static var activityDone: String { t("activity.done") }
+    static var activityOpen: String { t("activity.open") }
     static var logSummary: String { t("log.summary") }
     static var logSummaryMissing: String { t("log.summary.missing") }
     static var logSave: String { t("log.save") }
@@ -71,6 +73,7 @@ enum S {
     static var dealsUnplaced: String { t("deals.unplaced") }
     static var dealHidden: String { t("deal.hidden") }
     static var dealWon: String { t("deal.won") }
+    static var dealLost: String { t("deal.lost") }
     static func dealCount(_ count: Int) -> String { f("deals.count", count) }
 
     static var ticketFirstResponseBreached: String { t("ticket.breach.firstResponse") }

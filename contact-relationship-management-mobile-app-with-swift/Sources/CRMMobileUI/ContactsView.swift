@@ -89,6 +89,9 @@ struct ContactDetailView: View {
                     ForEach(detail.activities) { activity in
                         VStack(alignment: .leading, spacing: 4) {
                             Tag(S.kind(activity.kind), label: S.logKind)
+                            if let done = activity.taskDone {
+                                Tag(done ? S.activityDone : S.activityOpen, label: S.contactStatus)
+                            }
                             Text(verbatim: activity.summary)
                             Text(verbatim: Moment.local(activity.occurredAt, zone: .current, locale: .current)).font(.caption)
                         }

@@ -5147,7 +5147,9 @@ finding was checked again before it was changed.
   C-16 and C-24 (MOB-8) keep the configured server path and first occurrence of each ID
   across mobile pages. Tests use three synthetic ticket pages with a repeated middle page,
   an encoded cursor and a link that already includes the configured prefix.
-  **Remaining.** C-13 and C-23. Reconcile the four overlaps below
+  C-23 (MOB-10) labels only task activities as open or done. A closed deal on a contact now
+  shows its outcome in both apps. Tests cover all five activity kinds and all three deal states.
+  **Remaining.** C-13. Reconcile the four overlaps below
   before closing. The five items withheld under `SECURITY.md` require separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)

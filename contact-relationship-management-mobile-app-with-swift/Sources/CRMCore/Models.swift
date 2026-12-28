@@ -34,6 +34,8 @@ public struct Activity: Codable, Sendable, Identifiable, Hashable {
     public var subjectPid: UUID
 
     public var id: UUID { pid }
+    /// Only tasks have a completion state.
+    public var taskDone: Bool? { kind == ActivityKind.task.rawValue ? done : nil }
 }
 
 /// A deal from `GET /api/deals` or inside a contact. `amountMinorText` is absent inside a contact detail, where only
@@ -55,6 +57,7 @@ public struct Deal: Codable, Sendable, Identifiable, Hashable {
 
     /// The exact amount in minor units as text, `nil` when masked (MOB-6).
     public var amountText: String? { amountMinorText ?? amountMinor.map { String($0) } }
+    public var isLost: Bool { closedAt != nil && !won }
 }
 
 public struct Ticket: Codable, Sendable, Identifiable, Hashable {

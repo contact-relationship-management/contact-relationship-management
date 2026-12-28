@@ -55,10 +55,13 @@
 "kind.meeting" = "Meeting";
 "kind.note" = "Note";
 "kind.task" = "Task";
+"activity.done" = "Done";
+"activity.open" = "Open";
 
 "deals.unplaced" = "Deals in a stage this app was not sent";
 "deal.hidden" = "Hidden";
 "deal.won" = "Won";
+"deal.lost" = "Lost";
 
 "ticket.breach.firstResponse" = "First response overdue";
 "ticket.breach.resolution" = "Resolution overdue";

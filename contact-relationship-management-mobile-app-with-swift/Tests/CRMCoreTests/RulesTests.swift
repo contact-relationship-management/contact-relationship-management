@@ -206,6 +206,29 @@ enum DealFixtures {
     }
 }
 
+@Suite("Contact detail labels")
+struct ContactLabelTests {
+    @Test func onlyClosedUnwonDealsAreLost() {
+        var deal = DealFixtures.deal(stage: UUID(), pipeline: UUID(), name: "A", position: 0)
+        #expect(!deal.isLost)
+        deal.closedAt = "2026-12-28T09:00:00Z"
+        #expect(deal.isLost)
+        deal.won = true
+        #expect(!deal.isLost)
+    }
+
+    @Test func onlyTasksShowACompletionState() {
+        for done in [false, true] {
+            for kind in ActivityKind.allCases {
+                let activity = Activity(pid: UUID(), kind: kind.rawValue, summary: "Example",
+                                        occurredAt: "2026-12-28T09:00:00Z", done: done, dueOn: nil,
+                                        subjectKind: "contact", subjectPid: UUID())
+                #expect(activity.taskDone == (kind == .task ? done : nil))
+            }
+        }
+    }
+}
+
 @Suite("Deal board")
 struct DealBoardTests {
     @Test func ordersStagesAndDealsAndKeepsTheUnplaced() {

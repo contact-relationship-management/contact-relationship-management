@@ -36,7 +36,10 @@ public data class Activity(
     @SerialName("due_on") val dueOn: String? = null,
     @SerialName("subject_kind") val subjectKind: String,
     @SerialName("subject_pid") val subjectPid: String,
-)
+) {
+    /** Only tasks have a completion state. */
+    public val taskDone: Boolean? get() = done.takeIf { kind == "task" }
+}
 
 /** A deal as `GET /api/deals` lists it, and as a contact's detail carries it (without the exact text). */
 @Serializable
@@ -58,6 +61,7 @@ public data class Deal(
      * `Long` holds exactly. Null when masked.
      */
     val exactMinorText: String? get() = amountMinorText ?: amountMinor?.toString()
+    public val isLost: Boolean get() = closedAt != null && !won
 }
 
 @Serializable

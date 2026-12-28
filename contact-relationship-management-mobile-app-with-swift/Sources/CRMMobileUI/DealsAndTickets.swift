@@ -57,7 +57,9 @@ struct DealRow: View {
                 if let close = deal.expectedCloseOn { Text(verbatim: close).font(.caption) }
             }
             Spacer()
-            if deal.won { Tag(S.dealWon, label: S.contactStatus) }
+            if deal.won || deal.isLost {
+                Tag(deal.won ? S.dealWon : S.dealLost, label: S.contactStatus)
+            }
             Text(verbatim: amount).monospacedDigit()
         }
         .accessibilityElement(children: .combine)

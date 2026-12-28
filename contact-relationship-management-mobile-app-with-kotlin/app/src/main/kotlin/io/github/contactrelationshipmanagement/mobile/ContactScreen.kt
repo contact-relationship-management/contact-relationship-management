@@ -74,10 +74,12 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
                     val kind = Messages.kind(activity.kind)?.let { stringResource(it) } ?: activity.kind
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(kind, style = MaterialTheme.typography.labelLarge)
-                        Tag(
-                            stringResource(if (activity.done) R.string.activity_done else R.string.activity_open),
-                            label = kind,
-                        )
+                        activity.taskDone?.let { done ->
+                            Tag(
+                                stringResource(if (done) R.string.activity_done else R.string.activity_open),
+                                label = stringResource(R.string.contact_status),
+                            )
+                        }
                     }
                     Text(activity.summary)
                     Text(
@@ -92,6 +94,12 @@ private fun ContactDetailView(model: CrmViewModel, detail: ContactDetail) {
             if (detail.deals.isEmpty()) Text(none)
             for (deal in detail.deals) {
                 Text(deal.name, style = MaterialTheme.typography.labelLarge)
+                if (deal.won || deal.isLost) {
+                    Tag(
+                        stringResource(if (deal.won) R.string.deal_won else R.string.deal_lost),
+                        label = stringResource(R.string.contact_status),
+                    )
+                }
                 Text(amount(deal.exactMinorText, deal.currency))
             }
         }

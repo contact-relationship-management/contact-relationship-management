@@ -90,6 +90,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
 - **MOB-10 Accessibility.** Content uses Lily components (`Card`, `SummaryList`, `Badge`, `Tag`, `Field`,
   `ErrorSummary`, `LilyAlert`), which carry the VoiceOver and TalkBack semantics; text follows Dynamic Type and the
   system font scale; a status is never colour alone.
+  On contact details only tasks carry an Open or Done label. Deals show Won when won and Lost
+  when closed without a win. Open deals carry neither outcome (CRM-T457, C-23).
 - **MOB-11 English first, translatable.** Every user-facing string is in one table per app (`Strings.swift`'s keys and
   the Android `strings.xml`) so a locale can be added; v1 ships English only. Any other language would be a
   machine-written draft until a speaker reviews it.
