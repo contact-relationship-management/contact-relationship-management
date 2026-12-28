@@ -11,6 +11,7 @@ use axa::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::paging::Page;
 use super::views::owner_of;
 use super::{PidPath, PidRef};
 use crate::auth::MaybeAuthUser;
@@ -20,8 +21,8 @@ use crate::models::audit_logs::Model as Audit;
 use crate::rules::fx::{self, Rate};
 use crate::validation::Problems;
 
-/// Most rates listed.
-const MAX_LISTED: i64 = 1000;
+/// Most rates per page.
+const MAX_LISTED: u64 = 1000;
 
 /// `PUT /api/fx-rates` body: sets the rate of one pair on one day, replacing any already there.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -272,18 +273,25 @@ pub(crate) async fn convert_rows_dated(
     ))
 }
 
-/// `GET /api/fx-rates` — the recorded rates, newest first (at most 1000).
+/// `GET /api/fx-rates` — the recorded rates, newest first (at most 1000 per page).
 #[debug_handler]
-async fn list(State(ctx): State<AppContext>) -> Result<Response> {
+async fn list(State(ctx): State<AppContext>, uri: axum::http::Uri) -> Result<Response> {
+    let page = Page::new(&uri, MAX_LISTED)?;
+    let (limit, offset) = page.bounds();
     let rows = sqlx::query_as!(
         Row,
         "SELECT pid, from_currency, to_currency, rate_ppb, effective_on, source, set_by \
-         FROM fx_rates ORDER BY effective_on DESC, from_currency, to_currency LIMIT $1",
-        MAX_LISTED,
+         FROM fx_rates ORDER BY effective_on DESC, from_currency, to_currency LIMIT $1 OFFSET $2",
+        limit,
+        offset,
     )
     .fetch_all(db::pool(&ctx))
     .await?;
-    format::json(rows.into_iter().map(RateView::from).collect::<Vec<_>>())
+    let (rows, more) = page.split(rows);
+    page.respond(
+        rows.into_iter().map(RateView::from).collect::<Vec<_>>(),
+        more,
+    )
 }
 
 /// `PUT /api/fx-rates` — set a rate; audited.

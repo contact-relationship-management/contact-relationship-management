@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pid, from_currency, to_currency, rate_ppb, effective_on, source, set_by FROM fx_rates ORDER BY effective_on DESC, from_currency, to_currency LIMIT $1",
+  "query": "SELECT pid, from_currency, to_currency, rate_ppb, effective_on, source, set_by FROM fx_rates ORDER BY effective_on DESC, from_currency, to_currency LIMIT $1 OFFSET $2",
   "describe": {
     "columns": [
       {
@@ -83,6 +83,7 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8"
       ]
     },
@@ -96,5 +97,5 @@
       false
     ]
   },
-  "hash": "108ebfdf76793f44f82d7dbb92b10d5111eda7ddb105909fe653a1a2e0514bd3"
+  "hash": "80a53101dd24f40a62cb1f1b4d3397d5a41cb8eff66c1094a37c1c4fb64c5851"
 }

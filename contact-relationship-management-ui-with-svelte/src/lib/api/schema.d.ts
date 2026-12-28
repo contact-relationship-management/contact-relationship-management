@@ -9279,10 +9279,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The recorded exchange rates, newest first, at most 1000 (CRM-R50): a pair, a decimal rate, the day it takes effect and its source */
+        /** The recorded exchange rates, newest first, at most 1000 per page (CRM-R50) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Rows per page, 1 to 1000; default 1000. Out of range is 422. */
+                    limit?: number;
+                    /** @description Opaque, signed position from a previous Link rel=next, for the same path and filters only. Anything else is 422. */
+                    cursor?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -9292,6 +9297,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Present when more rows exist: </path?...&cursor=...>; rel="next". Follow it until it is absent. */
+                        Link?: string;
                         [name: string]: unknown;
                     };
                     content: {

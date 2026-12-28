@@ -2149,7 +2149,7 @@ export interface FxRate {
 
 /** The recorded exchange rates, newest first. */
 export function listFxRates(init?: FetchLike): Promise<FxRate[]> {
-  return api("/fx-rates", init);
+  return apiAll("/fx-rates", init);
 }
 
 /** Set the rate of a pair on a day, replacing any already there. */

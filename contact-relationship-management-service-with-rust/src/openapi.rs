@@ -176,7 +176,7 @@ fn add_tag_filters(doc: &mut Value) {
 }
 
 /// The paginated lists (CRM-T51) and the largest page each allows.
-const PAGED: [(&str, u64); 7] = [
+const PAGED: [(&str, u64); 8] = [
     ("/api/contacts", 1000),
     ("/api/accounts", 500),
     ("/api/activities", 200),
@@ -184,6 +184,7 @@ const PAGED: [(&str, u64); 7] = [
     ("/api/deals", 2000),
     ("/api/tickets", 1000),
     ("/api/articles", 500),
+    ("/api/fx-rates", 1000),
 ];
 
 /// Document the optional `Idempotency-Key` header (CRM-T52) on every `POST`

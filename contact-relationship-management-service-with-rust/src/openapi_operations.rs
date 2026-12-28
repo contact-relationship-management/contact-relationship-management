@@ -750,7 +750,7 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/fx-rates",
         "insights",
-        "The recorded exchange rates, newest first, at most 1000 (CRM-R50): a pair, a decimal rate, the day it takes effect and its source",
+        "The recorded exchange rates, newest first, at most 1000 per page (CRM-R50)",
         Kind::Ok,
     ),
     (

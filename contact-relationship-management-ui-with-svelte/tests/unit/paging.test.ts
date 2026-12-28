@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { listFxRates } from "#lib/api/crm.js";
 import {
   ApiError,
   apiAll,
@@ -27,6 +28,15 @@ describe("nextLink", () => {
 });
 
 describe("apiAll", () => {
+  it("includes exchange rates beyond the first page", async () => {
+    const fetcher = (async (url: string) =>
+      url.endsWith("/fx-rates")
+        ? page([{ pid: "new" }], "/api/proxy/fx-rates?cursor=b")
+        : page([{ pid: "old" }])) as unknown as typeof fetch;
+    const rates = await listFxRates({ fetch: fetcher });
+    expect(rates.map((rate) => rate.pid)).toEqual(["new", "old"]);
+  });
+
   it("follows next links and concatenates every page", async () => {
     const seen: string[] = [];
     const fetcher = (async (url: string) => {

@@ -167,3 +167,33 @@ async fn activity_dashboard_counts_past_the_old_cap() {
     })
     .await;
 }
+
+/// C-21. The default list used to discard every exchange rate past the first thousand.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn exchange_rates_link_to_the_oldest_rates_and_page_equal_dates_by_pair() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("INSERT INTO fx_rates(pid,from_currency,to_currency,rate_ppb,effective_on,source,set_by)
+                     SELECT gen_random_uuid(),currency,'GBP',1000000000,date '2020-01-01'+i,'test','test'
+                     FROM generate_series(0,500) i CROSS JOIN (VALUES ('USD'),('EUR')) c(currency)")
+            .execute(db).await.unwrap();
+        let first = request.get("/api/fx-rates").await;
+        first.assert_status_ok();
+        let rates: Vec<Value> = first.json();
+        assert_eq!(rates.len(), 1000);
+        let tail = request.get(&next_of(first.headers().get("link")).unwrap()).await;
+        tail.assert_status_ok();
+        assert!(tail.headers().get("link").is_none());
+        let last: Vec<Value> = tail.json();
+        assert_eq!(last.len(), 2);
+        assert_eq!(last[0]["effective_on"], "2020-01-01");
+        assert_eq!(last[0]["from"], "EUR");
+        assert_eq!(last[1]["from"], "USD");
+        let one = request.get("/api/fx-rates?limit=1").await;
+        let second = request.get(&next_of(one.headers().get("link")).unwrap()).await;
+        assert_eq!(second.json::<Value>(), json!([rates[1]]));
+        request.get("/api/fx-rates?limit=1001").await.assert_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    }).await;
+}
