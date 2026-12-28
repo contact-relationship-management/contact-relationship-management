@@ -56,6 +56,10 @@ sealed interface Load<out T> {
 
 enum class Tab { Contacts, Deals, Tickets, Server }
 
+/** Only an initial launch with a configured demo server opens a list automatically. */
+internal fun tabAfterSettingsChange(settings: Settings?, startup: Boolean): Tab =
+    if (startup && settings != null && settings.oidc == null) Tab.Contacts else Tab.Server
+
 sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class ContactScreen(val pid: String) : Screen
@@ -113,7 +117,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     var signInMessage by mutableStateOf<Message?>(null)
         private set
 
-    var screen by mutableStateOf<Screen>(Screen.Home(Tab.Contacts))
+    var screen by mutableStateOf<Screen>(Screen.Home(Tab.Server))
         private set
     var contacts by mutableStateOf<Load<Listed<Contact>>>(Load.Idle)
         private set
@@ -139,9 +143,6 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         applyConfiguration()
-        if (settings == null || (settings?.oidc != null && !signedIn)) {
-            screen = Screen.Home(Tab.Server)
-        }
     }
 
     /**
@@ -164,14 +165,12 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
                     serverText = saved.server
                     issuerText = saved.issuer
                     clientIdText = saved.clientId
-                    initializedConfig = true
                 }
                 useSettings((SettingsForm.check(saved.server, saved.issuer, saved.clientId) as? SettingsForm.Result.Valid)?.settings)
                 if (wasManaged) formErrors = null
             }
             is ManagedConfig.Result.Managed -> {
                 managed = true
-                initializedConfig = true
                 serverText = server.orEmpty()
                 issuerText = issuer.orEmpty()
                 clientIdText = clientId.orEmpty()
@@ -180,7 +179,6 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             }
             is ManagedConfig.Result.Invalid -> {
                 managed = true
-                initializedConfig = true
                 serverText = server.orEmpty()
                 issuerText = issuer.orEmpty()
                 clientIdText = clientId.orEmpty()
@@ -188,16 +186,14 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
                 useSettings(null)
             }
         }
+        initializedConfig = true
     }
 
     private fun useSettings(next: Settings?) {
         if (next == settings) return
         signOut()
         settings = next
-        contacts = Load.Idle
-        deals = Load.Idle
-        tickets = Load.Idle
-        if (next == null) screen = Screen.Home(Tab.Server)
+        screen = Screen.Home(tabAfterSettingsChange(next, startup = !initializedConfig))
     }
 
     /**
@@ -214,13 +210,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             is SettingsForm.Result.Valid -> {
                 formErrors = null
                 store.save(SettingsStore.Saved(serverText, issuerText, clientIdText))
-                if (result.settings != settings) {
-                    signOut()
-                    settings = result.settings
-                    contacts = Load.Idle
-                    deals = Load.Idle
-                    tickets = Load.Idle
-                }
+                useSettings(result.settings)
                 savedNotice = true
             }
         }

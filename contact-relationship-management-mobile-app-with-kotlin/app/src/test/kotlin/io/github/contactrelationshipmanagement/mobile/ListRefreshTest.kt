@@ -1,5 +1,6 @@
 package io.github.contactrelationshipmanagement.mobile
 
+import io.github.contactrelationshipmanagement.mobile.core.SettingsForm
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,6 +8,20 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ListRefreshTest {
+    @Test fun changingSettingsWhileAwayDoesNotRefreshThePreviousTab() {
+        fun settings(issuer: String) =
+            (SettingsForm.check("https://crm.example.org", issuer, "mobile") as SettingsForm.Result.Valid).settings
+
+        val demo = settings("")
+        val withSignIn = settings("https://issuer.example.org")
+        assertEquals(Tab.Contacts, tabAfterSettingsChange(demo, startup = true))
+        assertEquals(Tab.Server, tabAfterSettingsChange(withSignIn, startup = true))
+        assertEquals(Tab.Server, tabAfterSettingsChange(null, startup = true))
+        for (next in listOf(demo, withSignIn, null)) {
+            assertEquals(Tab.Server, tabAfterSettingsChange(next, startup = false))
+        }
+    }
+
     @Test fun refreshBelongsOnlyToTheThreeListScreens() {
         for (tab in listOf(Tab.Contacts, Tab.Deals, Tab.Tickets)) {
             assertEquals(tab, Screen.Home(tab).listTab)

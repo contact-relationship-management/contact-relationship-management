@@ -5150,8 +5150,10 @@ finding was checked again before it was changed.
   C-23 (MOB-10) labels only task activities as open or done. A closed deal on a contact now
   shows its outcome in both apps. Tests cover all five activity kinds and all three deal states.
   C-13 (MOB-9) refreshes the Android list on request, tab selection and return to the foreground.
-  An active refresh keeps the rows and ignores a second request. Both mobile gates passed with
-  60 Swift and 107 JVM tests, an iOS Simulator build, Android lint and a debug APK.
+  An active refresh keeps the rows and ignores a second request. A change of managed settings
+  returns to Server so a list cannot stay idle after sign-out or refresh against a new server.
+  The mobile checks passed with 60 Swift and 109 JVM tests, an iOS Simulator build, Android
+  lint and a debug APK. The JVM count includes the session scope test from CRM-T481.
   No device, emulator, simulator session, live sign-in or accessibility check was run.
   **Cross-check.** C-01 (CRM-T462) now has router coverage for 10 MiB uploads with and without
   a key. All eight PostgreSQL attachment tests passed. Both apps accept the activity ID alone

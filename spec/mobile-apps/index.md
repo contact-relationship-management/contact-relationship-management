@@ -113,7 +113,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
     `com.apple.configuration.managed`, Android application restrictions). A value supplied that way is shown and cannot be
     edited in the app, and it passes the MOB-3 check like a typed one: one that fails is an error at start-up, not
     replaced by a default or by a typed value (RCA-IN-2). A change of
-    the server, the issuer or the client ID signs the user out (CRM-T369). Removing the configuration returns the settings to what the user
+    the server, the issuer or the client ID signs the user out (CRM-T369). When the effective settings change
+    while Android is running, it shows the Server tab before any list can refresh against a different server.
+    Removing the configuration returns the settings to what the user
     typed. Wiping an app's data, blocking copy to other apps and requiring a passcode are the device management's to
     enforce; the app does not implement or weaken them.
   - *Personal.* The user types the settings, as now. MOB-1 and MOB-2 are what make a personal device acceptable: no
