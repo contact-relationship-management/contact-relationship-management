@@ -38,6 +38,8 @@
   const label = (id: string) => labels[id] ?? id;
 
   let editing = $state(false);
+  let editingPid = $state<string | null>(null);
+  let busy = $state(false);
   let error = $state<string | null>(null);
   let name = $state("");
   let shared = $state(false);
@@ -48,6 +50,7 @@
 
   function open(from: SavedView | null) {
     error = null;
+    editingPid = from?.mine ? from.pid : null;
     name = from?.name ?? "";
     shared = from?.shared ?? false;
     filter = structuredClone($state.snapshot(from?.filter ?? {}));
@@ -69,33 +72,40 @@
   };
 
   async function save(replace: boolean) {
+    if (busy || (replace && !editingPid)) return;
     error = null;
     const view: SavedViewInput = {
       kind,
       name,
       filter: $state.snapshot(filter),
       sort: sortField ? { field: sortField, direction: sortDirection } : null,
-      columns: columns.length === config.columns.length ? null : $state.snapshot(columns),
+      columns: columns.length === config.columns.length && columns.every((id, i) => id === config.columns[i]) ? null : $state.snapshot(columns),
       shared,
     };
+    busy = true;
     try {
-      const saved = replace && active ? await replaceView(active.pid, view) : await saveView(view);
+      const saved = replace && editingPid ? await replaceView(editingPid, view) : await saveView(view);
       await views.reload();
       active = views.value?.find((v) => v.pid === saved.pid) ?? null;
       editing = false;
     } catch (cause) {
       error = errorMessage(cause);
+    } finally {
+      busy = false;
     }
   }
 
   async function remove() {
-    if (!active) return;
+    if (!active || busy) return;
+    busy = true;
     try {
       await deleteView(active.pid);
       active = null;
       await views.reload();
     } catch (cause) {
       error = errorMessage(cause);
+    } finally {
+      busy = false;
     }
   }
 </script>
@@ -105,6 +115,7 @@
     {t("view.label")}
     <select
       data-testid="view-select"
+      disabled={busy}
       value={active?.pid ?? ""}
       onchange={(event) => {
         const pid = event.currentTarget.value;
@@ -117,17 +128,17 @@
       {/each}
     </select>
   </label>
-  <button type="button" data-testid="view-new" onclick={() => open(null)}>{t("view.save")}</button>
+  <button type="button" disabled={busy} data-testid="view-new" onclick={() => open(null)}>{t("view.save")}</button>
   {#if active?.mine}
-    <button type="button" data-testid="view-edit" onclick={() => open(active)}>{t("view.edit")}</button>
-    <button type="button" data-testid="view-delete" onclick={remove}>{t("view.delete")}</button>
+    <button type="button" disabled={busy} data-testid="view-edit" onclick={() => open(active)}>{t("view.edit")}</button>
+    <button type="button" disabled={busy || editing} data-testid="view-delete" onclick={remove}>{t("view.delete")}</button>
   {/if}
 </div>
 
 {#if error}<p class="error" role="alert" data-testid="view-error">{error}</p>{/if}
 
 {#if editing}
-  <fieldset class="vieweditor" data-testid="view-editor">
+  <fieldset disabled={busy} class="vieweditor" data-testid="view-editor">
     <p>
       <label>
         {t("view.name")}
@@ -178,7 +189,7 @@
     <button type="button" data-testid="view-create" disabled={name.trim() === ""} onclick={() => save(false)}>
       {t("view.saveNew")}
     </button>
-    {#if active?.mine}
+    {#if editingPid && editingPid === active?.pid}
       <button type="button" data-testid="view-replace" disabled={name.trim() === ""} onclick={() => save(true)}>
         {t("view.update")}
       </button>

@@ -5,6 +5,7 @@
   and carry no consent (CRM-R34).
 -->
 <script lang="ts">
+  import { createIntent } from "#lib/intent.js";
   import { importColumns } from "#lib/import-columns.js";
   import { errorMessage } from "#lib/errors.js";
   import DataTable from "#lib/components/DataTable.svelte";
@@ -72,15 +73,18 @@
     run(async () => {
       preview = await previewLeadImport(csv, mapping);
     });
+  const intent = createIntent();
   const importIt = () =>
     run(async () => {
-      done = await commitLeadImport({
+      const fields = {
         csv,
         mapping,
         source_note: sourceNote,
         obtained_on: obtainedOn,
         skip_likely_duplicates: skipDuplicates,
-      });
+      };
+      done = await commitLeadImport(fields, intent.keyFor(fields));
+      intent.done();
     });
   const undo = () =>
     run(async () => {

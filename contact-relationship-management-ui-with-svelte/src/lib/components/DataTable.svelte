@@ -10,6 +10,7 @@
     - kind "number" a typed number: right-aligned, formatted for the UI
                     language, sorted numerically (an empty value shows blank)
     - kind "date"   a typed date (an ISO day), shown in the UI language
+    - kind "timestamp" a service timestamp, sorted by instant and shown in the reader’s zone
     - kind "money"  right-aligned (pass `format` to show the amount)
     - total         "sum" or "avg": a footer cell totals the rows shown
     - href(row)     the value as a link
@@ -44,7 +45,7 @@
     DataGridSortDirection,
   } from "@lilydesignsystem/svelte-data-grid";
   import { i18n, t, tf, tn } from "#lib/i18n.svelte.js";
-  import { formatNumber } from "#lib/locale-format.js";
+  import { formatDateTime, formatNumber } from "#lib/locale-format.js";
 
   // `kind` is one of "chip" | "flag" | "number" | "money" (a plain string so
   // pages can declare their columns without widening trouble).
@@ -64,6 +65,7 @@
     filter,
     pageSize,
     testid,
+    view,
     empty,
     class: className = "",
   }: {
@@ -75,6 +77,7 @@
     filter?: boolean;
     pageSize?: number;
     testid?: string;
+    view?: import("#lib/api/crm.js").SavedView | null;
     empty?: string;
     class?: string;
   } = $props();
@@ -157,6 +160,14 @@
     return Number.isNaN(n) ? raw : n;
   };
 
+  // Blank or unreadable timestamps have no position on the timeline and sort last ascending.
+  function compareTimes(a: unknown, b: unknown) {
+    const first = Date.parse(String(a));
+    const second = Date.parse(String(b));
+    if (Number.isNaN(first)) return Number.isNaN(second) ? 0 : 1;
+    return Number.isNaN(second) ? -1 : first - second;
+  }
+
   const cols = $derived(
     columns.map((c, index) => ({
       sortable: true,
@@ -170,6 +181,13 @@
         : {}),
       ...(c.kind === "date"
         ? { type: "date", dateFormat: { dateStyle: "medium", timeZone: "UTC" } }
+        : {}),
+      ...(c.kind === "timestamp"
+        ? {
+            compare: compareTimes,
+            format: (value: unknown) =>
+              value === "" ? "" : formatDateTime(typeof value === "string" ? value : null, i18n.locale),
+          }
         : {}),
       ...c,
       cell: c.kind === "chip" || c.kind === "flag" || c.href ? richCell : undefined,
@@ -227,6 +245,9 @@
   {/if}
 {/snippet}
 
+<!-- The list has already applied a saved view. Start a fresh grid for that view,
+     leaving the unfiltered list's local sorting and column order intact. -->
+{#key view}
 <DataGrid
   {label}
   columns={cols}
@@ -236,10 +257,10 @@
   messages={labels}
   exportFilename={testid}
   locale={i18n.locale}
-  {columnOrder}
-  onColumnOrderChange={rememberOrder}
+  columnOrder={view ? [] : columnOrder}
+  onColumnOrderChange={view ? undefined : rememberOrder}
   footer={hasTotals ? totalsRow : undefined}
-  storageKey={testid ? `crm-grid-${testid}` : undefined}
+  storageKey={!view && testid ? `crm-grid-${testid}` : undefined}
   empty={empty ? emptyRow : undefined}
   onRowActivate={onselect ? activate : undefined}
   rowClass={(row) => (onselect && rowId(row, 0) === activeId ? "is-selected" : "")}
@@ -247,3 +268,4 @@
   class={`app-grid ${className}`.trim()}
   data-testid={testid}
 />
+{/key}

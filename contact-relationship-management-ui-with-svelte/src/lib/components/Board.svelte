@@ -27,7 +27,7 @@
 <script lang="ts">
   import { errorMessage, PageError } from "#lib/errors.js";
   import { packLabels } from "#lib/lily-labels.js";
-  import KanbanBoard from "@lilydesignsystem/svelte-kanban-board";
+  import KanbanBoard, { fieldText, matchesSearch, resolveFields } from "@lilydesignsystem/svelte-kanban-board";
   import type {
     KanbanCard,
     KanbanColumn,
@@ -45,6 +45,7 @@
     cards,
     onMove,
     onPosition,
+    canPosition,
     onEdit,
     onRename,
     fields,
@@ -57,6 +58,7 @@
     columns: KanbanColumn[];
     cards: KanbanCard[];
     onMove?: (cardId: string, toColumnId: string) => Promise<unknown>;
+    canPosition?: (columnId: string) => boolean;
     onPosition?: (cardId: string, position: number) => Promise<unknown>;
     onEdit?: (edit: KanbanFieldEdit) => Promise<unknown>;
     onRename?: (cardId: string, title: string) => Promise<unknown>;
@@ -116,6 +118,23 @@
     },
   });
 
+  // Lily gives a row in the visible lane. The service takes the target card's
+  // index in the whole column, before the moving card is removed.
+  const resolved = $derived(resolveFields(fields));
+  const searchText = (card: KanbanCard) =>
+    [card.title, card.subtitle ?? "", ...(card.badges ?? []), ...resolved.map((f) => fieldText(f, card))].join(" ");
+
+  function columnPosition(card: KanbanCard, column: string, index: number) {
+    if (canPosition && !canPosition(column)) return undefined;
+    const laneOf = (c: KanbanCard) => lanes?.length ? c.laneId ?? lanes[0]!.id : undefined;
+    const all = cards.filter((c) => c.columnId === column);
+    const lane = laneOf(card);
+    const target = all.filter(
+      (c) => laneOf(c) === lane && (!search.trim() || matchesSearch(searchText(c), search)),
+    )[index];
+    return target ? all.indexOf(target) : undefined;
+  }
+
   // A drop is a move (a different column), a place (where in the column),
   // or both. A drop into another lane is refused: lanes only group.
   async function handleMove(
@@ -130,14 +149,19 @@
     if (toLaneId !== undefined && lane !== undefined && toLaneId !== lane) {
       throw new PageError(t("kanban.laneLocked"));
     }
-    if (card && card.columnId !== toColumnId) await onMove?.(cardId, toColumnId);
-    if (toIndex !== undefined) await onPosition?.(cardId, toIndex);
+    if (!card) return;
+    const position = toIndex === undefined ? undefined : columnPosition(card, toColumnId, toIndex);
+    if (card.columnId !== toColumnId) await onMove?.(cardId, toColumnId);
+    if (position !== undefined) await onPosition?.(cardId, position);
   }
 
   async function handleReorder(cardId: string, toIndex: number) {
     moveError = null;
     try {
-      await onPosition?.(cardId, toIndex);
+      const card = cards.find((c) => c.id === cardId);
+      if (!card) return;
+      const position = columnPosition(card, card.columnId, toIndex);
+      if (position !== undefined) await onPosition?.(cardId, position);
     } catch (cause) {
       handleError(cardId, "", cause);
     }
@@ -175,6 +199,7 @@
   {cards}
   messages={labels}
   {allowedColumns}
+  {searchText}
   bind:search
   bind:collapsedColumns
   bind:collapsedLanes

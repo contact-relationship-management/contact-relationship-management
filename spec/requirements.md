@@ -67,6 +67,12 @@ truthfully.*
 - Every deal read carries the exact decimal text of its signed 64-bit minor-unit amount alongside
   the compatible JSON number. The text is masked with the number. Browser edits use the text, and a
   name-only edit preserves every minor unit through the service, BFF and editor (CRM-D7, CRM-T269).
+- On deal, lead and ticket boards the position is the target card's index in the
+  full column, even when the board groups by lane or filters by search. A move into a
+  won or lost stage closes the deal and sends no position change (CRM-T457, C-08 and C-12).
+- The deal detail form allows an empty expected close date until one has been set.
+  After that, clearing it must show a validation message and keep the draft open
+  because the edit API only accepts a replacement date (CRM-T457, C-17).
 - Stage moves validate pipeline membership, keep `kanban_position`,
   audit + emit; entering a terminal stage closes the deal (lost
   requires a reason); closed deals immutable except a reasoned
@@ -273,6 +279,9 @@ themselves.*
 
 *As a support agent I track customer issues from open to closed.*
 
+- Ticket due dates and last touches, executive deadlines, and job queue and waiting times
+  sort by the instant supplied by the service. Format them for the reader only for display
+  (CRM-T457, C-11).
 - Ticket CRUD with contact/account, priority, assignment to a user (`person:`, CRM-D18),
   channel; lifecycle `open → pending → resolved → closed`, reopen
   `resolved → open` (pure core); the assignee's first outbound
@@ -1022,6 +1031,9 @@ allowed to see.*
 with each row and which rows look like people we already have before anything is saved,
 and undo the whole import if it was a mistake.*
 
+- For leads, contacts and accounts (CRM-R43), retrying an unchanged import after a lost
+  response reuses the submission's idempotency key. Changing the request or completing
+  the import starts a new submission (CRM-T457, C-07).
 - **Scope.** Leads. Contacts and accounts have their own import (CRM-R43). At most 500 rows
   and 1 MB of text per import; a larger list is imported in pieces.
 - **Upload and map.** The file is sent as text in a JSON body (`csv`): a header row, comma separated, quoted fields
@@ -1070,6 +1082,9 @@ and undo the whole import if it was a mistake.*
 *As someone who works the same slice of the CRM every day, I can save a filtered, sorted view of a list
 under a name, and share it with colleagues without sharing anything they could not already see.*
 
+- A draft updates only the view it was opened from. A new draft can only create a view.
+  Choosing a saved view applies its sort and column order even when the grid remembers
+  different settings for the unfiltered list (CRM-T457, C-10 and C-18).
 - **What a view is.** A name, the list it is for (`contact`, `account`, `deal`, `lead` or `ticket`), a *filter*, an
   optional *sort* and an optional list of *columns*, stored on the server. A view holds no record data: only the
   names of fields and the values to keep.
@@ -1178,6 +1193,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As someone who wants the CRM to do routine follow-up, I can write a rule from a trigger, conditions and a few actions, try it on today's data first, and read afterwards why it ran and what it did.*
 
+- Only the current editor's run history and latest dry run may update the page. Late answers or errors from another rule are discarded (CRM-T457, C-19).
 - A least-open preview reads each worker’s starting load once and counts each simulated open assignment,
   including turns hidden from the viewer (CRM-T468).
 - A workflow has a name (unique, any case), an on/off switch, one **trigger**, **conditions** and one to five **actions**, done in order.
@@ -1205,6 +1221,8 @@ recipient would get before anything is sent, and be certain every message carrie
   - `sensitive`: as `personal`, and sealed with the field key in the database (CRM-T41); key rotation re-seals it.
 - Writing needs write access to the record (the record-level policy applies to contacts and deals); declaring a field needs write access too.
 - A contact's export and an erasure also cover the values set on contacts merged into it and on the contact's leads. A merge does not copy values to the survivor, and an unmerge has nothing to undo: values stay on the contact they were set on.
+- Edits made during a custom field save remain unsaved and editable. Only submitted values
+  that are still current may be cleared, and drafts belong to one record (CRM-T457, C-09).
 - The contact, account, lead and deal pages show the fields as a form; `/custom-fields` declares them.
 - Not built: custom fields in saved views and segment filters, in lists and CSV import, in the search index, or in webhooks and the workflow conditions; a field of type multi-choice, URL or lookup; changing a field's kind or sensitivity (delete and declare it again); erasure of account and deal values (they are not personal subjects).
 
@@ -1236,7 +1254,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Accounts.** Mapped columns: `display_name` (required), `organization_ref` (an `organization:` reference), `tier` (`prospect`, `customer`, `partner`, `former`; default `prospect`), `industry`. With no reference in the file, the organization service is asked to find or make the organization by name (`clients::resolve_organization`); an organization already an account here is left out and counted.
 - **Duplicate advice** never blocks a row. For contacts it is the matcher's, as for leads (existing contacts the caller may read, leads, and earlier rows, on name; the address contributes its domain only). For accounts it is an exact match on the name, ignoring case and spacing, against existing accounts the caller may read and earlier rows. `skip_likely_duplicates` leaves such rows out.
 - **Record.** `record_imports` is written first and keeps the pid of every record as each batch commits, so an import that stops half way can be undone. Counts: rows, invalid, skipped (duplicates left out, and people or organizations already here), failed (lookups that failed), created.
-- **Undo** removes the records the import made that nobody has used since. A contact is kept once it has consent, an activity, a deal, a ticket, a lead, an enrolment, a consent event, an attachment or a custom field value, or has had another contact merged into it; the undo locks the contacts before it looks, so one written to during the undo waits for it and is kept (CRM-T410). An account is kept once it has a contact, a deal, a ticket, a partnership, a membership, an activity, an attachment or a custom field value; the undo locks the accounts the same way, and a write that names an account (a contact, deal, partnership, membership, activity, tag, field, file or link) holds it, so one named during the undo is kept and one named after it is refused (`404`). The kept ones are counted.
+- **Undo** removes the records the import made that nobody has used since. A contact is kept once it has a tag, an external link, a working group membership, consent, an activity, a deal, a ticket, a lead, an enrolment, a consent event, an attachment or a custom field value, or has had another contact merged into it; the undo locks the contacts before it looks, so one written to during the undo waits for it and is kept (CRM-T410). An account is kept once it has a tag, an external link, a contact, a deal, a ticket, a partnership, a membership, an activity, an attachment or a custom field value; the undo locks the accounts the same way, and a write that names an account (a contact, deal, partnership, membership, activity, tag, field, file or link) holds it, so one named during the undo is kept and one named after it is refused (`404`). The kept ones are counted.
 - **Audit.** The preview (counts only), the commit (counts, source and date), each record created (with the import pid) and the undo.
 - The Contacts and Accounts pages link to an import page.
 - Not built: linking an imported contact to an account by a company column; an owner column; consent columns (a consent decision needs its own evidence, CRM-R6); updating existing records from a file; more than 500 rows in one import; and a confirmed contract for the person and organization services (the same assumption as the web form's, `spec/integrations.md`: `POST /api/persons` and `POST /api/organizations` answer a `pid` or `id`).
@@ -1697,6 +1715,7 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As a finance lead, I want a report of deal amounts shown in one currency at the rate in force when each deal closed, so that a figure for last year is not restated at today's exchange rate.*
 
+- When the filter can include open deals, the web form clears the closing-day choice and uses the rate date for conversions, including saved reports (CRM-T457, C-20).
 - `POST /api/reports/run` (and a saved report's spec) takes an optional `rate_basis` of `close_day`, beside `convert_to` (CRM-R50), as CRM-R70 does for an account's CLV. Anything else is refused (`422` naming `/spec/rate_basis`); so is a basis with no `convert_to`.
 - It is for **closed deals only**: the `state` filter must be present and limited to `won` and `lost`, because an open deal has no close day. Otherwise `422` naming `/spec/filter`; the report is not quietly narrowed.
 - It cannot be used with `rate_date`: each deal has its own day (`422` naming `/spec/rate_date`).

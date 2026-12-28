@@ -870,6 +870,9 @@ async fn remove_unused(conn: &mut PgConnection, kind: Kind, all: &[Uuid]) -> Res
                    AND l.deleted_at IS NULL) \
                  OR EXISTS (SELECT 1 FROM nurture_enrollments n WHERE n.contact_pid = contacts.pid) \
                  OR EXISTS (SELECT 1 FROM consent_events c WHERE c.contact_pid = contacts.pid) \
+                 OR EXISTS (SELECT 1 FROM taggings r WHERE r.subject_kind = 'contact' AND r.subject_pid = contacts.pid) \
+                 OR EXISTS (SELECT 1 FROM external_links r WHERE r.subject_kind = 'contact' AND r.subject_pid = contacts.pid) \
+                 OR EXISTS (SELECT 1 FROM working_group_members m WHERE m.contact_pid = contacts.pid) \
                  OR EXISTS (SELECT 1 FROM attachments x WHERE x.subject_pid = contacts.pid) \
                  OR EXISTS (SELECT 1 FROM custom_field_values v WHERE v.subject_pid = contacts.pid)) \
                  RETURNING pid",
@@ -900,6 +903,8 @@ async fn remove_unused(conn: &mut PgConnection, kind: Kind, all: &[Uuid]) -> Res
                  OR EXISTS (SELECT 1 FROM memberships m WHERE m.account_pid = accounts.pid) \
                  OR EXISTS (SELECT 1 FROM activities a WHERE a.subject_kind = 'account' \
                    AND a.subject_pid = accounts.pid AND a.deleted_at IS NULL) \
+                 OR EXISTS (SELECT 1 FROM taggings r WHERE r.subject_kind = 'account' AND r.subject_pid = accounts.pid) \
+                 OR EXISTS (SELECT 1 FROM external_links r WHERE r.subject_kind = 'account' AND r.subject_pid = accounts.pid) \
                  OR EXISTS (SELECT 1 FROM attachments x WHERE x.subject_pid = accounts.pid) \
                  OR EXISTS (SELECT 1 FROM custom_field_values v WHERE v.subject_pid = accounts.pid)) \
                  RETURNING pid",

@@ -340,6 +340,7 @@
     {fields}
     {onMove}
     {onPosition}
+    canPosition={(id) => stages.some((stage) => stage.pid === id && !stage.is_won && !stage.is_lost)}
     {onEdit}
     {onRename}
     testid="deal-board"
@@ -351,6 +352,7 @@
   <ViewBar kind="deal" bind:active={view} labels={headings} />
   <DataTable
     label={t("nav.deals")}
+    {view}
     columns={shaped.columns}
     rows={shaped.rows}
     testid="deal-list"

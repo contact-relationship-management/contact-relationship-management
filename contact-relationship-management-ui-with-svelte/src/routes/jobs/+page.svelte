@@ -4,7 +4,6 @@
   import { actOnWaitingJob, listWaitingJobs } from "#lib/api/crm.js";
   import type { JobAct, WaitingJob } from "#lib/api/crm.js";
   import { t } from "#lib/i18n.svelte.js";
-  import { formatDateTime } from "#lib/locale-format.js";
   import { createIntents } from "#lib/intent.js";
 
   // The jobs a person must decide about: run one again, or clear it (CRM-T384).
@@ -71,8 +70,8 @@
     { id: "campaign", header: t("attr.campaign") },
     { id: "attempts", header: t("jobs.attempts") },
     { id: "reason", header: t("jobs.reason") },
-    { id: "queued", header: t("jobs.queuedAt") },
-    { id: "since", header: t("jobs.waitingSince") },
+    { id: "queued", kind: "timestamp", header: t("jobs.queuedAt") },
+    { id: "since", kind: "timestamp", header: t("jobs.waitingSince") },
   ]);
   const rows = $derived(
     (jobs ?? []).map((job) => ({
@@ -81,8 +80,8 @@
       campaign: job.campaign_name ?? "",
       attempts: String(job.attempts),
       reason: job.reason ?? "",
-      queued: formatDateTime(job.queued_at),
-      since: formatDateTime(job.waiting_since),
+      queued: job.queued_at,
+      since: job.waiting_since,
     })),
   );
 </script>

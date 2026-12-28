@@ -51,6 +51,7 @@
 {:else}
   <DataTable
     label={t("nav.accounts")}
+    {view}
     columns={shaped.columns}
     rows={shaped.rows}
     testid="account-table"

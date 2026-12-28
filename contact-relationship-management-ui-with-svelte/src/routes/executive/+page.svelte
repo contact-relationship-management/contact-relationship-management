@@ -114,7 +114,7 @@
   const attainmentColumns = $derived([
     { id: "ticket", header: t("col.ticket") },
     { id: "measure", header: t("col.measure") },
-    { id: "due", header: t("col.dueAt") },
+    { id: "due", kind: "timestamp", header: t("col.dueAt") },
     { id: "outcome", kind: "chip", header: t("col.outcome") },
   ]);
   const attainmentRows = $derived(
@@ -122,7 +122,7 @@
       id: `${d.pid}-${d.measure}`,
       ticket: d.title,
       measure: t(d.measure === "first_response" ? "exec.measure.firstResponse" : "exec.measure.resolution"),
-      due: formatDateTime(d.due_at),
+      due: d.due_at,
       outcome: t(
         d.outcome === "met"
           ? "exec.outcome.met"

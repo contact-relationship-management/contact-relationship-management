@@ -59,7 +59,7 @@
     { id: "title", header: t("common.name") },
     { id: "status", kind: "chip", header: t("common.status") },
     { id: "idle", kind: "number", header: t("ticket.idleDays") },
-    { id: "touched", header: t("ticket.lastTouched") },
+    { id: "touched", kind: "timestamp", header: t("ticket.lastTouched") },
   ]);
   const stuckRows = $derived(
     (stuck.value?.tickets ?? []).map((s) => ({
@@ -67,7 +67,7 @@
       title: s.title,
       status: s.status,
       idle: s.idle_days,
-      touched: formatDateTime(s.last_touched_at),
+      touched: s.last_touched_at,
     })),
   );
 
@@ -79,7 +79,7 @@
     { id: "priority", kind: "chip", header: t("ticket.priority") },
     { id: "status", kind: "chip", header: t("common.status") },
     { id: "channel", header: t("rpt.field.channel") },
-    { id: "due", header: t("ticket.due") },
+    { id: "due", kind: "timestamp", header: t("ticket.due") },
     { id: "breach", kind: "flag", header: t("ticket.breached") },
   ]);
 
@@ -91,7 +91,7 @@
       priority: x.priority,
       status: x.status,
       channel: x.channel ?? "",
-      due: x.first_response_due_at ? formatDateTime(x.first_response_due_at) : "",
+      due: x.first_response_due_at ?? "",
       breach: [
         slaBreached(x) ? t("ticket.breached") : x.paused_at ? t("ticket.paused") : "",
         x.wait_limit_exceeded_at ? t("ticket.waitExceeded") : "",
@@ -155,6 +155,7 @@
   {/if}
   <DataTable
     label={t("nav.tickets")}
+    {view}
     columns={shaped.columns}
     rows={shaped.rows}
     onselect={selectTicket}

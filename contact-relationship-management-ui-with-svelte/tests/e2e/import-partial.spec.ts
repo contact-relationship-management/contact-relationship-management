@@ -82,3 +82,48 @@ for (const { path, api } of PAGES) {
     });
   }
 }
+
+for (const { path, api } of PAGES) {
+  test(`${path} retries an unchanged submission with the same key`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    const keys: string[] = [];
+    await page.route("**/api/proxy/**", (route) =>
+      route.fulfill({ status: 404 }),
+    );
+    await page.route(`**/api/proxy/${api}/preview`, preview(false));
+    await page.route(`**/api/proxy/${api}`, (route) => {
+      keys.push(route.request().headers()["idempotency-key"] ?? "");
+      if (keys.length < 3) return route.abort("failed");
+      return route.fulfill({
+        json: {
+          pid: "one",
+          created_count: 1,
+          skipped_count: 0,
+          failed_count: 0,
+        },
+      });
+    });
+    await page.goto(path);
+    await page.getByTestId("file").setInputFiles({
+      name: "list.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Name,Email\nAda,ada@example.test\n"),
+    });
+    await page.getByTestId("check").click();
+    await page.getByTestId("source").fill("Event");
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await page.getByTestId("commit").click();
+      await expect.poll(() => keys.length).toBe(attempt);
+      await expect(page.getByTestId("error")).toBeVisible();
+    }
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    await page.getByTestId("source").fill("Another event");
+    await page.getByTestId("commit").click();
+    await expect(page.getByTestId("done")).toBeVisible();
+    expect(keys[2]).toBeTruthy();
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+}

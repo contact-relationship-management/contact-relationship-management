@@ -263,7 +263,12 @@
       </label>
       <label>
         {t("kanban.closeOn")}
-        <input type="date" bind:value={closeOn} data-testid="deal-close-on" />
+        <input
+          type="date"
+          bind:value={closeOn}
+          required={Boolean(deal.expected_close_on)}
+          data-testid="deal-close-on"
+        />
       </label>
       <button
         type="submit"

@@ -67,6 +67,38 @@ describe("DataTable", () => {
     );
   });
 
+  it("sorts timestamps across a year boundary and different offsets, keeping missing dates last", async () => {
+    const { container } = render(DataTable, {
+      label: "Deadlines",
+      columns: [
+        { id: "name", header: "Name" },
+        { id: "due", header: "Due", kind: "timestamp" },
+      ],
+      rows: [
+        { name: "January", due: "2027-01-01T00:00:00Z" },
+        { name: "Missing", due: "" },
+        { name: "February", due: "2027-02-03T00:00:00Z" },
+        { name: "Earlier", due: "2027-01-01T01:00:00+03:00" },
+        { name: "December", due: "2026-12-28T00:00:00Z" },
+      ],
+    });
+    await fireEvent.click(screen.getByText("Due"));
+    const names = () =>
+      Array.from(container.querySelectorAll("tbody tr"), (row) =>
+        row.firstElementChild?.textContent?.trim(),
+      );
+    await waitFor(() =>
+      expect(names()).toEqual([
+        "December",
+        "Earlier",
+        "January",
+        "February",
+        "Missing",
+      ]),
+    );
+    expect(container.textContent).not.toContain("T00:00:00");
+  });
+
   it("formats typed cells, totals numeric columns, and restores column order", async () => {
     localStorage.setItem(
       "crm-grid-order-finance",
@@ -184,6 +216,31 @@ describe("Board", () => {
       ),
     );
     expect(onRename).toHaveBeenCalledWith("c1", "Changed card");
+  });
+
+  it("maps a visible lane reorder to the target's full column index", async () => {
+    const onPosition = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(Board, {
+      label: "Deals",
+      columns,
+      onPosition,
+      lanes: [
+        { id: "a", title: "A" },
+        { id: "b", title: "B" },
+      ],
+      cards: ["a1", "a2", "b1", "b2"].map((id) => ({
+        id,
+        title: id,
+        columnId: "new",
+        laneId: id[0],
+      })),
+    });
+    const third = container.querySelector<HTMLElement>(
+      '[data-row="2"][data-col="0"]',
+    )!;
+    third.focus();
+    await fireEvent.keyDown(third, { key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(onPosition).toHaveBeenCalledWith("b1", 3));
   });
 
   it("renders lanes and editable fields, reorders cards, blocks disallowed moves, and exports CSV", async () => {

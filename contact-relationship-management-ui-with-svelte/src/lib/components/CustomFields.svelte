@@ -29,29 +29,56 @@
   let problems = $state<Record<string, string>>({});
   let error = $state<string | null>(null);
   let saved = $state(false);
+  let saving = $state(false);
+  const record = $derived(`${kind}/${pid}`);
+  $effect(() => {
+    // A reused page can switch records with the previous save still in flight.
+    void record;
+    draft = {};
+    problems = {};
+    error = null;
+    saved = false;
+    saving = false;
+  });
+
+  function change(key: string, value: string) {
+    draft[key] = value;
+    saved = false;
+    delete problems[key];
+  }
 
   const shown = (row: CustomFieldValue) => draft[row.key] ?? (row.value === null ? "" : String(row.value));
 
   async function save() {
+    if (saving) return;
+    const current = draft;
+    const submitted = $state.snapshot(draft);
     error = null;
     problems = {};
     saved = false;
     const values: Record<string, string | number | null> = {};
     for (const row of rows) {
-      const typed = draft[row.key];
+      const typed = submitted[row.key];
       if (typed === undefined) continue;
       if (typed.trim() === "") values[row.key] = null;
       else values[row.key] = row.kind === "number" ? Number(typed) : typed;
     }
     if (Object.keys(values).length === 0) return;
+    saving = true;
     try {
-      await setCustomFieldValues(kind, pid, values);
-      draft = {};
-      saved = true;
-      await fields.reload();
+      const updated = await setCustomFieldValues(kind, pid, values);
+      if (draft !== current) return;
+      fields.value = updated;
+      for (const key of Object.keys(values)) {
+        if (draft[key] === submitted[key]) delete draft[key];
+      }
+      saved = Object.keys(draft).length === 0;
     } catch (cause) {
+      if (draft !== current) return;
       problems = fieldErrors(cause);
       error = errorMessage(cause);
+    } finally {
+      if (draft === current) saving = false;
     }
   }
 </script>
@@ -74,7 +101,7 @@
         {:else if row.kind === "choice"}
           <select
             value={shown(row)}
-            onchange={(e) => (draft[row.key] = e.currentTarget.value)}
+            onchange={(e) => change(row.key, e.currentTarget.value)}
             aria-invalid={problems[row.key] ? "true" : undefined}
             data-testid={`cf-${row.key}`}
           >
@@ -86,7 +113,7 @@
             type={row.kind === "number" ? "number" : row.kind === "date" ? "date" : "text"}
             step={row.kind === "number" ? "any" : undefined}
             value={shown(row)}
-            oninput={(e) => (draft[row.key] = e.currentTarget.value)}
+            oninput={(e) => change(row.key, e.currentTarget.value)}
             aria-invalid={problems[row.key] ? "true" : undefined}
             data-testid={`cf-${row.key}`}
           />
@@ -95,7 +122,7 @@
       </label>
     {/each}
     {#if error}<p class="error" data-testid="cf-error">{error}</p>{/if}
-    <button type="submit" data-testid="cf-save">{t("cf.save")}</button>
+    <button type="submit" data-testid="cf-save" disabled={saving}>{t("cf.save")}</button>
     {#if saved}<span data-testid="cf-saved">{t("contact.saved")}</span>{/if}
   </form>
 {/if}

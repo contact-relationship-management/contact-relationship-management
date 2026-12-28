@@ -100,7 +100,12 @@
 
   const open = $derived(creating || editing !== null);
 
+  let selection = 0;
+  let latestDryRun = 0;
+
   function start(workflow: Workflow | null) {
+    selection++;
+    latestDryRun++;
     editing = workflow;
     creating = workflow === null;
     name = workflow?.name ?? "";
@@ -121,10 +126,12 @@
   }
 
   async function loadRuns(pid: string) {
+    const current = selection;
     try {
-      runs = await workflowRuns(pid);
+      const history = await workflowRuns(pid);
+      if (current === selection) runs = history;
     } catch {
-      runs = [];
+      if (current === selection) runs = [];
     }
   }
 
@@ -172,38 +179,47 @@
   }
 
   async function save() {
+    const current = selection;
     error = null;
     try {
       if (editing) await replaceWorkflow(editing.pid, body());
       else await saveWorkflow(body());
-      creating = false;
-      editing = null;
+      if (current === selection) {
+        creating = false;
+        editing = null;
+      }
       await list.reload();
     } catch (cause) {
-      error = errorMessage(cause);
+      if (current === selection) error = errorMessage(cause);
     }
   }
 
   async function remove() {
     if (!editing) return;
+    const current = selection;
     error = null;
     try {
       await deleteWorkflow(editing.pid);
-      editing = null;
-      creating = false;
+      if (current === selection) {
+        editing = null;
+        creating = false;
+      }
       await list.reload();
     } catch (cause) {
-      error = errorMessage(cause);
+      if (current === selection) error = errorMessage(cause);
     }
   }
 
   async function tryIt() {
     if (!editing) return;
     error = null;
+    dry = null;
+    const current = ++latestDryRun;
     try {
-      dry = await dryRunWorkflow(editing.pid);
+      const result = await dryRunWorkflow(editing.pid);
+      if (current === latestDryRun) dry = result;
     } catch (cause) {
-      error = errorMessage(cause);
+      if (current === latestDryRun) error = errorMessage(cause);
     }
   }
 </script>

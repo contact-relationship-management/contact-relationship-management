@@ -266,6 +266,59 @@ test.describe("signed-in smoke coverage", () => {
     await expect(page.locator(".tiles .tile")).toHaveCount(6);
   });
 
+  test("a drop onto a won deal closes without repositioning", async ({
+    page,
+  }) => {
+    let closed = false;
+    const positions: string[] = [];
+    await page.route("**/api/proxy/pipelines", (route) =>
+      route.fulfill({
+        json: [{ pipeline: { pid: "p1", name: "Sales" }, stages: STAGES }],
+      }),
+    );
+    await page.route("**/api/proxy/deals?pipeline=p1", (route) =>
+      route.fulfill({
+        json: [
+          {
+            ...DEAL,
+            ...(closed
+              ? {
+                  stage_pid: "s3",
+                  won: true,
+                  closed_at: "2026-01-01T00:00:00Z",
+                  name: "Newly won",
+                }
+              : {}),
+          },
+          {
+            ...DEAL,
+            pid: "d2",
+            stage_pid: "s3",
+            name: "Already won",
+            won: true,
+            closed_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      }),
+    );
+    await page.route("**/api/proxy/deals/d1/stage", (route) => {
+      closed = route.request().postDataJSON().stage_pid === "s3";
+      return route.fulfill({ json: {} });
+    });
+    await page.route("**/api/proxy/deals/d1/position", (route) => {
+      positions.push(route.request().url());
+      return route.fulfill({ status: 422, json: {} });
+    });
+    await page.goto("/en-001/kanban");
+    const cell = (name: RegExp) => page.getByRole("gridcell", { name });
+    await cell(/Big Deal/)
+      .locator(".kanban-board-card-title")
+      .dragTo(cell(/Already won/));
+    await expect(cell(/Newly won/)).toBeVisible();
+    await expect(page.getByTestId("action-error")).toHaveCount(0);
+    expect(positions).toEqual([]);
+  });
+
   test("deal board renders stage columns and the forecast strip", async ({
     page,
   }) => {
@@ -321,6 +374,22 @@ test.describe("signed-in smoke coverage", () => {
         ],
       }),
     );
+    await page.route("**/api/proxy/views?kind=deal", (route) =>
+      route.fulfill({
+        json: [
+          {
+            pid: "largest",
+            kind: "deal",
+            name: "Largest",
+            mine: true,
+            shared: false,
+            filter: {},
+            columns: ["name", "amount_minor"],
+            sort: { field: "amount_minor", direction: "desc" },
+          },
+        ],
+      }),
+    );
     await page.goto("/deals");
     const board = page.getByTestId("deal-board");
     await expect(board).toContainText("Qualification");
@@ -343,6 +412,13 @@ test.describe("signed-in smoke coverage", () => {
     const csv = await readFile(await file.path(), "utf8");
     expect(csv).toContain("90071992547409.92");
     expect(csv).toContain("90071992547409.93");
+    // A selected view supplies its own order. Back on the full list the old sort is intact.
+    await page.getByTestId("view-select").selectOption("largest");
+    await expect(rows.first()).toContainText("90,071,992,547,409.93");
+    await expect(rows.nth(1)).toContainText("90,071,992,547,409.92");
+    await page.getByTestId("view-select").selectOption("");
+    await expect(header).toHaveAttribute("aria-sort", "ascending");
+    await expect(rows.first()).toContainText("Big Deal");
     const forecast = page.getByTestId("forecast");
     await expect(forecast).toContainText("£48,875.00");
     await page.route("**/api/proxy/forecast?convert_to=EUR", (route) =>

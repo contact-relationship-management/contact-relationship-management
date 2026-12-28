@@ -49,6 +49,7 @@
     (deals ?? []).map((d) => ({
       id: d.pid,
       columnId: d.stage_pid,
+      locked: d.closed_at != null,
       title: d.name,
       subtitle: money(d.amount_minor_text ?? d.amount_minor, d.currency, i18n.locale),
     })),
@@ -83,6 +84,7 @@
     {cards}
     {onMove}
     {onPosition}
+    canPosition={(id) => stages.some((stage) => stage.pid === id && !stage.is_won && !stage.is_lost)}
     testid="kanban-board"
   />
 {/if}

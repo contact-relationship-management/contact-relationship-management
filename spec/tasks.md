@@ -5121,9 +5121,18 @@ finding was checked again before it was changed.
 - [x] CRM-T456 **Release 0.7.4.** Requested by the product owner on 2026-12-26. The service, the domain crate and
       the UI go from 0.7.3 to 0.7.4; `contact-relationship-management-matcher` stays at 0.2.5 (unchanged). (S)
       - **Not done:** the mobile apps are not released; no Homebrew or Winget packages exist for this project.
-- [ ] CRM-T457 **Follow up the second [25 December audit](../docs/audits/2026-12-25.md), C-01 through C-24.**
-      Open findings on attachments, mobile logging, imports, boards, and the five items withheld under
-      `SECURITY.md` (`CRM-R8`, `CRM-R20`, `CRM-R36`, `CRM-R38`, `CRM-R111`). (L)
+- [~] CRM-T457 **Follow up the second [25 December audit](../docs/audits/2026-12-25.md), C-01 through C-24.**
+  Covers CRM-R8, CRM-R20, CRM-R34 to CRM-R36, CRM-R38, CRM-R43 and CRM-R111. (L)
+  **2026-12-28.** Fixed C-06 to C-12 and C-17 to C-20 and added regression tests.
+  Import undo keeps tagged, linked and group member records. Retries reuse the import key.
+  Boards translate lane positions to column positions and skip reordering after a deal closes.
+  Custom field drafts survive saves, view edits stay with their original view, and saved ordering
+  takes precedence over local preferences. Tables sort timestamps by instant. The deal form requires
+  a replacement for an existing close date. Workflow results stay with their rule, and closing-day
+  conversion resets when the filter allows open deals. The import request tests, 505 UI unit
+  tests and 13 selected Chromium scenarios passed with synthetic data. No live integration was tested.
+  **Remaining.** C-03 to C-05, C-13, C-16 and C-21 to C-24. Reconcile the four overlaps below
+  before closing. The five items withheld under `SECURITY.md` require separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
       - Updated Cargo, Actions and the Lily pin in CRM-T477. The Pages workflow now grants deployment

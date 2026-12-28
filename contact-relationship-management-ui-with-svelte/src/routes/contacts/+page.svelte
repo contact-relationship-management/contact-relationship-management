@@ -69,6 +69,7 @@
 {:else}
   <DataTable
     label={t("nav.contacts")}
+    {view}
     columns={shaped.columns}
     rows={shaped.rows}
     onselect={(pid) => void goto(`/contacts/${pid}`)}

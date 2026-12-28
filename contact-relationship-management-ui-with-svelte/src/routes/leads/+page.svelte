@@ -77,6 +77,7 @@
 {:else}
   <DataTable
     label={t("nav.leads")}
+    {view}
     columns={shaped.columns}
     rows={shaped.rows}
     onselect={(pid) => (selectedPid = pid)}

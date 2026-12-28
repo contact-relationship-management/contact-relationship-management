@@ -50,7 +50,7 @@ const WRITES: { file: string; line: string; name: string | null }[] = [
   },
   {
     file: `${UI}/lib/components/DataTable.svelte`,
-    line: "storageKey={testid ? `crm-grid-${testid}`",
+    line: "storageKey={!view && testid ? `crm-grid-${testid}`",
     name: "crm-grid-<table>",
   },
   {

@@ -17,6 +17,7 @@ vi.mock("$app/state", () => ({ page: address }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 import { createRawSnippet } from "svelte";
+import CustomFields from "#lib/components/CustomFields.svelte";
 import Tags from "#lib/components/Tags.svelte";
 import { inboxChanges } from "#lib/inbox.svelte.js";
 import BusinessCalendars from "../../src/routes/business-calendars/+page.svelte";
@@ -328,7 +329,107 @@ describe("the leads page", () => {
   });
 });
 
+describe("record edits while a save is pending", () => {
+  const field = (key: string, value: string) => ({
+    key,
+    value,
+    label: key,
+    kind: "text",
+    masked: false,
+    choices: [],
+  });
+  const path = "/contacts/c1/custom-fields";
+  it("keeps later typing and sends only the remaining edits on the next save", async () => {
+    const first = later();
+    stubApi({
+      [`GET ${path}`]: () => ({ json: [field("note", ""), field("role", "")] }),
+      [`PUT ${path}`]: () =>
+        sent("PUT", path).length === 1
+          ? first.promise
+          : { json: [field("note", "later"), field("role", "owner")] },
+    });
+    render(CustomFields, { kind: "contacts", pid: "c1" });
+    const note = (await screen.findByTestId("cf-note")) as HTMLInputElement;
+    const save = screen.getByTestId("cf-save") as HTMLButtonElement;
+    await fireEvent.input(note, { target: { value: "first" } });
+    await fireEvent.input(screen.getByTestId("cf-role"), {
+      target: { value: "owner" },
+    });
+    await fireEvent.click(save);
+    expect(save.disabled).toBe(true);
+    await fireEvent.input(note, { target: { value: "later" } });
+    first.give(json([field("note", "first"), field("role", "owner")]));
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(note.value).toBe("later");
+    expect(screen.queryByTestId("cf-saved")).toBeNull();
+    await fireEvent.click(save);
+    expect(await screen.findByTestId("cf-saved")).toBeTruthy();
+    expect(sent("PUT", path).map((c) => c.body)).toEqual([
+      { values: { note: "first", role: "owner" } },
+      { values: { note: "later" } },
+    ]);
+    await fireEvent.input(note, { target: { value: "another" } });
+    expect(screen.queryByTestId("cf-saved")).toBeNull();
+  });
+
+  it("drops a previous record's draft and ignores its late response", async () => {
+    const first = later();
+    stubApi({
+      [`GET ${path}`]: () => ({ json: [field("note", "one")] }),
+      [`PUT ${path}`]: () => first.promise,
+      "GET /contacts/c2/custom-fields": () => ({
+        json: [field("note", "two")],
+      }),
+    });
+    const { rerender } = render(CustomFields, { kind: "contacts", pid: "c1" });
+    await fireEvent.input(await screen.findByTestId("cf-note"), {
+      target: { value: "draft" },
+    });
+    await fireEvent.click(screen.getByTestId("cf-save"));
+    await rerender({ kind: "contacts", pid: "c2" });
+    const next = (await screen.findByDisplayValue("two")) as HTMLInputElement;
+    first.give(json([field("note", "draft")]));
+    await first.promise;
+    await fireEvent.input(next, { target: { value: "new draft" } });
+    expect(next.value).toBe("new draft");
+    expect(screen.queryByTestId("cf-saved")).toBeNull();
+  });
+});
+
 describe("the contacts page", () => {
+  it("keeps Update bound to the edited view, never the next selection or a new draft", async () => {
+    stubApi({
+      "GET /views": () => ({
+        json: ["a", "b"].map((pid) => ({
+          pid,
+          mine: true,
+          name: pid,
+          kind: "contact",
+          filter: {},
+          sort: null,
+          columns: null,
+        })),
+      }),
+      "PUT /views/a": () => ({ json: { pid: "a" } }),
+    });
+    render(Contacts);
+    await screen.findByRole("option", { name: "a" });
+    const select = screen.getByTestId("view-select");
+    await fireEvent.change(select, { target: { value: "a" } });
+    await fireEvent.click(screen.getByTestId("view-edit"));
+    await fireEvent.input(screen.getByTestId("view-name"), {
+      target: { value: "renamed" },
+    });
+    await fireEvent.change(select, { target: { value: "b" } });
+    expect(screen.queryByTestId("view-replace")).toBeNull();
+    await fireEvent.change(select, { target: { value: "a" } });
+    await fireEvent.click(screen.getByTestId("view-replace"));
+    await waitFor(() => expect(screen.queryByTestId("view-editor")).toBeNull());
+    expect(sent("PUT", "/views/a")[0].body).toMatchObject({ name: "renamed" });
+    expect(sent("PUT", "/views/b")).toHaveLength(0);
+    await fireEvent.click(screen.getByTestId("view-new"));
+    expect(screen.queryByTestId("view-replace")).toBeNull();
+  });
   it("opens on an address whose query is not valid percent-encoding", async () => {
     address.url = new URL("http://localhost/contacts?%");
     stubApi({});
@@ -353,6 +454,41 @@ describe("the workflows page", () => {
         due_in_days: due,
       },
     ],
+  });
+
+  it("ignores the previous rule's dry run and history", async () => {
+    const dry = later();
+    const runs = later();
+    stubApi({
+      "GET /workflows": () => ({
+        json: [workflow(0), { ...workflow(0), pid: "w2", name: "Next rule" }],
+      }),
+      "GET /workflows/w1/runs": () => runs.promise,
+      "POST /workflows/w1/dry-run": () => dry.promise,
+      "POST /workflows/w2/dry-run": () => ({
+        json: { examined: 5, would_fire: 2, samples: [] },
+      }),
+    });
+    render(Workflows);
+    await fireEvent.click(await screen.findByText("Welcome"));
+    await fireEvent.click(screen.getByTestId("workflow-dry"));
+    await fireEvent.click(screen.getByText("Next rule"));
+    await fireEvent.click(screen.getByTestId("workflow-dry"));
+    expect((await screen.findByTestId("workflow-would-fire")).textContent).toBe(
+      "2",
+    );
+    dry.give(json({ examined: 9, would_fire: 9, samples: [] }));
+    runs.give(
+      json([
+        { pid: "run1", outcome: "ok", reason: "previous rule", steps: [] },
+      ]),
+    );
+    await Promise.all([dry.promise, runs.promise]);
+    await fireEvent.input(screen.getByTestId("workflow-name"), {
+      target: { value: "next" },
+    });
+    expect(screen.getByTestId("workflow-would-fire").textContent).toBe("2");
+    expect(screen.queryByTestId("workflow-runs")).toBeNull();
   });
 
   it.each([
@@ -465,6 +601,37 @@ describe("the reports page", () => {
     await fireEvent.click(screen.getByTestId("attribution-run"));
     expect(await digits("attribution-row")).toContain(exact);
     expect(await digits("attribution-unconverted")).toContain(exact);
+  });
+
+  it("restores the rate date after removing the closed-deals filter", async () => {
+    stubApi({ "POST /reports/run": () => ({ status: 500, json: {} }) });
+    render(Reports);
+    const change = (id: string, value: string) =>
+      fireEvent.change(screen.getByTestId("report-" + id), {
+        target: { value },
+      });
+    await change("kind", "deal");
+    await change("measure", "sum_amount");
+    await change("filter-field", "state");
+    await fireEvent.input(screen.getByTestId("report-filter-values"), {
+      target: { value: "won" },
+    });
+    await fireEvent.input(screen.getByTestId("report-convert"), {
+      target: { value: "EUR" },
+    });
+    const date = screen.getByTestId("report-rate-date") as HTMLInputElement;
+    await fireEvent.input(date, { target: { value: "2026-01-01" } });
+    const box = screen.getByTestId("report-close-day") as HTMLInputElement;
+    await fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    await change("filter-field", "");
+    expect(box.checked).toBe(false);
+    expect(date.disabled).toBe(false);
+    await fireEvent.submit(screen.getByTestId("report-form"));
+    expect(sent("POST", "/reports/run")[0].body).toMatchObject({
+      rate_basis: null,
+      rate_date: "2026-01-01",
+    });
   });
 
   it("keeps every filter of a saved report, and shows the ones it cannot edit", async () => {

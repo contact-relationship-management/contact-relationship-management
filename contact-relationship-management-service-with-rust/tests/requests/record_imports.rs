@@ -689,3 +689,44 @@ async fn an_import_undone_while_it_runs_stops_and_stays_undone() {
     })
     .await;
 }
+
+/// Each use is on its own record. Only the untouched record in each import can go.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn undo_keeps_tagged_linked_and_group_member_records() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        for kind in ["contact", "account"] {
+            let (csv, mapping, kept) = if kind == "contact" {
+                ("Name,Email\nTagged,t@example.test\nLinked,l@example.test\nMember,m@example.test\nUnused,u@example.test\n",
+                 json!({"display_name":"Name", "email":"Email"}), 3)
+            } else {
+                ("Name\nTagged\nLinked\nUnused\n", json!({"display_name":"Name"}), 2)
+            };
+            let imported: Value = request.post(&format!("/api/{kind}-imports"))
+                .json(&json!({"csv":csv, "mapping":mapping, "source_note":"Test", "obtained_on":"2026-01-01"}))
+                .await.json();
+            assert_eq!(imported["created_count"], kept + 1, "{imported}");
+            let pid = imported["pid"].as_str().unwrap();
+            let ids: Value = sqlx::query_scalar("SELECT created_pids FROM record_imports WHERE pid = $1::uuid")
+                .bind(pid).fetch_one(pool).await.unwrap();
+            let record = |i: usize| format!("/api/{kind}s/{}", ids[i].as_str().unwrap());
+            request.put(&format!("{}/tags", record(0))).json(&json!({"tags":["vip"]})).await.assert_status_ok();
+            request.post(&format!("{}/external-links", record(1)))
+                .json(&json!({"system":"hubspot", "url":"https://app.hubspot.com/contacts/1/record/0-2/2"}))
+                .await.assert_status_ok();
+            if kind == "contact" {
+                let group: Value = request.post("/api/groups").json(&json!({"name":"Roster", "purpose":"Test"})).await.json();
+                request.post(&format!("/api/groups/{}/members", group["pid"].as_str().unwrap()))
+                    .json(&json!({"contact_pid":ids[2]})).await.assert_status_ok();
+            }
+            let result: Value = request.post(&format!("/api/{kind}-imports/{pid}/undo")).await.json();
+            assert_eq!(result, json!({"kept":kept, "removed":1}), "{kind}");
+            for i in 0..kept {
+                request.get(&record(i)).await.assert_status_ok();
+            }
+            request.get(&record(kept)).await.assert_status(axum::http::StatusCode::NOT_FOUND);
+        }
+    }).await;
+}

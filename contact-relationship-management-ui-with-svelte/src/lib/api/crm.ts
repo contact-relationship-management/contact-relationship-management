@@ -746,14 +746,17 @@ export function previewLeadImport(
 }
 
 /** Save the valid rows as leads. */
-export function commitLeadImport(fields: {
-  csv: string;
-  mapping: LeadImportMapping;
-  source_note: string;
-  obtained_on: string;
-  skip_likely_duplicates: boolean;
-}): Promise<LeadImport> {
-  return api("/lead-imports", { method: "POST", body: fields });
+export function commitLeadImport(
+  fields: {
+    csv: string;
+    mapping: LeadImportMapping;
+    source_note: string;
+    obtained_on: string;
+    skip_likely_duplicates: boolean;
+  },
+  idempotencyKey?: string,
+): Promise<LeadImport> {
+  return api("/lead-imports", { method: "POST", body: fields, idempotencyKey });
 }
 
 /** Take an import back: new, untouched leads are removed, the rest kept. */
@@ -1850,8 +1853,13 @@ export function commitRecordImport(
     obtained_on: string;
     skip_likely_duplicates: boolean;
   },
+  idempotencyKey?: string,
 ): Promise<RecordImport> {
-  return api(importPath(kind), { method: "POST", body: fields });
+  return api(importPath(kind), {
+    method: "POST",
+    body: fields,
+    idempotencyKey,
+  });
 }
 
 /** Take an import back: records nobody has used since are removed, the rest kept. */

@@ -33,7 +33,7 @@ const deal = (pid: string, amount: number | string, currency: string) => ({
   won: false,
   closed_at: null,
   owner_ref: null,
-  expected_close_on: null,
+  expected_close_on: null as string | null,
 });
 
 /** Stub the API: every list empty, the deals given, and record each PUT body to a deal. */
@@ -91,6 +91,29 @@ test.describe("money in its own minor unit and the reader's format", () => {
     expect(puts).toEqual([{ amount_minor_text: "2500" }]);
     await expect(page.getByRole("main")).toContainText("¥2,500");
     await axeClean(page);
+  });
+
+  test("clearing an existing close date keeps the amount draft open", async ({
+    page,
+  }) => {
+    const puts = await stub(page, [
+      { ...deal("dated", 1500, "JPY"), expected_close_on: "2027-01-01" },
+    ]);
+    await page.goto("/deals/dated");
+    await page.getByTestId("deal-edit").click();
+    await page.getByTestId("deal-amount").fill("2500");
+    const date = page.getByTestId("deal-close-on");
+    await date.fill("");
+    await page.getByTestId("deal-save").click();
+    await expect(date).toBeFocused();
+    await expect(date).not.toHaveJSProperty("validationMessage", "");
+    expect(puts).toEqual([]);
+    await date.fill("2027-02-01");
+    await page.getByTestId("deal-save").click();
+    await expect(page.getByTestId("deal-saved")).toBeVisible();
+    expect(puts).toEqual([
+      { amount_minor_text: "2500", expected_close_on: "2027-02-01" },
+    ]);
   });
 
   test("a German reader types a decimal comma, and a bad amount is refused in German", async ({

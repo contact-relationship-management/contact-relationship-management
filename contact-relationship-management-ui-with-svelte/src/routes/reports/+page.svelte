@@ -118,10 +118,15 @@
 
   // An open deal has no close day, so the choice needs the report limited to won or lost deals.
   const closedOnly = $derived(
-    filter.state?.every((v) => ["won", "lost"].includes(v.toLowerCase())) ?? false,
+    !!filter.state?.length && filter.state.every((v) => ["won", "lost"].includes(v.toLowerCase())),
   );
 
+  $effect(() => {
+    if (!closedOnly) closeDay = false;
+  });
+
   function spec(): ReportSpec {
+    const byCloseDay = closedOnly && closeDay;
     return {
       kind,
       group_by: groupBy,
@@ -131,8 +136,8 @@
       to: to || null,
       convert_to: measure === "sum_amount" && convertTo ? convertTo.trim().toUpperCase() : null,
       rate_date:
-        measure === "sum_amount" && convertTo && rateDate && !closeDay ? rateDate : null,
-      rate_basis: measure === "sum_amount" && convertTo && closeDay ? "close_day" : null,
+        measure === "sum_amount" && convertTo && rateDate && !byCloseDay ? rateDate : null,
+      rate_basis: measure === "sum_amount" && convertTo && byCloseDay ? "close_day" : null,
     };
   }
 
