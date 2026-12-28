@@ -19,6 +19,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use crate::time::Timestamp;
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -30,6 +31,9 @@ use crate::rules::webhooks as rules;
 const FAN_OUT_BATCH: i64 = 500;
 /// How many deliveries one run sends.
 const SEND_BATCH: i64 = 50;
+/// Reserve time under the request deadline for the last sends and recording their answers.
+const START_WINDOW: i64 = 40;
+const PARALLEL_SENDS: usize = 8;
 /// How long a claimed delivery is left alone before another run may take it.
 const CLAIM_SECONDS: i64 = 300;
 /// How long one send may take.
@@ -157,8 +161,9 @@ async fn fan_out(pool: &PgPool, now: Timestamp, report: &mut Report) -> Result<(
     if rows.is_empty() {
         return txn.commit().await;
     }
+    // Hold through insertion. Removal must either disable before this read or cancel after commit.
     let subscriptions: Vec<(i32, Vec<String>, Timestamp)> =
-        sqlx::query!("SELECT id, events, created_at FROM webhook_subscriptions WHERE enabled")
+        sqlx::query!("SELECT id, events, created_at FROM webhook_subscriptions WHERE enabled ORDER BY id FOR SHARE")
             .fetch_all(&mut *txn)
             .await?
             .into_iter()
@@ -202,25 +207,31 @@ async fn fan_out(pool: &PgPool, now: Timestamp, report: &mut Report) -> Result<(
 #[derive(Debug, Clone, Copy)]
 struct Claim {
     id: i32,
+    subscription_id: i32,
     until: Timestamp,
 }
 
-/// Claim up to [`SEND_BATCH`] due deliveries.
-async fn claim_due(pool: &PgPool, now: Timestamp) -> Result<Vec<Claim>, sqlx::Error> {
+/// Reserve only the next available send, leaving other work due for another run.
+async fn claim_due(
+    pool: &PgPool,
+    now: Timestamp,
+    busy: &[i32],
+) -> Result<Option<Claim>, sqlx::Error> {
     sqlx::query_as!(
         Claim,
         "UPDATE webhook_deliveries SET next_attempt_at = $2 + make_interval(secs => $3) \
          WHERE id IN (SELECT d.id FROM webhook_deliveries d \
                       JOIN webhook_subscriptions s ON s.id = d.subscription_id \
                       WHERE d.status = 'pending' AND d.next_attempt_at <= $2 AND s.enabled \
-                      ORDER BY d.next_attempt_at, d.id LIMIT $1 \
+                      AND NOT (d.subscription_id = ANY($1)) \
+                      ORDER BY d.next_attempt_at, d.id LIMIT 1 \
                       FOR UPDATE OF d SKIP LOCKED) \
-         RETURNING id, next_attempt_at AS \"until: Timestamp\"",
-        SEND_BATCH,
+         RETURNING id, subscription_id, next_attempt_at AS \"until: Timestamp\"",
+        busy,
         now,
         f64::from(i32::try_from(CLAIM_SECONDS).unwrap_or(300_i32)),
     )
-    .fetch_all(pool)
+    .fetch_optional(pool)
     .await
 }
 
@@ -232,7 +243,7 @@ async fn renew(pool: &PgPool, claim: Claim, at: Timestamp) -> Result<Option<Clai
         "UPDATE webhook_deliveries \
          SET next_attempt_at = $3::timestamptz + make_interval(secs => $4) \
          WHERE id = $1 AND status = 'pending' AND next_attempt_at = $2 \
-         RETURNING id, next_attempt_at AS \"until: Timestamp\"",
+         RETURNING id, subscription_id, next_attempt_at AS \"until: Timestamp\"",
         claim.id,
         claim.until,
         at,
@@ -275,12 +286,77 @@ pub async fn run_with_clock(
 ) -> Result<Report, sqlx::Error> {
     let mut report = Report::default();
     fan_out(pool, now, &mut report).await?;
-    for claim in claim_due(pool, now).await? {
-        if let Some(claim) = renew(pool, claim, clock()).await? {
-            send_one(pool, sender, claim, clock, &mut report).await?;
+    let stop = now
+        .checked_add(jiff::SignedDuration::from_secs(START_WINDOW))
+        .unwrap_or(Timestamp(jiff::Timestamp::MAX));
+    let mut busy = Vec::with_capacity(PARALLEL_SENDS);
+    let mut sends = FuturesUnordered::new();
+    let mut claims = FuturesUnordered::new();
+    let mut scan = true;
+    let mut claimed = 0_i64;
+    let mut failure = None;
+    loop {
+        if scan
+            && claims.is_empty()
+            && failure.is_none()
+            && claimed < SEND_BATCH
+            && busy.len() < PARALLEL_SENDS
+            && clock() < stop
+        {
+            // One claim query at a time. A miss waits for a subscription to become free.
+            scan = false;
+            let excluded = busy.clone();
+            claims.push(async move { claim_due(pool, now, &excluded).await });
+        }
+        // Poll the sends while claiming. Even a one-connection pool must be able to finish
+        // writing a reply before the next claim can acquire its connection. Neither branch
+        // cancels the other's work, and a database error still drains all started sends.
+        tokio::select! {
+            Some(next) = claims.next() => match next {
+                Ok(Some(claim)) => {
+                    busy.push(claim.subscription_id);
+                    claimed = claimed.tally(1);
+                    sends.push(dispatch(pool, sender, claim, clock));
+                    scan = true;
+                }
+                Ok(None) => {}
+                Err(error) => failure = Some(error),
+            },
+            Some((subscription, result)) = sends.next() => {
+                busy.retain(|id| *id != subscription);
+                scan = true;
+                match result {
+                    Ok(one) => {
+                        report.attempted = report.attempted.tally(one.attempted);
+                        report.delivered = report.delivered.tally(one.delivered);
+                        report.retrying = report.retrying.tally(one.retrying);
+                        report.dead = report.dead.tally(one.dead);
+                        report.subscriptions_disabled = report.subscriptions_disabled.tally(one.subscriptions_disabled);
+                    }
+                    Err(error) => failure = Some(error),
+                }
+            }
+            else => break,
         }
     }
-    Ok(report)
+    failure.map_or(Ok(report), Err)
+}
+
+async fn dispatch(
+    pool: &PgPool,
+    sender: &dyn Sender,
+    claim: Claim,
+    clock: &(dyn Fn() -> Timestamp + Sync),
+) -> (i32, Result<Report, sqlx::Error>) {
+    let result = async {
+        let mut report = Report::default();
+        if let Some(held) = renew(pool, claim, clock()).await? {
+            send_one(pool, sender, held, clock, &mut report).await?;
+        }
+        Ok(report)
+    }
+    .await;
+    (claim.subscription_id, result)
 }
 
 /// A claimed delivery, ready to send.
@@ -440,9 +516,12 @@ async fn send_one(
     }
     report.attempted = report.attempted.tally(1);
     let attempts = prepared.attempts.tally(1_i32);
-    let outcome = sender
-        .post(&prepared.url, &prepared.headers, prepared.body.clone())
-        .await;
+    let outcome = tokio::time::timeout(
+        SEND_TIMEOUT,
+        sender.post(&prepared.url, &prepared.headers, prepared.body.clone()),
+    )
+    .await
+    .unwrap_or_else(|_| Outcome::Failed("timed out".into()));
     let now = clock();
     match outcome {
         Outcome::Status(code) if (200..300).contains(&code) => {

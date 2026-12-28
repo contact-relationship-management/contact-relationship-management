@@ -910,3 +910,94 @@ async fn slow_receivers_get_fresh_signatures_and_the_full_retry_delay() {
     })
     .await;
 }
+
+/// A blocked subscription cannot reserve the whole batch or delay the first healthy send.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn a_slow_subscription_leaves_other_receivers_and_unstarted_deliveries_available() {
+    struct Delayed {
+        time: Mutex<Timestamp>,
+        healthy: tokio::sync::Notify,
+        waiting: std::sync::atomic::AtomicBool,
+    }
+    #[async_trait::async_trait]
+    impl Sender for Delayed {
+        async fn post(&self, url: &str, _: &[(&'static str, String)], _: String) -> Outcome {
+            use std::sync::atomic::Ordering::SeqCst;
+            if url.ends_with("/healthy") {
+                self.healthy.notify_one();
+                return Outcome::Status(204);
+            }
+            assert!(
+                !self.waiting.swap(true, SeqCst),
+                "concurrent sends to one subscription"
+            );
+            // The healthy receiver must run before this first wait ends.
+            self.healthy.notified().await;
+            self.healthy.notify_one();
+            *self.time.lock().unwrap() += SignedDuration::from_secs(10);
+            self.waiting.store(false, SeqCst);
+            Outcome::Failed("timed out".into())
+        }
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let _ = subscribe!(request, ["contact.*"]).await;
+        request
+            .post("/api/webhook-subscriptions")
+            .json(&json!({"url":"https://hooks.example.com/healthy", "events":["deal.won"]}))
+            .await
+            .assert_status_ok();
+        let now = contact_relationship_management::clock::now();
+        for _ in 0..6 {
+            emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        }
+        emit(pool, "deal", "won", Uuid::new_v4(), now).await;
+        let sender = Delayed {
+            time: Mutex::new(now),
+            healthy: tokio::sync::Notify::new(),
+            waiting: std::sync::atomic::AtomicBool::new(false),
+        };
+        let clock = || *sender.time.lock().unwrap();
+        let report =
+            contact_relationship_management::webhooks::run_with_clock(pool, &sender, now, &clock)
+                .await
+                .unwrap();
+        assert_eq!((report.deliveries_created, report.attempted), (7, 5));
+        assert_eq!((report.delivered, report.retrying), (1, 4));
+        let next = run(pool, &Recorder::answering(204), now).await.unwrap();
+        assert_eq!((next.attempted, next.delivered), (2, 2));
+    })
+    .await;
+}
+
+/// Removal has disabled the subscription but has not committed when the relay starts.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn fan_out_waits_for_subscription_removal_and_leaves_nothing_pending() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let _ = subscribe!(request, ["contact.*"]).await;
+        let now = contact_relationship_management::clock::now();
+        emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        let other = sqlx::PgPool::connect(
+            &std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone()),
+        ).await.unwrap();
+        let mut txn = other.begin().await.unwrap();
+        sqlx::query("UPDATE webhook_subscriptions SET enabled = FALSE, disabled_at = now(), disabled_reason = 'removed'")
+            .execute(&mut *txn).await.unwrap();
+        let recorder = Recorder::answering(204);
+        let (result, ()) = tokio::join!(
+            run(pool, &recorder, now),
+            super::commit_once_blocked(&other, txn),
+        );
+        let report = result.unwrap();
+        assert_eq!((report.events_fanned_out, report.deliveries_created), (1, 0));
+        assert!(recorder.calls().is_empty());
+        let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM webhook_deliveries WHERE status='pending'")
+            .fetch_one(pool).await.unwrap();
+        assert_eq!(pending, 0);
+    }).await;
+}

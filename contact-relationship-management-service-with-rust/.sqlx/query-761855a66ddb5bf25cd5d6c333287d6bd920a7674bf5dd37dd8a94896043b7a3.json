@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, events, created_at FROM webhook_subscriptions WHERE enabled",
+  "query": "SELECT id, events, created_at FROM webhook_subscriptions WHERE enabled ORDER BY id FOR SHARE",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "88d4affb005c9aa54cfc26c98a42a530542507f61355571da2956794ed5fdaed"
+  "hash": "761855a66ddb5bf25cd5d6c333287d6bd920a7674bf5dd37dd8a94896043b7a3"
 }

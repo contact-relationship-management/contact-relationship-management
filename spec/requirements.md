@@ -737,6 +737,11 @@ change, so another system can react without polling.*
   or the address).
 - Erasing a contact (CRM-R20) cancels its queued deliveries, and those of contacts
   merged into it. Nothing personal is stored in a delivery.
+- Each relay run keeps at most eight deliveries in flight, one per subscription. It claims only
+  work it can start, stops taking work after 40 seconds and allows ten seconds per send including
+  name resolution. Queued work stays due for the next run (CRM-T457, C-04).
+- Removing a subscription and creating pending deliveries for it must serialize. Removal cancels
+  already queued deliveries and a disabled subscription acquires no new ones (CRM-T457, C-22).
 - Not built: a retry or replay button, per-subscription rate limits, payload
   customisation, and delivery of events written under the `memory` transport.
 - **A slow run does not undo a newer one** (CRM-T343): a run renews its claim just before each send, skips a delivery

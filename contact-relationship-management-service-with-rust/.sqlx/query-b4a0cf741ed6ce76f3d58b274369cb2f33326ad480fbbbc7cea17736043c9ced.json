@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE webhook_deliveries SET next_attempt_at = $2 + make_interval(secs => $3) WHERE id IN (SELECT d.id FROM webhook_deliveries d JOIN webhook_subscriptions s ON s.id = d.subscription_id WHERE d.status = 'pending' AND d.next_attempt_at <= $2 AND s.enabled ORDER BY d.next_attempt_at, d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED) RETURNING id, next_attempt_at AS \"until: Timestamp\"",
+  "query": "UPDATE webhook_deliveries SET next_attempt_at = $3::timestamptz + make_interval(secs => $4) WHERE id = $1 AND status = 'pending' AND next_attempt_at = $2 RETURNING id, subscription_id, next_attempt_at AS \"until: Timestamp\"",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "subscription_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "webhook_deliveries",
+            "name": "subscription_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "until: Timestamp",
         "type_info": "Timestamptz",
         "origin": {
@@ -28,15 +39,17 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
+        "Int4",
+        "Timestamptz",
         "Timestamptz",
         "Float8"
       ]
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "024d14a6453e63c19f6126bfe2d3ca7ba7f508b07aeb2dc1730d762826b961b5"
+  "hash": "b4a0cf741ed6ce76f3d58b274369cb2f33326ad480fbbbc7cea17736043c9ced"
 }
