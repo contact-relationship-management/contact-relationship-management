@@ -754,10 +754,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Ano fiscal de abertura",
   "rpt.periodsIn":
     "Meses e períodos fiscais estão em {zone}; o ano fiscal começa em {month}.",
-  "org.calendar": "Calendário da organização",
+  "org.calendar": "Definições da organização",
   "org.timeZone": "Fuso horário (IANA, como Asia/Tokyo)",
   "org.fiscalStart": "O ano fiscal começa em",
-  "org.save": "Salvar o calendário",
+  "org.senderName": "Nome do remetente",
+  "org.postalAddress": "Endereço postal do remetente",
+  "org.contactLink": "Ligação ou endereço de contacto",
+  "org.save": "Guardar definições",
   "org.stalledAfter":
     "Um negócio fica parado após este número de dias sem mudança de etapa nem atividade",
   "org.today": "Hoje lá: {date}",

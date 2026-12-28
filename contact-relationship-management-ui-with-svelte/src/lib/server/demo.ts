@@ -243,6 +243,9 @@ interface State {
     time_zone: string;
     fiscal_year_start_month: number;
     stalled_after_days: number;
+    sender_name: string | null;
+    postal_address: string | null;
+    contact_link: string | null;
     set_by: string | null;
     updated_at: string;
   };
@@ -1106,6 +1109,9 @@ function build(): State {
       time_zone: "UTC",
       fiscal_year_start_month: 1,
       stalled_after_days: 14,
+      sender_name: null,
+      postal_address: null,
+      contact_link: null,
       set_by: null,
       updated_at: "2026-10-01T00:00:00Z",
     },
@@ -3499,7 +3505,10 @@ function renderDraft(
       return draft.fallbacks[name] || token.fallback || "";
     });
   const subject = fill(draft.subject);
-  const text = fill(draft.body);
+  const { sender_name, postal_address, contact_link } = state.organization;
+  const lines = [sender_name, postal_address, contact_link].filter(Boolean);
+  const text =
+    fill(draft.body) + (lines.length ? "\n\n--\n" + lines.join("\n") : "");
   if (unknown) return { unknown };
   const problems: string[] = [];
   if (draft.language && !LANGUAGE_TAG.test(draft.language.trim()))
@@ -3516,7 +3525,12 @@ function renderDraft(
     problems.push(
       "body must contain {{unsubscribe_url}}, the link a recipient uses to unsubscribe",
     );
-  return { subject, text, html: text, fell_back: fell, problems };
+  const html = text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\n", "<br>\n");
+  return { subject, text, html, fell_back: fell, problems };
 }
 
 /** The demo's workflow rules: stored and listed, with a dry run over the sample contacts. */
@@ -3818,6 +3832,9 @@ function organizationSettings(method: string, body: unknown): DemoReply {
     time_zone?: unknown;
     fiscal_year_start_month?: unknown;
     stalled_after_days?: unknown;
+    sender_name?: unknown;
+    postal_address?: unknown;
+    contact_link?: unknown;
   };
   const zone =
     typeof input.time_zone === "string" ? input.time_zone.trim() : "";
@@ -3849,7 +3866,35 @@ function organizationSettings(method: string, body: unknown): DemoReply {
       422,
       "/stalled_after_days: is a whole number of days from 1 to 365",
     );
+  const sender = {
+    sender_name: state.organization.sender_name,
+    postal_address: state.organization.postal_address,
+    contact_link: state.organization.contact_link,
+  };
+  for (const key of [
+    "sender_name",
+    "postal_address",
+    "contact_link",
+  ] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (value !== null) {
+      if (typeof value !== "string" || !value.trim())
+        return problem(422, "/" + key + ": is required or null");
+      const postal = key === "postal_address";
+      const tooLong = postal
+        ? new TextEncoder().encode(value).length > 1024
+        : [...value].length > (key === "sender_name" ? 200 : 500);
+      if (
+        tooLong ||
+        /\p{Cc}/u.test(postal ? value.replace(/[\r\n]/g, "") : value)
+      )
+        return problem(422, "/" + key + ": invalid sender detail");
+    }
+    sender[key] = value;
+  }
   state.organization = {
+    ...sender,
     time_zone: zone,
     fiscal_year_start_month: month,
     stalled_after_days: stalled,

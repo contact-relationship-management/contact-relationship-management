@@ -740,10 +740,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Räkenskapsår för öppnande",
   "rpt.periodsIn":
     "Månader och räkenskapsperioder anges i {zone}; räkenskapsåret börjar i {month}.",
-  "org.calendar": "Organisationens kalender",
+  "org.calendar": "Organisationsinställningar",
   "org.timeZone": "Tidszon (IANA, till exempel Asia/Tokyo)",
   "org.fiscalStart": "Räkenskapsåret börjar i",
-  "org.save": "Spara kalendern",
+  "org.senderName": "Avsändarens namn",
+  "org.postalAddress": "Avsändarens postadress",
+  "org.contactLink": "Kontaktlänk eller adress",
+  "org.save": "Spara inställningar",
   "org.stalledAfter":
     "En affär anses avstannad efter så här många dagar utan fasflytt eller aktivitet",
   "org.today": "Idag där: {date}",

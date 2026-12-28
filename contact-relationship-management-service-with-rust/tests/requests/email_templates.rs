@@ -101,6 +101,13 @@ async fn a_template_is_saved_checked_previewed_and_deleted() {
         assert!(link["fallback"].is_null());
 
         // A preview uses a made-up contact, escapes, and shows the fallbacks when asked.
+        request
+            .put("/api/settings/organization")
+            .json(&json!({
+                "time_zone":"UTC","fiscal_year_start_month":1,"sender_name":"<Team> & {{name}}"
+            }))
+            .await
+            .assert_status_ok();
         let draft = json!({
             "subject": "Hi {{given_name}}",
             "body": "<b>{{account_name}}</b> by {{rep_name}}\n{{unsubscribe_url}}",
@@ -113,6 +120,18 @@ async fn a_template_is_saved_checked_previewed_and_deleted() {
             .await
             .json();
         assert_eq!(preview["subject"], "Hi Alex");
+        assert!(
+            preview["text"]
+                .as_str()
+                .unwrap()
+                .ends_with("\n\n--\n<Team> & {{name}}")
+        );
+        assert!(
+            preview["html"]
+                .as_str()
+                .unwrap()
+                .ends_with("&lt;Team&gt; &amp; {{name}}")
+        );
         assert!(
             preview["text"]
                 .as_str()
@@ -174,6 +193,11 @@ async fn a_template_is_saved_checked_previewed_and_deleted() {
 async fn a_campaign_and_a_nurture_step_are_made_from_a_template() {
     request::<App, _, _>(|request, _ctx| async move {
         let (recorder, _restore) = recording();
+        request.put("/api/settings/organization").json(&json!({
+            "time_zone":"UTC", "fiscal_year_start_month":1, "sender_name":"Group {{name}}",
+            "postal_address":"一丁目\n東京", "contact_link":"https://example.org/help"
+        })).await.assert_status_ok();
+        let footer = "\n\n--\nGroup {{name}}\n一丁目\n東京\nhttps://example.org/help";
         let ada = seed_contact!(&request, "Ada Lovelace").await;
         let detail: Value = request.get(&format!("/api/contacts/{ada}")).await.json();
         let person_ref = detail["contact"]["person_ref"].as_str().unwrap().to_string();
@@ -232,7 +256,8 @@ async fn a_campaign_and_a_nurture_step_are_made_from_a_template() {
         // No account or owner on this contact, so those fall back (the template's own, then the default).
         assert!(message.text.starts_with("Hi there at your team,\n\nFrom the team."), "{}", message.text);
         let link = message.unsubscribe_url.as_deref().expect("a link");
-        assert_eq!(message.text.matches(link).count(), 1, "the template's link, no extra footer");
+        assert_eq!(message.text.matches(link).count(), 1, "the template's link appears once");
+        assert!(message.text.ends_with(footer));
         assert!(!message.text.contains("To stop receiving"));
 
         // A template in use cannot be deleted.
@@ -266,6 +291,7 @@ async fn a_campaign_and_a_nurture_step_are_made_from_a_template() {
         let swept: Value = request.post("/api/nurture/advance").await.json();
         assert_eq!(swept["sent"], 1, "{swept}");
         assert_eq!(recorder.sent()[0].subject, "Step for Ada Lovelace");
+        assert!(recorder.sent()[0].text.ends_with(footer));
     })
     .await;
 }

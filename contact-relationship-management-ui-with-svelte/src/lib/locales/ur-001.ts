@@ -737,10 +737,13 @@ export default {
   "rpt.field.opened_fiscal_year": "کھلنے کا مالی سال",
   "rpt.periodsIn":
     "مہینے اور مالی ادوار {zone} میں ہیں؛ مالی سال {month} میں شروع ہوتا ہے۔",
-  "org.calendar": "تنظیم کا کیلنڈر",
+  "org.calendar": "تنظیم کی ترتیبات",
   "org.timeZone": "ٹائم زون (IANA، جیسے Asia/Tokyo)",
   "org.fiscalStart": "مالی سال شروع ہوتا ہے",
-  "org.save": "کیلنڈر محفوظ کریں",
+  "org.senderName": "بھیجنے والے کا نام",
+  "org.postalAddress": "بھیجنے والے کا ڈاک کا پتا",
+  "org.contactLink": "رابطے کا لنک یا پتا",
+  "org.save": "ترتیبات محفوظ کریں",
   "org.stalledAfter":
     "مرحلہ تبدیلی یا سرگرمی کے بغیر اتنے دنوں کے بعد سودا رکا ہوا سمجھا جاتا ہے",
   "org.today": "وہاں آج: {date}",

@@ -730,10 +730,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Fiscal year opened",
   "rpt.periodsIn":
     "Months and fiscal periods are in {zone}; the fiscal year starts in {month}.",
-  "org.calendar": "Organization calendar",
+  "org.calendar": "Organization settings",
   "org.timeZone": "Time zone (IANA, such as Asia/Tokyo)",
   "org.fiscalStart": "Fiscal year starts in",
-  "org.save": "Save the calendar",
+  "org.senderName": "Sender name",
+  "org.postalAddress": "Sender postal address",
+  "org.contactLink": "Contact link or address",
+  "org.save": "Save settings",
   "org.stalledAfter":
     "A deal is stalled after this many days with no stage move or activity",
   "org.today": "Today there: {date}",

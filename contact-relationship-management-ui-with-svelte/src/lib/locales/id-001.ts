@@ -739,10 +739,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Tahun fiskal dibuka",
   "rpt.periodsIn":
     "Bulan dan periode fiskal memakai {zone}; tahun fiskal dimulai pada {month}.",
-  "org.calendar": "Kalender organisasi",
+  "org.calendar": "Pengaturan organisasi",
   "org.timeZone": "Zona waktu (IANA, misalnya Asia/Tokyo)",
   "org.fiscalStart": "Tahun fiskal dimulai pada",
-  "org.save": "Simpan kalender",
+  "org.senderName": "Nama pengirim",
+  "org.postalAddress": "Alamat pos pengirim",
+  "org.contactLink": "Tautan atau alamat kontak",
+  "org.save": "Simpan pengaturan",
   "org.stalledAfter":
     "Kesepakatan dianggap macet setelah sekian hari tanpa perpindahan tahap atau aktivitas",
   "org.today": "Hari ini di sana: {date}",

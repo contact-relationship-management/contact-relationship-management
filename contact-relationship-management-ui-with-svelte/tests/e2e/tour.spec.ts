@@ -1510,6 +1510,40 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("report-result")).toContainText("referral");
   });
 
+  test("organization sender details survive calendar edits and can be cleared", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/reports");
+    const save = page.getByTestId("org-save");
+    const name = page.getByTestId("org-sender-name");
+    const postal = page.getByTestId("org-postal-address");
+    const link = page.getByTestId("org-contact-link");
+    await name.fill("Example");
+    await postal.fill("東京\n一丁目");
+    await link.fill("help@example.test");
+    await save.click();
+    await expect(save).toBeEnabled();
+    await page.reload();
+    await expect(name).toHaveValue("Example");
+    await expect(postal).toHaveValue("東京\n一丁目");
+    await page.getByTestId("org-zone").fill("Asia/Tokyo");
+    await link.clear();
+    const sent = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().endsWith("/settings/organization"),
+    );
+    await save.click();
+    const payload = (await sent).postDataJSON();
+    expect(payload.contact_link).toBeNull();
+    expect(payload).not.toHaveProperty("sender_name");
+    expect(payload).not.toHaveProperty("postal_address");
+    await expect(save).toBeEnabled();
+    await page.reload();
+    await expect(page.getByTestId("org-zone")).toHaveValue("Asia/Tokyo");
+    await expect(link).toHaveValue("");
+    await expect(postal).toHaveValue("東京\n一丁目");
+  });
+
   test("the organization's calendar sets the report's fiscal quarters and zone", async ({
     page,
   }) => {

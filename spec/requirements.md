@@ -115,6 +115,28 @@ decision 12; was "every marketing touch was consented to".)
 - Re-read consent profiles and the organization’s calendar day at the final send check. Store that
   decision, including withdrawal during the address lookup, with the attempt (CRM-T465).
   A failed lookup or a missing address still requires this check. Neither counts as a hand-off.
+- **Commercial sender (CRM-T166, CRM-D21).** The administrator can set `sender_name` (up to 200
+  characters), `postal_address` (multiline, up to 1,024 bytes) and `contact_link` (a link or address,
+  up to 500 characters) on `PUT /api/settings/organization`. Omit a field to keep it or send
+  `null` to clear it. Reject blank values, control characters other than postal line breaks
+  and multiline names or links. The settings response shows the values. The audit records
+  which fields were set or cleared without copying their contents.
+  At hand-off, append the configured lines to plain-text campaign and nurture messages,
+  including templates. Treat them as literal text. Leave messages unchanged when none are set.
+  Sender details never change eligibility or replace the unsubscribe link.
+  Show the same details in the synthetic template preview, escaped in its HTML. The preview
+  has no recipient jurisdiction and does not assume a profile for the subject.
+  Prefix the subject with the applicable profile's advertising label in the template language,
+  matching the full language tag before its primary language. Untagged mail uses English.
+  With no matching label the subject stays unchanged. Labels must be single-line text.
+  The organization form on Reports shows all three sender fields. Clearing one sends
+  `null`. Leave unchanged sender details out of calendar edits.
+  A required sender identification needs both the name and contact link. A required postal
+  address needs its own value. A campaign with a missing required field returns `422` naming
+  it before queuing. A blocked nurture step stays due without a hand-off. When all due steps
+  lack sender settings the sweep returns `422`. In a mixed sweep, count blocked steps as held
+  and continue independent enrolments (CRM-T426). Check again after the address lookup.
+  Record applicable message rules and any missing sender field in the decision snapshot.
 - `marketing_consent` per contact with append-only ConsentEvent
   history; unsubscribe withdraws immediately, exits active nurture
   enrolments, and blocks all sends until an explicit re-grant. Consent is held

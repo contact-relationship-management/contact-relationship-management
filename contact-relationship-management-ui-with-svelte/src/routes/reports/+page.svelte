@@ -72,26 +72,40 @@
   let startMonth = $state(1);
   // After how many days an open deal with no stage move or activity is stalled (CRM-R4).
   let stalledDays = $state(14);
+  let senderName = $state("");
+  let postalAddress = $state("");
+  let contactLink = $state("");
+  let savingSettings = $state(false);
   let calendarError = $state<string | null>(null);
   $effect(() => {
     if (calendar.value) {
       zoneInput = calendar.value.time_zone;
       startMonth = calendar.value.fiscal_year_start_month;
       stalledDays = calendar.value.stalled_after_days;
+      senderName = calendar.value.sender_name ?? "";
+      postalAddress = calendar.value.postal_address ?? "";
+      contactLink = calendar.value.contact_link ?? "";
     }
   });
   async function saveCalendar(event: SubmitEvent) {
     event.preventDefault();
+    const current = calendar.value;
+    if (!current || savingSettings) return;
+    savingSettings = true;
     calendarError = null;
     try {
-      await setOrganizationSettings({
+      calendar.value = await setOrganizationSettings({
         time_zone: zoneInput.trim(),
         fiscal_year_start_month: Number(startMonth),
         stalled_after_days: Number(stalledDays),
+        ...(senderName !== (current.sender_name ?? "") && { sender_name: senderName || null }),
+        ...(postalAddress !== (current.postal_address ?? "") && { postal_address: postalAddress || null }),
+        ...(contactLink !== (current.contact_link ?? "") && { contact_link: contactLink || null }),
       });
-      await calendar.reload();
     } catch (cause) {
       calendarError = errorMessage(cause);
+    } finally {
+      savingSettings = false;
     }
   }
   const reports = $derived(saved.value ?? []);
@@ -415,32 +429,71 @@
   </ul>
 {/if}
 
-<h2>{t("org.calendar")}</h2>
+<h2 id="org-title">{t("org.calendar")}</h2>
 <form class="panel" onsubmit={saveCalendar} data-testid="org-calendar">
-  <label>
-    {t("org.timeZone")}
-    <input bind:value={zoneInput} maxlength="64" data-testid="org-zone" />
-  </label>
-  <label>
-    {t("org.fiscalStart")}
-    <select bind:value={startMonth} data-testid="org-fiscal-start">
-      {#each [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as month (month)}
-        <option value={month}>{monthName(month)}</option>
-      {/each}
-    </select>
-  </label>
-  <label>
-    {t("org.stalledAfter")}
-    <input type="number" min="1" max="365" step="1" bind:value={stalledDays} data-testid="org-stalled-days" />
-  </label>
-  <button type="submit" data-testid="org-save">{t("org.save")}</button>
+  <fieldset aria-labelledby="org-title" disabled={savingSettings || !calendar.value}>
+    <label>
+      {t("org.timeZone")}
+      <input bind:value={zoneInput} maxlength="64" data-testid="org-zone" />
+    </label>
+    <label>
+      {t("org.fiscalStart")}
+      <select bind:value={startMonth} data-testid="org-fiscal-start">
+        {#each [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as month (month)}
+          <option value={month}>{monthName(month)}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      {t("org.stalledAfter")}
+      <input type="number" min="1" max="365" step="1" bind:value={stalledDays} data-testid="org-stalled-days" />
+    </label>
+    <label>
+      {t("org.senderName")}
+      <input bind:value={senderName} data-testid="org-sender-name" />
+    </label>
+    <label>
+      {t("org.postalAddress")}
+      <textarea rows="3" bind:value={postalAddress} data-testid="org-postal-address"></textarea>
+    </label>
+    <label>
+      {t("org.contactLink")}
+      <input bind:value={contactLink} data-testid="org-contact-link" />
+    </label>
+    <button type="submit" data-testid="org-save">{t("org.save")}</button>
+  </fieldset>
   {#if calendar.value}
     <p class="muted small" data-testid="org-today">{tf("org.today", { date: formatDate(calendar.value.today) })}</p>
   {/if}
-  {#if calendarError}<p class="error" role="alert" data-testid="org-error">{calendarError}</p>{/if}
+  {#if calendarError || calendar.error}
+    <p class="error" role="alert" data-testid="org-error">{calendarError ?? calendar.error}</p>
+  {/if}
 </form>
 
 <style>
+  fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.8rem;
+    align-items: start;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  fieldset label {
+    display: grid;
+    min-width: 0;
+    gap: 0.3rem;
+  }
+  fieldset :is(input, textarea, select) {
+    min-width: 0;
+    font: inherit;
+  }
+  fieldset button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
   .bar {
     display: inline-block;
     height: 0.75rem;

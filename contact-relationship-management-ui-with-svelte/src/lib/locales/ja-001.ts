@@ -729,10 +729,13 @@ export default {
   "rpt.field.opened_fiscal_year": "起票時の会計年度",
   "rpt.periodsIn":
     "月と会計期間は {zone} のタイムゾーンに基づきます。会計年度は {month} に始まります。",
-  "org.calendar": "組織のカレンダー",
+  "org.calendar": "組織の設定",
   "org.timeZone": "タイムゾーン(IANA 形式、例: Asia/Tokyo)",
   "org.fiscalStart": "会計年度の開始月",
-  "org.save": "カレンダーを保存",
+  "org.senderName": "送信者名",
+  "org.postalAddress": "送信者の郵便住所",
+  "org.contactLink": "連絡先のリンクまたはアドレス",
+  "org.save": "設定を保存",
   "org.stalledAfter":
     "ステージの移動も活動もないまま、この日数が経過した案件を停滞中とする",
   "org.today": "現地の今日: {date}",

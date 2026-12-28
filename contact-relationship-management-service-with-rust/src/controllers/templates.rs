@@ -389,7 +389,10 @@ async fn remove(
 
 /// `POST /api/email-templates/preview` — a draft rendered for a synthetic contact.
 #[debug_handler]
-async fn preview(Json(payload): Json<PreviewPayload>) -> Result<Response> {
+async fn preview(
+    State(ctx): State<AppContext>,
+    Json(payload): Json<PreviewPayload>,
+) -> Result<Response> {
     let found = rules::check(
         &payload.subject,
         &payload.body,
@@ -412,7 +415,7 @@ async fn preview(Json(payload): Json<PreviewPayload>) -> Result<Response> {
     for token in &payload.blank {
         values.remove(token);
     }
-    let rendered = rules::render(
+    let mut rendered = rules::render(
         &payload.subject,
         &payload.body,
         &rules::Fill {
@@ -422,6 +425,12 @@ async fn preview(Json(payload): Json<PreviewPayload>) -> Result<Response> {
             unsubscribe_url: PREVIEW_UNSUBSCRIBE,
         },
     );
+    let (_, sender) = super::organization::mail_settings(db::pool(&ctx)).await?;
+    let footer = sender.footer();
+    rendered.text.push_str(&footer);
+    rendered
+        .html
+        .push_str(&rules::escape_html(&footer).replace('\n', "<br>\n"));
     format::json(Preview {
         subject: rendered.subject,
         text: rendered.text,
@@ -502,7 +511,7 @@ pub(crate) async fn content_for(
     pid: Uuid,
     contact: &contacts::Model,
     unsubscribe_url: Option<&str>,
-) -> Result<Option<(String, String)>> {
+) -> Result<Option<rules::CommercialMail>> {
     let Some(template) = load(&mut *db, pid).await? else {
         return Ok(None);
     };
@@ -517,7 +526,11 @@ pub(crate) async fn content_for(
             unsubscribe_url: unsubscribe_url.or_empty(),
         },
     );
-    Ok(Some((rendered.subject, rendered.text)))
+    Ok(Some(rules::CommercialMail {
+        subject: rendered.subject,
+        text: rendered.text,
+        language: template.language,
+    }))
 }
 
 /// Whether template `pid` exists, holding it (`FOR KEY SHARE`) until the caller's transaction

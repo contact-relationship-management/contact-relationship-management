@@ -726,10 +726,13 @@ export default {
   "rpt.field.opened_fiscal_year": "खोलने का वित्तीय वर्ष",
   "rpt.periodsIn":
     "महीने और वित्तीय अवधियाँ {zone} में हैं; वित्तीय वर्ष {month} में शुरू होता है।",
-  "org.calendar": "संगठन का कैलेंडर",
+  "org.calendar": "संगठन की सेटिंग",
   "org.timeZone": "समय क्षेत्र (IANA, जैसे Asia/Tokyo)",
   "org.fiscalStart": "वित्तीय वर्ष शुरू होता है",
-  "org.save": "कैलेंडर सहेजें",
+  "org.senderName": "प्रेषक का नाम",
+  "org.postalAddress": "प्रेषक का डाक पता",
+  "org.contactLink": "संपर्क लिंक या पता",
+  "org.save": "सेटिंग सहेजें",
   "org.stalledAfter":
     "इतने दिनों तक चरण न बदलने या कोई गतिविधि न होने पर डील रुकी हुई मानी जाती है",
   "org.today": "वहाँ आज: {date}",

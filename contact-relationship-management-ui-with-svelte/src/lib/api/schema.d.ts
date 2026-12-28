@@ -15881,7 +15881,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The organization's calendar (CRM-T171): the IANA time zone of today and of report months, the month the fiscal year starts, and today there; and after how many days an open deal is stalled (CRM-T183) */
+        /** Read the organization's calendar, stalled deal threshold and commercial sender details (CRM-T171, CRM-T183, CRM-T166) */
         get: {
             parameters: {
                 query?: never;
@@ -15938,7 +15938,7 @@ export interface paths {
                 };
             };
         };
-        /** Set the organization's time zone, fiscal year start and stalled_after_days (1 to 365; absent keeps the stored value) (an administrator's; 422 names the member; audited). A caller may name its own zone for today with the CRM-Time-Zone header */
+        /** An administrator sets the calendar, stalled deal threshold and commercial sender details. Omit a sender field to keep it or send null to clear it. Changes are audited and 422 names invalid fields */
         put: {
             parameters: {
                 query?: never;
@@ -22113,11 +22113,17 @@ export interface components {
         };
         /** @description The organization's calendar as the API shows it. */
         OrganizationSettings: {
+            /** @description Contact link or address shown in commercial mail. */
+            contact_link: string | null;
             /**
              * Format: uint32
              * @description The month (1 to 12) the fiscal year starts in (1 until one is set).
              */
             fiscal_year_start_month: number;
+            /** @description Multiline sender postal address. */
+            postal_address: string | null;
+            /** @description Public sender name shown in commercial mail. */
+            sender_name: string | null;
             /** @description Who changed them last; absent while they are the starting values. */
             set_by: string | null;
             /**
@@ -22141,18 +22147,23 @@ export interface components {
         };
         /** @description `PUT /api/settings/organization` body. */
         OrganizationSettingsPayload: {
+            /** @description Contact link or address (500 characters). Omit to keep, null to clear. */
+            contact_link?: string | null;
             /**
              * Format: int64
              * @description The month (1 to 12) the fiscal year starts in.
              */
             fiscal_year_start_month: number;
+            /** @description Multiline postal address (1,024 bytes). Omit to keep, null to clear. */
+            postal_address?: string | null;
+            /** @description Public sender name (200 characters). Omit to keep, null to clear. */
+            sender_name?: string | null;
             /**
              * Format: int64
              * @description After how many days (1 to 365) an open deal with no stage move or activity is stalled;
              *     absent keeps the stored value.
-             * @default null
              */
-            stalled_after_days: number | null;
+            stalled_after_days?: number | null;
             /** @description An IANA time zone, such as `Asia/Tokyo`. */
             time_zone: string;
         };

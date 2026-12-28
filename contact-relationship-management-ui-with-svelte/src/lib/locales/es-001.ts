@@ -750,10 +750,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Año fiscal de apertura",
   "rpt.periodsIn":
     "Los meses y periodos fiscales están en {zone}; el año fiscal empieza en {month}.",
-  "org.calendar": "Calendario de la organización",
+  "org.calendar": "Configuración de la organización",
   "org.timeZone": "Zona horaria (IANA, como Asia/Tokyo)",
   "org.fiscalStart": "El año fiscal empieza en",
-  "org.save": "Guardar el calendario",
+  "org.senderName": "Nombre del remitente",
+  "org.postalAddress": "Dirección postal del remitente",
+  "org.contactLink": "Enlace o dirección de contacto",
+  "org.save": "Guardar configuración",
   "org.stalledAfter":
     "Una oportunidad queda estancada tras este número de días sin cambio de etapa ni actividad",
   "org.today": "Hoy allí: {date}",

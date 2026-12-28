@@ -9,6 +9,7 @@ use super::{
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
 use crate::models::deliveries::Settlement;
+use crate::rules::templates::CommercialMail;
 use sqlx::PgConnection;
 
 use crate::controllers::PidPath;
@@ -385,7 +386,7 @@ async fn prepare_step_send(
     }
     // The unsubscribe token names the step where a campaign would be named.
     let unsubscribe_url = crate::unsubscribe::current().map(|u| u.url(contact.pid, step.pid));
-    let (subject, text) = if let Some(template) = step.template_pid {
+    let content = if let Some(template) = step.template_pid {
         let made =
             templates::content_for(txn, template, contact, unsubscribe_url.as_deref()).await?;
         let Some(content) = made else {
@@ -395,12 +396,14 @@ async fn prepare_step_send(
         };
         content
     } else if let Some(body) = step.body.as_deref().filter(|b| !b.trim().is_empty()) {
-        (
-            step.subject
+        CommercialMail {
+            subject: step
+                .subject
                 .clone()
                 .unwrap_or_else(|| step.template_ref.clone()),
-            with_unsubscribe(body.to_string(), unsubscribe_url.as_deref()),
-        )
+            text: with_unsubscribe(body.to_string(), unsubscribe_url.as_deref()),
+            language: None,
+        }
     } else {
         deliveries::settle(
             &mut *txn,
@@ -428,8 +431,7 @@ async fn prepare_step_send(
     Ok(PreparedSend::Ready(Claim {
         row_id,
         attempt,
-        subject,
-        text,
+        content,
         unsubscribe_url,
     }))
 }
@@ -446,7 +448,7 @@ async fn recheck_at_hand_off(
     message_id: &str,
     resolved_for: &str,
     lookup: std::result::Result<Option<String>, String>,
-) -> Result<std::result::Result<(contacts::Model, String), Step>> {
+) -> Result<std::result::Result<(contacts::Model, String, super::MessageSettings), Step>> {
     let mut txn = pool.begin().await?;
     // Lock in the same order as a withdrawal, only until the hand-off commits.
     let contact = rows::contact_for_update(&mut *txn, row.contact_pid).await?;
@@ -489,7 +491,7 @@ async fn recheck_at_hand_off(
                         };
                         (Settlement::Transient, lookup_error.as_str(), step)
                     }
-                    (Gate::Go(_), Ok(Some(address))) => {
+                    (Gate::Go(decision), Ok(Some(address))) => {
                         // From here a stopped process leaves the outcome unknown.
                         let claim = deliveries::Claimed {
                             id: row_id,
@@ -499,7 +501,7 @@ async fn recheck_at_hand_off(
                         let held = deliveries::hold(&mut *txn, &claim, message_id).await?;
                         txn.commit().await?;
                         return Ok(if held {
-                            Ok((contact, address))
+                            Ok((contact, address, decision.settings))
                         } else {
                             Err(Step::Skipped)
                         });
@@ -507,6 +509,7 @@ async fn recheck_at_hand_off(
                     (Gate::Hold, _) => {
                         (Settlement::Pending, "held before the hand-off", Step::Held)
                     }
+                    (Gate::Missing(field), _) => (Settlement::Pending, field, Step::Missing(field)),
                     (Gate::Exit, _) => {
                         exit_enrollment(&current, &mut txn).await?;
                         (
@@ -716,7 +719,9 @@ enum Gate {
     /// (CRM-R92), under the consent they still have.
     Hold,
     /// Send it, recording this immutable consent-decision snapshot.
-    Go(serde_json::Value),
+    Go(super::EmailDecision),
+    /// Keep it due until the administrator supplies the required sender field.
+    Missing(&'static str),
 }
 
 /// The send-time checks for a step of `sequence_pid` to `contact`: consent for the sequence's
@@ -740,17 +745,20 @@ async fn send_gate(
     let send_code = sequence
         .as_ref()
         .and_then(|q| q.consent_jurisdiction.as_deref());
-    let (sends, basis) = super::email_decision(txn, contact, purpose, send_code).await?;
+    let decision = super::email_decision(txn, contact, purpose, send_code).await?;
     if let Some(id) = delivery {
-        deliveries::note_basis(&mut *txn, id, &basis).await?;
+        deliveries::note_basis(&mut *txn, id, &decision.basis).await?;
     }
-    if !sends {
+    if !decision.sends {
         return Ok(Gate::Exit);
     }
     if crate::models::employments::is_employee(&mut *txn, contact.pid).await? {
         return Ok(Gate::Hold);
     }
-    Ok(Gate::Go(basis))
+    if let Some(field) = decision.missing {
+        return Ok(Gate::Missing(field));
+    }
+    Ok(Gate::Go(decision))
 }
 
 /// `POST /api/nurture/advance` — the **idempotent advance sweep**
@@ -771,6 +779,8 @@ pub(super) async fn advance_nurture(
     let mut sent = 0_u64;
     let mut completed = 0_u64;
     let mut held = 0_u64;
+    let mut missing = None;
+    let mut all_missing = true;
     for enrollment in due {
         // One enrolment that cannot be advanced does not stop the others (CRM-T426): what it had
         // under way is rolled back, and a later sweep tries it again.
@@ -781,6 +791,9 @@ pub(super) async fn advance_nurture(
                 Step::Held
             }
         };
+        if !matches!(step, Step::Missing(_)) {
+            all_missing = false;
+        }
         match step {
             Step::Sent { finished } => {
                 sent = sent.tally(1);
@@ -788,8 +801,15 @@ pub(super) async fn advance_nurture(
             }
             Step::Completed => completed = completed.tally(1),
             Step::Held => held = held.tally(1),
+            Step::Missing(field) => {
+                held = held.tally(1);
+                missing = Some(field);
+            }
             Step::Skipped => {}
         }
+    }
+    if all_missing && let Some(field) = missing {
+        return Err(super::missing_sender(field));
     }
     format::json(NurtureSweep {
         sent,
@@ -868,6 +888,8 @@ enum Step {
     Completed,
     /// The step waits: an employee, or a send to try again.
     Held,
+    /// The applicable profile needs a sender setting that is missing.
+    Missing(&'static str),
     /// Nothing to count: another sweep had it, or the enrolment ended.
     Skipped,
 }
@@ -1009,8 +1031,7 @@ async fn settle_dispatched_step(
 struct Claim {
     row_id: i32,
     attempt: i32,
-    subject: String,
-    text: String,
+    content: CommercialMail,
     unsubscribe_url: Option<String>,
 }
 
@@ -1026,7 +1047,7 @@ async fn send_claimed(
     let lookup = clients::look_up_address(&contact.person_ref).await;
     let message_id = sender.new_message_id();
     let ids = (claim.row_id, claim.attempt);
-    let (current, address) = match recheck_at_hand_off(
+    let (current, address, settings) = match recheck_at_hand_off(
         pool,
         row,
         ids,
@@ -1039,12 +1060,14 @@ async fn send_claimed(
         Ok(current) => current,
         Err(step) => return Ok(Err(step)),
     };
+    let mut content = claim.content;
+    content.finish(&settings.sender, &settings.rules);
     Ok(Ok(dispatch_step_send(
         sender,
         &current,
         address,
-        claim.subject,
-        claim.text,
+        content.subject,
+        content.text,
         claim.unsubscribe_url,
         message_id,
     )
@@ -1093,7 +1116,11 @@ async fn advance_one(
         return Ok(Step::Skipped);
     };
     let basis = match send_gate(&mut txn, &contact, row.sequence_pid, None).await? {
-        Gate::Go(basis) => basis,
+        Gate::Go(decision) => decision.basis,
+        Gate::Missing(field) => {
+            txn.commit().await?;
+            return Ok(Step::Missing(field));
+        }
         Gate::Hold => {
             txn.commit().await?;
             return Ok(Step::Held);

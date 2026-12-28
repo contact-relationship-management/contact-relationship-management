@@ -757,14 +757,14 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/settings/organization",
         "insights",
-        "The organization's calendar (CRM-T171): the IANA time zone of today and of report months, the month the fiscal year starts, and today there; and after how many days an open deal is stalled (CRM-T183)",
+        "Read the organization's calendar, stalled deal threshold and commercial sender details (CRM-T171, CRM-T183, CRM-T166)",
         Kind::Ok,
     ),
     (
         "put",
         "/api/settings/organization",
         "insights",
-        "Set the organization's time zone, fiscal year start and stalled_after_days (1 to 365; absent keeps the stored value) (an administrator's; 422 names the member; audited). A caller may name its own zone for today with the CRM-Time-Zone header",
+        "An administrator sets the calendar, stalled deal threshold and commercial sender details. Omit a sender field to keep it or send null to clear it. Changes are audited and 422 names invalid fields",
         Kind::Ok,
     ),
     (

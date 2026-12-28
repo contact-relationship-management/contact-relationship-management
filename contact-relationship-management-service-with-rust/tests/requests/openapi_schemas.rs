@@ -21,6 +21,17 @@ async fn responses_match_the_documented_schemas() {
         let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
         to_json_schema(&mut doc);
 
+        let path = "/api/settings/organization";
+        for payload in [
+            json!({"time_zone":"UTC", "fiscal_year_start_month":1}),
+            json!({"time_zone":"UTC", "fiscal_year_start_month":1, "contact_link":null}),
+        ] {
+            check(&doc, "OrganizationSettingsPayload", &payload, path);
+            let response = request.put(path).json(&payload).await;
+            response.assert_status_ok();
+            check(&doc, "OrganizationSettings", &response.json(), path);
+        }
+
         let contact_pid = seed_contact!(&request, "Schema Subject").await;
         let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
 

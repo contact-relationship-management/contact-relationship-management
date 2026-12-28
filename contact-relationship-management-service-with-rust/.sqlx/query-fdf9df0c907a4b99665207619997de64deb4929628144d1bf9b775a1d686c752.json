@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by FROM organization_settings WHERE id = 1",
+  "query": "SELECT time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by, sender_name, postal_address, contact_link FROM organization_settings WHERE id = 1",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,39 @@
             "name": "set_by"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "sender_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "sender_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "postal_address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "postal_address"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "contact_link",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "contact_link"
+          }
+        }
       }
     ],
     "parameters": {
@@ -67,8 +100,11 @@
       false,
       false,
       false,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "7c9b9c9e0336da14919a257aeffbc4537aa18001d84402d50c771538a2da7f40"
+  "hash": "fdf9df0c907a4b99665207619997de64deb4929628144d1bf9b775a1d686c752"
 }

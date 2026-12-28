@@ -756,10 +756,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Exercice d'ouverture",
   "rpt.periodsIn":
     "Les mois et périodes fiscales sont en {zone} ; l’exercice commence en {month}.",
-  "org.calendar": "Calendrier de l’organisation",
+  "org.calendar": "Paramètres de l’organisation",
   "org.timeZone": "Fuseau horaire (IANA, par exemple Asia/Tokyo)",
   "org.fiscalStart": "L’exercice commence en",
-  "org.save": "Enregistrer le calendrier",
+  "org.senderName": "Nom de l’expéditeur",
+  "org.postalAddress": "Adresse postale de l’expéditeur",
+  "org.contactLink": "Lien ou adresse de contact",
+  "org.save": "Enregistrer les paramètres",
   "org.stalledAfter":
     "Une affaire est au point mort après ce nombre de jours sans changement d'étape ni activité",
   "org.today": "Aujourd’hui là-bas : {date}",

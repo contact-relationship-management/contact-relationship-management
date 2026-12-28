@@ -512,6 +512,75 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
+/// A commercial message ready for the organization's details, after any token expansion.
+#[derive(Debug)]
+pub struct CommercialMail {
+    /// The subject before the profile's advertising label.
+    pub subject: String,
+    /// The complete plain-text body, including the unsubscribe link.
+    pub text: String,
+    /// The template language, absent for plain campaigns and steps.
+    pub language: Option<String>,
+}
+
+/// Public sender details, kept separate from the SMTP account and recipient data.
+#[derive(Debug, Default)]
+pub struct SenderDetails {
+    /// The organization's name.
+    pub name: Option<String>,
+    /// The postal address, with the line breaks the administrator supplied.
+    pub postal_address: Option<String>,
+    /// The contact link or address.
+    pub contact_link: Option<String>,
+}
+
+impl SenderDetails {
+    /// The first missing setting that prevents hand-off under the applicable profile.
+    #[must_use]
+    pub fn missing(&self, rules: &super::consent_regime::MessageRules) -> Option<&'static str> {
+        let blank = |value: &Option<String>| value.as_deref().is_none_or(|s| s.trim().is_empty());
+        if rules.sender_identification_required {
+            if blank(&self.name) {
+                return Some("sender_name");
+            }
+            if blank(&self.contact_link) {
+                return Some("contact_link");
+            }
+        }
+        (rules.postal_address_required && blank(&self.postal_address)).then_some("postal_address")
+    }
+
+    /// The literal sender block shared by delivery and template preview.
+    #[must_use]
+    pub fn footer(&self) -> String {
+        let mut footer = String::new();
+        let mut separator = "\n\n--\n";
+        for line in [&self.name, &self.postal_address, &self.contact_link]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.trim().is_empty())
+        {
+            footer.push_str(separator);
+            footer.push_str(line);
+            separator = "\n";
+        }
+        footer
+    }
+}
+
+impl CommercialMail {
+    /// Apply the sender and label literally, once, after the last check at hand-off.
+    pub fn finish(&mut self, sender: &SenderDetails, rules: &super::consent_regime::MessageRules) {
+        let language = self.language.as_deref().unwrap_or(UNNAMED_LANGUAGE);
+        if let Some(labels) = &rules.advertising_label
+            && let Some(label) = super::consent_regime::label_for(labels, language)
+        {
+            self.subject = format!("{label} {}", self.subject);
+        }
+        self.text.push_str(&sender.footer());
+    }
+}
+
 /// A template filled in for one recipient.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rendered {
@@ -623,6 +692,55 @@ mod tests {
 
     fn none() -> BTreeMap<String, String> {
         BTreeMap::new()
+    }
+
+    #[test]
+    fn sender_requirements_are_independent_and_unset_by_default() {
+        let mut sender = SenderDetails::default();
+        let mut rules = crate::rules::consent_regime::MessageRules::default();
+        assert_eq!(sender.missing(&rules), None);
+        rules.postal_address_required = true;
+        assert_eq!(sender.missing(&rules), Some("postal_address"));
+        rules.sender_identification_required = true;
+        assert_eq!(sender.missing(&rules), Some("sender_name"));
+        sender.name = Some("Group".into());
+        sender.contact_link = Some(" ".into());
+        assert_eq!(sender.missing(&rules), Some("contact_link"));
+        sender.contact_link = Some("help@example.test".into());
+        assert_eq!(sender.missing(&rules), Some("postal_address"));
+        rules.postal_address_required = false;
+        assert_eq!(sender.missing(&rules), None);
+    }
+
+    #[test]
+    fn commercial_details_are_literal_and_use_only_the_message_language() {
+        let rules = crate::rules::consent_regime::MessageRules {
+            advertising_label: Some(values(&[("en", "[Ad]"), ("fr", "[FR]"), ("fr-CA", "[CA]")])),
+            ..Default::default()
+        };
+        for (language, subject) in [
+            (None, "[Ad] News"),
+            (Some("fr-CA"), "[CA] News"),
+            (Some("fr-BE"), "[FR] News"),
+            (Some("ja"), "News"),
+        ] {
+            let mut mail = CommercialMail {
+                subject: "News".into(),
+                text: "Body".into(),
+                language: language.map(str::to_owned),
+            };
+            mail.finish(&SenderDetails::default(), &rules);
+            assert_eq!(mail.subject, subject);
+            assert_eq!(mail.text, "Body");
+            mail.finish(
+                &SenderDetails {
+                    postal_address: Some("東京\n{{name}}".into()),
+                    ..Default::default()
+                },
+                &crate::rules::consent_regime::MessageRules::default(),
+            );
+            assert_eq!(mail.text, "Body\n\n--\n東京\n{{name}}");
+        }
     }
 
     fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {

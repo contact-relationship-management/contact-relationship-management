@@ -1,4 +1,4 @@
-//! The organization's calendar (CRM-T171) and when a deal is stalled (CRM-T183):
+//! The organization's calendar (CRM-T171), commercial sender (CRM-T166) and stalled deals (CRM-T183):
 //! `/api/settings/organization`.
 //!
 //! One row (`organization_settings`): the IANA time zone that decides "today" in the service and
@@ -13,9 +13,10 @@
 
 use axa::prelude::*;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgExecutor, PgPool};
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
+use super::relationships::Patch;
 use super::views::owner_of;
 use crate::arith::OrOverflow;
 use crate::auth::MaybeAuthUser;
@@ -37,6 +38,12 @@ pub(crate) struct SettingsView {
     /// After how many days without a stage move or an activity an open deal is stalled (1 to
     /// 365; 14 until one is set).
     stalled_after_days: u32,
+    /// Public sender name shown in commercial mail.
+    sender_name: Option<String>,
+    /// Multiline sender postal address.
+    postal_address: Option<String>,
+    /// Contact link or address shown in commercial mail.
+    contact_link: Option<String>,
     /// When they were last changed.
     updated_at: crate::time::Timestamp,
     /// Who changed them last; absent while they are the starting values.
@@ -56,8 +63,19 @@ pub(crate) struct SettingsPayload {
     fiscal_year_start_month: i64,
     /// After how many days (1 to 365) an open deal with no stage move or activity is stalled;
     /// absent keeps the stored value.
-    #[serde(default)]
     stalled_after_days: Option<i64>,
+    /// Public sender name (200 characters). Omit to keep, null to clear.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    sender_name: Patch<String>,
+    /// Multiline postal address (1,024 bytes). Omit to keep, null to clear.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    postal_address: Patch<String>,
+    /// Contact link or address (500 characters). Omit to keep, null to clear.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    contact_link: Patch<String>,
 }
 
 /// The stored row, if there is one.
@@ -65,17 +83,21 @@ struct Stored {
     time_zone: String,
     fiscal_year_start_month: i16,
     stalled_after_days: i16,
+    sender_name: Option<String>,
+    postal_address: Option<String>,
+    contact_link: Option<String>,
     updated_at: crate::time::Timestamp,
     set_by: Option<String>,
 }
 
-async fn stored(pool: &PgPool) -> Result<Option<Stored>> {
+async fn stored<'e>(db: impl PgExecutor<'e>) -> Result<Option<Stored>> {
     Ok(sqlx::query_as!(
         Stored,
-        "SELECT time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by \
+        "SELECT time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by, \
+                sender_name, postal_address, contact_link \
          FROM organization_settings WHERE id = 1",
     )
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?)
 }
 
@@ -125,6 +147,23 @@ pub async fn periods<'e>(db: impl PgExecutor<'e>) -> Result<Periods> {
         Some(row) => periods_from(&row.time_zone, row.fiscal_year_start_month),
         None => Ok(Periods::default()),
     }
+}
+
+/// Read the calendar and sender from the same settings revision at hand-off.
+pub(super) async fn mail_settings<'e>(
+    db: impl PgExecutor<'e>,
+) -> Result<(Periods, crate::rules::templates::SenderDetails)> {
+    let Some(row) = stored(db).await? else {
+        return Ok(Default::default());
+    };
+    Ok((
+        periods_from(&row.time_zone, row.fiscal_year_start_month)?,
+        crate::rules::templates::SenderDetails {
+            name: row.sender_name,
+            postal_address: row.postal_address,
+            contact_link: row.contact_link,
+        },
+    ))
 }
 
 /// After how many days an open deal is stalled; the starting 14 when none is stored.
@@ -182,8 +221,7 @@ pub async fn organization_today<'e>(db: impl PgExecutor<'e>) -> Result<crate::ti
     ))
 }
 
-async fn view(pool: &PgPool) -> Result<SettingsView> {
-    let row = stored(pool).await?;
+fn view(row: Option<Stored>) -> Result<SettingsView> {
     let found = match &row {
         Some(row) => periods_from(&row.time_zone, row.fiscal_year_start_month)?,
         None => Periods::default(),
@@ -192,14 +230,23 @@ async fn view(pool: &PgPool) -> Result<SettingsView> {
         Some(row) => stalled_from(row.stalled_after_days)?,
         None => stalled::DEFAULT_DAYS,
     };
-    let (updated_at, set_by) = match row {
-        Some(row) => (row.updated_at, row.set_by),
-        None => (crate::clock::now(), None),
+    let (updated_at, set_by, sender_name, postal_address, contact_link) = match row {
+        Some(row) => (
+            row.updated_at,
+            row.set_by,
+            row.sender_name,
+            row.postal_address,
+            row.contact_link,
+        ),
+        None => (crate::clock::now(), None, None, None, None),
     };
     Ok(SettingsView {
         time_zone: periods::zone_name(&found.zone).to_string(),
         fiscal_year_start_month: found.fiscal_start_month,
         stalled_after_days: stalled_days,
+        sender_name,
+        postal_address,
+        contact_link,
         updated_at,
         set_by,
         today: periods::today_in(crate::clock::now(), &found.zone),
@@ -209,7 +256,42 @@ async fn view(pool: &PgPool) -> Result<SettingsView> {
 /// `GET /api/settings/organization`.
 #[debug_handler]
 async fn show(State(ctx): State<AppContext>) -> Result<Response> {
-    format::json(view(db::pool(&ctx)).await?)
+    format::json(view(stored(db::pool(&ctx)).await?)?)
+}
+
+fn sender_changes(payload: &SettingsPayload, problems: &mut Problems) -> serde_json::Value {
+    let mut changes = serde_json::Map::new();
+    for (field, patch, limit) in [
+        ("sender_name", &payload.sender_name, Some(200)),
+        ("postal_address", &payload.postal_address, None),
+        ("contact_link", &payload.contact_link, Some(500)),
+    ] {
+        if !patch.is_sent() {
+            continue;
+        }
+        let Some(text) = patch.set() else {
+            changes.insert(field.into(), "cleared".into());
+            continue;
+        };
+        if text.trim().is_empty() {
+            problems.push_field(field, format!("{field} cannot be blank"));
+        }
+        if let Some(max) = limit {
+            if text.chars().count() > max {
+                problems.push_field(field, format!("{field} exceeds {max} characters"));
+            }
+        } else {
+            problems.cap_text(field, text);
+        }
+        if text
+            .chars()
+            .any(|ch| ch.is_control() && !(limit.is_none() && matches!(ch, '\n' | '\r')))
+        {
+            problems.push_field(field, format!("{field} contains a control character"));
+        }
+        changes.insert(field.into(), "set".into());
+    }
+    changes.into()
 }
 
 /// `PUT /api/settings/organization` — an administrator sets the zone and the fiscal year's start.
@@ -227,28 +309,34 @@ async fn set(
     let month = periods::fiscal_start_month(payload.fiscal_year_start_month)
         .map_err(|why| problems.push_field("fiscal_year_start_month", why))
         .ok();
-    let stalled_days = match payload.stalled_after_days {
-        Some(raw) => stalled::days(raw)
-            .map_err(|why| problems.push_field("stalled_after_days", why))
-            .ok(),
-        None => Some(match stored(pool).await? {
-            Some(row) => stalled_from(row.stalled_after_days)?,
-            None => stalled::DEFAULT_DAYS,
-        }),
-    };
+    let sender = sender_changes(&payload, &mut problems);
+    let stalled_days = stalled::days(
+        payload
+            .stalled_after_days
+            .unwrap_or(i64::from(stalled::DEFAULT_DAYS)),
+    )
+    .map_err(|why| problems.push_field("stalled_after_days", why))
+    .ok();
     problems.finish()?;
     let (Some(zone), Some(month), Some(stalled_days)) = (zone, month, stalled_days) else {
         return Err(super::unprocessable("the settings cannot be set"));
     };
     let who = owner_of(&caller)?;
     let mut txn = pool.begin().await?;
-    sqlx::query!(
+    // Keep omitted members in the upsert itself so concurrent calendar edits cannot undo them.
+    let stored = sqlx::query_as!(
+        Stored,
         "INSERT INTO organization_settings \
-         (id, time_zone, fiscal_year_start_month, stalled_after_days, set_by) \
-         VALUES (1, $1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET time_zone = EXCLUDED.time_zone, \
+         (id, time_zone, fiscal_year_start_month, stalled_after_days, set_by, sender_name, postal_address, contact_link) \
+         VALUES (1, $1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO UPDATE SET time_zone = EXCLUDED.time_zone, \
          fiscal_year_start_month = EXCLUDED.fiscal_year_start_month, \
-         stalled_after_days = EXCLUDED.stalled_after_days, set_by = EXCLUDED.set_by, \
-         updated_at = now()",
+         stalled_after_days = CASE WHEN $8 THEN EXCLUDED.stalled_after_days ELSE organization_settings.stalled_after_days END, \
+         sender_name = CASE WHEN $9 THEN EXCLUDED.sender_name ELSE organization_settings.sender_name END, \
+         postal_address = CASE WHEN $10 THEN EXCLUDED.postal_address ELSE organization_settings.postal_address END, \
+         contact_link = CASE WHEN $11 THEN EXCLUDED.contact_link ELSE organization_settings.contact_link END, \
+         set_by = EXCLUDED.set_by, updated_at = now() \
+         RETURNING time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by, \
+                   sender_name, postal_address, contact_link",
         periods::zone_name(&zone),
         i16::try_from(month)
             .ok()
@@ -257,8 +345,15 @@ async fn set(
             .ok()
             .or_overflow("stalled_after_days")?,
         who,
+        payload.sender_name.set(),
+        payload.postal_address.set(),
+        payload.contact_link.set(),
+        payload.stalled_after_days.is_some(),
+        payload.sender_name.is_sent(),
+        payload.postal_address.is_sent(),
+        payload.contact_link.is_sent(),
     )
-    .execute(&mut *txn)
+    .fetch_one(&mut *txn)
     .await?;
     Audit::record_on(
         &mut txn,
@@ -269,12 +364,14 @@ async fn set(
         Some(serde_json::json!({
             "time_zone": periods::zone_name(&zone),
             "fiscal_year_start_month": month,
-            "stalled_after_days": stalled_days,
+            "stalled_after_days": stored.stalled_after_days,
+            "sender": sender,
         })),
     )
     .await?;
+    let result = view(Some(stored))?;
     txn.commit().await?;
-    format::json(view(pool).await?)
+    format::json(result)
 }
 
 /// The routes.

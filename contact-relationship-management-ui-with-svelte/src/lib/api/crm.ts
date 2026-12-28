@@ -1968,12 +1968,15 @@ export interface ReportResult {
   fiscal_year_start_month: number;
 }
 
-/** The organization's calendar (CRM-T171). */
+/** The organization's calendar and public commercial sender details (CRM-T171, CRM-T166). */
 export interface OrganizationSettings {
   time_zone: string;
   fiscal_year_start_month: number;
   /** After how many days (1 to 365) an open deal with no stage move or activity is stalled. */
   stalled_after_days: number;
+  sender_name: string | null;
+  postal_address: string | null;
+  contact_link: string | null;
   updated_at: string;
   set_by: string | null;
   /** Today in the organization's zone. */
@@ -1993,6 +1996,10 @@ export function setOrganizationSettings(input: {
   fiscal_year_start_month: number;
   /** Absent keeps the stored value. */
   stalled_after_days?: number;
+  /** For each sender field, omit to keep or send null to clear. */
+  sender_name?: string | null;
+  postal_address?: string | null;
+  contact_link?: string | null;
 }): Promise<OrganizationSettings> {
   return api("/settings/organization", { method: "PUT", body: input });
 }

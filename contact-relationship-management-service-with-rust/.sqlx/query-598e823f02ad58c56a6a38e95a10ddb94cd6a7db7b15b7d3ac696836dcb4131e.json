@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO organization_settings (id, time_zone, fiscal_year_start_month, stalled_after_days, set_by, sender_name, postal_address, contact_link) VALUES (1, $1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO UPDATE SET time_zone = EXCLUDED.time_zone, fiscal_year_start_month = EXCLUDED.fiscal_year_start_month, stalled_after_days = CASE WHEN $8 THEN EXCLUDED.stalled_after_days ELSE organization_settings.stalled_after_days END, sender_name = CASE WHEN $9 THEN EXCLUDED.sender_name ELSE organization_settings.sender_name END, postal_address = CASE WHEN $10 THEN EXCLUDED.postal_address ELSE organization_settings.postal_address END, contact_link = CASE WHEN $11 THEN EXCLUDED.contact_link ELSE organization_settings.contact_link END, set_by = EXCLUDED.set_by, updated_at = now() RETURNING time_zone, fiscal_year_start_month, stalled_after_days, updated_at, set_by, sender_name, postal_address, contact_link",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "time_zone",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fiscal_year_start_month",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "fiscal_year_start_month"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stalled_after_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "stalled_after_days"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "set_by",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "set_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sender_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "sender_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "postal_address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "postal_address"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "contact_link",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "organization_settings",
+            "name": "contact_link"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Int2",
+        "Int2",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "598e823f02ad58c56a6a38e95a10ddb94cd6a7db7b15b7d3ac696836dcb4131e"
+}

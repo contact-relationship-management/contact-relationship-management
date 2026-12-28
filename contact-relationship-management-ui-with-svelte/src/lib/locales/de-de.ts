@@ -751,10 +751,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Geschäftsjahr der Eröffnung",
   "rpt.periodsIn":
     "Monate und Geschäftsperioden gelten in {zone}; das Geschäftsjahr beginnt im {month}.",
-  "org.calendar": "Kalender der Organisation",
+  "org.calendar": "Organisationseinstellungen",
   "org.timeZone": "Zeitzone (IANA, etwa Asia/Tokyo)",
   "org.fiscalStart": "Geschäftsjahr beginnt im",
-  "org.save": "Kalender speichern",
+  "org.senderName": "Name des Absenders",
+  "org.postalAddress": "Postanschrift des Absenders",
+  "org.contactLink": "Kontaktlink oder Adresse",
+  "org.save": "Einstellungen speichern",
   "org.stalledAfter":
     "Ein Deal gilt nach so vielen Tagen ohne Phasenwechsel oder Aktivität als ins Stocken geraten",
   "org.today": "Heute dort: {date}",

@@ -727,10 +727,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Năm tài chính mở",
   "rpt.periodsIn":
     "Tháng và kỳ tài chính tính theo {zone}; năm tài chính bắt đầu vào {month}.",
-  "org.calendar": "Lịch của tổ chức",
+  "org.calendar": "Cài đặt tổ chức",
   "org.timeZone": "Múi giờ (IANA, ví dụ Asia/Tokyo)",
   "org.fiscalStart": "Năm tài chính bắt đầu vào",
-  "org.save": "Lưu lịch",
+  "org.senderName": "Tên người gửi",
+  "org.postalAddress": "Địa chỉ bưu chính của người gửi",
+  "org.contactLink": "Liên kết hoặc địa chỉ liên hệ",
+  "org.save": "Lưu cài đặt",
   "org.stalledAfter":
     "Một giao dịch bị coi là đình trệ sau từng ấy ngày không chuyển giai đoạn hay hoạt động",
   "org.today": "Hôm nay ở đó: {date}",

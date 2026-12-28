@@ -57,6 +57,7 @@ fn generated() -> serde_json::Map<String, Value> {
     }
     document!(
         requests:
+        organization::SettingsPayload,
         relationships::ContactPayload,
         bridges::WpmEventPayload,
         relationships::ContactChange,
@@ -233,7 +234,6 @@ fn generated() -> serde_json::Map<String, Value> {
         crate::rules::quota::Tier,
         crate::rules::quota::Band,
         fx_rates::RatePayload,
-        organization::SettingsPayload,
         organization::SettingsView,
         fx_rates::RateView,
         fx_rates::RateUsed,

@@ -738,10 +738,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Regnskabsår for åbning",
   "rpt.periodsIn":
     "Måneder og regnskabsperioder er i {zone}; regnskabsåret begynder i {month}.",
-  "org.calendar": "Organisationskalender",
+  "org.calendar": "Organisationsindstillinger",
   "org.timeZone": "Tidszone (IANA, f.eks. Asia/Tokyo)",
   "org.fiscalStart": "Regnskabsåret begynder i",
-  "org.save": "Gem kalenderen",
+  "org.senderName": "Afsenderens navn",
+  "org.postalAddress": "Afsenderens postadresse",
+  "org.contactLink": "Kontaktlink eller adresse",
+  "org.save": "Gem indstillinger",
   "org.stalledAfter":
     "En aftale er gået i stå efter så mange dage uden fasefremgang eller aktivitet",
   "org.today": "I dag dér: {date}",

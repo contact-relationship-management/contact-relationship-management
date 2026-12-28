@@ -734,10 +734,13 @@ export default {
   "rpt.field.opened_fiscal_year": "খোলার অর্থবছর",
   "rpt.periodsIn":
     "মাস ও অর্থবছরের সময়কাল {zone} অনুযায়ী; অর্থবছর শুরু হয় {month} মাসে।",
-  "org.calendar": "প্রতিষ্ঠানের ক্যালেন্ডার",
+  "org.calendar": "প্রতিষ্ঠানের সেটিংস",
   "org.timeZone": "সময় অঞ্চল (IANA, যেমন Asia/Tokyo)",
   "org.fiscalStart": "অর্থবছর শুরু হয়",
-  "org.save": "ক্যালেন্ডার সংরক্ষণ করুন",
+  "org.senderName": "প্রেরকের নাম",
+  "org.postalAddress": "প্রেরকের ডাক ঠিকানা",
+  "org.contactLink": "যোগাযোগের লিংক বা ঠিকানা",
+  "org.save": "সেটিংস সংরক্ষণ করুন",
   "org.stalledAfter":
     "ধাপ-পরিবর্তন বা কার্যকলাপ ছাড়া এতগুলো দিন গেলে একটি ডিল থমকে আছে বলে ধরা হয়",
   "org.today": "সেখানে আজ: {date}",

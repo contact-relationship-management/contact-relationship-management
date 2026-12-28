@@ -44,16 +44,34 @@ use public::{
 };
 use segment::{create_segment, evaluate_segment, list_segments, preview_segment};
 
+struct MessageSettings {
+    sender: crate::rules::templates::SenderDetails,
+    rules: crate::rules::consent_regime::MessageRules,
+}
+
+struct EmailDecision {
+    sends: bool,
+    basis: serde_json::Value,
+    settings: MessageSettings,
+    missing: Option<&'static str>,
+}
+
+fn missing_sender(field: &str) -> Error {
+    unprocessable(&format!(
+        "the applicable message profile requires {field} in organization settings"
+    ))
+}
+
 /// Decide and record both kinds of marketing email against the same calendar and clock.
 async fn email_decision(
     db: &mut sqlx::PgConnection,
     contact: &contacts::Model,
     purpose: &str,
     send_code: Option<&str>,
-) -> Result<(bool, serde_json::Value)> {
+) -> Result<EmailDecision> {
     use crate::rules::{consent_regime::SEND_CHANNEL, periods};
     let profiles = crate::consent_profiles::load(db).await?;
-    let calendar = super::organization::periods(&mut *db).await?;
+    let (calendar, sender) = super::organization::mail_settings(&mut *db).await?;
     let now = crate::clock::now();
     let day = periods::today_in(now, &calendar.zone);
     let decision = crate::consent_profiles::decide(
@@ -80,7 +98,20 @@ async fn email_decision(
         periods::zone_name(&calendar.zone).into(),
     );
     fields.insert("as_of".into(), day.to_string().into());
-    Ok((decision.sends(), basis))
+    let rules = profiles.message_rules(decision.code.as_deref(), day);
+    let missing = sender.missing(&rules);
+    if rules != crate::rules::consent_regime::MessageRules::default() {
+        fields.insert("message_rules".into(), serde_json::json!(rules));
+    }
+    if let Some(field) = missing {
+        fields.insert("missing_sender_setting".into(), field.into());
+    }
+    Ok(EmailDecision {
+        sends: decision.sends(),
+        basis,
+        settings: MessageSettings { sender, rules },
+        missing,
+    })
 }
 
 /// The public unsubscribe routes (outside `/api`; see `auth::is_public_path`).

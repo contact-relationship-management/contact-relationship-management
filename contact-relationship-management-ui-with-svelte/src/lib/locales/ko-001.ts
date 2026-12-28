@@ -727,10 +727,13 @@ export default {
   "rpt.field.opened_fiscal_year": "접수 회계 연도",
   "rpt.periodsIn":
     "월과 회계 기간은 {zone} 기준이며, 회계 연도는 {month}에 시작합니다.",
-  "org.calendar": "조직 달력",
+  "org.calendar": "조직 설정",
   "org.timeZone": "시간대(IANA 형식, 예: Asia/Tokyo)",
   "org.fiscalStart": "회계 연도 시작 월",
-  "org.save": "달력 저장",
+  "org.senderName": "발신자 이름",
+  "org.postalAddress": "발신자 우편 주소",
+  "org.contactLink": "연락처 링크 또는 주소",
+  "org.save": "설정 저장",
   "org.stalledAfter":
     "단계 이동이나 활동 없이 이 일수가 지나면 거래를 정체로 간주",
   "org.today": "현지의 오늘: {date}",

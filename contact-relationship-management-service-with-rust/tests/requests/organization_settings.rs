@@ -9,6 +9,60 @@ use sqlx::Row as _;
 
 #[tokio::test]
 #[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn commercial_sender_settings_are_partial_validated_and_audited_without_the_address() {
+    request::<App, _, _>(|request, ctx| async move {
+        let path = "/api/settings/organization";
+        let base = json!({"time_zone":"UTC", "fiscal_year_start_month":1});
+        let mut input = base.clone();
+        input["stalled_after_days"] = json!(29);
+        input["sender_name"] = json!("商".repeat(200));
+        input["postal_address"] = json!("一丁目\n東京");
+        input["contact_link"] = json!("reply@example.test");
+        let set: Value = request.put(path).json(&input).await.json();
+        for key in ["sender_name", "postal_address", "contact_link"] {
+            assert_eq!(set[key], input[key], "{set}");
+        }
+        let mut invalid = input.clone();
+        invalid["sender_name"] = json!("x".repeat(201));
+        invalid["postal_address"] = json!("x".repeat(1025));
+        invalid["contact_link"] = json!("a".repeat(501));
+        let bad = request.put(path).json(&invalid).await;
+        bad.assert_status_unprocessable_entity();
+        let details = bad.text();
+        for field in ["sender_name", "postal_address", "contact_link"] {
+            assert!(details.contains(field), "{details}");
+        }
+        for (field, bad) in [("sender_name", "A\nB"), ("contact_link", "A\rB"),
+                             ("postal_address", " \n "), ("postal_address", "A\0B")] {
+            let mut invalid = base.clone();
+            invalid[field] = json!(bad);
+            request.put(path).json(&invalid).await.assert_status_unprocessable_entity();
+        }
+        let kept: Value = request.put(path).json(&base).await.json();
+        assert_eq!(kept["stalled_after_days"], 29);
+        assert_eq!(kept["sender_name"], input["sender_name"]);
+        assert_eq!(kept["postal_address"], input["postal_address"]);
+        let mut clear = base;
+        clear["postal_address"] = Value::Null;
+        request.put(path).json(&clear).await.assert_status_ok();
+        let read: Value = request.get(path).await.json();
+        assert_eq!(read["contact_link"], input["contact_link"]);
+        assert_eq!(read.get("postal_address"), Some(&Value::Null));
+        let audit: Vec<Value> = sqlx::query_scalar(
+            "SELECT snapshot FROM audit_logs WHERE entity = 'organization_settings' AND action = 'set' ORDER BY id"
+        ).fetch_all(contact_relationship_management::db::pool(&ctx)).await.unwrap();
+        assert_eq!(audit.len(), 3);
+        assert_eq!(audit[0]["sender"]["postal_address"], "set");
+        assert_eq!(audit[1]["sender"], json!({}));
+        assert_eq!(audit[2]["sender"], json!({"postal_address":"cleared"}));
+        assert!(!json!(audit).to_string().contains("東京"));
+        assert!(!json!(audit).to_string().contains("reply@example.test"));
+    }).await;
+}
+
+#[tokio::test]
+#[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn the_organization_s_zone_and_fiscal_year_shape_today_and_the_reports() {
     request::<App, _, _>(|request, ctx| async move {

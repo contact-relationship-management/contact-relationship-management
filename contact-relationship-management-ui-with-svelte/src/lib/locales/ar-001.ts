@@ -764,10 +764,13 @@ export default {
   "rpt.field.opened_fiscal_year": "السنة المالية للفتح",
   "rpt.periodsIn":
     "الأشهر والفترات المالية بتوقيت {zone}؛ تبدأ السنة المالية في {month}.",
-  "org.calendar": "تقويم المؤسسة",
+  "org.calendar": "إعدادات المؤسسة",
   "org.timeZone": "المنطقة الزمنية (IANA، مثل Asia/Tokyo)",
   "org.fiscalStart": "تبدأ السنة المالية في",
-  "org.save": "حفظ التقويم",
+  "org.senderName": "اسم المرسل",
+  "org.postalAddress": "العنوان البريدي للمرسل",
+  "org.contactLink": "رابط أو عنوان للتواصل",
+  "org.save": "حفظ الإعدادات",
   "org.stalledAfter":
     "تُعدّ الصفقة متوقفة بعد هذا العدد من الأيام دون نقل بين المراحل أو نشاط",
   "org.today": "اليوم هناك: {date}",

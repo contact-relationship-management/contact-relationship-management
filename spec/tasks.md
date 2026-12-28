@@ -1969,10 +1969,21 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   local date and evidence age. They record the purpose, channel, time zone, date and applicable evidence
   limits even when a profile blocks delivery. A failed or empty address lookup now also records any
   withdrawal during the wait. Tests use a local person service and a recording sender. No live mail was sent.
+  **Commercial mail (2026-12-28).** Reports and the organization settings API edit the public
+  sender name, multiline postal address and contact link. Calendar edits preserve omitted
+  fields. Campaigns check required details before queuing. Nurture leaves blocked steps due
+  and continues other enrolments. At hand-off both paths apply the current profile's subject
+  label and append the literal sender details. The template preview escapes them in HTML.
+  The service sends plain text only. HTML delivery and localized labels within the footer
+  remain open. Interface translations are machine drafts.
+  The settings request schema now marks omitted sender fields and the stalled-deal threshold
+  as optional. Checks passed for 338 domain rules, 87 PostgreSQL cases including the API
+  contract, 507 UI unit tests and three Chromium scenarios. Tests used synthetic data and
+  local senders. No live email, hosted CI or full repository suite was run.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
-  profile/purpose editing, contact/campaign/sequence code fields, preview counts by basis, sender settings, required-setting
-  refusal, footer and advertising label remain steps d to f. The profile shapes come from a register whose regions are all
+  profile/purpose editing, contact/campaign/sequence code fields and preview counts by basis
+  remain open. The profile shapes come from a register whose regions are all
   *not yet read*; this is not legal advice.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one
       formatter and parser with the behaviour of the sibling apps' shared `src/lib/money.ts` (project portfolio commit `956d9ed`,

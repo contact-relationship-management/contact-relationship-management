@@ -653,6 +653,37 @@ describe("the stalled deal flag, as the service derives it (CRM-R4, CRM-D20)", (
     expect(deals().find((d) => d.pid === "deal-4")?.stalled).toBe(true);
   });
 
+  it("keeps omitted commercial sender fields, rejects invalid changes and clears on null", () => {
+    const base = { time_zone: "UTC", fiscal_year_start_month: 1 };
+    const details = {
+      sender_name: "商".repeat(200),
+      postal_address: "東京\n一丁目",
+      contact_link: "help@example.test",
+    };
+    expect(put({ ...base, ...details }).body).toMatchObject(details);
+    for (const invalid of [
+      { sender_name: " \n" },
+      { postal_address: "商".repeat(342) },
+      { contact_link: "x\ny" },
+      { contact_link: "x".repeat(501) },
+    ]) {
+      expect(put({ ...base, ...invalid }).status).toBe(422);
+    }
+    expect(put(base).body).toMatchObject(details);
+    const preview = post("email-templates/preview", {
+      subject: "Example",
+      body: "<Team> {{unsubscribe_url}}",
+      fallbacks: {},
+    }).body as { text: string; html: string };
+    expect(preview.text).toContain("\n東京\n一丁目\nhelp@example.test");
+    expect(preview.html).toContain("&lt;Team&gt;");
+    expect(preview.html).toContain("東京<br>\n一丁目");
+    expect(put({ ...base, postal_address: null }).body).toMatchObject({
+      ...details,
+      postal_address: null,
+    });
+  });
+
   it("takes N from the organization's settings, checked from 1 to 365, and keeps it when absent", () => {
     expect(
       put({

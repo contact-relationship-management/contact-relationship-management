@@ -4576,7 +4576,10 @@ async fn profile_changed_at_handoff(nurture: bool) {
             sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
                 VALUES ('ZZ', 'consent.regime.email', '\"opt_in\"', (now() AT TIME ZONE 'Pacific/Kiritimati')::date, 'statute', 'read')")
                 .execute(pool).await.unwrap();
-            sqlx::query("UPDATE organization_settings SET time_zone = 'Pacific/Kiritimati'")
+            sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
+                VALUES ('ZZ', 'message.advertising_label', '{\"en\":\"[Ad]\"}', (now() AT TIME ZONE 'Pacific/Kiritimati')::date, 'guidance', 'read')")
+                .execute(pool).await.unwrap();
+            sqlx::query("UPDATE organization_settings SET time_zone = 'Pacific/Kiritimati', sender_name = 'New sender'")
                 .execute(pool).await.unwrap();
             answer.notify_one();
         };
@@ -4584,6 +4587,10 @@ async fn profile_changed_at_handoff(nurture: bool) {
         settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Stub);
         response.assert_status_ok();
         assert_eq!(recorder.sent().len(), 1);
+        let message = &recorder.sent()[0];
+        assert!(message.subject.starts_with("[Ad] "), "{}", message.subject);
+        assert!(message.text.ends_with("\n\n--\nNew sender"), "{}", message.text);
+        assert_eq!(message.text.matches(message.unsubscribe_url.as_deref().unwrap()).count(), 1);
         let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
             .fetch_one(pool).await.unwrap();
         assert_eq!(basis["profile"]["source"], "statute", "{basis}");
@@ -4600,6 +4607,113 @@ async fn profile_changed_at_handoff(nurture: bool) {
 async fn profile_and_day_at_handoff_are_recorded() {
     profile_changed_at_handoff(false).await;
     profile_changed_at_handoff(true).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn required_sender_settings_block_before_queueing_and_do_not_starve_other_steps() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = recording();
+        let ada = seed_contact!(&request, "Ada").await;
+        give_address!(&request, ada, "ada@example.test");
+        let campaign = scheduled_campaign!(&request, Some("News"));
+        let run = format!("/api/campaigns/{campaign}/run");
+        enrol_in_one_step!(&request, ada);
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national')")
+            .execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
+                     VALUES ('XA','message.sender_identification','\"required\"','2020-01-01','example','example'),
+                            ('XA','message.postal_address','\"required\"','2020-01-01','example','example')")
+            .execute(pool).await.unwrap();
+        sqlx::query("UPDATE campaigns SET consent_jurisdiction = 'XA'").execute(pool).await.unwrap();
+        sqlx::query("UPDATE nurture_sequences SET consent_jurisdiction = 'XA'").execute(pool).await.unwrap();
+
+        let mut settings = json!({"time_zone":"UTC","fiscal_year_start_month":1});
+        for (field, value) in [("sender_name","Example"),("contact_link","a@example.test"),("postal_address","Office 1")] {
+            for path in [run.as_str(), "/api/nurture/advance"] {
+                let refused = request.post(path).await;
+                refused.assert_status_unprocessable_entity();
+                assert!(refused.text().contains(field));
+            }
+            assert!(recorder.sent().is_empty());
+            let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM email_deliveries")
+                .fetch_one(pool).await.unwrap();
+            assert_eq!(queued, 0);
+            if field == "postal_address" {
+                // A sequence without a requirement can still advance in the same sweep.
+                let grace = seed_contact!(&request, "Grace").await;
+                give_address!(&request, grace, "grace@example.test");
+                enrol_in_one_step!(&request, grace);
+                let sweep: Value = request.post("/api/nurture/advance").await.json();
+                assert_eq!(sweep["sent"], 1, "{sweep}");
+                assert_eq!(sweep["held"], 1, "{sweep}");
+                assert_eq!(recorder.sent()[0].to, "grace@example.test");
+                recorder.clear();
+            }
+            settings[field] = json!(value);
+            request.put("/api/settings/organization").json(&settings).await.assert_status_ok();
+        }
+        request.post(&run).await.assert_status_ok();
+        let sweep: Value = request.post("/api/nurture/advance").await.json();
+        assert_eq!(sweep["sent"], 1, "{sweep}");
+        assert_eq!(recorder.sent().len(), 3);
+        assert!(recorder.sent().iter().all(|m| m.text.ends_with("Example\nOffice 1\na@example.test")));
+    }).await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn required_sender_settings_are_rechecked_after_address_lookup() {
+    for nurture in [false, true] {
+        let (url, asked, answer) = paused_person_service().await;
+        let mut env = crate::scoped_env::ScopedEnv::default();
+        env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+        request::<App, _, _>(|request, ctx| async move {
+            let pool = contact_relationship_management::db::pool(&ctx);
+            let (recorder, _restore) = recording();
+            let pid = seed_contact!(&request, "Ada").await;
+            sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national')")
+                .execute(pool).await.unwrap();
+            sqlx::query("UPDATE contacts SET consent_jurisdiction = 'XA' WHERE pid = $1::uuid")
+                .bind(&pid).execute(pool).await.unwrap();
+            sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
+                VALUES ('XA','message.postal_address','\"required\"','2020-01-01','guidance','read')")
+                .execute(pool).await.unwrap();
+            request.put("/api/settings/organization").json(&json!({
+                "time_zone":"UTC","fiscal_year_start_month":1,"postal_address":"Office 1"
+            })).await.assert_status_ok();
+            let path = if nurture {
+                enrol_in_one_step!(&request, pid);
+                "/api/nurture/advance".to_string()
+            } else {
+                let campaign = scheduled_campaign!(&request, Some("Hello"));
+                format!("/api/campaigns/{campaign}/run")
+            };
+            settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Http);
+            let change = async {
+                asked.notified().await;
+                sqlx::query("UPDATE organization_settings SET postal_address = NULL")
+                    .execute(pool).await.unwrap();
+                answer.notify_one();
+            };
+            let (response, ()) = tokio::join!(async {request.post(&path).await}, change);
+            settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Stub);
+            if nurture {
+                response.assert_status_unprocessable_entity();
+            } else {
+                response.assert_status(axum::http::StatusCode::ACCEPTED);
+            }
+            assert!(recorder.sent().is_empty());
+            let (basis, handed_off): (Value, bool) = sqlx::query_as("SELECT basis, handed_off FROM email_deliveries")
+                .fetch_one(pool).await.unwrap();
+            assert!(!handed_off);
+            assert_eq!(basis["missing_sender_setting"], "postal_address");
+            assert_eq!(basis["message_rules"]["postal_address_required"], true);
+        }).await;
+    }
 }
 
 #[tokio::test]

@@ -10,6 +10,7 @@ use crate::arith::OrOverflow;
 use crate::arith::Tally;
 use crate::models::deliveries::Settlement;
 use crate::rules::absent::OrEmpty;
+use crate::rules::templates::CommercialMail;
 use sqlx::PgConnection;
 
 use crate::controllers::PidPath;
@@ -342,17 +343,18 @@ async fn campaign_content(
     campaign: &campaigns::Model,
     contact: &contacts::Model,
     unsubscribe_url: Option<&str>,
-) -> Result<Option<(String, String)>> {
+) -> Result<Option<CommercialMail>> {
     if let Some(template) = campaign.template_pid {
         return templates::content_for(db, template, contact, unsubscribe_url).await;
     }
-    Ok(Some((
-        campaign
+    Ok(Some(CommercialMail {
+        subject: campaign
             .subject
             .clone()
             .unwrap_or_else(|| campaign.name.clone()),
-        with_unsubscribe(campaign.body.clone().or_empty(), unsubscribe_url),
-    )))
+        text: with_unsubscribe(campaign.body.clone().or_empty(), unsubscribe_url),
+        language: None,
+    }))
 }
 
 /// Why a consented contact is still not mailed this time, if so.
@@ -394,7 +396,7 @@ async fn eligible(
     item: &deliveries::Claimed,
     outcome: &mut RunOutcome,
     resolved_for: Option<&str>,
-) -> Result<Option<contacts::Model>> {
+) -> Result<Option<(contacts::Model, super::MessageSettings)>> {
     let Run {
         campaign, audience, ..
     } = *run;
@@ -433,18 +435,18 @@ async fn eligible(
         }
         return Ok(None);
     }
-    let (sends, basis) = super::email_decision(
+    let decision = super::email_decision(
         conn,
         &contact,
         &campaign.purpose,
         campaign.consent_jurisdiction.as_deref(),
     )
     .await?;
-    if !deliveries::note_claim_basis(&mut *conn, item, &basis).await? {
+    if !deliveries::note_claim_basis(&mut *conn, item, &decision.basis).await? {
         lost_claim(item);
         return Ok(None);
     }
-    if !sends {
+    if !decision.sends {
         let why = "consent profile blocked the send at send time";
         if settle(&mut *conn, item, Settlement::Suppressed, Some(why)).await? {
             outcome.suppressed = outcome.suppressed.tally(1);
@@ -457,7 +459,15 @@ async fn eligible(
         }
         return Ok(None);
     }
-    Ok(Some(contact))
+    if let Some(field) = decision.missing {
+        // A setting or profile changed after the request passed its preflight.
+        let why = format!("transient: missing sender setting {field}");
+        if settle(&mut *conn, item, Settlement::Transient, Some(&why)).await? {
+            outcome.failed = outcome.failed.tally(1);
+        }
+        return Ok(None);
+    }
+    Ok(Some((contact, decision.settings)))
 }
 
 /// Whether the campaign is still `running` now. Read immediately before each hand-off, so a
@@ -488,7 +498,7 @@ pub(super) async fn deliver_one(
     } = *run;
     let pool = db::pool(ctx);
     let mut conn = pool.acquire().await?;
-    let Some(contact) = eligible(&mut conn, run, &item, outcome, None).await? else {
+    let Some((contact, _)) = eligible(&mut conn, run, &item, outcome, None).await? else {
         return Ok(true);
     };
     let (contact, message_id, provider_id) = if sender.needs_address() {
@@ -497,7 +507,7 @@ pub(super) async fn deliver_one(
         drop(conn);
         let address = clients::look_up_address(&contact.person_ref).await;
         let mut txn = pool.begin().await?;
-        let Some(contact) =
+        let Some((contact, settings)) =
             eligible(&mut txn, run, &item, outcome, Some(&contact.person_ref)).await?
         else {
             txn.commit().await?;
@@ -533,11 +543,7 @@ pub(super) async fn deliver_one(
             return Ok(false);
         }
         // The connection goes in, and is given back before the provider is called (CRM-T414).
-        match send_mail(
-            pool, txn, campaign, sender, &contact, address, &item, outcome,
-        )
-        .await?
-        {
+        match send_mail(pool, txn, run, &contact, address, settings, &item, outcome).await? {
             Some((message_id, provider_id)) => (contact, message_id, provider_id),
             None => return Ok(true),
         }
@@ -613,15 +619,18 @@ fn lost_claim(item: &deliveries::Claimed) {
 async fn send_mail(
     pool: &sqlx::PgPool,
     mut txn: sqlx::Transaction<'_, sqlx::Postgres>,
-    campaign: &campaigns::Model,
-    sender: &mail::Sender,
+    run: &Run<'_>,
     contact: &contacts::Model,
     address: String,
+    settings: super::MessageSettings,
     item: &deliveries::Claimed,
     outcome: &mut RunOutcome,
 ) -> Result<Option<(String, Option<String>)>> {
+    let Run {
+        campaign, sender, ..
+    } = *run;
     let unsubscribe_url = crate::unsubscribe::current().map(|u| u.url(contact.pid, campaign.pid));
-    let Some((subject, text)) =
+    let Some(mut content) =
         // On the connection this send holds: a second one from the pool would wait on it.
         campaign_content(
             &mut txn,
@@ -638,11 +647,12 @@ async fn send_mail(
         txn.commit().await?;
         return Ok(None);
     };
+    content.finish(&settings.sender, &settings.rules);
     let message = mail::Message {
         to: address,
         to_name: contact.display_name.clone(),
-        subject,
-        text,
+        subject: content.subject,
+        text: content.text,
         unsubscribe_url,
         message_id: sender.new_message_id(),
     };
@@ -715,6 +725,64 @@ pub(crate) async fn check_release(conn: &mut PgConnection, args: &serde_json::Va
     check_runnable(&campaign, &mail::current())
 }
 
+async fn audience_fixed(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<bool> {
+    Ok(sqlx::query_scalar!(
+        "SELECT audience_fixed FROM campaigns WHERE pid = $1 AND deleted_at IS NULL",
+        campaign_pid
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// Reject missing sender details before queuing. On a retry a new segment member
+/// cannot impose a requirement on a campaign whose audience is already fixed.
+async fn check_sender(pool: &sqlx::PgPool, campaign: &campaigns::Model) -> Result<()> {
+    let profiles = crate::consent_profiles::load(&mut *pool.acquire().await?).await?;
+    if !profiles.rows.iter().any(|row| {
+        matches!(
+            row.key.as_str(),
+            "message.sender_identification" | "message.postal_address"
+        )
+    }) {
+        return Ok(());
+    }
+    let (calendar, sender) = crate::controllers::organization::mail_settings(pool).await?;
+    let day = crate::rules::periods::today_in(crate::clock::now(), &calendar.zone);
+    let segment_pid = campaign
+        .segment_pid
+        .ok_or_else(|| unprocessable("campaign has no segment"))?;
+    let segment = rows::segment(pool, segment_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let due = if audience_fixed(pool, campaign.pid).await? {
+        Some(
+            deliveries::due(pool, campaign.pid, i64::from(i32::MAX))
+                .await?
+                .into_iter()
+                .map(|row| row.contact_pid)
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        None
+    };
+    let audience =
+        super::segment::evaluate_selected(pool, &segment, &campaign.purpose, due.as_deref())
+            .await?;
+    let mut checked = std::collections::HashSet::new();
+    for contact in &audience {
+        let code = crate::rules::consent_regime::applicable_code(
+            contact.consent_jurisdiction.as_deref(),
+            campaign.consent_jurisdiction.as_deref(),
+        );
+        if checked.insert(code)
+            && let Some(field) = sender.missing(&profiles.message_rules(code, day))
+        {
+            return Err(super::missing_sender(field));
+        }
+    }
+    Ok(())
+}
+
 /// `POST /api/campaigns/{pid}/run` — send the campaign (CRM-R8, CRM-T39).
 ///
 /// The default sender is **simulated**: the whole audience is handled inside
@@ -735,6 +803,7 @@ pub(super) async fn run_campaign(
     let campaign = find_campaign(pool, pid).await?;
     let sender = mail::current();
     check_runnable(&campaign, &sender)?;
+    check_sender(pool, &campaign).await?;
     if !sender.needs_address() {
         let (row, _) = run_batch(&ctx, campaign.pid, caller.actor()).await?;
         return format::json(mask_campaign(&caller, &row)?);
@@ -881,13 +950,7 @@ pub(super) async fn run_batch(
     let segment = rows::segment(pool, segment_pid)
         .await?
         .ok_or(Error::NotFound)?;
-    let fixed = sqlx::query_scalar!(
-        "SELECT audience_fixed FROM campaigns WHERE pid = $1 AND deleted_at IS NULL",
-        campaign_pid
-    )
-    .fetch_one(pool)
-    .await?;
-    if !fixed {
+    if !audience_fixed(pool, campaign_pid).await? {
         let matches = evaluate_segment(pool, &segment, &campaign.purpose).await?;
         let pids: Vec<_> = matches.into_iter().map(|c| c.pid).collect();
         deliveries::fix_audience(pool, campaign.pid, &pids).await?;

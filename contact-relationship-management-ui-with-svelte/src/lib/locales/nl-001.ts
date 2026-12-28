@@ -748,10 +748,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Fiscaal jaar van opening",
   "rpt.periodsIn":
     "Maanden en fiscale perioden zijn in {zone}; het fiscale jaar begint in {month}.",
-  "org.calendar": "Organisatiekalender",
+  "org.calendar": "Organisatie-instellingen",
   "org.timeZone": "Tijdzone (IANA, zoals Asia/Tokyo)",
   "org.fiscalStart": "Fiscaal jaar begint in",
-  "org.save": "De kalender opslaan",
+  "org.senderName": "Naam van de afzender",
+  "org.postalAddress": "Postadres van de afzender",
+  "org.contactLink": "Contactlink of adres",
+  "org.save": "Instellingen opslaan",
   "org.stalledAfter":
     "Een deal is vastgelopen na zoveel dagen zonder fasewijziging of activiteit",
   "org.today": "Vandaag daar: {date}",

@@ -777,10 +777,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Blwyddyn ariannol agor",
   "rpt.periodsIn":
     "Mae'r misoedd a'r cyfnodau ariannol yn {zone}; mae'r flwyddyn ariannol yn dechrau ym mis {month}.",
-  "org.calendar": "Calendr y sefydliad",
+  "org.calendar": "Gosodiadau’r sefydliad",
   "org.timeZone": "Cylchfa amser (IANA, fel Asia/Tokyo)",
   "org.fiscalStart": "Mae'r flwyddyn ariannol yn dechrau ym mis",
-  "org.save": "Cadw'r calendr",
+  "org.senderName": "Enw’r anfonwr",
+  "org.postalAddress": "Cyfeiriad post yr anfonwr",
+  "org.contactLink": "Dolen neu gyfeiriad cyswllt",
+  "org.save": "Cadw’r gosodiadau",
   "org.stalledAfter":
     "Mae bargen wedi aros yn ei hunfan ar ôl cymaint â hyn o ddiwrnodau heb symud cam na gweithgarwch",
   "org.today": "Heddiw yno: {date}",

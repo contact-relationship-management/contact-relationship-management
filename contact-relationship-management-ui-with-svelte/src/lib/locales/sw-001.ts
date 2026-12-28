@@ -739,10 +739,13 @@ export default {
   "rpt.field.opened_fiscal_year": "Mwaka wa fedha wa kufunguliwa",
   "rpt.periodsIn":
     "Miezi na vipindi vya mwaka wa fedha viko katika {zone}; mwaka wa fedha huanza mwezi wa {month}.",
-  "org.calendar": "Kalenda ya shirika",
+  "org.calendar": "Mipangilio ya shirika",
   "org.timeZone": "Saa za eneo (IANA, kama Asia/Tokyo)",
   "org.fiscalStart": "Mwaka wa fedha huanza mwezi wa",
-  "org.save": "Hifadhi kalenda",
+  "org.senderName": "Jina la mtumaji",
+  "org.postalAddress": "Anwani ya posta ya mtumaji",
+  "org.contactLink": "Kiungo au anwani ya mawasiliano",
+  "org.save": "Hifadhi mipangilio",
   "org.stalledAfter":
     "Mkataba unachukuliwa kukwama baada ya idadi hii ya siku bila mabadiliko ya hatua wala shughuli",
   "org.today": "Leo huko: {date}",

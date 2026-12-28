@@ -350,9 +350,12 @@ pub fn validate_entry(entry: &Parameter, raw: &serde_json::Value) -> Result<Valu
             let mut out = BTreeMap::new();
             for (tag, text) in map {
                 let text = text.as_str().map_or_default(str::trim);
-                if !language_tag(tag) || !(1..=64).contains(&text.chars().count()) {
+                if !language_tag(tag)
+                    || !(1..=64).contains(&text.chars().count())
+                    || text.chars().any(char::is_control)
+                {
                     return Err(format!(
-                        "{key} must map a language tag to a text of 1 to 64 characters"
+                        "{key} must map a language tag to one line of 1 to 64 characters"
                     ));
                 }
                 out.insert(tag.clone(), text.to_string());
@@ -1093,6 +1096,7 @@ mod tests {
         assert!(validate("consent.soft_opt_in.window_days.email", &json!("30")).is_err());
         assert!(validate("message.advertising_label", &json!({})).is_err());
         assert!(validate("message.advertising_label", &json!({"en": ""})).is_err());
+        assert!(validate("message.advertising_label", &json!({"en": "Ad\r\nOther"})).is_err());
         assert!(validate("message.advertising_label", &json!({"e n": "x"})).is_err());
         assert!(validate("message.advertising_label", &json!(["x"])).is_err());
         assert!(validate("message.advertising_label", &json!({"zh-Hans": "广告"})).is_ok());
