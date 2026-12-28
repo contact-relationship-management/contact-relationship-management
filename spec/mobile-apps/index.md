@@ -86,7 +86,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
 - **MOB-9 Errors are the service's words.** A non-2xx answer shows the problem document's `detail` or `title` (RFC
   9457) when there is one, else the status; `401` sends the user back to sign in, and the screen they land on says why (CRM-T423).
   A request the app itself stopped waiting for is not an error and shows none, and a list on screen stays there while it is refreshed
-  (iOS, CRM-T423).
+  (CRM-T423, CRM-T457 C-13). On Android the Contacts, Deals and Tickets tabs offer Refresh and reload
+  when the app returns to the foreground. Repeated refreshes while the same list is loading share the
+  existing request. Keep the contact filter and leave an open activity draft alone.
 - **MOB-10 Accessibility.** Content uses Lily components (`Card`, `SummaryList`, `Badge`, `Tag`, `Field`,
   `ErrorSummary`, `LilyAlert`), which carry the VoiceOver and TalkBack semantics; text follows Dynamic Type and the
   system font scale; a status is never colour alone.

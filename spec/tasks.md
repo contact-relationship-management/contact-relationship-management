@@ -5149,8 +5149,12 @@ finding was checked again before it was changed.
   an encoded cursor and a link that already includes the configured prefix.
   C-23 (MOB-10) labels only task activities as open or done. A closed deal on a contact now
   shows its outcome in both apps. Tests cover all five activity kinds and all three deal states.
-  **Remaining.** C-13. Reconcile the four overlaps below
-  before closing. The five items withheld under `SECURITY.md` require separate follow-up.
+  C-13 (MOB-9) refreshes the Android list on request, tab selection and return to the foreground.
+  An active refresh keeps the rows and ignores a second request. Both mobile gates passed with
+  60 Swift and 107 JVM tests, an iOS Simulator build, Android lint and a debug APK.
+  No device, emulator, simulator session, live sign-in or accessibility check was run.
+  **Remaining.** Reconcile the four overlaps below before closing. The five items withheld
+  under `SECURITY.md` require separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
       - Updated Cargo, Actions and the Lily pin in CRM-T477. The Pages workflow now grants deployment

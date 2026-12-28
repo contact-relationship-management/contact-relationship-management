@@ -37,8 +37,17 @@ import kotlinx.coroutines.withContext
 sealed interface Load<out T> {
     data object Idle : Load<Nothing>
     data object Loading : Load<Nothing>
-    data class Loaded<T>(val value: T) : Load<T>
+    data class Loaded<T>(val value: T, val refreshing: Boolean = false) : Load<T>
     data class Failed(val message: Message) : Load<Nothing>
+
+    val busy: Boolean get() = this is Loading || (this is Loaded && refreshing)
+
+    /** No second request while the first is running. Keep the displayed list during a refresh. */
+    fun starting(): Load<T>? = when {
+        busy -> null
+        this is Loaded -> copy(refreshing = true)
+        else -> Loading
+    }
 }
 
 enum class Tab { Contacts, Deals, Tickets, Server }
@@ -47,6 +56,8 @@ sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class ContactScreen(val pid: String) : Screen
     data class LogActivity(val pid: String) : Screen
+
+    val listTab: Tab? get() = (this as? Home)?.tab?.takeUnless { it == Tab.Server }
 }
 
 /** The log-activity form. [key] is kept across retries until the activity is saved (MOB-7). */
@@ -214,11 +225,22 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
 
     fun select(tab: Tab) {
         screen = Screen.Home(tab)
-        when (tab) {
-            Tab.Contacts -> if (contacts !is Load.Loaded) loadContacts()
-            Tab.Deals -> if (deals !is Load.Loaded) loadDeals()
-            Tab.Tickets -> if (tickets !is Load.Loaded) loadTickets()
-            Tab.Server -> Unit
+        refreshList()
+    }
+
+    val visibleList: Load<*>? get() = when (screen.listTab) {
+        Tab.Contacts -> contacts
+        Tab.Deals -> deals
+        Tab.Tickets -> tickets
+        Tab.Server, null -> null
+    }
+
+    fun refreshList() {
+        when (screen.listTab) {
+            Tab.Contacts -> loadContacts()
+            Tab.Deals -> loadDeals()
+            Tab.Tickets -> loadTickets()
+            Tab.Server, null -> Unit
         }
     }
 
@@ -239,20 +261,22 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         is Screen.Home -> false
     }
 
-    fun loadContacts() = load({ contacts = it }) { it.contacts() }
+    fun loadContacts() = load(contacts, { contacts = it }) { it.contacts() }
 
     fun loadDetail(pid: String) {
         val seq = ++detailSeq
-        load({ if (seq == detailSeq) detail = it }) { it.contact(pid) }
+        // Detail may belong to a different contact and must never carry over.
+        load(Load.Idle, { if (seq == detailSeq) detail = it }) { it.contact(pid) }
     }
 
-    fun loadDeals() = load({ deals = it }) { DealBoard.group(it.pipelines(), it.deals()) }
+    fun loadDeals() = load(deals, { deals = it }) { DealBoard.group(it.pipelines(), it.deals()) }
 
-    fun loadTickets() = load({ tickets = it }) { it.tickets() }
+    fun loadTickets() = load(tickets, { tickets = it }) { it.tickets() }
 
-    private fun <T> load(set: (Load<T>) -> Unit, fetch: (ApiClient) -> T) {
+    private fun <T> load(before: Load<T>, set: (Load<T>) -> Unit, fetch: (ApiClient) -> T) {
+        val pending = before.starting() ?: return
         val api = client() ?: return set(Load.Failed(Message(R.string.no_server)))
-        set(Load.Loading)
+        set(pending)
         val epoch = session.epoch
         viewModelScope.launch(sessionJobs) {
             val answer = try {
@@ -272,8 +296,11 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 onFailure = {
                     val e = it as ApiException
-                    Messages.backToSignIn(e, settings?.oidc != null)?.let(::askToSignIn)
-                    set(Load.Failed(Messages.error(e, settings?.oidc != null)))
+                    val configured = settings?.oidc != null
+                    when (val reason = Messages.backToSignIn(e, configured)) {
+                        null -> set(Load.Failed(Messages.error(e, configured)))
+                        else -> askToSignIn(reason)
+                    }
                 },
             )
         }

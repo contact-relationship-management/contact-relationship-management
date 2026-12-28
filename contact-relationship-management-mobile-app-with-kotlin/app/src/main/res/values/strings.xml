@@ -11,6 +11,7 @@
     <string name="back">Back</string>
     <string name="retry">Try again</string>
     <string name="loading">Loading</string>
+    <string name="refresh">Refresh</string>
     <string name="none">None</string>
     <string name="required">required</string>
     <string name="problem_title">There is a problem</string>

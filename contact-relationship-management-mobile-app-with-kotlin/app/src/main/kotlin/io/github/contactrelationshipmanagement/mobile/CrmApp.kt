@@ -20,6 +20,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -48,6 +49,13 @@ fun CrmApp(model: CrmViewModel) {
                 topBar = {
                     TopAppBar(
                         title = { Text(title(screen)) },
+                        actions = {
+                            model.visibleList?.let { list ->
+                                TextButton(onClick = model::refreshList, enabled = !list.busy) {
+                                    Text(stringResource(if (list.busy) R.string.loading else R.string.refresh))
+                                }
+                            }
+                        },
                         navigationIcon = {
                             if (screen !is Screen.Home) {
                                 val backArrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "›" else "‹"

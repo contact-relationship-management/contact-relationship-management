@@ -38,6 +38,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // A deployer may change or remove the managed configuration while the app is open (MOB-14).
         model.applyConfiguration()
+        // Initial loads belong to the screen. Refresh only a list from the current session.
+        when (model.visibleList) {
+            is Load.Loaded, is Load.Failed -> model.refreshList()
+            else -> Unit
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
