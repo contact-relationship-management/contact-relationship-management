@@ -1235,7 +1235,8 @@ recipient would get before anything is sent, and be certain every message carrie
 
 *As someone who keeps the documents that go with a relationship, I can attach a file to a contact, account, lead or deal, and trust that only safe kinds are accepted, that it is scanned, and that it goes when the person is erased.*
 
-- Attachment requests, including keyed uploads, support the configured file size. Import requests allow
+- Attachment requests with and without an idempotency key support the same configured file size
+  through the full router (CRM-T457, C-01). Import requests allow
   JSON escaping of the full CSV allowance. Ordinary keyed requests and stored replies retain their 1 MiB
   limit (CRM-T462).
 - `POST /api/{contacts|accounts|leads|deals}/{pid}/attachments?name=` takes the file itself as the body. `GET` lists a record's files (metadata); `GET /api/attachments/{pid}/content` downloads one; `DELETE /api/attachments/{pid}` removes the row and the stored file.

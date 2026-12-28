@@ -476,6 +476,16 @@ async fn keyed_upload_and_escaped_import_reach_their_domain_limits() {
             }
         }
         assert_eq!(dir.files(), 1);
+        // The ordinary router limit must also allow a full upload without a replay key.
+        request
+            .post(&format!(
+                "/api/contacts/{contact}/attachments?name=ordinary.txt"
+            ))
+            .content_type("application/octet-stream")
+            .bytes(Bytes::from(vec![b'y'; SIZE]))
+            .await
+            .assert_status_ok();
+        assert_eq!(dir.files(), 2);
         for kind in ["lead", "contact", "account"] {
             for n in [1_000_000, 1_000_001] {
                 let csv = format!("Name\n{}", "\u{1}".repeat(n - 5));

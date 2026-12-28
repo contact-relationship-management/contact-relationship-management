@@ -5121,7 +5121,7 @@ finding was checked again before it was changed.
 - [x] CRM-T456 **Release 0.7.4.** Requested by the product owner on 2026-12-26. The service, the domain crate and
       the UI go from 0.7.3 to 0.7.4; `contact-relationship-management-matcher` stays at 0.2.5 (unchanged). (S)
       - **Not done:** the mobile apps are not released; no Homebrew or Winget packages exist for this project.
-- [~] CRM-T457 **Follow up the second [25 December audit](../docs/audits/2026-12-25.md), C-01 through C-24.**
+- [x] CRM-T457 **Follow up the second [25 December audit](../docs/audits/2026-12-25.md), C-01 through C-24.**
   Covers CRM-R8, CRM-R20, CRM-R34 to CRM-R36, CRM-R38, CRM-R43 and CRM-R111. (L)
   **2026-12-28.** Fixed C-06 to C-12 and C-17 to C-20 and added regression tests.
   Import undo keeps tagged, linked and group member records. Retries reuse the import key.
@@ -5143,7 +5143,7 @@ finding was checked again before it was changed.
   C-21 (CRM-R50) pages the exchange-rate list and follows each next link in the web client.
   The regression tests cover 1,002 synthetic rates, equal dates and a multi-page client response.
   They do not simulate concurrent changes to the list. Across C-03 to C-05, C-21 and C-22,
-  61 selected PostgreSQL tests and 506 UI unit tests passed. Full CI and mobile builds were not run.
+  61 selected PostgreSQL tests and 506 UI unit tests passed in the service and web checks.
   C-16 and C-24 (MOB-8) keep the configured server path and first occurrence of each ID
   across mobile pages. Tests use three synthetic ticket pages with a repeated middle page,
   an encoded cursor and a link that already includes the configured prefix.
@@ -5153,8 +5153,13 @@ finding was checked again before it was changed.
   An active refresh keeps the rows and ignores a second request. Both mobile gates passed with
   60 Swift and 107 JVM tests, an iOS Simulator build, Android lint and a debug APK.
   No device, emulator, simulator session, live sign-in or accessibility check was run.
-  **Remaining.** Reconcile the four overlaps below before closing. The five items withheld
-  under `SECURITY.md` require separate follow-up.
+  **Cross-check.** C-01 (CRM-T462) now has router coverage for 10 MiB uploads with and without
+  a key. All eight PostgreSQL attachment tests passed. Both apps accept the activity ID alone
+  (C-02, CRM-T459). C-14 (CRM-T463) guards late activity replies on Android and prevents
+  dismissal during a save on iOS. The iOS session tests cover the sign-in explanation after
+  a refusal and suppress it for a later session (C-15, CRM-T474). The iOS sheet was reviewed
+  in code only. This closes the 24 public findings. Full CI was not run. The five items
+  withheld under `SECURITY.md` remain with the maintainer for separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
       - Updated Cargo, Actions and the Lily pin in CRM-T477. The Pages workflow now grants deployment
@@ -5167,10 +5172,9 @@ finding was checked again before it was changed.
 
 ## 26 December 2026 audit and follow-up review
 
-The numbers below refer to the [26 December audit](../docs/audits/2026-12-26.md). Cross-check
-overlapping work with CRM-T457 before closing it. Its C-01, C-02, C-14 and C-15 overlap
-CRM-T462, CRM-T459, CRM-T463 and CRM-T474 respectively. The other 25 December findings
-remain tracked separately. Tests use synthetic records.
+The numbers below refer to the [26 December audit](../docs/audits/2026-12-26.md). CRM-T457
+cross-checked C-01, C-02, C-14 and C-15 from 25 December against CRM-T462, CRM-T459,
+CRM-T463 and CRM-T474 respectively. Tests use synthetic records.
 
 - [x] CRM-T459 **P0 01. Accept the activity creation response** (CRM-R111, CRM-D28, MOB-7).
       Match both mobile clients and their retry fixtures to the service. Check a replay returns the same ID.
