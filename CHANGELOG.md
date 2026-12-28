@@ -11,6 +11,10 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Security
+
+- Moved the service image to a Debian 13 base, which fixes CVE-2026-136270 (`libc6`) and CVE-2026-84782 (`libssl3`).
+
 ## [0.7.5] — 2026-12-27
 
 ### Added

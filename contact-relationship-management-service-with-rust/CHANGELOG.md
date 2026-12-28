@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The container image runs on Debian 13 (`distroless/cc-debian13`), as the UI image does. This fixes CVE-2026-136270 (`libc6`) and CVE-2026-84782 (`libssl3`, which the service does not link). The Debian 12 base is deprecated and has neither fix.
+
 ## [0.7.5] — 2026-12-27
 
 ### Added
