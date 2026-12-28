@@ -170,6 +170,7 @@ async fn stored_profiles_drive_one_auditable_decision_per_channel() {
         assert_eq!(record["basis"], "implied");
         assert_eq!(record["consent_jurisdiction"], "ZZ-1");
         assert_eq!(record["regime"], "implied");
+        assert_eq!(record["expiry_days"], serde_json::json!({"inquiry": 30}));
 
         let blocked = Decision {
             code: None,
@@ -265,6 +266,12 @@ async fn a_pending_purpose_that_was_withdrawn_before_is_blocked_under_every_regi
             .await
             .unwrap();
             assert_eq!(decision.sends(), sends, "{code} {withdrawn}: {:?}", decision.outcome);
+            let record = decision.record().unwrap();
+            if code == "YC" {
+                assert_eq!(record["window_days"], 730);
+            } else if code == "YB" {
+                assert_eq!(record["expiry_days"], serde_json::json!({"inquiry": 30}));
+            }
             if withdrawn {
                 assert_eq!(decision.outcome, Err(Blocked::Withdrawn), "{code}");
             }

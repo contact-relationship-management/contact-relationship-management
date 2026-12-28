@@ -270,14 +270,12 @@ enum PreparedSend {
     Exit,
 }
 
-/// Outcome of the outbound network calls (person-service address lookup, then mail send), neither
-/// made inside a database transaction.
+/// Outcome of a provider call made outside the database transaction.
 enum DispatchedSend {
     Sent {
         message_id: String,
         provider_id: Option<String>,
     },
-    NoAddress,
     Failed {
         failure: Settlement,
         detail: String,
@@ -438,16 +436,17 @@ async fn prepare_step_send(
 
 /// Settle eligibility at the hand-off (CRM-T365). The address lookup can take seconds with no lock
 /// held, and in that time consent can be withdrawn, the mailbox suppressed, or the enrolment or
-/// contact ended. Returns the contact as it stands when the step may still go, the hand-off of
-/// `message_id` recorded; otherwise settles the claimed delivery and says what the sweep did. What changes after this commits, while the provider
-/// is being called, is not caught.
+/// contact ended. Record the decision even on a failed lookup. Return a contact and address only
+/// after recording the hand-off, otherwise settle the claim here. Changes during the provider
+/// call are outside this transaction.
 async fn recheck_at_hand_off(
     pool: &sqlx::PgPool,
     row: &nurture_enrollments::Model,
     (row_id, attempt): (i32, i32),
     message_id: &str,
     resolved_for: &str,
-) -> Result<std::result::Result<contacts::Model, Step>> {
+    lookup: std::result::Result<Option<String>, String>,
+) -> Result<std::result::Result<(contacts::Model, String), Step>> {
     let mut txn = pool.begin().await?;
     // Lock in the same order as a withdrawal, only until the hand-off commits.
     let contact = rows::contact_for_update(&mut *txn, row.contact_pid).await?;
@@ -461,18 +460,10 @@ async fn recheck_at_hand_off(
     // A withdrawal can have closed the enrollment during lookup. Preserve the
     // final decision even then, without reviving the enrollment.
     let gate = match contact.as_ref() {
-        Some(person) => Some(
-            send_gate(
-                &mut txn,
-                person,
-                row.sequence_pid,
-                crate::clock::now(),
-                Some(row_id),
-            )
-            .await?,
-        ),
+        Some(person) => Some(send_gate(&mut txn, person, row.sequence_pid, Some(row_id)).await?),
         None => None,
     };
+    let lookup_error;
     let (state, why, step) = match (current, contact) {
         (Some(_), Some(contact)) if contact.person_ref != resolved_for => (
             Settlement::Pending,
@@ -484,8 +475,21 @@ async fn recheck_at_hand_off(
                 exit_enrollment(&current, &mut txn).await?;
                 (Settlement::Suppressed, "mailbox suppressed", Step::Skipped)
             } else {
-                match gate.unwrap_or(Gate::Exit) {
-                    Gate::Go(_) => {
+                match (gate.unwrap_or(Gate::Exit), lookup) {
+                    (Gate::Go(_), Ok(None)) => {
+                        (Settlement::NoAddress, "no address on file", Step::Held)
+                    }
+                    (Gate::Go(_), Err(why)) => {
+                        lookup_error = format!("transient: address lookup: {why}");
+                        let step = if attempt >= deliveries::MAX_ATTEMPTS {
+                            exit_enrollment(&current, &mut txn).await?;
+                            Step::Skipped
+                        } else {
+                            Step::Held
+                        };
+                        (Settlement::Transient, lookup_error.as_str(), step)
+                    }
+                    (Gate::Go(_), Ok(Some(address))) => {
                         // From here a stopped process leaves the outcome unknown.
                         let claim = deliveries::Claimed {
                             id: row_id,
@@ -495,13 +499,15 @@ async fn recheck_at_hand_off(
                         let held = deliveries::hold(&mut *txn, &claim, message_id).await?;
                         txn.commit().await?;
                         return Ok(if held {
-                            Ok(contact)
+                            Ok((contact, address))
                         } else {
                             Err(Step::Skipped)
                         });
                     }
-                    Gate::Hold => (Settlement::Pending, "held before the hand-off", Step::Held),
-                    Gate::Exit => {
+                    (Gate::Hold, _) => {
+                        (Settlement::Pending, "held before the hand-off", Step::Held)
+                    }
+                    (Gate::Exit, _) => {
                         exit_enrollment(&current, &mut txn).await?;
                         (
                             Settlement::Permanent,
@@ -719,7 +725,6 @@ async fn send_gate(
     txn: &mut PgConnection,
     contact: &contacts::Model,
     sequence_pid: Uuid,
-    now: DateTimeWithTimeZone,
     delivery: Option<i32>,
 ) -> Result<Gate> {
     // A deleted sequence keeps its purpose for an enrolment still under way, as before.
@@ -735,26 +740,11 @@ async fn send_gate(
     let send_code = sequence
         .as_ref()
         .and_then(|q| q.consent_jurisdiction.as_deref());
-    let profiles = crate::consent_profiles::load(txn).await?;
-    let as_of = super::super::organization::organization_today(&mut *txn).await?;
-    let decision = crate::consent_profiles::decide(
-        txn,
-        &profiles,
-        contact,
-        purpose,
-        crate::rules::consent_regime::SEND_CHANNEL,
-        send_code,
-        now,
-        as_of,
-    )
-    .await?;
-    let basis = decision
-        .record()
-        .map_err(|_| axa::Error::string("the consent basis could not be recorded"))?;
+    let (sends, basis) = super::email_decision(txn, contact, purpose, send_code).await?;
     if let Some(id) = delivery {
         deliveries::note_basis(&mut *txn, id, &basis).await?;
     }
-    if !decision.sends() {
+    if !sends {
         return Ok(Gate::Exit);
     }
     if crate::models::employments::is_employee(&mut *txn, contact.pid).await? {
@@ -947,23 +937,6 @@ async fn settle_dispatched_step(
         advance_exited_enrollment(&mut txn, row).await?;
     }
     match dispatched {
-        DispatchedSend::NoAddress => {
-            deliveries::settle(
-                &mut *txn,
-                row_id,
-                Settlement::NoAddress,
-                None,
-                Some("no address on file"),
-            )
-            .await?;
-            txn.commit().await?;
-            tracing::warn!(
-                enrolment = %row.pid,
-                why = "no address",
-                "nurture step not sent; retry next sweep"
-            );
-            Ok(Step::Held)
-        }
         DispatchedSend::Failed { failure, detail } => {
             deliveries::settle(&mut *txn, row_id, failure, None, Some(&detail)).await?;
             if failure == Settlement::Permanent || attempt >= deliveries::MAX_ATTEMPTS {
@@ -1050,24 +1023,22 @@ async fn send_claimed(
     contact: &contacts::Model,
     claim: Claim,
 ) -> Result<std::result::Result<DispatchedSend, Step>> {
-    let address = match clients::look_up_address(&contact.person_ref).await {
-        Ok(Some(address)) => address,
-        Ok(None) => return Ok(Ok(DispatchedSend::NoAddress)),
-        // No answer is not "no address": it is tried again (CRM-T426).
-        Err(why) => {
-            return Ok(Ok(DispatchedSend::Failed {
-                failure: Settlement::Transient,
-                detail: format!("transient: address lookup: {why}"),
-            }));
-        }
-    };
+    let lookup = clients::look_up_address(&contact.person_ref).await;
     let message_id = sender.new_message_id();
     let ids = (claim.row_id, claim.attempt);
-    let current =
-        match recheck_at_hand_off(pool, row, ids, &message_id, &contact.person_ref).await? {
-            Ok(current) => current,
-            Err(step) => return Ok(Err(step)),
-        };
+    let (current, address) = match recheck_at_hand_off(
+        pool,
+        row,
+        ids,
+        &message_id,
+        &contact.person_ref,
+        lookup,
+    )
+    .await?
+    {
+        Ok(current) => current,
+        Err(step) => return Ok(Err(step)),
+    };
     Ok(Ok(dispatch_step_send(
         sender,
         &current,
@@ -1121,15 +1092,7 @@ async fn advance_one(
         txn.commit().await?;
         return Ok(Step::Skipped);
     };
-    let basis = match send_gate(
-        &mut txn,
-        &contact,
-        row.sequence_pid,
-        crate::clock::now(),
-        None,
-    )
-    .await?
-    {
+    let basis = match send_gate(&mut txn, &contact, row.sequence_pid, None).await? {
         Gate::Go(basis) => basis,
         Gate::Hold => {
             txn.commit().await?;

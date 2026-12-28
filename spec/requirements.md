@@ -108,6 +108,7 @@ decision 12; was "every marketing touch was consented to".)
 
 - Re-read consent profiles and the organization’s calendar day at the final send check. Store that
   decision, including withdrawal during the address lookup, with the attempt (CRM-T465).
+  A failed lookup or a missing address still requires this check. Neither counts as a hand-off.
 - `marketing_consent` per contact with append-only ConsentEvent
   history; unsubscribe withdraws immediately, exits active nurture
   enrolments, and blocks all sends until an explicit re-grant. Consent is held
@@ -118,6 +119,9 @@ decision 12; was "every marketing touch was consented to".)
   no code remains strict opt-in. Every delivery row records the resolved
   regime, profile row and lawful basis (or why the send was blocked), so a
   later profile change cannot rewrite the evidence for an earlier decision.
+  Each new email decision includes the purpose, channel, organization time zone and local
+  date used for resolution. Record the effective soft opt-in window or implied consent
+  expiry periods even for a blocked decision. Use one instant for the day and evidence age.
 - Segments cannot express the consent gate away. Campaign audience preview
   and delivery use the same profile decision; a looser configured regime may
   admit a contact only when its required evidence is present and current.

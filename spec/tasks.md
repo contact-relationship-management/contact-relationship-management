@@ -1965,6 +1965,10 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   marketing request test now proves both a campaign and a nurture touch record `granted` under `opt_in`; the focused
   PostgreSQL test and the workspace all-target compile pass, and SQLx metadata was regenerated against the migrated
   schema.
+  **Delivery evidence (2026-12-28, CRM-T465).** Campaigns and nurture steps use the same instant for the
+  local date and evidence age. They record the purpose, channel, time zone, date and applicable evidence
+  limits even when a profile blocks delivery. A failed or empty address lookup now also records any
+  withdrawal during the wait. Tests use a local person service and a recording sender. No live mail was sent.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
   profile/purpose editing, contact/campaign/sequence code fields, preview counts by basis, sender settings, required-setting

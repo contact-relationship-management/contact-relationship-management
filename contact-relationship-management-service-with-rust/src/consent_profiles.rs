@@ -265,6 +265,18 @@ impl Decision {
                 "profile".into(),
                 serde_json::to_value(&self.rules.regime_from)?,
             );
+            match self.rules.regime {
+                Regime::SoftOptIn => {
+                    map.insert("window_days".into(), self.rules.window_days.into());
+                }
+                Regime::Implied => {
+                    map.insert(
+                        "expiry_days".into(),
+                        serde_json::to_value(&self.rules.expiry_days)?,
+                    );
+                }
+                Regime::OptIn | Regime::OptOut => {}
+            }
             if let Some(stated) = self.rules.unacknowledged {
                 map.insert("unacknowledged_regime".into(), stated.as_str().into());
             }

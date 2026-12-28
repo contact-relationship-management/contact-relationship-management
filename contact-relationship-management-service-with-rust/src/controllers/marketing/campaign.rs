@@ -433,27 +433,18 @@ async fn eligible(
         }
         return Ok(None);
     }
-    let profiles = crate::consent_profiles::load(conn).await?;
-    let as_of = crate::controllers::organization::organization_today(&mut *conn).await?;
-    let decision = crate::consent_profiles::decide(
+    let (sends, basis) = super::email_decision(
         conn,
-        &profiles,
         &contact,
         &campaign.purpose,
-        crate::rules::consent_regime::SEND_CHANNEL,
         campaign.consent_jurisdiction.as_deref(),
-        crate::clock::now(),
-        as_of,
     )
     .await?;
-    let basis = decision
-        .record()
-        .map_err(|_| Error::string("the consent basis could not be recorded"))?;
     if !deliveries::note_claim_basis(&mut *conn, item, &basis).await? {
         lost_claim(item);
         return Ok(None);
     }
-    if !decision.sends() {
+    if !sends {
         let why = "consent profile blocked the send at send time";
         if settle(&mut *conn, item, Settlement::Suppressed, Some(why)).await? {
             outcome.suppressed = outcome.suppressed.tally(1);

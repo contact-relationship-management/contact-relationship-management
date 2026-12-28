@@ -44,6 +44,45 @@ use public::{
 };
 use segment::{create_segment, evaluate_segment, list_segments, preview_segment};
 
+/// Decide and record both kinds of marketing email against the same calendar and clock.
+async fn email_decision(
+    db: &mut sqlx::PgConnection,
+    contact: &contacts::Model,
+    purpose: &str,
+    send_code: Option<&str>,
+) -> Result<(bool, serde_json::Value)> {
+    use crate::rules::{consent_regime::SEND_CHANNEL, periods};
+    let profiles = crate::consent_profiles::load(db).await?;
+    let calendar = super::organization::periods(&mut *db).await?;
+    let now = crate::clock::now();
+    let day = periods::today_in(now, &calendar.zone);
+    let decision = crate::consent_profiles::decide(
+        db,
+        &profiles,
+        contact,
+        purpose,
+        SEND_CHANNEL,
+        send_code,
+        now,
+        day,
+    )
+    .await?;
+    let mut basis = decision
+        .record()
+        .map_err(|_| Error::string("the consent basis could not be recorded"))?;
+    let fields = basis
+        .as_object_mut()
+        .ok_or_else(|| Error::string("the consent basis must be an object"))?;
+    fields.insert("purpose".into(), purpose.into());
+    fields.insert("channel".into(), SEND_CHANNEL.into());
+    fields.insert(
+        "time_zone".into(),
+        periods::zone_name(&calendar.zone).into(),
+    );
+    fields.insert("as_of".into(), day.to_string().into());
+    Ok((decision.sends(), basis))
+}
+
 /// The public unsubscribe routes (outside `/api`; see `auth::is_public_path`).
 pub fn public_routes() -> Routes {
     Routes::new()

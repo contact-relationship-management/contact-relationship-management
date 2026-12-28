@@ -1949,6 +1949,16 @@ async fn paused_person_service() -> (
     std::sync::Arc<tokio::sync::Notify>,
     std::sync::Arc<tokio::sync::Notify>,
 ) {
+    paused_person_response(StatusCode::OK).await
+}
+
+async fn paused_person_response(
+    status: StatusCode,
+) -> (
+    String,
+    std::sync::Arc<tokio::sync::Notify>,
+    std::sync::Arc<tokio::sync::Notify>,
+) {
     let asked = std::sync::Arc::new(tokio::sync::Notify::new());
     let answer = std::sync::Arc::new(tokio::sync::Notify::new());
     let (saw, go) = (asked.clone(), answer.clone());
@@ -1957,7 +1967,7 @@ async fn paused_person_service() -> (
         async move {
             saw.notify_one();
             go.notified().await;
-            axum::Json(json!({ "email": "ada@example.test" }))
+            (status, axum::Json(json!({ "email": "ada@example.test" })))
         }
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1997,7 +2007,17 @@ macro_rules! withdraw_during_lookup {
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 async fn consent_withdrawn_during_the_address_lookup_stops_a_nurture_send() {
-    let (url, asked, answer) = paused_person_service().await;
+    for status in [
+        StatusCode::OK,
+        StatusCode::NOT_FOUND,
+        StatusCode::SERVICE_UNAVAILABLE,
+    ] {
+        check_nurture_withdrawal(status).await;
+    }
+}
+
+async fn check_nurture_withdrawal(status: StatusCode) {
+    let (url, asked, answer) = paused_person_response(status).await;
     let mut env = crate::scoped_env::ScopedEnv::default();
     env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
 
@@ -4567,6 +4587,10 @@ async fn profile_changed_at_handoff(nurture: bool) {
         let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
             .fetch_one(pool).await.unwrap();
         assert_eq!(basis["profile"]["source"], "statute", "{basis}");
+        assert_eq!(basis["purpose"], "marketing");
+        assert_eq!(basis["channel"], "email");
+        assert_eq!(basis["time_zone"], "Pacific/Kiritimati");
+        assert_eq!(basis["as_of"], basis["profile"]["effective_from"]);
     }).await;
 }
 
@@ -4616,6 +4640,52 @@ async fn tightening_the_resend_rule_closes_an_unknown_even_after_a_diagnostic_ed
             .await
             .unwrap();
         assert_eq!(kind, "unknown_final");
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn a_failed_nurture_lookup_is_retryable_without_recording_a_hand_off() {
+    let (url, _asked, answer) = paused_person_response(StatusCode::SERVICE_UNAVAILABLE).await;
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+    request::<App, _, _>(|request, ctx| async move {
+        let (recorder, _restore) = recording();
+        let pid = seed_contact!(&request, "Ada").await;
+        enrol_in_one_step!(&request, pid);
+        let _scope = crate::scoped_auth::scoped(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http;
+        });
+        for attempt in 1..=deliveries::MAX_ATTEMPTS {
+            answer.notify_one();
+            request
+                .post("/api/nurture/advance")
+                .await
+                .assert_status_ok();
+            let (attempts, kind, handed_off, status, basis): (i32, String, bool, String, Value) =
+                sqlx::query_as(
+                    "SELECT attempts, failure_kind, handed_off, status, basis \
+                     FROM email_deliveries CROSS JOIN nurture_enrollments",
+                )
+                .fetch_one(contact_relationship_management::db::pool(&ctx))
+                .await
+                .unwrap();
+            assert_eq!(attempts, attempt);
+            assert_eq!(kind, "transient");
+            assert!(!handed_off);
+            assert_eq!(
+                status,
+                if attempt == deliveries::MAX_ATTEMPTS {
+                    "exited"
+                } else {
+                    "active"
+                }
+            );
+            assert_eq!(basis["basis"], "granted");
+        }
+        assert!(recorder.sent().is_empty());
     })
     .await;
 }
