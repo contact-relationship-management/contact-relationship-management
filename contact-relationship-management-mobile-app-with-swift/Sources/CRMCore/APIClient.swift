@@ -31,7 +31,7 @@ public struct APIClient: Sendable {
     public func contacts() async throws(APIError) -> [Contact] { try await list("/api/contacts") }
     public func deals() async throws(APIError) -> [Deal] { try await list("/api/deals") }
     public func tickets() async throws(APIError) -> [Ticket] { try await list("/api/tickets") }
-    public func pipelines() async throws(APIError) -> [Pipeline] { try await get("/api/pipelines") }
+    public func pipelines() async throws(APIError) -> [Pipeline] { try await list("/api/pipelines") }
 
     public func contact(_ pid: UUID) async throws(APIError) -> ContactDetail {
         try await get("/api/contacts/\(pid.uuidString.lowercased())")
@@ -59,13 +59,14 @@ public struct APIClient: Sendable {
     }
 
     /// Every page of a list, following `Link: rel="next"` on this server only.
-    func list<T: Decodable>(_ path: String) async throws(APIError) -> [T] {
+    func list<T: Decodable & Identifiable>(_ path: String) async throws(APIError) -> [T] {
         guard var next = server.appending(path) else { throw .badURL }
         var rows: [T] = []
+        var seen = Set<T.ID>()
         for _ in 0..<Paging.maxPages {
             let (data, response) = try await send(request(next))
             let page: [T] = try decode(data)
-            rows.append(contentsOf: page)
+            for row in page where seen.insert(row.id).inserted { rows.append(row) }
             guard let link = Paging.nextLink(response.value(forHTTPHeaderField: "Link")) else { return rows }
             guard let resolved = Paging.resolve(link, against: server) else { throw .unsafeNextLink(link) }
             next = resolved

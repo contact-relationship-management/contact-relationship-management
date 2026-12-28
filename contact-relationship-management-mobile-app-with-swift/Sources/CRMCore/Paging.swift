@@ -24,8 +24,17 @@ public enum Paging {
 
     /// `link` resolved against `server`; `nil` when it is unreadable or on another scheme, host or port.
     public static func resolve(_ link: String, against server: ServerURL) -> URL? {
-        guard let url = URL(string: link, relativeTo: server.url)?.absoluteURL, server.isSameOrigin(url) else {
+        let directory = server.url.appendingPathComponent("", isDirectory: true)
+        guard let url = URL(string: link, relativeTo: directory)?.absoluteURL, server.isSameOrigin(url) else {
             return nil
+        }
+        // Only the path changes. Keep the service's cursor encoded exactly as supplied.
+        let prefix = server.url.path(percentEncoded: true)
+        let path = url.path(percentEncoded: true)
+        if !prefix.isEmpty, path.hasPrefix("/api/"), !path.hasPrefix(prefix + "/api/") {
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            parts?.percentEncodedPath = prefix + path
+            return parts?.url
         }
         return url
     }

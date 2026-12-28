@@ -90,15 +90,15 @@ internal object Http {
  * null sends none. Give it [Session.bound], so that a request for a session that has ended is not sent.
  */
 public class ApiClient(public val server: ServerUrl, private val token: () -> String?) {
-    public fun contacts(): Listed<Contact> = all("/api/contacts", Contact.serializer())
+    public fun contacts(): Listed<Contact> = all("/api/contacts", Contact.serializer(), Contact::pid)
 
     public fun contact(pid: String): ContactDetail = one("/api/contacts/${checkedPid(pid)}", ContactDetail.serializer())
 
-    public fun pipelines(): List<Pipeline> = all("/api/pipelines", Pipeline.serializer()).rows
+    public fun pipelines(): List<Pipeline> = all("/api/pipelines", Pipeline.serializer()) { it.pipeline.pid }.rows
 
-    public fun deals(): List<Deal> = all("/api/deals", Deal.serializer()).rows
+    public fun deals(): List<Deal> = all("/api/deals", Deal.serializer(), Deal::pid).rows
 
-    public fun tickets(): List<Ticket> = all("/api/tickets", Ticket.serializer()).rows
+    public fun tickets(): List<Ticket> = all("/api/tickets", Ticket.serializer(), Ticket::pid).rows
 
     /** `POST /api/activities`, sent with [key]; a retry with the same key records one activity (MOB-7). */
     public fun logActivity(payload: ActivityPayload, key: IdempotencyKey): Created {
@@ -118,8 +118,9 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
     }
 
     /** Every page of a list, following `Link: rel="next"` on the same origin, up to [Paging.MAX_PAGES] (MOB-8). */
-    private fun <T> all(path: String, serializer: KSerializer<T>): Listed<T> {
+    private fun <T> all(path: String, serializer: KSerializer<T>, pid: (T) -> String): Listed<T> {
         val rows = mutableListOf<T>()
+        val seen = mutableSetOf<String>()
         var url: String? = server.resolve(path)
         var pages = 0
         var withoutToken = false
@@ -130,7 +131,7 @@ public class ApiClient(public val server: ServerUrl, private val token: () -> St
             val bearer = token()
             if (pages == 1) withoutToken = bearer == null
             val answer = checked(Http.send(url, "GET", headers(bearer)))
-            rows += decode(answer.body, ListSerializer(serializer))
+            decode(answer.body, ListSerializer(serializer)).filterTo(rows) { seen.add(pid(it)) }
             url = Paging.nextLink(answer.link)?.let { link ->
                 Paging.sameOrigin(server, link) ?: throw ApiException.ForeignNextLink(link)
             }

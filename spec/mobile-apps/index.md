@@ -79,6 +79,10 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   Svelte client does (`MAX_PAGES`); a partial list is never shown as complete. A next link is resolved against the
   server URL and must keep its scheme, host and port; one that points elsewhere is an error, so the bearer token is
   never sent to another origin. No request follows a redirect: a `3xx` is an error, for the same reason.
+  Keep the configured base path on every page. A service link starting at `/api/` belongs under that path,
+  and a link already under it keeps the prefix once. Preserve the encoded cursor. If pages overlap, keep the
+  first row for each record ID in service order and continue through the last link, even when a page has only
+  repeats (CRM-T457, C-16 and C-24).
 - **MOB-9 Errors are the service's words.** A non-2xx answer shows the problem document's `detail` or `title` (RFC
   9457) when there is one, else the status; `401` sends the user back to sign in, and the screen they land on says why (CRM-T423).
   A request the app itself stopped waiting for is not an error and shows none, and a list on screen stays there while it is refreshed

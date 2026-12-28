@@ -66,6 +66,20 @@ class ApiClientTest {
         }
     }
 
+    @Test fun overlappingTicketPagesKeepTheFirstRowAndTheServerPath() {
+        val mounted = (ServerUrl.parse(base.base + "/work/crm/") as ServerUrl.Result.Valid).url
+        fun ticket(id: String, title: String) =
+            """[{"pid":"$id","title":"$title","status":"open","priority":"normal","channel":"web",
+                 "opened_at":"2026-11-23T08:00:00Z","first_response_breached":false,"resolution_breached":false}]"""
+        route("GET /work/crm/api/tickets", link = "</api/tickets?cursor=a%2Bb>; rel=next") { ticket(pidA, "First") }
+        route("GET /work/crm/api/tickets?cursor=a%2Bb", link = "</work/crm/api/tickets?cursor=c>; rel=next") {
+            ticket(pidA, "Repeat")
+        }
+        route("GET /work/crm/api/tickets?cursor=c") { ticket(pidB, "Last") }
+        assertEquals(listOf("First", "Last"), ApiClient(mounted) { null }.tickets().map { it.title })
+        assertEquals(3, seen.size)
+    }
+
     @Test fun aSessionThatEndsBetweenPagesSendsNoMore() {
         route("GET /api/contacts", link = "</api/contacts?cursor=2>; rel=\"next\"") { "[${contact(pidA, "Ada")}]" }
         route("GET /api/contacts?cursor=2") { "[${contact(pidB, "Grace")}]" }

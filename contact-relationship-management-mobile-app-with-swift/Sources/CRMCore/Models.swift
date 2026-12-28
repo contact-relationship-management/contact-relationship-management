@@ -159,9 +159,10 @@ public struct StageRecord: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID { pid }
 }
 
-public struct Pipeline: Codable, Sendable, Hashable {
+public struct Pipeline: Codable, Sendable, Hashable, Identifiable {
     public var pipeline: PipelineRecord
     public var stages: [StageRecord]
+    public var id: UUID { pipeline.pid }
 }
 
 /// The kinds of activity the service accepts (`ACTIVITY_KINDS` in the domain crate).

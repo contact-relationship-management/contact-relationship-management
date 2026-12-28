@@ -93,6 +93,29 @@ struct APIClientTests {
         }
     }
 
+    @Test func overlappingTicketPagesKeepTheFirstRowAndTheServerPath() async throws {
+        let mounted = base + "/work/crm"
+        let first = UUID()
+        func ticket(_ id: UUID, _ title: String) -> String {
+            """
+            [{"pid":"\(id)","title":"\(title)","status":"open","priority":"normal","channel":"web",
+              "opened_at":"2026-11-23T08:00:00Z","first_response_breached":false,"resolution_breached":false}]
+            """
+        }
+        StubProtocol.reset([
+            "\(mounted)/api/tickets": .init(
+                status: 200, headers: ["Link": "</api/tickets?cursor=a%2Bb>; rel=next"], body: ticket(first, "First")),
+            "\(mounted)/api/tickets?cursor=a%2Bb": .init(
+                status: 200, headers: ["Link": "</work/crm/api/tickets?cursor=c>; rel=next"], body: ticket(first, "Repeat")),
+            "\(mounted)/api/tickets?cursor=c": .init(status: 200, body: ticket(UUID(), "Last")),
+        ])
+        let api = APIClient(server: try ServerURL(mounted + "/"), token: nil,
+                            session: APIClient.ephemeralSession(protocolClasses: [StubProtocol.self]))
+        let rows = try await api.tickets()
+        #expect(rows.map(\.title) == ["First", "Last"])
+        #expect(StubProtocol.seen.withLock { $0.count } == 3)
+    }
+
     /// Not a transport error: nothing went wrong, and there is nothing to tell the user.
     @Test func aRequestTheAppStoppedWaitingForIsCancelled() async throws {
         StubProtocol.reset(["\(base)/api/contacts": .init(status: 200, body: "[]", hangs: true)])

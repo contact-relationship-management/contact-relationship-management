@@ -5144,7 +5144,10 @@ finding was checked again before it was changed.
   The regression tests cover 1,002 synthetic rates, equal dates and a multi-page client response.
   They do not simulate concurrent changes to the list. Across C-03 to C-05, C-21 and C-22,
   61 selected PostgreSQL tests and 506 UI unit tests passed. Full CI and mobile builds were not run.
-  **Remaining.** C-13, C-16, C-23 and C-24. Reconcile the four overlaps below
+  C-16 and C-24 (MOB-8) keep the configured server path and first occurrence of each ID
+  across mobile pages. Tests use three synthetic ticket pages with a repeated middle page,
+  an encoded cursor and a link that already includes the configured prefix.
+  **Remaining.** C-13 and C-23. Reconcile the four overlaps below
   before closing. The five items withheld under `SECURITY.md` require separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)

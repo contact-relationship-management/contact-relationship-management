@@ -26,7 +26,7 @@ public object Paging {
     public fun sameOrigin(server: ServerUrl, link: String): String? {
         val base = server.uri
         val target = try {
-            base.resolve(URI(link))
+            URI(server.base + "/").resolve(URI(link))
         } catch (_: URISyntaxException) {
             return null
         } catch (_: IllegalArgumentException) {
@@ -35,7 +35,14 @@ public object Paging {
         val sameScheme = target.scheme.equals(base.scheme, ignoreCase = true)
         val sameHost = target.host.equals(base.host, ignoreCase = true)
         val samePort = portOf(target) == portOf(base)
-        return if (sameScheme && sameHost && samePort) target.toString() else null
+        if (!sameScheme || !sameHost || !samePort) return null
+        // Service links start at /api/ even when a proxy mounts the CRM under a prefix.
+        val path = target.rawPath
+        if (base.rawPath.isNotEmpty() && path.startsWith("/api/") && !path.startsWith(base.rawPath + "/api/")) {
+            val query = target.rawQuery?.let { "?$it" }.orEmpty()
+            return server.resolve(path + query)
+        }
+        return target.toString()
     }
 
     private fun portOf(uri: URI): Int = when {
