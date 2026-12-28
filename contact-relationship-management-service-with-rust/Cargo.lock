@@ -923,6 +923,7 @@ dependencies = [
  "csv",
  "ed25519-dalek 3.0.0",
  "entity-ref",
+ "futures-util",
  "hmac",
  "jiff 1.1.1",
  "jsonschema",

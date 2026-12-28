@@ -39,6 +39,7 @@ tokio = { version = "1.55", default-features = false, features = [
   "time",
 ] }
 async-trait = { version = "0.1" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # In-process calls to the service's own router, for the MCP endpoint (CRM-R30).
 tower = { version = "0.5", features = ["util"] }
 axum = { version = "0.8" }

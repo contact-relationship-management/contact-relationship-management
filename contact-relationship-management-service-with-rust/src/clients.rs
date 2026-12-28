@@ -212,6 +212,20 @@ pub async fn email_address(person_ref: &str) -> Option<String> {
     }
 }
 
+/// Share the connection pool across find-or-create requests, including successive import batches.
+fn reference_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "no http client".to_string())?;
+    Ok(CLIENT.get_or_init(|| client))
+}
+
 /// Find or create the person for `email` and return the `person:` reference (CRM-R31).
 ///
 /// The CRM stores no address, so a web form's address goes to the person service: in `http`
@@ -238,12 +252,7 @@ pub async fn resolve_person(name: &str, email: &str) -> Result<String, String> {
     }
     let base = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL")
         .map_err(|_| "CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL is not set".to_string())?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| "no http client".to_string())?;
-    let response = client
+    let response = reference_client()?
         .post(format!("{}/api/persons", base.trim_end_matches('/')))
         .json(&serde_json::json!({ "name": name, "email": email }))
         .send()
@@ -296,12 +305,7 @@ pub async fn resolve_organization(name: &str) -> Result<String, String> {
     let base = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_ORGANIZATION_SERVICE_URL").map_err(
         |_| "CONTACT_RELATIONSHIP_MANAGEMENT_ORGANIZATION_SERVICE_URL is not set".to_string(),
     )?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| "no http client".to_string())?;
-    let response = client
+    let response = reference_client()?
         .post(format!("{}/api/organizations", base.trim_end_matches('/')))
         .json(&serde_json::json!({ "name": name }))
         .send()

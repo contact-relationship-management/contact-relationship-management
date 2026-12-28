@@ -730,3 +730,73 @@ async fn undo_keeps_tagged_linked_and_group_member_records() {
         }
     }).await;
 }
+
+/// C-05. With a serial lookup, 500 replies at 200 ms each take over 100 seconds.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn slow_import_lookups_overlap_but_keep_the_first_row_for_a_shared_reference() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let high = peak.clone();
+    let shared = uuid::Uuid::new_v4();
+    let lookup = move |axum::Json(body): axum::Json<Value>| {
+        let (active, high) = (active.clone(), high.clone());
+        async move {
+            high.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
+            let name = body["name"].as_str().unwrap();
+            let wait = if name == "First" { 350 } else { 200 };
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            active.fetch_sub(1, SeqCst);
+            let pid = if matches!(name, "First" | "Second") {
+                shared
+            } else {
+                uuid::Uuid::new_v4()
+            };
+            axum::Json(json!({"pid":pid}))
+        }
+    };
+    let router = axum::Router::new()
+        .route("/api/persons", axum::routing::post(lookup.clone()))
+        .route("/api/organizations", axum::routing::post(lookup));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut env = crate::scoped_env::ScopedEnv::default();
+    env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+    env.set(
+        "CONTACT_RELATIONSHIP_MANAGEMENT_ORGANIZATION_SERVICE_URL",
+        &url,
+    );
+    let _scope = scoped(|s| s.upstream_mode = Mode::Http);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let mut contacts = String::from("Name,Email\nFirst,a@example.test\nSecond,b@example.test\n");
+        for i in 2..500 {
+            writeln!(contacts, "Contact {i},user{i}@example.test").unwrap();
+        }
+        for (kind, csv, mapping, count) in [
+            ("contact", contacts.as_str(), json!({"display_name":"Name","email":"Email"}), 499),
+            ("account", "Name\nFirst\nSecond\nThird\n", json!({"display_name":"Name"}), 2),
+        ] {
+            peak.store(0, SeqCst);
+            let done: Value = request.post(&format!("/api/{kind}-imports"))
+                .json(&json!({"csv":csv,"mapping":mapping,"source_note":"Test","obtained_on":"2026-01-01"}))
+                .await.json();
+            assert_eq!(done["status"], "completed", "{done}");
+            assert_eq!(done["created_count"], count, "{done}");
+            assert_eq!(done["skipped_count"], 1);
+            assert_eq!(done["failed_count"], 0);
+            assert!((2..=8).contains(&peak.load(SeqCst)), "{kind}");
+            let table = if kind == "contact" { "contacts" } else { "accounts" };
+            let first: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT display_name FROM {table} ORDER BY id LIMIT 1"
+            ))).fetch_one(pool).await.unwrap();
+            assert_eq!(first, "First");
+        }
+    }).await;
+    server.abort();
+}

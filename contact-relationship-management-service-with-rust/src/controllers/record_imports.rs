@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use axa::prelude::*;
 use contact_relationship_management_matcher::Verdict;
+use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -35,6 +36,13 @@ use crate::validation::Problems;
 
 /// Existing accounts read at a time; every one is compared.
 const ACCOUNT_PAGE: i64 = 5000;
+
+/// Keep upstream work bounded and return answers in CSV order, even for duplicate references.
+async fn resolve_batch(
+    lookups: Vec<impl Future<Output = Result<String, String>>>,
+) -> Vec<Result<String, String>> {
+    stream::iter(lookups).buffered(8).collect().await
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -696,10 +704,16 @@ async fn commit_contacts(
     .await?;
     let (mut created, mut existing, mut failed) = (0_usize, 0_usize, 0_usize);
     for batch in to_save.chunks(rules::BATCH) {
-        // Ask the person service first, outside the transaction.
+        let answers = resolve_batch(
+            batch
+                .iter()
+                .map(|row| clients::resolve_person(&row.name, &row.email))
+                .collect(),
+        )
+        .await;
         let mut resolved = Vec::with_capacity(batch.len());
-        for row in batch {
-            match clients::resolve_person(&row.name, &row.email).await {
+        for (row, answer) in batch.iter().zip(answers) {
+            match answer {
                 Ok(urn) => resolved.push((row, urn)),
                 Err(why) => {
                     tracing::warn!(%why, "contact import: person lookup failed");
@@ -773,13 +787,21 @@ async fn commit_accounts(
     .await?;
     let (mut created, mut existing, mut failed) = (0_usize, 0_usize, 0_usize);
     for batch in to_save.chunks(rules::BATCH) {
+        let answers = resolve_batch(
+            batch
+                .iter()
+                .map(|row| async move {
+                    match &row.organization_ref {
+                        Some(urn) => Ok(urn.clone()),
+                        None => clients::resolve_organization(&row.name).await,
+                    }
+                })
+                .collect(),
+        )
+        .await;
         let mut resolved = Vec::with_capacity(batch.len());
-        for row in batch {
-            let urn = match &row.organization_ref {
-                Some(urn) => Ok(urn.clone()),
-                None => clients::resolve_organization(&row.name).await,
-            };
-            match urn {
+        for (row, answer) in batch.iter().zip(answers) {
+            match answer {
                 Ok(urn) => resolved.push((row, urn)),
                 Err(why) => {
                     tracing::warn!(%why, "account import: organization lookup failed");

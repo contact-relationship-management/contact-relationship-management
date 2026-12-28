@@ -5134,7 +5134,10 @@ finding was checked again before it was changed.
   C-03 (CRM-R67) now matches a credit to the worker and deal whose own quota counted it.
   Tests cover cross-currency sales, overlapping periods and a member without a quota.
   No period is inferred for a member who has none.
-  **Remaining.** C-04, C-05, C-13, C-16 and C-21 to C-24. Reconcile the four overlaps below
+  C-05 (CRM-R43) reuses HTTP connections and bounds concurrent lookups for each import. The test
+  uses a local service with delayed replies. Very slow upstream services can still exceed the request
+  budget. Background import jobs and live upstream tests remain outside this change.
+  **Remaining.** C-04, C-13, C-16 and C-21 to C-24. Reconcile the four overlaps below
   before closing. The five items withheld under `SECURITY.md` require separate follow-up.
 - [ ] CRM-T458 **Post-cooldown dependencies, mobile Lily lock, site workflow permissions, and deal-board parse
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
