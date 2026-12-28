@@ -1075,3 +1075,47 @@ async fn audit_450_all_teams_count_each_share_once() {
     })
     .await;
 }
+
+/// A teammate's currency and a shorter period of one's own must not hide a sale.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn team_other_revenue_excludes_only_shares_already_counted_for_that_worker() {
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let (a, b, idle) = (a_user(), a_user(), a_user());
+        request.put("/api/quotas/teams")
+            .json(&json!({"name":"West","members":[a,b,idle]}))
+            .await.assert_status_ok();
+        for (owner, currency) in [(&a, "USD"), (&b, "EUR")] {
+            sqlx::query("INSERT INTO quotas(pid,owner_ref,period_from,period_to,currency,amount_minor,set_by)
+                         VALUES(gen_random_uuid(),$1,current_date-10,current_date+1,$2,100,$1)")
+                .bind(owner).bind(currency).execute(db).await.unwrap();
+        }
+        for (owner, currency, amount, days) in [
+            (&a, "EUR", 123, 1), (&b, "USD", 50_000, 1), (&b, "USD", 10, 8),
+            (&idle, "GBP", 25, 1),
+        ] {
+            sqlx::query("INSERT INTO deals(pid,pipeline_pid,stage_pid,owner_ref,name,amount_minor,currency,closed_at,won)
+                         VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),$1,'Sale',$2,$3,now()-make_interval(days=>$4),true)")
+                .bind(owner).bind(amount).bind(currency).bind(days).execute(db).await.unwrap();
+        }
+        let path = "/api/quotas/team-attainment";
+        let report: Value = request.get(path).await.json();
+        let team = &report["rows"][0];
+        assert_eq!(team["without_quota"], json!([idle]));
+        assert_eq!(team["other_currencies"], json!({"USD":50_010,"EUR":123}), "{team}");
+        assert_eq!(team["currencies"][0]["revenue_minor"], 0);
+        assert_eq!(team["currencies"][1]["revenue_minor"], 0);
+
+        // B's new USD quota covers the recent sale only. A still has no EUR quota.
+        sqlx::query("INSERT INTO quotas(pid,owner_ref,period_from,period_to,currency,amount_minor,set_by)
+                     VALUES(gen_random_uuid(),$1,current_date-3,current_date+1,'USD',100,$1)")
+            .bind(&b).execute(db).await.unwrap();
+        let report: Value = request.get(path).await.json();
+        let team = &report["rows"][0];
+        assert_eq!(team["currencies"][1]["revenue_minor_text"], "50000", "{team}");
+        assert_eq!(team["currencies"][1]["won_deals"], 1);
+        assert_eq!(team["other_currencies_text"], json!({"USD":"10","EUR":"123"}));
+    }).await;
+}

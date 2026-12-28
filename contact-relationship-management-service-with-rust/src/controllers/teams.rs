@@ -283,7 +283,14 @@ fn roll_up(
         };
         let mut per: BTreeMap<String, (i64, i64, i64, usize)> = BTreeMap::new();
         let mut other: BTreeMap<String, i64> = BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
         for s in mine() {
+            // Only a quota that actually counted this worker's share can exclude it below.
+            for credit in &s.credits {
+                if credit.currency == s.currency {
+                    seen.insert((&s.owner_ref, credit.deal));
+                }
+            }
             let slot = per.entry(s.currency.clone()).or_default();
             slot.0 = slot
                 .0
@@ -298,10 +305,9 @@ fn roll_up(
         }
         // One share can occur in several overlapping quota periods. Other
         // workers on the same split still contribute their own shares.
-        let mut seen = std::collections::BTreeSet::new();
         for s in mine() {
-            for credit in &s.other_credits {
-                if !per.contains_key(&credit.currency) && seen.insert((&s.owner_ref, credit.deal)) {
+            for credit in &s.credits {
+                if seen.insert((&s.owner_ref, credit.deal)) {
                     let slot = other.entry(credit.currency.clone()).or_default();
                     *slot = slot
                         .checked_add(credit.minor)

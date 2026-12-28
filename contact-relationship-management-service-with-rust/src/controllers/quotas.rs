@@ -915,7 +915,7 @@ pub(crate) struct Attainment {
     other_currencies: BTreeMap<String, i64>,
     /// Keep identity until the team roll-up can discard overlapping credits.
     #[serde(skip)]
-    pub(super) other_credits: Vec<Credit>,
+    pub(super) credits: Vec<Credit>,
     /// The plan the quota is paid under, when it has one.
     plan: Option<String>,
     /// What the plan pays on `revenue_minor`; `null` without a plan.
@@ -1050,15 +1050,14 @@ pub(super) async fn standings(
         let currency = q.currency;
         let quota_minor = q.amount_minor;
         let (mut revenue, mut deals, mut other) = (0_i64, 0_i64, BTreeMap::new());
-        let mut other_credits = Vec::new();
-        for credit in credits.remove(&q.pid).or_empty() {
+        let period_credits = credits.remove(&q.pid).or_empty();
+        for credit in &period_credits {
             let credited = credit.minor;
             if credit.currency == currency {
                 revenue = revenue.checked_add(credited).or_overflow("revenue")?;
                 deals = deals.tally(1);
             } else {
                 let slot: &mut i64 = other.entry(credit.currency.clone()).or_default();
-                other_credits.push(credit);
                 *slot = slot.checked_add(credited).or_overflow("other_revenue")?;
             }
         }
@@ -1094,7 +1093,7 @@ pub(super) async fn standings(
             attainment: quota::attainment(quota_minor, revenue),
             remaining_minor,
             other_currencies: other,
-            other_credits,
+            credits: period_credits,
             plan: q.plan_name,
             commission_minor,
             bands,
