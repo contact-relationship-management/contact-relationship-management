@@ -39,6 +39,10 @@ class Inventory(unittest.TestCase):
     def test_a_missing_table_fails(self):
         self.assertTrue(inventory.problems(set(), set(), frozenset()))
 
+    def test_conflicting_classifications_fail(self):
+        found = inventory.problems({"sha2"}, {"sha2"}, frozenset({"sha2"}))
+        self.assertEqual(found, ["sha2: both in the inventory and classed as no cryptography"])
+
     def test_this_repository_passes(self):
         self.assertEqual(inventory.main(), 0)
 

@@ -84,7 +84,9 @@ handshake with a real database, Redis, mail server or identity provider was capt
 
 `scripts/check-crypto-inventory.py` (the `pins` stage) fails when a runtime dependency of the Rust crates or the web UI
 is neither here nor classed in the script as doing no cryptography (CRM-R114). It does not read the Swift or Kotlin
-manifests, development dependencies or transitive dependencies.
+manifests, development dependencies or transitive dependencies. A dependency cannot appear in both
+categories. For example, `futures-util` schedules concurrent import lookups and webhook work
+(CRM-T457). The HTTP client still handles the connections.
 
 | Dependency | What it does here |
 | --- | --- |

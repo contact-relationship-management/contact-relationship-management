@@ -26,7 +26,7 @@ NPM = ["contact-relationship-management-ui-with-svelte/package.json"]
 # Looked at, and doing no cryptography of their own and carrying no connection.
 NOT_CRYPTO = {
     "async-trait", "axum", "base64", "clap", "contact-relationship-management-domain",
-    "contact-relationship-management-matcher", "csv", "entity-ref", "jiff", "prometheus",
+    "contact-relationship-management-matcher", "csv", "entity-ref", "futures-util", "jiff", "prometheus",
     "schemars", "serde", "serde_json", "strsim", "thiserror", "tokio", "tower", "tracing",
     "unicode-normalization", "url", "csv-parse",
 }
