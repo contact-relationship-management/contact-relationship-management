@@ -24,6 +24,7 @@ import io.github.contactrelationshipmanagement.mobile.core.SessionSuperseded
 import io.github.contactrelationshipmanagement.mobile.core.Settings
 import io.github.contactrelationshipmanagement.mobile.core.SettingsForm
 import io.github.contactrelationshipmanagement.mobile.core.Ticket
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,10 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+
+internal fun CoroutineScope.sessionScope(): CoroutineScope = this + SupervisorJob(coroutineContext[Job])
 
 /** A screen's data: in memory only (MOB-1). */
 sealed interface Load<out T> {
@@ -128,8 +132,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     /** URLs to open in the system browser (MOB-4). */
     val browserRequests = browser.receiveAsFlow()
 
-    /** The work of the session in being: cancelled when it ends, so none of it outlives its user or its server. */
-    private val sessionJobs: Job = SupervisorJob(viewModelScope.coroutineContext[Job])
+    private val requests = viewModelScope.sessionScope()
 
     private var initializedConfig = false
     private var detailSeq = 0
@@ -278,7 +281,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         val api = client() ?: return set(Load.Failed(Message(R.string.no_server)))
         set(pending)
         val epoch = session.epoch
-        viewModelScope.launch(sessionJobs) {
+        requests.launch {
             val answer = try {
                 Result.success(withContext(Dispatchers.IO) { fetch(api) })
             } catch (e: ApiException) {
@@ -332,7 +335,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         val api = client() ?: return
         logForm = form.copy(sending = true, error = null)
         val epoch = session.epoch
-        viewModelScope.launch(sessionJobs) {
+        requests.launch {
             val failure = try {
                 withContext(Dispatchers.IO) { api.logActivity(ActivityPayload(form.kind, form.summary, "contact", pid), form.key) }
                 null
@@ -362,7 +365,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         // the identity provider is being asked leaves this one with nothing to open and nothing to say.
         val attempt = session.attempt()
         val epoch = session.epoch
-        viewModelScope.launch(sessionJobs) {
+        requests.launch {
             try {
                 val endpoints = withContext(Dispatchers.IO) { OidcClient(oidc).discover() }
                 if (settings?.oidc != oidc) return@launch
@@ -380,7 +383,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
             is Session.Completion.Refused -> signInMessage = Messages.callback(completion.error)
             is Session.Completion.Exchange -> {
                 val epoch = session.epoch
-                viewModelScope.launch(sessionJobs) {
+                requests.launch {
                     try {
                         val token = withContext(Dispatchers.IO) {
                             OidcClient(oidc).exchange(completion.endpoints, completion.code, completion.verifier)
@@ -408,7 +411,7 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     fun signOut() {
         session.signOut()
         // What was asked under the session that just ended is stopped; a request already on the wire is not read.
-        sessionJobs.cancelChildren()
+        requests.coroutineContext.cancelChildren()
         signedIn = false
         isDemo = false
         signInMessage = null

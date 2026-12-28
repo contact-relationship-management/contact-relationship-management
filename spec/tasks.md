@@ -5284,7 +5284,20 @@ CRM-T463 and CRM-T474 respectively. Tests use synthetic records.
       and attested both indexes, but GitHub reported that storage records were missing and
       suggested `artifact-metadata: write`. Check whether the organization wants these optional
       records before granting any additional permissions. Verify on the next tagged release.
-- [ ] CRM-T481 **Review Android dependency caching and Gradle 10 compatibility** (CRM-D28).
-      Check whether caching the verified Robolectric dependency on hosted runners would prevent
-      repeat Maven Central throttling. Review the Lily Kotlin build warnings before adopting
-      Gradle 10. Keep the Compose BOM, AGP and Kotlin aligned with the vendor build.
+- [~] CRM-T481 **Review Android dependency caching and Gradle 10 compatibility** (CRM-D28).
+  Check whether caching the verified Robolectric dependency on hosted runners would prevent
+  repeat Maven Central throttling. Review the Lily Kotlin build warnings before adopting
+  Gradle 10. Keep the Compose BOM, AGP and Kotlin aligned with the vendor build.
+  **2026-12-28.** The pinned Lily build uses Robolectric 4.18.1 for tests. The CodeQL
+  workflow has no explicit Gradle cache. The wrapper checksum covers Gradle only. Neither
+  build has dependency verification metadata. A cache hit could avoid a download, but a
+  cold runner can still receive HTTP 429. Verify the dependencies before sharing a cache,
+  then compare cold and warm hosted runs. No workflow or permission changes were made.
+  **Gradle 9.9.4** points to Lily's `build.gradle.kts:25`. Before Gradle 10, take a Lily
+  revision that uses `tasks.register("checkNoMaterial")` in place of `by tasks.registering`.
+  Kover's `Configuration.setVisible` warning concerns Gradle 11. Both builds still use
+  AGP 9.5.1, Kotlin 2.4.21 and Compose BOM 2026.11.01.
+  The app now launches requests in a child scope instead of passing a job to each
+  coroutine. A JVM test covers cancellation at sign-out and view model shutdown.
+  With a warm local cache the JVM tests, lint and debug APK passed offline. Hosted cache
+  restoration and Gradle 10 remain untested.
