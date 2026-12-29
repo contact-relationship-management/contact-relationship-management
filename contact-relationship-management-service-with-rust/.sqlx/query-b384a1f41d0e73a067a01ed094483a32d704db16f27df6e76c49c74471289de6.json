@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE working_group_members SET role = $3, joined_on = $4, left_on = $5 WHERE group_pid = $1 AND contact_pid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b384a1f41d0e73a067a01ed094483a32d704db16f27df6e76c49c74471289de6"
+}

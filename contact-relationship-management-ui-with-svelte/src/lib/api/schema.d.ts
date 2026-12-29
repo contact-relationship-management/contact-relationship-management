@@ -10428,7 +10428,65 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Update a network/working-group member's role and dates (joined_on, left_on; audited; CRM-T324, idea 10) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MemberPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         /** Add a member to a group */
         post: {
             parameters: {
@@ -22838,8 +22896,13 @@ export interface components {
             /** Format: uuid */
             account_pid: string | null;
             display_name: string;
+            /** Format: date */
+            joined_on: string | null;
+            /** Format: date */
+            left_on: string | null;
             /** Format: uuid */
             pid: string;
+            role: string | null;
             stakeholder_role: string | null;
         };
         /** @description One retention horizon and where its value came from (CRM-T165, CRM-D19). */
@@ -23268,10 +23331,22 @@ export interface components {
             renewal_on: string | null;
             status: string;
         };
-        /** @description `POST /api/groups/{pid}/members` body. */
+        /** @description `POST` / `PUT /api/groups/{pid}/members` body (CRM-T324, idea 10: optional role and dates). */
         MemberPayload: {
             /** Format: uuid */
             contact_pid: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            joined_on: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            left_on: string | null;
+            /** @default null */
+            role: string | null;
         };
         /** @description `GET /api/insights/members`. */
         MembersView: {

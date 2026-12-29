@@ -344,3 +344,63 @@ async fn account_teams_add_update_list_and_remove_members_with_audit() {
     })
     .await;
 }
+
+/// Network / working-group member roles and dates (CRM-T324, idea 10): add with role & joined_on,
+/// update with left_on, reject left_on < joined_on, and verify roster returns them.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn network_members_carry_roles_and_dates() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let group: Value = request
+            .post("/api/groups")
+            .json(&json!({ "name": "Regional Advisory Network" }))
+            .await
+            .json();
+        let gpid = group["pid"].as_str().unwrap();
+        let contact = super::seed_contact!(&request, "Network Chair").await;
+
+        // Invalid date order is refused with 422.
+        request
+            .post(&format!("/api/groups/{gpid}/members"))
+            .json(&json!({
+                "contact_pid": contact,
+                "role": "chair",
+                "joined_on": "2026-06-01",
+                "left_on": "2026-01-01"
+            }))
+            .await
+            .assert_status_unprocessable_entity();
+
+        // Add with role and joined_on.
+        request
+            .post(&format!("/api/groups/{gpid}/members"))
+            .json(&json!({
+                "contact_pid": contact,
+                "role": "chair",
+                "joined_on": "2026-01-15"
+            }))
+            .await
+            .assert_status_ok();
+
+        // Update role and set left_on.
+        request
+            .put(&format!("/api/groups/{gpid}/members"))
+            .json(&json!({
+                "contact_pid": contact,
+                "role": "past_chair",
+                "joined_on": "2026-01-15",
+                "left_on": "2026-12-01"
+            }))
+            .await
+            .assert_status_ok();
+
+        let detail: Value = request.get(&format!("/api/groups/{gpid}")).await.json();
+        let roster = detail["roster"].as_array().unwrap();
+        assert_eq!(roster.len(), 1, "{detail}");
+        assert_eq!(roster[0]["role"], "past_chair");
+        assert_eq!(roster[0]["joined_on"], "2026-01-15");
+        assert_eq!(roster[0]["left_on"], "2026-12-01");
+    })
+    .await;
+}

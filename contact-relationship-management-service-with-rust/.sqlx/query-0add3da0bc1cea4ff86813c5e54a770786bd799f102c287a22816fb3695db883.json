@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT contact_pid, role, joined_on, left_on FROM working_group_members WHERE group_pid = $1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "working_group_members",
+            "name": "contact_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "working_group_members",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "joined_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "working_group_members",
+            "name": "joined_on"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "left_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "working_group_members",
+            "name": "left_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "0add3da0bc1cea4ff86813c5e54a770786bd799f102c287a22816fb3695db883"
+}

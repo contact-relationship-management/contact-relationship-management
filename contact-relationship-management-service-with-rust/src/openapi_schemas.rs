@@ -448,7 +448,7 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/accounts/{pid}/partnerships") => "PartnershipPayload",
         ("put", "/api/accounts/{pid}/membership") => "MembershipPayload",
         ("post", "/api/groups") => "GroupPayload",
-        ("post", "/api/groups/{pid}/members") => "MemberPayload",
+        ("post" | "put", "/api/groups/{pid}/members") => "MemberPayload",
         ("post", "/api/contacts/{pid}/merge") => "MergePayload",
         ("post", "/api/contacts/{pid}/unmerge") => "UnmergePayload",
         (

@@ -3539,8 +3539,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     audited as `team_member_set`), and `DELETE /api/accounts/{pid}/team?person_ref=` (audited as
     `team_member_removed`). Verified with PostgreSQL request tests (`engagement`, `openapi_schemas`,
     `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
-  - **Not done / not verified:** engagement exercises (idea 7), networks with roles and dates (idea 10),
-    and UI views for contact load and account teams remain open.
+  - **Done (2026-12-29, idea 10 — networks with roles and dates):** DDL-only migration
+    `20261229000003_network_member_roles_dates.sql` (`role`, `joined_on`, `left_on` on
+    `working_group_members`); `POST` and `PUT /api/groups/{pid}/members` accept optional `role`,
+    `joined_on`, and `left_on` (`left_on >= joined_on`, audited); `GET /api/groups/{pid}` returns
+    them in `roster`. Verified with PostgreSQL request tests (`engagement`, `openapi_schemas`,
+    `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
+  - **Not done / not verified:** engagement exercises (idea 7) and UI views for contact load,
+    account teams, and network member roles/dates remain open.
 
 ## Health-care use audit (proposed 2026-11-25)
 

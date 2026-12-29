@@ -1588,6 +1588,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         Kind::Ok,
     ),
     (
+        "put",
+        "/api/groups/{pid}/members",
+        "engagement",
+        "Update a network/working-group member's role and dates (joined_on, left_on; audited; CRM-T324, idea 10)",
+        Kind::Ok,
+    ),
+    (
         "get",
         "/api/accounts/{pid}/team",
         "engagement",

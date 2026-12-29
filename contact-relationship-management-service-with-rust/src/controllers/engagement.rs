@@ -434,11 +434,45 @@ async fn list_groups(State(ctx): State<AppContext>) -> Result<Response> {
     format::json(view)
 }
 
-/// `POST /api/groups/{pid}/members` body.
+/// `POST` / `PUT /api/groups/{pid}/members` body (CRM-T324, idea 10: optional role and dates).
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MemberPayload {
     contact_pid: Uuid,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    joined_on: Option<crate::time::Date>,
+    #[serde(default)]
+    left_on: Option<crate::time::Date>,
+}
+
+fn validate_member_meta(payload: &MemberPayload) -> Result<Option<String>> {
+    let mut problems = Problems::new();
+    let role = match payload.role.as_deref() {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                None
+            } else {
+                if trimmed.chars().count() > 64 {
+                    problems.push_field("role", "role exceeds 64 characters");
+                }
+                if trimmed.chars().any(char::is_control) {
+                    problems.push_field("role", "role contains a control character");
+                }
+                Some(trimmed)
+            }
+        }
+        None => None,
+    };
+    if let (Some(joined), Some(left)) = (payload.joined_on, payload.left_on)
+        && left < joined
+    {
+        problems.push_field("left_on", "left_on cannot be before joined_on");
+    }
+    problems.finish()?;
+    Ok(role)
 }
 
 /// `POST /api/groups/{pid}/members` — add a contact to the roster
@@ -450,6 +484,7 @@ async fn add_member(
     Path(pid): Path<String>,
     Json(payload): Json<MemberPayload>,
 ) -> Result<Response> {
+    let role = validate_member_meta(&payload)?;
     let pool = db::pool(&ctx);
     let group = find_group(pool, &pid).await?;
     let contact = rows::contact(pool, payload.contact_pid)
@@ -478,9 +513,13 @@ async fn add_member(
         return Err(unprocessable("contact is already a member of this group"));
     }
     sqlx::query!(
-        "INSERT INTO working_group_members (group_pid, contact_pid) VALUES ($1, $2)",
+        "INSERT INTO working_group_members (group_pid, contact_pid, role, joined_on, left_on) \
+         VALUES ($1, $2, $3, $4, $5)",
         group.pid,
         contact.pid,
+        role,
+        payload.joined_on,
+        payload.left_on,
     )
     .execute(&mut *txn)
     .await?;
@@ -490,11 +529,86 @@ async fn add_member(
         group.pid,
         "member_added",
         caller.actor(),
-        Some(serde_json::json!({ "contact_pid": contact.pid })),
+        Some(serde_json::json!({
+            "contact_pid": contact.pid,
+            "role": role,
+            "joined_on": payload.joined_on,
+            "left_on": payload.left_on,
+        })),
     )
     .await?;
     txn.commit().await?;
-    format::json(serde_json::json!({ "group_pid": group.pid, "contact_pid": contact.pid }))
+    format::json(serde_json::json!({
+        "group_pid": group.pid,
+        "contact_pid": contact.pid,
+        "role": role,
+        "joined_on": payload.joined_on,
+        "left_on": payload.left_on,
+    }))
+}
+
+/// `PUT /api/groups/{pid}/members` — update a member's role and/or dates on a network
+/// (`404` if not a member; CRM-T324, idea 10).
+#[debug_handler]
+async fn update_member(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Path(pid): Path<String>,
+    Json(payload): Json<MemberPayload>,
+) -> Result<Response> {
+    let role = validate_member_meta(&payload)?;
+    let pool = db::pool(&ctx);
+    let group = find_group(pool, &pid).await?;
+    let contact = rows::contact(pool, payload.contact_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(super::record_rejection)?;
+    let mut txn = pool.begin().await?;
+    if !rows::hold_live_contact(&mut txn, contact.pid).await? {
+        return Err(Error::NotFound);
+    }
+    let updated = sqlx::query!(
+        "UPDATE working_group_members SET role = $3, joined_on = $4, left_on = $5 \
+         WHERE group_pid = $1 AND contact_pid = $2",
+        group.pid,
+        contact.pid,
+        role,
+        payload.joined_on,
+        payload.left_on,
+    )
+    .execute(&mut *txn)
+    .await?
+    .rows_affected();
+    if updated == 0 {
+        return Err(Error::NotFound);
+    }
+    Audit::record_on(
+        &mut txn,
+        "working_group",
+        group.pid,
+        "member_updated",
+        caller.actor(),
+        Some(serde_json::json!({
+            "contact_pid": contact.pid,
+            "role": role,
+            "joined_on": payload.joined_on,
+            "left_on": payload.left_on,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(serde_json::json!({
+        "group_pid": group.pid,
+        "contact_pid": contact.pid,
+        "role": role,
+        "joined_on": payload.joined_on,
+        "left_on": payload.left_on,
+    }))
 }
 
 /// A member of a group's roster.
@@ -505,6 +619,9 @@ pub(crate) struct RosterMember {
     display_name: String,
     account_pid: Option<Uuid>,
     stakeholder_role: Option<String>,
+    role: Option<String>,
+    joined_on: Option<crate::time::Date>,
+    left_on: Option<crate::time::Date>,
 }
 
 /// `GET /api/groups/{pid}`: the group, its roster and the recent activity of its members.
@@ -532,12 +649,18 @@ async fn get_group(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let group = find_group(pool, &pid).await?;
-    let member_pids = sqlx::query_scalar!(
-        "SELECT contact_pid FROM working_group_members WHERE group_pid = $1 ORDER BY id",
+    let member_rows = sqlx::query!(
+        "SELECT contact_pid, role, joined_on, left_on \
+         FROM working_group_members WHERE group_pid = $1 ORDER BY id",
         group.pid,
     )
     .fetch_all(pool)
     .await?;
+    let member_pids: Vec<Uuid> = member_rows.iter().map(|r| r.contact_pid).collect();
+    let member_meta: std::collections::HashMap<_, _> = member_rows
+        .into_iter()
+        .map(|r| (r.contact_pid, (r.role, r.joined_on, r.left_on)))
+        .collect();
     let contact_rows = rows::contacts_page(pool, Some(&member_pids), i64::MAX, 0).await?;
     let visible_contacts: Vec<&contacts::Model> = contact_rows
         .iter()
@@ -552,11 +675,20 @@ async fn get_group(
         .collect();
     let roster: Vec<RosterMember> = visible_contacts
         .iter()
-        .map(|contact| RosterMember {
-            pid: contact.pid,
-            display_name: contact.display_name.clone(),
-            account_pid: contact.account_pid,
-            stakeholder_role: contact.stakeholder_role.clone(),
+        .map(|contact| {
+            let (role, joined_on, left_on) = member_meta
+                .get(&contact.pid)
+                .cloned()
+                .unwrap_or((None, None, None));
+            RosterMember {
+                pid: contact.pid,
+                display_name: contact.display_name.clone(),
+                account_pid: contact.account_pid,
+                stakeholder_role: contact.stakeholder_role.clone(),
+                role,
+                joined_on,
+                left_on,
+            }
         })
         .collect();
     let visible_pids: Vec<Uuid> = visible_contacts.iter().map(|c| c.pid).collect();
@@ -796,4 +928,5 @@ pub fn routes() -> Routes {
         .add("/groups", get(list_groups))
         .add("/groups/{pid}", get(get_group))
         .add("/groups/{pid}/members", post(add_member))
+        .add("/groups/{pid}/members", put(update_member))
 }
