@@ -38,7 +38,7 @@ with no version in the path; the version is a header.
 | Android | `contact-relationship-management-mobile-app-with-kotlin` | JDK 17+, Android SDK, `scripts/fetch-lily.sh` first |
 | Matcher | `contact-relationship-management-matcher-with-rust` | pure library for duplicate matching |
 
-Prerequisites: Rust 1.100.1 (`rust-toolchain.toml`), Node 26, pnpm, Podman. Full steps: `INSTALL.md`.
+Prerequisites: Rust 1.101.0 (`rust-toolchain.toml`), Node 26, pnpm, Podman. Full steps: `INSTALL.md`.
 
 ## Configure
 

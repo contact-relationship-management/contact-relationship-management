@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Rust 1.100.1 (pinned in `rust-toolchain.toml`); the crates declare a minimum of 1.99 (`rust-version`, two releases behind stable 1.101)
+- Rust 1.101.0 (pinned in `rust-toolchain.toml`); the crates declare a minimum of 1.99 (`rust-version`, two releases behind stable 1.101)
 - PostgreSQL 19 (or `podman compose`)
 - Node.js and pnpm, for the front end
 
