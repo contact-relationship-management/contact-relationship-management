@@ -44,6 +44,7 @@ assert_projects "site config routes to site" "site" "contact-relationship-manage
 assert_projects "swift source routes to swift" "swift" "contact-relationship-management-mobile-app-with-swift/Sources/CRMCore/Client.swift"
 assert_projects "kotlin source routes to kotlin" "kotlin" "contact-relationship-management-mobile-app-with-kotlin/core/src/main/kotlin/Client.kt"
 assert_projects "pure spec doc routes to docs" "docs" "spec/purpose.md"
+assert_projects "agents guides route to docs" "docs" "agents/podman-disk-space/index.md"
 assert_projects "subproject changelog routes to docs only" "docs" "contact-relationship-management-service-with-rust/CHANGELOG.md"
 assert_projects "scripts route to docs and scripts" "docs scripts" "scripts/ci-check.sh"
 

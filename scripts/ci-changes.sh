@@ -209,7 +209,7 @@ for path in ${paths[@]+"${paths[@]}"}; do
     AGENTS.md | CLAUDE.md | CHANGELOG.md | CONTRIBUTING.md | GOVERNANCE.md | \
     SECURITY.md | AI_STATEMENT.md | BENCHMARKS.md | CODE_OF_CONDUCT.md | \
     CODEOWNERS | CITATION.cff | MAINTAINERS.md | NEWS.md | RFC.md | \
-    LICENSE.md | LICENSES/* | llms.txt | llms.json | .sota/* | spec/* | docs/* | skills/* | *.md)
+    LICENSE.md | LICENSES/* | llms.txt | llms.json | .sota/* | spec/* | docs/* | skills/* | agents/* | *.md)
       l_docs=true
       ;;
     *)

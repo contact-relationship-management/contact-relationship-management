@@ -67,6 +67,7 @@ pub(super) async fn preview(
     let (calendar, sender) = organization::mail_settings(pool).await?;
     let day = periods::today_in(clock::now(), &calendar.zone);
     let mut counts = BTreeMap::new();
+    let mut count = 0_usize;
     for contact in &audience {
         let code = regime::applicable_code(
             contact.consent_jurisdiction.as_deref(),
@@ -77,6 +78,7 @@ pub(super) async fn preview(
         let n = counts.entry(code).or_insert(0_usize);
         if !suppressed.contains(&contact.pid) {
             *n = n.tally(1);
+            count = count.tally(1);
         }
     }
     let groups = counts
@@ -101,7 +103,7 @@ pub(super) async fn preview(
         as_of: day,
         time_zone: periods::zone_name(&calendar.zone).to_owned(),
         purpose: campaign.purpose,
-        count: audience.len().saturating_sub(suppressed.len()),
+        count,
         suppressed: suppressed.len(),
         groups,
     })
