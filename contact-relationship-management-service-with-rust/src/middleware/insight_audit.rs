@@ -264,6 +264,7 @@ mod tests {
         "/api/deals/{pid}/custom-fields",
         "/api/deals/{pid}/external-links",
         "/api/deals/{pid}/tags",
+        "/api/engagement-exercises/{pid}",
         "/api/groups/{pid}",
         "/api/leads/{pid}",
         "/api/leads/{pid}/attachments",

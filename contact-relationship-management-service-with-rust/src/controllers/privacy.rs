@@ -608,7 +608,8 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         sqlx::query!(
             "UPDATE ticket_theme_assignments SET action = $2 \
              WHERE action IS NOT NULL AND action <> $2 AND ticket_pid IN \
-             (SELECT pid FROM tickets WHERE contact_pid = $1)",
+             (SELECT pid FROM tickets WHERE contact_pid = $1 \
+             /* deleted_at set or not: a deleted ticket's theme action still names the person */)",
             cpid,
             ERASED,
         )

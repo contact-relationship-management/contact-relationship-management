@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ticket_theme_assignments SET action = $2 WHERE action IS NOT NULL AND action <> $2 AND ticket_pid IN (SELECT pid FROM tickets WHERE contact_pid = $1 /* deleted_at set or not: a deleted ticket's theme action still names the person */)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "113581f7b6f8292a8a4b9bced39047a952d20035588c12d2619dc0d7ec25e672"
+}
