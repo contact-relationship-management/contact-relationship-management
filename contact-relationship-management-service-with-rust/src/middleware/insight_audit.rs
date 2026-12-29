@@ -59,6 +59,7 @@ const RECORD_READS: &[(&str, &str, &str, &str)] = &[
         "account",
         "account_partnerships_read",
     ),
+    ("/api/accounts/", "/team", "account", "account_team_read"),
     (
         "/api/campaigns/",
         "/deliveries",

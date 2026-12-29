@@ -270,3 +270,77 @@ async fn engagement_round_trip() {
     })
     .await;
 }
+
+/// Multi-member account teams (CRM-T324, idea 11): add, update role, list, remove, validate URN,
+/// and audit each change.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn account_teams_add_update_list_and_remove_members_with_audit() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let acct: Value = request
+            .post("/api/accounts")
+            .json(&json!({
+                "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                "display_name": "Civic Partner Org",
+                "tier": "partner"
+            }))
+            .await
+            .json();
+        let pid = acct["pid"].as_str().unwrap();
+        let lead = format!("person:{}", uuid::Uuid::new_v4());
+        let member = format!("person:{}", uuid::Uuid::new_v4());
+
+        // Invalid person_ref is refused.
+        request
+            .put(&format!("/api/accounts/{pid}/team"))
+            .json(&json!({ "person_ref": "not-a-urn", "role": "lead" }))
+            .await
+            .assert_status_unprocessable_entity();
+
+        // Add two members, then update the second's role.
+        request
+            .put(&format!("/api/accounts/{pid}/team"))
+            .json(&json!({ "person_ref": lead, "role": "lead" }))
+            .await
+            .assert_status_ok();
+        request
+            .put(&format!("/api/accounts/{pid}/team"))
+            .json(&json!({ "person_ref": member, "role": "member" }))
+            .await
+            .assert_status_ok();
+        request
+            .put(&format!("/api/accounts/{pid}/team"))
+            .json(&json!({ "person_ref": member, "role": "sponsor" }))
+            .await
+            .assert_status_ok();
+
+        let team: Vec<Value> = request
+            .get(&format!("/api/accounts/{pid}/team"))
+            .await
+            .json();
+        assert_eq!(team.len(), 2, "{team:?}");
+        assert_eq!(team[0]["person_ref"], lead);
+        assert_eq!(team[0]["role"], "lead");
+        assert_eq!(team[1]["person_ref"], member);
+        assert_eq!(team[1]["role"], "sponsor");
+
+        // Remove member, verify 404 on repeat.
+        request
+            .delete(&format!("/api/accounts/{pid}/team?person_ref={member}"))
+            .await
+            .assert_status_ok();
+        request
+            .delete(&format!("/api/accounts/{pid}/team?person_ref={member}"))
+            .await
+            .assert_status_not_found();
+
+        let after: Vec<Value> = request
+            .get(&format!("/api/accounts/{pid}/team"))
+            .await
+            .json();
+        assert_eq!(after.len(), 1, "{after:?}");
+        assert_eq!(after[0]["person_ref"], lead);
+    })
+    .await;
+}

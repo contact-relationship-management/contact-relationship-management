@@ -3533,8 +3533,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     emails, and opened tickets; ordered busiest first with `over_threshold` flag and `over_threshold_count`,
     read-audited and ETag-conditional). Verified with PostgreSQL request tests (`insights`, `openapi_schemas`,
     `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
-  - **Not done / not verified:** engagement exercises (idea 7), networks with roles and dates (idea 10), account
-    teams (idea 11), and UI view for contact load remain open.
+  - **Done (2026-12-29, idea 11 — account teams):** DDL-only migration `20261229000002_account_teams.sql`
+    (`account_team_members`); `GET /api/accounts/{pid}/team` (record-level read check, audited as
+    `account_team_read`), `PUT /api/accounts/{pid}/team` (record-level write check, `person:` URN + role,
+    audited as `team_member_set`), and `DELETE /api/accounts/{pid}/team?person_ref=` (audited as
+    `team_member_removed`). Verified with PostgreSQL request tests (`engagement`, `openapi_schemas`,
+    `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
+  - **Not done / not verified:** engagement exercises (idea 7), networks with roles and dates (idea 10),
+    and UI views for contact load and account teams remain open.
 
 ## Health-care use audit (proposed 2026-11-25)
 

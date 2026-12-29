@@ -600,6 +600,179 @@ async fn find_account(pool: &PgPool, pid: Uuid) -> Result<accounts::Model> {
     rows::account(pool, pid).await?.ok_or(Error::NotFound)
 }
 
+/// One member of an account team (CRM-T324, idea 11).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct AccountTeamMember {
+    pub person_ref: String,
+    pub role: String,
+    pub added_at: DateTimeWithTimeZone,
+    pub added_by: Option<String>,
+}
+
+/// `PUT /api/accounts/{pid}/team` body (CRM-T324, idea 11).
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AccountTeamMemberPayload {
+    person_ref: String,
+    role: String,
+}
+
+/// `DELETE /api/accounts/{pid}/team?person_ref=` query (CRM-T324, idea 11).
+#[derive(Debug, Deserialize)]
+struct RemoveTeamMemberQuery {
+    person_ref: String,
+}
+
+/// `DELETE /api/accounts/{pid}/team` response (CRM-T324, idea 11).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct AccountTeamRemoved {
+    removed: bool,
+}
+
+/// `GET /api/accounts/{pid}/team` — list the account's team members (CRM-T324, idea 11).
+#[debug_handler]
+async fn list_account_team(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
+    let pool = db::pool(&ctx);
+    let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Read, &account)?;
+    let members = sqlx::query!(
+        "SELECT person_ref, role, added_at AS \"added_at: DateTimeWithTimeZone\", added_by \
+         FROM account_team_members WHERE account_pid = $1 ORDER BY role, person_ref",
+        account.pid,
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|row| AccountTeamMember {
+        person_ref: row.person_ref,
+        role: row.role,
+        added_at: row.added_at,
+        added_by: row.added_by,
+    })
+    .collect::<Vec<_>>();
+    format::json(members)
+}
+
+/// `PUT /api/accounts/{pid}/team` — add or update an account team member (CRM-T324, idea 11).
+#[debug_handler]
+async fn upsert_account_team_member(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(payload): Json<AccountTeamMemberPayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    let person_ref = payload.person_ref.trim().to_string();
+    if !person_ref.starts_with("person:")
+        || person_ref.len() <= "person:".len()
+        || person_ref.len() > 128
+    {
+        problems.push_field("person_ref", "person_ref must be a person: URN");
+    } else if person_ref.chars().any(char::is_control) {
+        problems.push_field("person_ref", "person_ref contains a control character");
+    }
+    let role = payload.role.trim().to_string();
+    if role.is_empty() {
+        problems.push_field("role", "role cannot be blank");
+    } else if role.chars().count() > 64 {
+        problems.push_field("role", "role exceeds 64 characters");
+    } else if role.chars().any(char::is_control) {
+        problems.push_field("role", "role contains a control character");
+    }
+    problems.finish()?;
+    let now = crate::clock::now();
+    let actor = caller.actor().map(ToString::to_string);
+    let pool = db::pool(&ctx);
+    let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Write, &account)?;
+    let mut txn = pool.begin().await?;
+    if !rows::hold_live_account(&mut txn, account.pid).await? {
+        return Err(Error::NotFound);
+    }
+    let row = sqlx::query!(
+        "INSERT INTO account_team_members (account_pid, person_ref, role, added_at, added_by) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (account_pid, person_ref) DO UPDATE SET \
+           role = EXCLUDED.role, \
+           added_at = EXCLUDED.added_at, \
+           added_by = EXCLUDED.added_by \
+         RETURNING person_ref, role, added_at AS \"added_at: DateTimeWithTimeZone\", added_by",
+        account.pid,
+        person_ref,
+        role,
+        now,
+        actor,
+    )
+    .fetch_one(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "account",
+        account.pid,
+        "team_member_set",
+        caller.actor(),
+        Some(serde_json::json!({ "person_ref": row.person_ref, "role": row.role })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(AccountTeamMember {
+        person_ref: row.person_ref,
+        role: row.role,
+        added_at: row.added_at,
+        added_by: row.added_by,
+    })
+}
+
+/// `DELETE /api/accounts/{pid}/team?person_ref=` — remove a member from an account team (CRM-T324, idea 11).
+#[debug_handler]
+async fn remove_account_team_member(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    axa::extract::Query(query): axa::extract::Query<RemoveTeamMemberQuery>,
+) -> Result<Response> {
+    let person_ref = query.person_ref.trim().to_string();
+    if person_ref.is_empty() {
+        return Err(crate::controllers::invalid_field(
+            "person_ref",
+            "person_ref is required",
+        ));
+    }
+    let pool = db::pool(&ctx);
+    let account = find_account(pool, pid).await?;
+    authorize_account(&caller, Action::Write, &account)?;
+    let mut txn = pool.begin().await?;
+    if !rows::hold_live_account(&mut txn, account.pid).await? {
+        return Err(Error::NotFound);
+    }
+    let removed = sqlx::query!(
+        "DELETE FROM account_team_members WHERE account_pid = $1 AND person_ref = $2",
+        account.pid,
+        person_ref,
+    )
+    .execute(&mut *txn)
+    .await?
+    .rows_affected();
+    if removed == 0 {
+        return Err(Error::NotFound);
+    }
+    Audit::record_on(
+        &mut txn,
+        "account",
+        account.pid,
+        "team_member_removed",
+        caller.actor(),
+        Some(serde_json::json!({ "person_ref": person_ref })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(AccountTeamRemoved { removed: true })
+}
+
 /// The engagement routes.
 pub fn routes() -> Routes {
     Routes::new()
@@ -614,6 +787,9 @@ pub fn routes() -> Routes {
         )
         .add("/accounts/{pid}/partnerships", post(create_partnership))
         .add("/accounts/{pid}/partnerships", get(list_partnerships))
+        .add("/accounts/{pid}/team", get(list_account_team))
+        .add("/accounts/{pid}/team", put(upsert_account_team_member))
+        .add("/accounts/{pid}/team", delete(remove_account_team_member))
         .add("/partnerships/{pid}/stage", post(partnership_stage))
         .add("/accounts/{pid}/membership", put(upsert_membership))
         .add("/groups", post(create_group))

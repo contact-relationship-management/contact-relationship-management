@@ -105,6 +105,8 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "PUT /api/accounts/{pid}/membership",
     "POST /api/accounts/{pid}/partnerships",
     "PUT /api/accounts/{pid}/tags",
+    "PUT /api/accounts/{pid}/team",
+    "DELETE /api/accounts/{pid}/team",
     "POST /api/campaigns",
     "POST /api/campaigns/{pid}/run",
     "POST /api/contacts",

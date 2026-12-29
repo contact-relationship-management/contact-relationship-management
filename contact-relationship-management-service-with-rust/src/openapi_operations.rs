@@ -1589,6 +1589,27 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "get",
+        "/api/accounts/{pid}/team",
+        "engagement",
+        "List the multi-member account team (person references and roles; CRM-T324, idea 11)",
+        Kind::Ok,
+    ),
+    (
+        "put",
+        "/api/accounts/{pid}/team",
+        "engagement",
+        "Add or update a member on an account team (person: URN and role; audited; CRM-T324, idea 11)",
+        Kind::Ok,
+    ),
+    (
+        "delete",
+        "/api/accounts/{pid}/team",
+        "engagement",
+        "Remove a member (?person_ref=) from an account team (audited; CRM-T324, idea 11)",
+        Kind::Ok,
+    ),
+    (
+        "get",
         "/api/insights/contact-load",
         "insights",
         "Contact load over a window (?days=&threshold=, default 30 days and threshold 5; CRM-T324): counts logged activities, sent emails, and opened tickets per visible contact, flagging contacts at or above threshold so the same person is not over-contacted",

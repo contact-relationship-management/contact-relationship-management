@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_team_members (account_pid, person_ref, role, added_at, added_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (account_pid, person_ref) DO UPDATE SET role = EXCLUDED.role, added_at = EXCLUDED.added_at, added_by = EXCLUDED.added_by RETURNING person_ref, role, added_at AS \"added_at: DateTimeWithTimeZone\", added_by",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "account_team_members",
+            "name": "person_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "account_team_members",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "added_at: DateTimeWithTimeZone",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_team_members",
+            "name": "added_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "added_by",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "account_team_members",
+            "name": "added_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Timestamptz",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3d80d663b136d77dc54a61a17f52c9d93b56c869f4b625358c636ead5f11c73c"
+}

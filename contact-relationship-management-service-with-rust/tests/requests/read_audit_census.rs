@@ -185,6 +185,7 @@ const NOT_READ_HERE: &[&str] = &[
     "/api/account-imports/{pid}",
     "/api/accounts/{pid}/clv",
     "/api/accounts/{pid}/partnerships",
+    "/api/accounts/{pid}/team",
     "/api/articles/{pid}/versions",
     // Downloaded, and its row found, in `attachments.rs`.
     "/api/attachments/{pid}/content",
