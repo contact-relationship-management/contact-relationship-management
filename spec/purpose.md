@@ -54,6 +54,20 @@ A single relationship hub over the family's identity registries:
 - **Activity tracking** — who did what with which relationship,
   feeding both coaching and audit.
 
+### 5. Partner & public engagement
+
+- **Partner and community coordination** — track relationships with
+  partner organizations, civic groups, and public stakeholders
+  alongside commercial accounts, including structured engagement
+  exercises, contact load (so the same person is not over-contacted),
+  networks with roles and dates, and multi-person account teams
+  (CRM-T323, CRM-T324).
+- **Separate consent purposes** — promotional marketing and public or
+  partner engagement use distinct, administrator-managed consent
+  purposes (`CRM-D21`); consenting to engagement never grants
+  promotional consent, and withdrawing either leaves the other's
+  recorded state explicit.
+
 ## Goals
 
 | Goal | Measure |
@@ -62,6 +76,7 @@ A single relationship hub over the family's identity registries:
 | Reps work the right leads | scoring is explainable rules, recomputed on change |
 | Honest forecasts | derived from stage probabilities × amounts; no hand-edited totals |
 | Marketing is consent-clean | no send without current consent; unsubscribes stick |
+| Engagement is separate from promotion | partner and public engagement uses distinct consent purposes from promotional campaigns |
 | Support keeps promises | SLA clocks derived, breaches visible |
 | Numbers agree | every KPI is one pure-core derivation with unit tests |
 | Worldwide, equitably | no standard, protocol, convention or locale favours one country or region; see [scope](scope.md#worldwide-by-design) |

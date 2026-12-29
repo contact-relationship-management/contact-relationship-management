@@ -69,6 +69,23 @@ family matcher (CRM-R23; merging stays upstream for identities, the
 CRM merges only its own contact wrappers, CRM-R24), and quotas,
 commission plans and territories (CRM-R59, CRM-R68).
 
+## Partner and public engagement (CRM-T323)
+
+In addition to commercial sales, marketing, and support, the CRM is in
+scope for **partner and public engagement**:
+
+- **Engagement exercises, contact load, networks, and account teams**
+  (CRM-T324): tracking consultation or engagement rounds, how often a
+  contact has been approached across teams, role- and date-bounded
+  memberships in partner networks, and multi-member account teams.
+- **Separate consent purposes for promotion and engagement**:
+  promotional marketing and partner/public engagement are kept on
+  distinct consent purposes (`CRM-D21` / `/api/consent-purposes`);
+  neither implies the other.
+- **Registry boundary unchanged**: partner and public contacts still
+  hold only a `person:` or `organization:` URN, and engagement records
+  never become governmental `case` records.
+
 ## Boundary with the family
 
 | Concern | Owner |

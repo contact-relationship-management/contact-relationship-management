@@ -3297,7 +3297,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     CI starts clean and is not affected.
   - **Not verified:** the CI coverage job at 97.2. Local and hosted figures agreed within the old floor's margin on the same
     code, not more closely than that.
-- [ ] CRM-T310 **Maintenance pass, 2026-11-24: dependencies, alerts, make targets, test binaries, documents.** Asked for by the
+- [x] CRM-T310 **Maintenance pass, 2026-11-24: dependencies, alerts, make targets, test binaries, documents.** Asked for by the
   product owner ("update major project"). (M)
   - **Done:** `cargo update` in the service and the matcher; `redis` 1.8.3; Svelte 5.59.1, `marked` 18.2.1 and
     `@vitest/coverage-v8` 5.1.1 in the UI and the site; the matcher's three integration-test files are one binary
@@ -3503,9 +3503,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T322 **Commitments, ownership periods, handover (ideas 4 and 5).** Commitments made to a contact with append-only date
       changes; ownership periods as a table with a row in the personal data inventory, a retention period and an erasure
       rule; a handover action; a list of records whose owner left. Needs the owner's answer on keeping ownership periods. (L)
-- [ ] CRM-T323 **Purpose and scope change for partner and public engagement.** Decided by the owner on 2026-11-24. `purpose.md`
+- [x] CRM-T323 **Purpose and scope change for partner and public engagement.** Decided by the owner on 2026-11-24. `purpose.md`
       and `scope.md` still describe a commercial model; change them before code for engagement exercises, contact load,
       networks (roles and dates) or account teams. Promotion and engagement need separate consent purposes. (S)
+      - **Done (2026-12-29):** updated [purpose.md](purpose.md) (section 5: Partner & public engagement, goal row separating
+      engagement from promotion) and [scope.md](scope.md) (Partner and public engagement section covering engagement exercises,
+      contact load, role/date networks, account teams, separate consent purposes for promotion vs engagement via `CRM-D21`,
+      and unchanged upstream registry boundaries).
+      - **Not done / not verified:** no code or schema changes (documentation/spec only; implementation is CRM-T324).
 - [ ] CRM-T324 **Engagement exercises, contact load, networks, account teams (ideas 7, 8, 10, 11).** After CRM-T323. Each is
       its own spec edit, code edit and test edit; none is designed here beyond the lessons file. (L)
       - **Not done / not verified:** the whole group of CRM-T313 to CRM-T324 is proposed from one anonymous review read by
