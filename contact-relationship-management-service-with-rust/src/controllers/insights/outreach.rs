@@ -260,6 +260,169 @@ pub(super) async fn cadence(
     ))
 }
 
+/// `GET /api/insights/contact-load?days=&threshold=` query (CRM-T324).
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct ContactLoadQuery {
+    days: Option<u32>,
+    threshold: Option<u32>,
+}
+
+/// One contact's recent touch breakdown in `GET /api/insights/contact-load` (CRM-T324).
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct ContactLoadRow {
+    pid: Uuid,
+    display_name: String,
+    activities: usize,
+    emails_sent: usize,
+    tickets_opened: usize,
+    total_touches: usize,
+    over_threshold: bool,
+}
+
+/// `GET /api/insights/contact-load?days=&threshold=` (CRM-T324, idea 8).
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct ContactLoadView {
+    derivation: &'static str,
+    window_days: i64,
+    threshold: usize,
+    over_threshold_count: usize,
+    contacts: Vec<ContactLoadRow>,
+    as_of: Option<crate::time::Timestamp>,
+}
+
+type LoadCounts = (
+    std::collections::HashMap<Uuid, usize>,
+    std::collections::HashMap<Uuid, usize>,
+    std::collections::HashMap<Uuid, usize>,
+);
+
+async fn contact_load_counts(
+    pool: &sqlx::PgPool,
+    pids: &[Uuid],
+    since: crate::time::Timestamp,
+) -> Result<LoadCounts> {
+    let mut act_map = std::collections::HashMap::new();
+    let mut email_map = std::collections::HashMap::new();
+    let mut ticket_map = std::collections::HashMap::new();
+    if pids.is_empty() {
+        return Ok((act_map, email_map, ticket_map));
+    }
+    for row in sqlx::query!(
+        "SELECT subject_pid, COUNT(*) AS \"n!\" FROM activities \
+         WHERE subject_kind = 'contact' AND subject_pid = ANY($1) \
+           AND deleted_at IS NULL AND occurred_at >= $2 \
+         GROUP BY subject_pid",
+        pids,
+        since,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        act_map.insert(
+            row.subject_pid,
+            usize::try_from(row.n).ok().or_overflow("activities")?,
+        );
+    }
+    for row in sqlx::query!(
+        "SELECT contact_pid, COUNT(*) AS \"n!\" FROM email_deliveries \
+         WHERE contact_pid = ANY($1) AND state = 'sent' AND sent_at >= $2 \
+         GROUP BY contact_pid",
+        pids,
+        since,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        email_map.insert(
+            row.contact_pid,
+            usize::try_from(row.n).ok().or_overflow("emails_sent")?,
+        );
+    }
+    for row in sqlx::query!(
+        "SELECT contact_pid AS \"contact_pid!\", COUNT(*) AS \"n!\" FROM tickets \
+         WHERE contact_pid = ANY($1) AND deleted_at IS NULL AND opened_at >= $2 \
+         GROUP BY contact_pid",
+        pids,
+        since,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        ticket_map.insert(
+            row.contact_pid,
+            usize::try_from(row.n).ok().or_overflow("tickets_opened")?,
+        );
+    }
+    Ok((act_map, email_map, ticket_map))
+}
+
+/// `GET /api/insights/contact-load?days=&threshold=` — how often each visible contact has been
+/// approached across teams (logged activities, sent emails, opened tickets) in the window
+/// (default 30 days, threshold 5), ordered busiest first so the same person is not over-contacted
+/// (CRM-T324, idea 8).
+#[debug_handler]
+pub(super) async fn contact_load(
+    axa::extract::Query(query): axa::extract::Query<ContactLoadQuery>,
+    State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
+    headers: HeaderMap,
+) -> Result<Response> {
+    let window = days_or(query.days, 30)?;
+    let threshold = match query.threshold {
+        None => 5_usize,
+        Some(n) => crate::rules::bounds::within(n, 1..=1000)
+            .and_then(|v| usize::try_from(v).ok())
+            .ok_or_else(|| crate::arith::out_of_range("threshold", 1, 1000))?,
+    };
+    let now = crate::clock::now();
+    let since = now.checked_sub_days(window).or_overflow("since")?;
+    let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
+    let pids: Vec<Uuid> = contact_rows.iter().map(|c| c.pid).collect();
+    let (act_map, email_map, ticket_map) =
+        contact_load_counts(crate::db::pool(&ctx), &pids, since).await?;
+    let mut rows = Vec::new();
+    let mut over_threshold_count = 0_usize;
+    for contact in contact_rows {
+        let activities = act_map.get(&contact.pid).copied().unwrap_or(0);
+        let emails_sent = email_map.get(&contact.pid).copied().unwrap_or(0);
+        let tickets_opened = ticket_map.get(&contact.pid).copied().unwrap_or(0);
+        let total_touches = activities.tally(emails_sent).tally(tickets_opened);
+        if total_touches == 0 {
+            continue;
+        }
+        let over_threshold = total_touches >= threshold;
+        if over_threshold {
+            over_threshold_count = over_threshold_count.tally(1);
+        }
+        rows.push(ContactLoadRow {
+            pid: contact.pid,
+            display_name: contact.display_name,
+            activities,
+            emails_sent,
+            tickets_opened,
+            total_touches,
+            over_threshold,
+        });
+    }
+    rows.sort_by(|a, b| {
+        b.total_touches
+            .cmp(&a.total_touches)
+            .then_with(|| a.pid.cmp(&b.pid))
+    });
+    Ok(conditional(
+        &headers,
+        serde_json::json!(ContactLoadView {
+            derivation: "visible contacts touched in the window: logged contact activities + sent \
+                         emails + opened tickets; flagged when total_touches >= threshold",
+            window_days: window,
+            threshold,
+            over_threshold_count,
+            contacts: rows,
+            as_of: None,
+        }),
+    ))
+}
+
 /// `GET /api/insights/engagement?days=` — the engagement workload:
 /// touches per recorder per month and the per-kind mix over the
 /// window, plus recorded-sentiment counts (recorded only — absent

@@ -930,3 +930,75 @@ async fn the_forecast_trend_keeps_the_newest_snapshots() {
     })
     .await;
 }
+
+/// Contact load (CRM-T324, idea 8): counts activities, sent emails, and opened tickets per
+/// visible contact in the window, orders busiest first, flags contacts at or above threshold,
+/// and refuses out-of-range bounds.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn contact_load_counts_touches_across_teams_and_flags_over_threshold() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let busy = seed_contact!(&request, "Busy Partner").await;
+        let light = seed_contact!(&request, "Light Partner").await;
+        let _untouched = seed_contact!(&request, "Untouched Partner").await;
+
+        // 2 activities + 1 ticket on busy (= 3 touches), 1 activity on light (= 1 touch).
+        for summary in ["Check-in call", "Follow-up email"] {
+            request
+                .post("/api/activities")
+                .json(&json!({
+                    "subject_kind": "contact",
+                    "subject_pid": busy,
+                    "kind": "note",
+                    "summary": summary
+                }))
+                .await
+                .assert_status_ok();
+        }
+        request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Partner question", "contact_pid": busy }))
+            .await
+            .assert_status_ok();
+        request
+            .post("/api/activities")
+            .json(&json!({
+                "subject_kind": "contact",
+                "subject_pid": light,
+                "kind": "note",
+                "summary": "Intro"
+            }))
+            .await
+            .assert_status_ok();
+
+        let view: Value = request
+            .get("/api/insights/contact-load?days=30&threshold=3")
+            .await
+            .json();
+        assert_eq!(view["window_days"], 30, "{view}");
+        assert_eq!(view["threshold"], 3, "{view}");
+        assert_eq!(view["over_threshold_count"], 1, "{view}");
+        let contacts = view["contacts"].as_array().unwrap();
+        assert_eq!(contacts.len(), 2, "{view}");
+        assert_eq!(contacts[0]["pid"], busy);
+        assert_eq!(contacts[0]["activities"], 2);
+        assert_eq!(contacts[0]["tickets_opened"], 1);
+        assert_eq!(contacts[0]["total_touches"], 3);
+        assert_eq!(contacts[0]["over_threshold"], true);
+        assert_eq!(contacts[1]["pid"], light);
+        assert_eq!(contacts[1]["total_touches"], 1);
+        assert_eq!(contacts[1]["over_threshold"], false);
+
+        // Out-of-range threshold and days are refused with 422.
+        request
+            .get("/api/insights/contact-load?threshold=0")
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .get("/api/insights/contact-load?days=400")
+            .await
+            .assert_status_unprocessable_entity();
+    })
+    .await;
+}

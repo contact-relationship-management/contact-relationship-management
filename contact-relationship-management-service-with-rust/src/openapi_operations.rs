@@ -1589,6 +1589,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "get",
+        "/api/insights/contact-load",
+        "insights",
+        "Contact load over a window (?days=&threshold=, default 30 days and threshold 5; CRM-T324): counts logged activities, sent emails, and opened tickets per visible contact, flagging contacts at or above threshold so the same person is not over-contacted",
+        Kind::Ok,
+    ),
+    (
+        "get",
         "/api/insights/stuck-tickets",
         "insights",
         "Open and pending tickets nothing has touched (a change, an activity or a handover) for days (7 by default, 1 to 365), the longest idle first (CRM-T317); each ticket takes its record-level read decision. It names tickets and never ranks the people who hold them",

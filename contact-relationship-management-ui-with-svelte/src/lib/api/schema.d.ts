@@ -10471,6 +10471,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/contact-load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contact load over a window (?days=&threshold=, default 30 days and threshold 5; CRM-T324): counts logged activities, sent emails, and opened tickets per visible contact, flagging contacts at or above threshold so the same person is not over-contacted */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactLoadView"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/insights/dpo": {
         parameters: {
             query?: never;
@@ -21537,6 +21609,34 @@ export interface components {
             csv: string;
             /** @description Which column holds what; leave out to get the columns and a suggestion. */
             mapping?: components["schemas"]["ContactImportMapping"] | (null);
+        };
+        /** @description One contact's recent touch breakdown in `GET /api/insights/contact-load` (CRM-T324). */
+        ContactLoadRow: {
+            /** Format: uint */
+            activities: number;
+            display_name: string;
+            /** Format: uint */
+            emails_sent: number;
+            over_threshold: boolean;
+            /** Format: uuid */
+            pid: string;
+            /** Format: uint */
+            tickets_opened: number;
+            /** Format: uint */
+            total_touches: number;
+        };
+        /** @description `GET /api/insights/contact-load?days=&threshold=` (CRM-T324, idea 8). */
+        ContactLoadView: {
+            /** Format: date-time */
+            as_of: string | null;
+            contacts: components["schemas"]["ContactLoadRow"][];
+            derivation: string;
+            /** Format: uint */
+            over_threshold_count: number;
+            /** Format: uint */
+            threshold: number;
+            /** Format: int64 */
+            window_days: number;
         };
         /** @description `POST /api/contacts/{pid}/merge`: what moved, what was dropped, what was filled. */
         ContactMerge: {

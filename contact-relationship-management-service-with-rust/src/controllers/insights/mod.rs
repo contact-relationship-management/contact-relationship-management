@@ -42,7 +42,7 @@ pub(crate) mod sales;
 pub(crate) mod support;
 
 use compliance::{consent_by_account, dpo};
-use outreach::{cadence, engagement, funnel, members};
+use outreach::{cadence, contact_load, engagement, funnel, members};
 use relationships::{memberships_view, partnerships_register, stakeholders};
 use sales::{executive, followups, forecast_trends, pipeline_hygiene, stale_deals};
 use support::{sla_attainment, sla_register, stuck_tickets, ticket_theme_recurrence};
@@ -125,6 +125,7 @@ pub fn routes() -> Routes {
         .add("/insights/ticket-themes", get(ticket_theme_recurrence))
         .add("/insights/dpo", get(dpo))
         .add("/insights/cadence", get(cadence))
+        .add("/insights/contact-load", get(contact_load))
         .add("/insights/engagement", get(engagement))
         .add("/insights/funnel", get(funnel))
         .add("/insights/members", get(members))

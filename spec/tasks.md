@@ -3526,10 +3526,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       contact load, role/date networks, account teams, separate consent purposes for promotion vs engagement via `CRM-D21`,
       and unchanged upstream registry boundaries).
       - **Not done / not verified:** no code or schema changes (documentation/spec only; implementation is CRM-T324).
-- [ ] CRM-T324 **Engagement exercises, contact load, networks, account teams (ideas 7, 8, 10, 11).** After CRM-T323. Each is
-      its own spec edit, code edit and test edit; none is designed here beyond the lessons file. (L)
-      - **Not done / not verified:** the whole group of CRM-T313 to CRM-T324 is proposed from one anonymous review read by
-      one session; no CRM user was asked, and no test was run.
+- [~] CRM-T324 **Engagement exercises, contact load, networks, account teams (ideas 7, 8, 10, 11).** After CRM-T323. Each is
+  its own spec edit, code edit and test edit; none is designed here beyond the lessons file. (L)
+  - **Done (2026-12-29, idea 8 — contact load):** added `GET /api/insights/contact-load?days=&threshold=`
+    (default 30 days, threshold 5; fixed 3-query batch over visible contacts counting logged contact activities, sent
+    emails, and opened tickets; ordered busiest first with `over_threshold` flag and `over_threshold_count`,
+    read-audited and ETag-conditional). Verified with PostgreSQL request tests (`insights`, `openapi_schemas`,
+    `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
+  - **Not done / not verified:** engagement exercises (idea 7), networks with roles and dates (idea 10), account
+    teams (idea 11), and UI view for contact load remain open.
 
 ## Health-care use audit (proposed 2026-11-25)
 
