@@ -267,6 +267,8 @@ enum PreparedSend {
     Ready(Claim),
     /// Could not be sent right now; the enrolment stays due.
     Retry(&'static str),
+    /// A new message needs a sender setting. No new delivery was created.
+    Missing(&'static str),
     /// Never going to be sent; the enrolment is exited.
     Exit,
 }
@@ -328,14 +330,12 @@ async fn is_latest_attempt(txn: &mut PgConnection, row_id: i32, attempt: i32) ->
 }
 
 /// Step positions are fixed at sequence creation. Progress, including a step passed
-/// after a lost answer, outlives the delivery log. Check it before creating any row.
-async fn prepare_step_send(
+/// after a lost answer, outlives the delivery log.
+async fn step_passed(
     txn: &mut PgConnection,
-    sender: &mail::Sender,
     contact: &contacts::Model,
     step: &nurture_steps::Model,
-    basis: &serde_json::Value,
-) -> Result<PreparedSend> {
+) -> Result<bool> {
     let passed = sqlx::query_scalar!(
         "SELECT EXISTS (SELECT 1 FROM nurture_enrollments \
          WHERE sequence_pid = $1 AND contact_pid = $2 AND current_step > $3 \
@@ -344,12 +344,33 @@ async fn prepare_step_send(
         contact.pid,
         step.position,
     )
-    .fetch_one(&mut *txn)
+    .fetch_one(txn)
     .await?;
-    if passed {
+    Ok(passed)
+}
+
+/// Check durable progress before creating a delivery or requiring sender details.
+async fn prepare_step_send(
+    txn: &mut PgConnection,
+    sender: &mail::Sender,
+    contact: &contacts::Model,
+    step: &nurture_steps::Model,
+    basis: std::result::Result<serde_json::Value, &'static str>,
+) -> Result<PreparedSend> {
+    if step_passed(txn, contact, step).await? {
         return Ok(PreparedSend::Passed);
     }
-    let (row_id, _, _) = deliveries::row_for(txn, step.pid, contact.pid).await?;
+    // A new sender requirement cannot undo progress or turn an uncertain hand-off
+    // into a retry. Inspect any existing delivery, but never queue a blocked one.
+    let (row_id, _, _) = match basis {
+        Ok(_) => deliveries::row_for(txn, step.pid, contact.pid).await?,
+        Err(field) => {
+            let Some(row) = deliveries::existing_row(txn, step.pid, contact.pid).await? else {
+                return Ok(PreparedSend::Missing(field));
+            };
+            row
+        }
+    };
     // Inspect before any update renews the lease, even when switching to simulation.
     match claim_state(txn, row_id).await? {
         ClaimState::Free => {}
@@ -367,7 +388,11 @@ async fn prepare_step_send(
             return Ok(PreparedSend::Passed);
         }
     }
-    deliveries::note_basis(&mut *txn, row_id, basis).await?;
+    let basis = match basis {
+        Ok(value) => value,
+        Err(field) => return Ok(PreparedSend::Missing(field)),
+    };
+    deliveries::note_basis(&mut *txn, row_id, &basis).await?;
     if !sender.needs_address() {
         let id = sender.new_message_id();
         deliveries::settle(&mut *txn, row_id, Settlement::Sent, Some(&id), None).await?;
@@ -1116,11 +1141,8 @@ async fn advance_one(
         return Ok(Step::Skipped);
     };
     let basis = match send_gate(&mut txn, &contact, row.sequence_pid, None).await? {
-        Gate::Go(decision) => decision.basis,
-        Gate::Missing(field) => {
-            txn.commit().await?;
-            return Ok(Step::Missing(field));
-        }
+        Gate::Go(decision) => Ok(decision.basis),
+        Gate::Missing(field) => Err(field),
         Gate::Hold => {
             txn.commit().await?;
             return Ok(Step::Held);
@@ -1137,7 +1159,11 @@ async fn advance_one(
         txn.commit().await?;
         return Ok(Step::Completed);
     };
-    let message_id = match prepare_step_send(&mut txn, sender, &contact, &step, &basis).await? {
+    let message_id = match prepare_step_send(&mut txn, sender, &contact, &step, basis).await? {
+        PreparedSend::Missing(field) => {
+            txn.commit().await?;
+            return Ok(Step::Missing(field));
+        }
         PreparedSend::Simulated(id) => id,
         PreparedSend::Passed => {
             let passed = pass_over(&mut txn, &row, &steps, now).await?;

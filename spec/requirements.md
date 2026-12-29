@@ -213,6 +213,9 @@ themselves.*
 - **One enrolment cannot stop the sweep (CRM-T426).** One that cannot be advanced is
   logged, counted as `held` and tried again by a later sweep, and the others go on. One
   whose contact is gone ends.
+- Check required sender details only for a step that could still send. Finishing a sequence
+  or passing over a previously sent or uncertain step needs no sender settings, including
+  after delivery-log retention (CRM-T166, CRM-T426).
 - **Once at a time (CRM-T426).** A contact has at most one active enrolment in a sequence,
   kept by the database. Enrolling them again meanwhile is `422`, and a workflow or a
   confirmed form skips it. After it ends they may be enrolled again; a step they were already

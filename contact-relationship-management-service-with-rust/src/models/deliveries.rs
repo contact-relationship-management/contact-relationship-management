@@ -671,7 +671,18 @@ pub async fn row_for(
     contact_pid: Uuid,
 ) -> Result<(i32, String, Option<String>)> {
     ensure_rows(conn, owner_pid, &[contact_pid]).await?;
-    let row = sqlx::query!(
+    existing_row(conn, owner_pid, contact_pid)
+        .await?
+        .ok_or_else(|| Error::string("delivery row vanished"))
+}
+
+/// Read an existing delivery without creating a pending send.
+pub(crate) async fn existing_row(
+    conn: &mut PgConnection,
+    owner_pid: Uuid,
+    contact_pid: Uuid,
+) -> Result<Option<(i32, String, Option<String>)>> {
+    Ok(sqlx::query!(
         "SELECT id, state, message_id FROM email_deliveries \
          WHERE campaign_pid = $1 AND contact_pid = $2 AND superseded_by_merge_pid IS NULL",
         owner_pid,
@@ -679,6 +690,5 @@ pub async fn row_for(
     )
     .fetch_optional(&mut *conn)
     .await?
-    .ok_or_else(|| Error::string("delivery row vanished"))?;
-    Ok((row.id, row.state, row.message_id))
+    .map(|row| (row.id, row.state, row.message_id)))
 }

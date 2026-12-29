@@ -4410,6 +4410,23 @@ async fn nurture_progress_survives_lost_answers_and_log_retention() {
         assert_eq!(first["completed"], 1, "{first}");
         assert_eq!(taken.lock().unwrap().len(), 1);
         assert_eq!(first_delivery(pool).await.0, "failed");
+        // No new mail is due on re-enrolment. A newly required sender setting cannot
+        // hold up recorded progress, with or without the original delivery log.
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national')")
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
+            VALUES ('XA','message.postal_address','\"required\"','2020-01-01','guidance','read')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE nurture_sequences SET consent_jurisdiction = 'XA'")
+            .execute(pool)
+            .await
+            .unwrap();
         for prune in [false, true] {
             if prune {
                 sqlx::query("UPDATE email_deliveries SET updated_at = now() - interval '800 days'")

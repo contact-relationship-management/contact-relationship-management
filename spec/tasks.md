@@ -1980,6 +1980,9 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   as optional. Checks passed for 338 domain rules, 87 PostgreSQL cases including the API
   contract, 507 UI unit tests and three Chromium scenarios. Tests used synthetic data and
   local senders. No live email, hosted CI or full repository suite was run.
+  **Nurture retries (2026-12-29).** Missing sender details hold a new delivery. They cannot
+  hold back a step already passed after a lost answer, even once its delivery log expires.
+  The regression test uses a local sender and synthetic profile.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
   profile/purpose editing, contact/campaign/sequence code fields and preview counts by basis
