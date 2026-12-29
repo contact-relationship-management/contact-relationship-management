@@ -1569,6 +1569,63 @@ function insight(name: string, q: URLSearchParams): DemoReply | null {
         ],
       });
     }
+    case "contact-load": {
+      const windowDays = days(30);
+      const threshold = 5;
+      const rows = state.contacts.slice(0, 3).map((c, i) => {
+        const activities = 3 - i;
+        const emails_sent = i === 0 ? 2 : 1;
+        const tickets_opened = i === 0 ? 1 : 0;
+        const total_touches = activities + emails_sent + tickets_opened;
+        return {
+          pid: c.pid,
+          display_name: c.display_name,
+          activities,
+          emails_sent,
+          tickets_opened,
+          total_touches,
+          over_threshold: total_touches >= threshold,
+        };
+      });
+      return ok({
+        as_of,
+        derivation:
+          "visible contacts touched in the window: logged contact activities + sent emails + opened tickets",
+        window_days: windowDays,
+        threshold,
+        over_threshold_count: rows.filter((r) => r.over_threshold).length,
+        contacts: rows,
+      });
+    }
+    case "ticket-themes": {
+      return ok({
+        as_of,
+        derivation:
+          "visible tickets opened in the window, grouped by human-chosen deployment theme",
+        window: { from: `${day(-30)}T00:00:00Z`, to: as_of },
+        time_zone: "UTC",
+        total: 6,
+        min_cell_size: 0,
+        suppressed: 0,
+        no_theme: 1,
+        themes: [
+          {
+            key: "billing",
+            label: "Billing",
+            count: 3,
+            open: 1,
+            closed_with_action: 2,
+          },
+          {
+            key: "onboarding",
+            label: "Onboarding",
+            count: 2,
+            open: 2,
+            closed_with_action: 0,
+          },
+        ],
+      });
+    }
     case "cadence":
       return ok({
         as_of,
@@ -3218,6 +3275,16 @@ export function demoHandle(
   }
   if (head === "accounts" && seg.length === 3 && tail === "clv" && get)
     return accountClv(id!, query);
+  if (head === "accounts" && seg.length === 3 && tail === "team" && get) {
+    return ok([
+      {
+        person_ref: "person:demo-lead",
+        role: "lead",
+        added_at: `${day(-14)}T09:00:00Z`,
+        added_by: "person:demo-admin",
+      },
+    ]);
+  }
   if (head === "accounts" && seg.length === 2 && get) {
     const account = state.accounts.find((a) => a.pid === id);
     if (!account) return problem(404, "account not found");
@@ -3460,10 +3527,90 @@ export function demoHandle(
   if (head === "consent-purposes") {
     return demoConsentPurposes(method, body);
   }
+  if (head === "engagement-exercises") {
+    return demoEngagementExercises(method, seg, body);
+  }
+  if (head === "ticket-themes") {
+    return demoTicketThemes(method, body);
+  }
   return problem(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+const demoExercises = [
+  {
+    pid: "ex-1",
+    title: "2026 Community Priorities Consultation",
+    purpose: "events",
+    status: "open",
+    opens_on: "2026-03-01" as string | null,
+    closes_on: "2026-05-01" as string | null,
+    summary: "Partner and public input on annual priorities" as string | null,
+    created_at: "2026-03-01T09:00:00Z",
+  },
+];
+
+function demoEngagementExercises(
+  method: string,
+  seg: string[],
+  body: unknown,
+): DemoReply {
+  const id = seg[1];
+  if (method === "GET" && !id) return ok(demoExercises);
+  if (method === "POST" && !id) {
+    const input = bodyOf(body);
+    const title = String(input.title ?? "").trim();
+    const purpose = String(input.purpose ?? "").trim();
+    if (!title || !purpose) return problem(422, "title and purpose required");
+    const created = {
+      pid: `ex-${demoExercises.length + 1}`,
+      title,
+      purpose,
+      status: String(input.status ?? "planned"),
+      opens_on: typeof input.opens_on === "string" ? input.opens_on : null,
+      closes_on: typeof input.closes_on === "string" ? input.closes_on : null,
+      summary: typeof input.summary === "string" ? input.summary : null,
+      created_at: new Date().toISOString(),
+    };
+    demoExercises.unshift(created);
+    return ok(created);
+  }
+  if (method === "GET" && id) {
+    const ex =
+      demoExercises.find((e) => e.pid === id) ??
+      (id === "x" ? demoExercises[0] : undefined);
+    if (!ex) return problem(404, "not found");
+    return ok({ exercise: ex, participants: [] });
+  }
+  return problem(404, "not found");
+}
+
+const demoThemes = [
+  { key: "billing", label: "Billing", active: true },
+  { key: "onboarding", label: "Onboarding", active: true },
+];
+
+function demoTicketThemes(method: string, body: unknown): DemoReply {
+  if (method === "GET") return ok(demoThemes);
+  if (method === "PUT") {
+    const input = bodyOf(body);
+    const key = String(input.key ?? "").trim();
+    const label = String(input.label ?? "").trim();
+    if (!key || !label) return problem(422, "key and label required");
+    const active = input.active !== false;
+    const found = demoThemes.find((t) => t.key === key);
+    if (found) {
+      found.label = label;
+      found.active = active;
+      return ok(found);
+    }
+    const created = { key, label, active };
+    demoThemes.push(created);
+    return ok(created);
+  }
+  return problem(404, "not found");
 }
 
 const demoJurisdictions = [

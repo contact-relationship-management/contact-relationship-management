@@ -3553,8 +3553,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     outcomes & dates, audited as `participant_set`); contact erasure deletes participation rows. Verified with
     PostgreSQL request tests (`engagement`, `openapi_schemas`, `read_audit_census`, `persona_matrix`,
     `privacy::the_erasure_audit_counts_every_row_it_scrubbed`), `fmt`, `clippy`, and `lint`.
-  - **Not done / not verified:** Svelte UI views for engagement exercises, contact load, account teams, and
-    network member roles/dates remain open (service API, OpenAPI, and generated `schema.d.ts` complete).
+  - **Done (2026-12-29, UI — `/engagement`):** added typed API wrappers (`crm.ts`), schema checks
+    (`schema-check.ts`), tour demo handlers (`demo.ts`), and Contact Load + Engagement Exercises
+    tables/creation form on `/engagement` (`src/routes/engagement/+page.svelte`) with 7 machine-draft
+    keys across all 21 locales and updated translation register.
+  - **Not done / not verified:** dedicated UI editors for account teams and network member roles/dates
+    remain open; the 7 new non-English UI strings are machine drafts and not speaker-reviewed;
+    `svelte-check` and ESLint remain blocked locally by the unrelated uncommitted TypeScript 7 edit.
 
 ## Health-care use audit (proposed 2026-11-25)
 

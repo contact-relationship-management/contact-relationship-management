@@ -8,26 +8,92 @@
 <script lang="ts">
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
-  import { cadence, engagementWorkload, membersHealth } from "#lib/api/crm.js";
+  import {
+    cadence,
+    contactLoad,
+    createEngagementExercise,
+    engagementExercises,
+    engagementWorkload,
+    membersHealth,
+  } from "#lib/api/crm.js";
+  import { errorMessage } from "#lib/errors.js";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
   import { formatDate, formatDateTime } from "#lib/locale-format.js";
 
   type Cadence = Awaited<ReturnType<typeof cadence>>;
   type Workload = Awaited<ReturnType<typeof engagementWorkload>>;
   type Members = Awaited<ReturnType<typeof membersHealth>>;
+  type LoadView = Awaited<ReturnType<typeof contactLoad>>;
+  type ExerciseRow = Awaited<ReturnType<typeof engagementExercises>>[number];
 
   const data = resource(async () => {
-    const [aging, workload, members] = await Promise.all([
+    const [aging, workload, members, load, exercises] = await Promise.all([
       cadence(),
       engagementWorkload(),
       membersHealth(),
+      contactLoad().catch(() => null),
+      engagementExercises().catch(() => [] as ExerciseRow[]),
     ]);
-    return { aging, workload, members };
+    return { aging, workload, members, load, exercises };
   });
   const aging = $derived<Cadence | null>(data.value?.aging ?? null);
   const workload = $derived<Workload | null>(data.value?.workload ?? null);
   const members = $derived<Members | null>(data.value?.members ?? null);
+  const load = $derived<LoadView | null>(data.value?.load ?? null);
+  const exercises = $derived<ExerciseRow[]>(data.value?.exercises ?? []);
   const error = $derived(data.error);
+
+  let exTitle = $state("");
+  let exPurpose = $state("events");
+  let exStatus = $state("planned");
+  let exError = $state<string | null>(null);
+  let exSaving = $state(false);
+
+  async function addExercise(event: SubmitEvent) {
+    event.preventDefault();
+    exError = null;
+    exSaving = true;
+    try {
+      await createEngagementExercise({
+        title: exTitle.trim(),
+        purpose: exPurpose.trim(),
+        status: exStatus,
+      });
+      exTitle = "";
+      data.reload();
+    } catch (e) {
+      exError = errorMessage(e);
+    } finally {
+      exSaving = false;
+    }
+  }
+
+  const loadColumns = $derived([
+    { id: "contact", header: t("col.contact") },
+    { id: "touches", kind: "number", header: t("attr.touches") },
+    { id: "over", kind: "chip", header: t("engage.overThreshold") },
+  ]);
+  const loadRows = $derived(
+    (load?.contacts ?? []).map((row) => ({
+      id: row.pid,
+      contact: row.display_name,
+      touches: row.total_touches,
+      over: row.over_threshold ? t("common.yes") : t("common.no"),
+    })),
+  );
+  const exerciseColumns = $derived([
+    { id: "title", header: t("common.name") },
+    { id: "purpose", header: t("engage.purpose") },
+    { id: "status", header: t("common.status") },
+  ]);
+  const exerciseRows = $derived(
+    exercises.map((row) => ({
+      id: row.pid,
+      title: row.title,
+      purpose: row.purpose,
+      status: row.status,
+    })),
+  );
 
   const contactColumns = $derived([
     { id: "contact", header: t("col.contact") },
@@ -184,6 +250,50 @@
     empty={t("engage.noAccounts")}
   />
 {/if}
+
+{#if load}
+  <h2>{t("engage.contactLoad")}</h2>
+  <p class="muted">
+    {load.derivation}
+    {#if load.as_of}· {t("rpt.asOf")}: {formatDateTime(load.as_of)}{/if}
+  </p>
+  <DataTable
+    label={t("engage.contactLoad")}
+    columns={loadColumns}
+    rows={loadRows}
+    testid="contact-load"
+    empty={t("engage.noContactLoad")}
+  />
+{/if}
+
+<h2>{t("engage.exercises")}</h2>
+{#if exError}<p class="error" data-testid="exercise-error">{exError}</p>{/if}
+<DataTable
+  label={t("engage.exercises")}
+  columns={exerciseColumns}
+  rows={exerciseRows}
+  testid="engagement-exercises"
+  empty={t("engage.noExercises")}
+/>
+<form class="inline-form" onsubmit={addExercise} data-testid="exercise-form">
+  <label>
+    {t("common.name")}
+    <input type="text" bind:value={exTitle} required />
+  </label>
+  <label>
+    {t("engage.purpose")}
+    <input type="text" bind:value={exPurpose} required />
+  </label>
+  <label>
+    {t("common.status")}
+    <select bind:value={exStatus}>
+      <option value="planned">planned</option>
+      <option value="open">open</option>
+      <option value="closed">closed</option>
+    </select>
+  </label>
+  <button type="submit" disabled={exSaving}>{t("engage.addExercise")}</button>
+</form>
 
 <style>
   .cols { display: flex; gap: 2rem; flex-wrap: wrap; }

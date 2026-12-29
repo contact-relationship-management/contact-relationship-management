@@ -144,4 +144,10 @@ export type Checks = [
   Serves<ui.ConsentAcknowledgementRecord, Sent["AcknowledgementRecord"]>,
   Serves<ui.ConsentProfilesResponse, Sent["ConsentProfilesResponse"]>,
   Serves<ui.ConsentPurposeDefinition, Sent["ConsentPurposeDefinition"]>,
+  Serves<ui.ContactLoadView, Sent["ContactLoadView"]>,
+  Serves<ui.EngagementExercise, Sent["EngagementExercise"]>,
+  Serves<ui.EngagementExerciseDetail, Sent["EngagementExerciseDetail"]>,
+  Serves<ui.AccountTeamMember, Sent["AccountTeamMember"]>,
+  Serves<ui.TicketTheme, Sent["TicketTheme"]>,
+  Serves<ui.TicketThemeRecurrence, Sent["TicketThemeRecurrence"]>,
 ];

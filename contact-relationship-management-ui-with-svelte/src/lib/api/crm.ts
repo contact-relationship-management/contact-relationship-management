@@ -2925,3 +2925,194 @@ export function upsertConsentPurpose(payload: {
     body: payload,
   });
 }
+
+/** One contact's recent touch breakdown in `GET /api/insights/contact-load` (CRM-T324). */
+export interface ContactLoadRow {
+  pid: string;
+  display_name: string;
+  activities: number;
+  emails_sent: number;
+  tickets_opened: number;
+  total_touches: number;
+  over_threshold: boolean;
+}
+
+/** `GET /api/insights/contact-load?days=&threshold=` response (CRM-T324). */
+export interface ContactLoadView {
+  derivation: string;
+  window_days: number;
+  threshold: number;
+  over_threshold_count: number;
+  contacts: ContactLoadRow[];
+  as_of?: string | null;
+}
+
+/** Contact load across teams over a window (CRM-T324, idea 8). */
+export function contactLoad(
+  params: { days?: number; threshold?: number } = {},
+  init?: FetchLike,
+): Promise<ContactLoadView> {
+  const q = new URLSearchParams();
+  if (params.days !== undefined) q.set("days", String(params.days));
+  if (params.threshold !== undefined)
+    q.set("threshold", String(params.threshold));
+  const qs = q.toString();
+  return api(`/insights/contact-load${qs ? `?${qs}` : ""}`, init);
+}
+
+/** A structured partner/public engagement exercise (CRM-T324, idea 7). */
+export interface EngagementExercise {
+  pid: string;
+  title: string;
+  purpose: string;
+  status: string;
+  opens_on: string | null;
+  closes_on: string | null;
+  summary: string | null;
+  created_at: string;
+}
+
+/** One visible participant in an engagement exercise. */
+export interface ExerciseParticipant {
+  contact_pid: string;
+  display_name: string;
+  outcome: string;
+  invited_on: string | null;
+  responded_on: string | null;
+}
+
+/** Detail view of an engagement exercise with visible participants. */
+export interface EngagementExerciseDetail {
+  exercise: EngagementExercise;
+  participants: ExerciseParticipant[];
+}
+
+/** List engagement exercises. */
+export function engagementExercises(
+  init?: FetchLike,
+): Promise<EngagementExercise[]> {
+  return api("/engagement-exercises", init);
+}
+
+/** Create an engagement exercise linked to an active consent purpose. */
+export function createEngagementExercise(payload: {
+  title: string;
+  purpose: string;
+  status?: string;
+  opens_on?: string | null;
+  closes_on?: string | null;
+  summary?: string | null;
+}): Promise<EngagementExercise> {
+  return api("/engagement-exercises", { method: "POST", body: payload });
+}
+
+/** Read an engagement exercise and its visible participants. */
+export function engagementExercise(
+  pid: string,
+  init?: FetchLike,
+): Promise<EngagementExerciseDetail> {
+  return api(`/engagement-exercises/${pid}`, init);
+}
+
+/** Add or update a participant on an engagement exercise. */
+export function upsertExerciseParticipant(
+  pid: string,
+  payload: {
+    contact_pid: string;
+    outcome?: string;
+    invited_on?: string | null;
+    responded_on?: string | null;
+  },
+): Promise<ExerciseParticipant> {
+  return api(`/engagement-exercises/${pid}/participants`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+/** One member of an account team (CRM-T324, idea 11). */
+export interface AccountTeamMember {
+  person_ref: string;
+  role: string;
+  added_at: string;
+  added_by: string | null;
+}
+
+/** List an account's team members. */
+export function accountTeam(
+  pid: string,
+  init?: FetchLike,
+): Promise<AccountTeamMember[]> {
+  return api(`/accounts/${pid}/team`, init);
+}
+
+/** Add or update an account team member. */
+export function upsertAccountTeamMember(
+  pid: string,
+  payload: { person_ref: string; role: string },
+): Promise<AccountTeamMember> {
+  return api(`/accounts/${pid}/team`, { method: "PUT", body: payload });
+}
+
+/** Remove a member from an account team. */
+export function removeAccountTeamMember(
+  pid: string,
+  personRef: string,
+): Promise<{ removed: boolean }> {
+  return api(
+    `/accounts/${pid}/team?person_ref=${encodeURIComponent(personRef)}`,
+    { method: "DELETE" },
+  );
+}
+
+/** A deployment-set ticket theme (CRM-T319). */
+export interface TicketTheme {
+  key: string;
+  label: string;
+  active: boolean;
+}
+
+/** Recurrence counts for ticket themes (CRM-T319). */
+export interface TicketThemeRecurrence {
+  derivation: string;
+  window: { from: string; to: string };
+  time_zone: string;
+  total: number;
+  min_cell_size: number;
+  suppressed: number;
+  no_theme: number | null;
+  themes: Array<{
+    key: string;
+    label: string;
+    count: number;
+    open: number;
+    closed_with_action: number;
+  }>;
+  as_of?: string | null;
+}
+
+/** List deployment-defined ticket themes. */
+export function ticketThemes(init?: FetchLike): Promise<TicketTheme[]> {
+  return api("/ticket-themes", init);
+}
+
+/** Create, rename, or retire a deployment ticket theme. */
+export function upsertTicketTheme(payload: {
+  key: string;
+  label: string;
+  active?: boolean;
+}): Promise<TicketTheme> {
+  return api("/ticket-themes", { method: "PUT", body: payload });
+}
+
+/** Ticket theme recurrence insight (CRM-T319). */
+export function ticketThemeRecurrence(
+  params: { from?: string; to?: string } = {},
+  init?: FetchLike,
+): Promise<TicketThemeRecurrence> {
+  const q = new URLSearchParams();
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  const qs = q.toString();
+  return api(`/insights/ticket-themes${qs ? `?${qs}` : ""}`, init);
+}
