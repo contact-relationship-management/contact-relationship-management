@@ -187,13 +187,44 @@ pub struct Purpose {
     pub soft_opt_in_eligible: bool,
 }
 
-/// Every purpose, in position order.
+/// The four built-in consent purposes returned when `consent_purposes` has not yet been
+/// customised by an administrator (CRM-D21 / CRM-T166). Kept in code rather than a migration
+/// because migrations never insert rows (CRM-R100).
+#[must_use]
+pub fn default_purposes() -> Vec<Purpose> {
+    let mk = |key: &str, position: i32, name: &str, desc: &str| Purpose {
+        key: key.to_string(),
+        position,
+        names: BTreeMap::from([("en".to_string(), name.to_string())]),
+        descriptions: BTreeMap::from([("en".to_string(), desc.to_string())]),
+        active: true,
+        soft_opt_in_eligible: false,
+    };
+    vec![
+        mk(
+            "marketing",
+            0,
+            "Marketing",
+            "Promotional and campaign messages",
+        ),
+        mk("newsletter", 1, "Newsletter", "Periodic news and updates"),
+        mk("events", 2, "Events", "Event invitations and announcements"),
+        mk(
+            "product_updates",
+            3,
+            "Product updates",
+            "Release notes and product changes",
+        ),
+    ]
+}
+
+/// Every purpose, in position order. Falls back to [`default_purposes`] when the table is empty.
 ///
 /// # Errors
 ///
 /// A database error.
 pub async fn purposes<'e>(db: impl PgExecutor<'e>) -> Result<Vec<Purpose>, sqlx::Error> {
-    sqlx::query!(
+    let rows = sqlx::query!(
         "SELECT key, position, names, descriptions, active, soft_opt_in_eligible \
          FROM consent_purposes ORDER BY position"
     )
@@ -215,7 +246,11 @@ pub async fn purposes<'e>(db: impl PgExecutor<'e>) -> Result<Vec<Purpose>, sqlx:
             soft_opt_in_eligible: row.soft_opt_in_eligible,
         })
     })
-    .collect::<Result<Vec<_>, sqlx::Error>>()
+    .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    if rows.is_empty() {
+        return Ok(default_purposes());
+    }
+    Ok(rows)
 }
 
 /// The purpose named `key`, if it exists.

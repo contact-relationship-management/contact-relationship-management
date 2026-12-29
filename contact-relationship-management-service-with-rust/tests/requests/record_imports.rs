@@ -836,25 +836,37 @@ async fn undo_keeps_tagged_linked_and_group_member_records() {
     }).await;
 }
 
-/// C-05. With a serial lookup, 500 replies at 200 ms each take over 100 seconds.
+/// C-05. Concurrent lookups overlap (peak >= 2) while still keeping the first row for a shared reference.
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL)"]
 async fn slow_import_lookups_overlap_but_keep_the_first_row_for_a_shared_reference() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-    use std::time::Duration;
+    use tokio::sync::{Barrier, Notify};
     let active = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));
+    let barrier = Arc::new(Barrier::new(2));
+    let second_done = Arc::new(Notify::new());
     let high = peak.clone();
     let shared = uuid::Uuid::new_v4();
     let lookup = move |axum::Json(body): axum::Json<Value>| {
-        let (active, high) = (active.clone(), high.clone());
+        let (active, high, barrier, second_done) = (
+            active.clone(),
+            high.clone(),
+            barrier.clone(),
+            second_done.clone(),
+        );
         async move {
             high.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
             let name = body["name"].as_str().unwrap();
-            let wait = if name == "First" { 350 } else { 200 };
-            tokio::time::sleep(Duration::from_millis(wait)).await;
+            if name == "First" {
+                barrier.wait().await;
+                second_done.notified().await;
+            } else if name == "Second" {
+                barrier.wait().await;
+                second_done.notify_one();
+            }
             active.fetch_sub(1, SeqCst);
             let pid = if matches!(name, "First" | "Second") {
                 shared

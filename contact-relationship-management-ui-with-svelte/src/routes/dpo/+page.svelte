@@ -113,6 +113,7 @@
       await upsertConsentPurpose({
         key: pKey.trim(),
         names: { en: pNameEn.trim() },
+        descriptions: {},
         active: pActive,
         soft_opt_in_eligible: pSoftOptIn,
       });

@@ -607,6 +607,35 @@ async fn list_purposes(State(ctx): State<AppContext>) -> Result<Response> {
     format::json(store::purposes(db::pool(&ctx)).await?)
 }
 
+async fn ensure_default_purposes(txn: &mut sqlx::PgConnection) -> Result<()> {
+    let any = sqlx::query_scalar!("SELECT EXISTS (SELECT 1 FROM consent_purposes) AS \"found!\"")
+        .fetch_one(&mut *txn)
+        .await?;
+    if any {
+        return Ok(());
+    }
+    for def in store::default_purposes() {
+        let names = serde_json::to_value(&def.names)
+            .map_err(|_| Error::string("default purpose names could not be serialized"))?;
+        let descriptions = serde_json::to_value(&def.descriptions)
+            .map_err(|_| Error::string("default purpose descriptions could not be serialized"))?;
+        sqlx::query!(
+            "INSERT INTO consent_purposes \
+             (key, position, names, descriptions, active, soft_opt_in_eligible) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING",
+            def.key,
+            def.position,
+            names,
+            descriptions,
+            def.active,
+            def.soft_opt_in_eligible,
+        )
+        .execute(&mut *txn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// `PUT /api/consent-purposes` — create, update, or retire a consent purpose (admin/service only).
 #[debug_handler]
 async fn upsert_purpose(
@@ -643,6 +672,7 @@ async fn upsert_purpose(
     let who = owner_of(&caller)?;
     let now = clock::now();
     let mut txn = db::pool(&ctx).begin().await?;
+    ensure_default_purposes(&mut txn).await?;
     let existing_rows =
         sqlx::query!("SELECT key, position FROM consent_purposes ORDER BY position FOR UPDATE")
             .fetch_all(&mut *txn)

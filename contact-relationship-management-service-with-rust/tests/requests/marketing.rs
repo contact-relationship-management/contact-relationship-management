@@ -751,11 +751,18 @@ async fn non_opt_in_regimes_match_preview_delivery_and_nurture_enrolment() {
         .execute(pool)
         .await
         .unwrap();
-        // Make `newsletter` soft-opt-in eligible.
-        sqlx::query("UPDATE consent_purposes SET soft_opt_in_eligible = true WHERE key = 'newsletter'")
-            .execute(pool)
+        // Make `newsletter` soft-opt-in eligible via the consent purposes API.
+        request
+            .put("/api/consent-purposes")
+            .json(&json!({
+                "key": "newsletter",
+                "names": {"en": "Newsletter"},
+                "descriptions": {},
+                "active": true,
+                "soft_opt_in_eligible": true
+            }))
             .await
-            .unwrap();
+            .assert_status_ok();
 
         let mk = |name: &'static str, code: Option<&'static str>| {
             let req = &request;

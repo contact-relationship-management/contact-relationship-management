@@ -2054,8 +2054,9 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   **Editable consent purposes and per-channel consent (2026-12-29).** Added
   `GET /api/consent-purposes` (authenticated read) and `PUT /api/consent-purposes` (admin/service
   destructive tier: validates key, locales, `en` required, `marketing` cannot be retired, monotonic
-  position <= 255, audited), seeded the four built-in purposes (`marketing`, `newsletter`,
-  `events`, `product_updates`) in migration `20261229000000_seed_default_consent_purposes.sql`,
+  position <= 255, audited), provided the four built-in purposes (`marketing`, `newsletter`,
+  `events`, `product_updates`) via `consent_profiles::default_purposes()` (so no migration inserts
+  rows, keeping `CRM-R100` intact) and persisted on first administrator write,
   and replaced the fixed purpose list across consent, campaign, nurture, segment, public
   confirm/preference, web form, and privacy controllers with live `consent_purposes` lookups
   (active required for new campaigns, sequences, grants and confirmation links; retired purposes
