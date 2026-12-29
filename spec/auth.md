@@ -81,6 +81,10 @@ Creating a campaign or nurture sequence requires `write`. If the request assigns
 up the code (CRM-D21, CRM-T166). This lets a writer omit the code or pass `null` without
 giving them access to the jurisdiction register. The creation audit records any assigned code.
 
+Assigning a contact's consent jurisdiction also requires `destructive`. On edit, check
+that permission against the existing contact for both assignment and removal. Ordinary
+edits omit the field. The contact audit records the field name without its value (CRM-R38).
+
 ## Sensitivity map
 
 | Data | Tier |

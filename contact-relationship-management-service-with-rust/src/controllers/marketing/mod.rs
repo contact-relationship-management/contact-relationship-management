@@ -44,20 +44,33 @@ use public::{
 };
 use segment::{create_segment, evaluate_segment, list_segments, preview_segment};
 
-/// Choosing a fallback profile needs the administrator or service permission.
-/// Keep the registered code stable until the send and its audit row commit.
+/// A send's creation audit includes its fallback code.
 async fn send_jurisdiction(
     txn: &mut sqlx::PgConnection,
     caller: &MaybeAuthUser,
     code: Option<&str>,
 ) -> Result<Option<serde_json::Value>> {
     let Some(code) = code else { return Ok(None) };
+    authorize_jurisdiction(txn, caller, Some(code), None).await?;
+    Ok(Some(serde_json::json!({"consent_jurisdiction": code})))
+}
+
+/// Check permission even when clearing a contact's code. Keep a new code
+/// registered until the record and its audit row commit.
+pub(super) async fn authorize_jurisdiction(
+    txn: &mut sqlx::PgConnection,
+    caller: &MaybeAuthUser,
+    code: Option<&str>,
+    contact: Option<&contacts::Model>,
+) -> Result<()> {
+    let resource = contact.map_or_default(crate::auth::contact_resource_attrs);
     crate::auth::authorize_record(
         caller,
         authentication_verifier::Action::Destructive,
-        &std::collections::BTreeMap::new(),
+        &resource,
     )
     .map_err(crate::controllers::record_rejection)?;
+    let Some(code) = code else { return Ok(()) };
     if !crate::rules::consent_regime::valid_code(code)
         || sqlx::query_scalar!(
             "SELECT code FROM consent_jurisdictions WHERE code = $1 FOR KEY SHARE",
@@ -67,11 +80,14 @@ async fn send_jurisdiction(
         .await?
         .is_none()
     {
-        return Err(unprocessable(
+        let mut problems = Problems::new();
+        problems.push_field(
+            "consent_jurisdiction",
             "consent_jurisdiction must be a registered jurisdiction code",
-        ));
+        );
+        return problems.finish();
     }
-    Ok(Some(serde_json::json!({"consent_jurisdiction": code})))
+    Ok(())
 }
 
 struct MessageSettings {

@@ -241,7 +241,7 @@
       </select>
     </label>
     <label>
-      {t("campaign.jurisdiction")}
+      {t("consent.jurisdiction")}
       <input
         data-testid="campaign-jurisdiction"
         bind:value={jurisdiction}
@@ -306,7 +306,7 @@
     <div class="panel" data-testid="campaign-actions">
       <strong>{selected.name}</strong>
       {#if selected.consent_jurisdiction}
-        <span>{t("campaign.jurisdiction")} <bdi>{selected.consent_jurisdiction}</bdi></span>
+        <span>{t("consent.jurisdiction")} <bdi>{selected.consent_jurisdiction}</bdi></span>
       {/if}
       <!-- A running campaign can be run on, where an earlier run stopped part-way. -->
       {#if ["draft", "scheduled", "running"].includes(selected.status)}

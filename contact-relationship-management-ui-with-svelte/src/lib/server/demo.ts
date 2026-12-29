@@ -1799,6 +1799,21 @@ function insight(name: string, q: URLSearchParams): DemoReply | null {
   }
 }
 
+function jurisdictionError(code: unknown): DemoReply | undefined {
+  if (code == null || code === "XA" || code === "XB" || code === "XB-01")
+    return;
+  const description =
+    "consent_jurisdiction must be a registered jurisdiction code";
+  return {
+    status: 422,
+    body: {
+      error: "validation",
+      description,
+      errors: [{ pointer: "/consent_jurisdiction", detail: description }],
+    },
+  };
+}
+
 function editContact(pid: string, body: unknown): DemoReply {
   const contact = state.contacts.find((c) => c.pid === pid);
   if (!contact) return problem(404, "contact not found");
@@ -1808,15 +1823,23 @@ function editContact(pid: string, body: unknown): DemoReply {
     "given_name",
     "family_name",
     "job_title",
+    "consent_jurisdiction",
   ] as const;
   if (!names.some((n) => input[n] !== undefined))
     return problem(422, "nothing to change");
+  const invalid = jurisdictionError(input.consent_jurisdiction);
+  if (invalid) return invalid;
   if (input.display_name !== undefined) {
     if (typeof input.display_name !== "string" || !input.display_name.trim())
       return problem(422, "display_name is required");
     contact.display_name = input.display_name.trim();
   }
-  for (const n of ["given_name", "family_name", "job_title"] as const) {
+  for (const n of [
+    "given_name",
+    "family_name",
+    "job_title",
+    "consent_jurisdiction",
+  ] as const) {
     const v = input[n];
     if (v === null) contact[n] = null;
     else if (typeof v === "string") contact[n] = v.trim() || null;
@@ -2160,6 +2183,7 @@ function eraseContact(pid: string): DemoReply {
   }
   contact.display_name = "Erased contact";
   contact.job_title = null;
+  contact.consent_jurisdiction = null;
   contact.status = "erased";
   contact.marketing_consent = "withdrawn";
   return ok({
@@ -3153,14 +3177,8 @@ export function demoHandle(
         unknown_outcome?: string;
       };
       if (!input.name?.trim()) return problem(422, "name is required");
-      if (
-        input.consent_jurisdiction != null &&
-        !["XA", "XB", "XB-01"].includes(input.consent_jurisdiction)
-      )
-        return problem(
-          422,
-          "consent_jurisdiction must be a registered jurisdiction code",
-        );
+      const invalid = jurisdictionError(input.consent_jurisdiction);
+      if (invalid) return invalid;
       if (input.purpose !== undefined && !isPurpose(input.purpose))
         return problem(
           422,

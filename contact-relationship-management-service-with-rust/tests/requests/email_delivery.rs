@@ -4575,23 +4575,29 @@ async fn profile_changed_at_handoff(nurture: bool) {
         let pool = contact_relationship_management::db::pool(&ctx);
         let (recorder, _restore) = recording();
         let pid = seed_contact!(&request, "Ada").await;
-        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('ZZ', 'national')")
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('ZZ', 'national'), ('XA', 'national')")
             .execute(pool).await.unwrap();
-        sqlx::query("UPDATE contacts SET consent_jurisdiction = 'ZZ' WHERE pid = $1::uuid")
-            .bind(&pid).execute(pool).await.unwrap();
+        let contact = format!("/api/contacts/{pid}");
+        request.put(&contact).json(&json!({"consent_jurisdiction":"XA"})).await.assert_status_ok();
         sqlx::query("INSERT INTO organization_settings (id, time_zone, fiscal_year_start_month, stalled_after_days, set_by)
                      VALUES (1, 'Pacific/Honolulu', 1, 30, 'test') ON CONFLICT (id) DO UPDATE SET time_zone = EXCLUDED.time_zone")
             .execute(pool).await.unwrap();
         let path = if nurture {
-            enrol_in_one_step!(&request, pid);
+            enrol_in_one_step!(&request, pid, "ZZ");
             "/api/nurture/advance".to_string()
         } else {
-            let campaign = scheduled_campaign!(&request, Some("Hello"));
+            let campaign = scheduled_campaign!(&request, Some("Hello"), "ZZ");
             format!("/api/campaigns/{campaign}/run")
         };
         settings::update(|s| s.upstream_mode = contact_relationship_management::clients::Mode::Http);
         let change = async {
             asked.notified().await;
+            // The contact's code won initially. Clearing it while the address lookup
+            // is in flight must restore the send default for the final decision.
+            let before: String = sqlx::query_scalar("SELECT basis->>'consent_jurisdiction' FROM email_deliveries")
+                .fetch_one(pool).await.unwrap();
+            assert_eq!(before, "XA");
+            request.put(&contact).json(&json!({"consent_jurisdiction":null})).await.assert_status_ok();
             sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
                 VALUES ('ZZ', 'consent.regime.email', '\"opt_in\"', (now() AT TIME ZONE 'Pacific/Kiritimati')::date, 'statute', 'read')")
                 .execute(pool).await.unwrap();
@@ -4613,6 +4619,7 @@ async fn profile_changed_at_handoff(nurture: bool) {
         let basis: Value = sqlx::query_scalar("SELECT basis FROM email_deliveries")
             .fetch_one(pool).await.unwrap();
         assert_eq!(basis["profile"]["source"], "statute", "{basis}");
+        assert_eq!(basis["consent_jurisdiction"], "ZZ");
         assert_eq!(basis["purpose"], "marketing");
         assert_eq!(basis["channel"], "email");
         assert_eq!(basis["time_zone"], "Pacific/Kiritimati");
@@ -4665,8 +4672,8 @@ async fn required_sender_settings_block_before_queueing_and_do_not_starve_other_
                 // A contact's own code takes precedence over both send defaults.
                 sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XB', 'national')")
                     .execute(pool).await.unwrap();
-                sqlx::query("UPDATE contacts SET consent_jurisdiction = 'XB' WHERE pid = $1::uuid")
-                    .bind(&grace).execute(pool).await.unwrap();
+                request.put(&format!("/api/contacts/{grace}"))
+                    .json(&json!({"consent_jurisdiction":"XB"})).await.assert_status_ok();
                 enrol_in_one_step!(&request, grace, "XA");
                 let sweep: Value = request.post("/api/nurture/advance").await.json();
                 assert_eq!(sweep["sent"], 1, "{sweep}");

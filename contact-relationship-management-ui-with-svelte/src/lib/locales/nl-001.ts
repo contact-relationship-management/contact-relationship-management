@@ -571,7 +571,9 @@ export default {
   "campaign.create": "Campagne aanmaken",
   "campaign.currency": "Valuta (ISO 4217)",
   "campaign.purpose": "Doel van de toestemming",
-  "campaign.jurisdiction": "Rechtsgebiedcode voor toestemming",
+  "consent.jurisdiction": "Rechtsgebiedcode voor toestemming",
+  "contact.jurisdictionHint":
+    "Beheerders kunnen een geregistreerde code invoeren of dit veld leeg laten om de code van de campagne of reeks te gebruiken.",
   "campaign.jurisdictionHint":
     "Beheerders kunnen een geregistreerde code invoeren voor contacten zonder eigen code.",
   "purpose.marketing": "Marketing",

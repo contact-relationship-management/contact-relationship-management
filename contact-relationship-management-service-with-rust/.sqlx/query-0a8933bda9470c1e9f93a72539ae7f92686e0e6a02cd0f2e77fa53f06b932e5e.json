@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO contacts (pid, person_ref, account_pid, owner_ref, display_name, status, job_title, given_name, family_name, preferred_channel, marketing_consent) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, 'never') RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction",
+  "query": "UPDATE contacts SET display_name = $2, given_name = $3, family_name = $4, job_title = $5, owner_ref = $6, account_pid = $7, preferred_channel = $8, consent_jurisdiction = $9 WHERE id = $1 RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction",
   "describe": {
     "columns": [
       {
@@ -237,13 +237,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
+        "Int4",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
         "Varchar",
         "Uuid",
-        "Varchar",
-        "Varchar",
-        "Varchar",
-        "Varchar",
         "Varchar",
         "Varchar"
       ]
@@ -272,5 +272,5 @@
       true
     ]
   },
-  "hash": "de60d83d6c843498e6e890904a5dc60512e01ec50091d9c2e4f635c108ccc58f"
+  "hash": "0a8933bda9470c1e9f93a72539ae7f92686e0e6a02cd0f2e77fa53f06b932e5e"
 }

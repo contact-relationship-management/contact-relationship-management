@@ -49,6 +49,8 @@ pub(crate) struct ContactPayload {
     job_title: Option<String>,
     #[serde(default = "default_channel")]
     preferred_channel: String,
+    /// Registered consent jurisdiction, assigned by an administrator or service.
+    consent_jurisdiction: Option<String>,
 }
 
 /// A member of a `PUT` body: left out (unchanged), `null` (cleared) or set.
@@ -126,6 +128,10 @@ pub(crate) struct ContactChange {
     account_pid: Patch<Uuid>,
     #[serde(default)]
     preferred_channel: Option<String>,
+    /// Omit to preserve, null to use the send's fallback. Assignment and removal require administrator or service permission.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    consent_jurisdiction: Patch<String>,
 }
 
 /// `PUT /api/accounts/{pid}` body (CRM-R39): only the members present change; `null` clears an
@@ -265,6 +271,9 @@ async fn create_contact(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let mut txn = pool.begin().await?;
+    if let Some(code) = payload.consent_jurisdiction.as_deref() {
+        super::marketing::authorize_jurisdiction(&mut txn, &caller, Some(code), None).await?;
+    }
     // The account must be live, and stays so until the contact is saved: an import's undo under
     // way waits for this contact, then sees it and keeps the account (CRM-T410).
     if let Some(account) = payload.account_pid
@@ -276,8 +285,8 @@ async fn create_contact(
     let row = sqlx::query_as!(
         contacts::Model,
         "INSERT INTO contacts (pid, person_ref, account_pid, owner_ref, display_name, status, \
-            job_title, given_name, family_name, preferred_channel, marketing_consent) \
-            VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, 'never') \
+            job_title, given_name, family_name, preferred_channel, marketing_consent, consent_jurisdiction) \
+            VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, 'never', $10) \
             RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
             status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
             \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
@@ -292,16 +301,22 @@ async fn create_contact(
         payload.given_name,
         payload.family_name,
         EncryptedText(payload.preferred_channel.clone()) as _,
+        payload.consent_jurisdiction,
     )
     .fetch_one(&mut *txn)
     .await?;
+    let snapshot = if row.consent_jurisdiction.is_some() {
+        serde_json::json!({ "owner": row.owner_ref, "fields": ["consent_jurisdiction"] })
+    } else {
+        serde_json::json!({ "owner": row.owner_ref })
+    };
     Audit::record_on(
         &mut txn,
         "contact",
         row.pid,
         "created",
         caller.actor(),
-        Some(serde_json::json!({ "owner": row.owner_ref })),
+        Some(snapshot),
     )
     .await?;
     streaming::emit_in(
@@ -358,7 +373,35 @@ fn apply_change(next: &mut contacts::Model, change: ContactChange) -> Vec<&'stat
         next.preferred_channel = v.into();
         changed.push("preferred_channel");
     }
+    if change.consent_jurisdiction.is_sent() {
+        next.consent_jurisdiction = change.consent_jurisdiction.into_value();
+        changed.push("consent_jurisdiction");
+    }
     changed
+}
+
+fn validate_contact_change(change: &mut ContactChange) -> Result<()> {
+    let mut problems = Problems::new();
+    if let Some(name) = &change.display_name {
+        problems.require_text("display_name", name);
+        problems.not_masked("display_name", name);
+    }
+    for (field, value) in [
+        ("given_name", &change.given_name),
+        ("family_name", &change.family_name),
+        ("job_title", &change.job_title),
+    ] {
+        problems.cap_opt(field, value.set().map(String::as_str));
+        if let Some(text) = value.set() {
+            problems.not_masked(field, text);
+        }
+    }
+    change.owner_ref.normalise_user();
+    problems.user_opt("owner_ref", change.owner_ref.set().map(String::as_str));
+    if let Some(channel) = &change.preferred_channel {
+        problems.require_token("preferred_channel", tokens::CHANNELS, channel);
+    }
+    problems.finish()
 }
 
 /// `PUT /api/contacts/{pid}` — change a contact's own fields (CRM-R38). The audit row names the
@@ -381,27 +424,16 @@ async fn update_contact(
         &auth::contact_resource_attrs(&contact),
     )
     .map_err(record_rejection)?;
-    let mut problems = Problems::new();
-    if let Some(name) = &change.display_name {
-        problems.require_text("display_name", name);
-        problems.not_masked("display_name", name);
+    if change.consent_jurisdiction.is_sent() {
+        super::marketing::authorize_jurisdiction(
+            &mut txn,
+            &caller,
+            change.consent_jurisdiction.set().map(String::as_str),
+            Some(&contact),
+        )
+        .await?;
     }
-    for (field, value) in [
-        ("given_name", &change.given_name),
-        ("family_name", &change.family_name),
-        ("job_title", &change.job_title),
-    ] {
-        problems.cap_opt(field, value.set().map(String::as_str));
-        if let Some(text) = value.set() {
-            problems.not_masked(field, text);
-        }
-    }
-    change.owner_ref.normalise_user();
-    problems.user_opt("owner_ref", change.owner_ref.set().map(String::as_str));
-    if let Some(channel) = &change.preferred_channel {
-        problems.require_token("preferred_channel", tokens::CHANNELS, channel);
-    }
-    problems.finish()?;
+    validate_contact_change(&mut change)?;
     if let Some(&account) = change.account_pid.set()
         && !rows::hold_live_account(&mut txn, account).await?
     {
@@ -417,7 +449,7 @@ async fn update_contact(
     let row = sqlx::query_as!(
         contacts::Model,
         "UPDATE contacts SET display_name = $2, given_name = $3, family_name = $4, \
-            job_title = $5, owner_ref = $6, account_pid = $7, preferred_channel = $8 \
+            job_title = $5, owner_ref = $6, account_pid = $7, preferred_channel = $8, consent_jurisdiction = $9 \
             WHERE id = $1 RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
             status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
             \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
@@ -431,6 +463,7 @@ async fn update_contact(
         next.owner_ref,
         next.account_pid,
         EncryptedText(next.preferred_channel.0.clone()) as _,
+        next.consent_jurisdiction,
     )
     .fetch_one(&mut *txn)
     .await?;

@@ -20346,6 +20346,8 @@ export interface components {
         ContactChange: {
             /** Format: uuid */
             account_pid?: string | null;
+            /** @description Omit to preserve, null to use the send's fallback. Assignment and removal require administrator or service permission. */
+            consent_jurisdiction?: string | null;
             /** @default null */
             display_name: string | null;
             family_name?: string | null;
@@ -20548,6 +20550,8 @@ export interface components {
              * @default null
              */
             account_pid: string | null;
+            /** @description Registered consent jurisdiction, assigned by an administrator or service. */
+            consent_jurisdiction?: string | null;
             display_name: string;
             /**
              * @description Optional; used by the `family_name` merge token (CRM-R37).

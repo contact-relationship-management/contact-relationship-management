@@ -19,6 +19,7 @@ export interface Contact {
   job_title: string | null;
   preferred_channel: string;
   marketing_consent: string;
+  consent_jurisdiction?: string | null;
 }
 
 /** One account wrapper. */
@@ -409,6 +410,7 @@ export function editContact(
     given_name?: string | null;
     family_name?: string | null;
     job_title?: string | null;
+    consent_jurisdiction?: string | null;
   },
 ): Promise<Contact> {
   return api(`/contacts/${pid}`, { method: "PUT", body: fields });

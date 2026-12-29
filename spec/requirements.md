@@ -1206,8 +1206,17 @@ recipient would get before anything is sent, and be certain every message carrie
 - A contact has an optional `given_name`, given on `POST /api/contacts` and returned with the contact. The `given_name` merge token (CRM-R36) fills
   from it; a contact without one gets the token's fallback, never the first word of the display name, which is the family name in
   family-name-first orders ("Wang Fang") and the whole name in a script without spaces (CRM-T169).
-- `PUT /api/contacts/{pid}` changes a contact's own fields: `display_name`, `given_name`, `family_name`, `job_title`, `owner_ref`, `account_pid` and
-  `preferred_channel`. Only the members sent change; `null` clears an optional one; a blank `display_name`, an unknown member, an unknown account
+- A contact can have a registered `consent_jurisdiction` on creation or edit (CRM-T166,
+  CRM-D21). Assigning a code requires the policy's destructive permission in addition
+  to write access. Clearing one on edit requires the same permissions. Check both
+  against the locked contact on edit. Omit the field to preserve it. On creation,
+  omission or `null` leaves it unset. Reject invalid or unknown codes with a field
+  error before saving any changes. Audit the field name only. Neither setting nor
+  clearing the code grants or withdraws consent. Clearing it restores the send's
+  fallback at the next eligibility check. Show the code on the contact page and
+  allow an administrator to change or clear it in the edit form.
+- `PUT /api/contacts/{pid}` changes a contact's own fields: `display_name`, `given_name`, `family_name`, `job_title`, `owner_ref`, `account_pid`,
+  `consent_jurisdiction` and `preferred_channel`. Only the members sent change. `null` clears an optional one. A blank `display_name`, an unknown member, an unknown account
   or an empty body is refused `422`. The `person_ref` still changes only by `repoint`, and consent only by its own endpoint. A caller needs write
   access to the contact (record-level policy applies).
 - The change and its audit row commit together, and the audit row names the fields that changed, never their values, so an erasure leaves no

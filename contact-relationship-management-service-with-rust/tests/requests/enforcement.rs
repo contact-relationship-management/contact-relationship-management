@@ -1497,6 +1497,80 @@ async fn views_are_shared_without_sharing_access() {
     .await;
 }
 
+/// CRM-D21: changing a contact's profile needs the privileged decision, including
+/// a removal that would switch the contact to the campaign's fallback.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn contact_jurisdiction_requires_privilege_even_to_clear() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let writer = sign_as(&kid, "contact-writer", &[("access", &["write"])]);
+    let service = sign_as(&kid, "contact-service", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national'), ('XB', 'national')")
+            .execute(pool).await.unwrap();
+        let body = json!({"person_ref":super::a_person(), "display_name":"Profile subject",
+                          "consent_jurisdiction":"XA"});
+        let denied = request.post("/api/contacts")
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&body).await;
+        assert_eq!(denied.status_code(), 403);
+        let created: Value = request.post("/api/contacts")
+            .add_header("authorization", format!("Bearer {service}"))
+            .json(&body).await.json();
+        let pid = created["pid"].as_str().unwrap();
+        let path = format!("/api/contacts/{pid}");
+        for code in [Some("XB"), Some("ZZ"), None] {
+            let refused = request.put(&path)
+                .add_header("authorization", format!("Bearer {writer}"))
+                .json(&json!({"consent_jurisdiction":code,"job_title":"Refused"})).await;
+            assert_eq!(refused.status_code(), 403);
+        }
+        let updated: Value = request.put(&path)
+            .add_header("authorization", format!("Bearer {writer}"))
+            .json(&json!({"given_name":"Ada"})).await.json();
+        assert_eq!(updated["consent_jurisdiction"], "XA");
+        assert_eq!(updated["marketing_consent"], "never");
+        assert_eq!(updated["job_title"], Value::Null);
+        for code in ["", "xa", "ZZ", " XB "] {
+            let refused = request.put(&path)
+                .add_header("authorization", format!("Bearer {service}"))
+                .json(&json!({"consent_jurisdiction":code, "job_title":"Refused"})).await;
+            refused.assert_status_unprocessable_entity();
+            assert_eq!(refused.json::<Value>()["errors"][0]["pointer"], "/consent_jurisdiction");
+        }
+        for code in [Some("XB"), None] {
+            request.put(&path)
+                .add_header("authorization", format!("Bearer {service}"))
+                .json(&json!({"consent_jurisdiction":code})).await.assert_status_ok();
+            let fetched: Value = request.get(&path)
+                .add_header("authorization", format!("Bearer {service}")).await.json();
+            let row = &fetched["contact"];
+            assert_eq!(row["consent_jurisdiction"], json!(code));
+            assert_eq!(row["marketing_consent"], "never");
+            assert_eq!(row["job_title"], Value::Null);
+            assert_eq!(row["given_name"], "Ada");
+        }
+        let snapshots: Vec<Value> = sqlx::query_scalar(
+            "SELECT snapshot FROM audit_logs WHERE entity = 'contact' AND entity_pid = $1::uuid \
+             AND action IN ('created','updated') ORDER BY id"
+        ).bind(pid).fetch_all(pool).await.unwrap();
+        assert_eq!(snapshots.len(), 4);
+        for (index, snapshot) in snapshots.iter().enumerate() {
+            let field = if index == 1 { "given_name" } else { "consent_jurisdiction" };
+            assert_eq!(snapshot["fields"], json!([field]));
+            let audit = snapshot.to_string();
+            assert!(!audit.contains("XA") && !audit.contains("XB"));
+        }
+    }).await;
+}
+
 /// CRM-D21: a writer may create a send. Choosing its fallback code needs the
 /// administrator or service permission, even when the code does not exist.
 #[tokio::test]

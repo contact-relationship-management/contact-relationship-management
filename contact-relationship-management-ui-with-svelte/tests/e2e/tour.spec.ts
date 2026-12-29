@@ -1267,6 +1267,32 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("campaign-jurisdiction")).toHaveValue("");
   });
 
+  test("a contact jurisdiction rejects unknown codes and can be cleared", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/contacts/con-1");
+    const field = page.getByRole("textbox", {
+      name: "Consent jurisdiction code",
+    });
+    const saved = page.getByTestId("contact-jurisdiction");
+    await page.getByTestId("contact-edit").click();
+    await field.fill("ZZ");
+    await page.getByTestId("contact-save").click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("ZZ");
+    await field.fill("XB-01");
+    await page.getByTestId("contact-save").click();
+    await expect(saved).toContainText("XB-01");
+    await page.reload();
+    await expect(saved).toContainText("XB-01");
+    await page.getByTestId("contact-edit").click();
+    await field.fill("");
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByTestId("contact-saved")).toBeVisible();
+    await expect(saved).toHaveCount(0);
+  });
+
   test("a contact's names are edited, and an emptied box clears it", async ({
     page,
   }) => {

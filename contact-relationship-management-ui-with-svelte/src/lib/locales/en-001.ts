@@ -556,7 +556,9 @@ export default {
   "campaign.create": "Create campaign",
   "campaign.currency": "Currency (ISO 4217)",
   "campaign.purpose": "Consent purpose",
-  "campaign.jurisdiction": "Consent jurisdiction code",
+  "consent.jurisdiction": "Consent jurisdiction code",
+  "contact.jurisdictionHint":
+    "Administrators can enter a registered code or leave this blank to use the campaign or sequence code.",
   "campaign.jurisdictionHint":
     "Administrators can enter a registered code for contacts without a code of their own.",
   "purpose.marketing": "Marketing",

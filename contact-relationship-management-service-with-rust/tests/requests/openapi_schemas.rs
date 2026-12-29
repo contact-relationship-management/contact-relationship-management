@@ -20,7 +20,12 @@ async fn responses_match_the_documented_schemas() {
     request::<App, _, _>(|request, _ctx| async move {
         let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
         // An explicit null default makes the generated TypeScript client require the key.
-        for name in ["CampaignPayload", "SequencePayload"] {
+        for name in [
+            "CampaignPayload",
+            "SequencePayload",
+            "ContactPayload",
+            "ContactChange",
+        ] {
             let code = &doc["components"]["schemas"][name]["properties"]["consent_jurisdiction"];
             assert!(
                 code.is_object() && code.get("default").is_none(),

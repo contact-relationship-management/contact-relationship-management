@@ -554,7 +554,9 @@ export default {
   "campaign.create": "캠페인 만들기",
   "campaign.currency": "통화(ISO 4217)",
   "campaign.purpose": "동의 목적",
-  "campaign.jurisdiction": "동의 관할 지역 코드",
+  "consent.jurisdiction": "동의 관할 지역 코드",
+  "contact.jurisdictionHint":
+    "관리자는 등록된 코드를 입력하거나 이 칸을 비워 캠페인 또는 시퀀스 코드를 사용할 수 있습니다.",
   "campaign.jurisdictionHint":
     "관리자는 자체 코드가 없는 연락처에 적용할 등록된 코드를 입력할 수 있습니다.",
   "purpose.marketing": "마케팅",

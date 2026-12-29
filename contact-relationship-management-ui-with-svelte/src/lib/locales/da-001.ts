@@ -564,7 +564,9 @@ export default {
   "campaign.create": "Opret kampagne",
   "campaign.currency": "Valuta (ISO 4217)",
   "campaign.purpose": "Formål med samtykke",
-  "campaign.jurisdiction": "Jurisdiktionskode for samtykke",
+  "consent.jurisdiction": "Jurisdiktionskode for samtykke",
+  "contact.jurisdictionHint":
+    "Administratorer kan angive en registreret kode eller lade feltet stå tomt for at bruge kampagnens eller sekvensens kode.",
   "campaign.jurisdictionHint":
     "Administratorer kan angive en registreret kode for kontakter uden egen kode.",
   "purpose.marketing": "Markedsføring",

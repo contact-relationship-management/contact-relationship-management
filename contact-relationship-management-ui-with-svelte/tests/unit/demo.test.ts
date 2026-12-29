@@ -239,6 +239,41 @@ describe("the sample data hangs together", () => {
     expect(post("campaigns/camp-4/run").status).toBe(422);
   });
 
+  it("edits a contact jurisdiction atomically without changing consent and erases it with the contact", () => {
+    const path = "contacts/con-4";
+    const read = () =>
+      (
+        get(path).body as {
+          contact: {
+            consent_jurisdiction?: string | null;
+            marketing_consent: string;
+            display_name: string;
+          };
+        }
+      ).contact;
+    const edit = (body: unknown) =>
+      demoHandle("PUT", path, new URLSearchParams(), body);
+    const { marketing_consent, display_name } = read();
+    expect(edit({ consent_jurisdiction: "XA" }).status).toBe(200);
+    expect(
+      edit({ consent_jurisdiction: "xx", display_name: "Refused" }).status,
+    ).toBe(422);
+    expect(edit({ job_title: "Analyst" }).status).toBe(200);
+    expect(read()).toMatchObject({
+      display_name,
+      marketing_consent,
+      consent_jurisdiction: "XA",
+    });
+    expect(edit({ consent_jurisdiction: null }).status).toBe(200);
+    expect(read()).toMatchObject({
+      marketing_consent,
+      consent_jurisdiction: null,
+    });
+    expect(edit({ consent_jurisdiction: "XB-01" }).status).toBe(200);
+    expect(post(path + "/erase").status).toBe(200);
+    expect(read().consent_jurisdiction).toBeNull();
+  });
+
   it("accepts only registered demo jurisdictions and leaves a new campaign unset by default", () => {
     for (const code of ["", "xa", "ZZ", "XB-02"]) {
       expect(

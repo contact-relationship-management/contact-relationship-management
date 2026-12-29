@@ -560,7 +560,9 @@ export default {
   "campaign.create": "ক্যাম্পেইন তৈরি করুন",
   "campaign.currency": "মুদ্রা (ISO 4217)",
   "campaign.purpose": "সম্মতির উদ্দেশ্য",
-  "campaign.jurisdiction": "সম্মতির অধিক্ষেত্রের কোড",
+  "consent.jurisdiction": "সম্মতির অধিক্ষেত্রের কোড",
+  "contact.jurisdictionHint":
+    "প্রশাসকেরা নিবন্ধিত কোড দিতে পারেন অথবা প্রচারাভিযান বা ধারাবাহিক বার্তার কোড ব্যবহার করতে ঘরটি ফাঁকা রাখতে পারেন।",
   "campaign.jurisdictionHint":
     "যেসব পরিচিতির নিজস্ব কোড নেই তাঁদের জন্য প্রশাসকেরা একটি নিবন্ধিত কোড দিতে পারেন।",
   "purpose.marketing": "মার্কেটিং",

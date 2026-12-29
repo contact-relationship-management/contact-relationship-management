@@ -1991,9 +1991,16 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   The 87 PostgreSQL checks covered authorization, delivery and audit behaviour. The UI passed
   508 unit tests and two Chromium scenarios. Tests used synthetic data and local senders.
   No live mail, hosted CI or full repository suite was run.
+  **Contact codes (2026-12-29).** The contact API and edit form support a registered
+  consent jurisdiction. Setting or clearing it needs administrator or service permission.
+  Other edits preserve the code. The contact audit names the field only. Campaign and
+  nurture tests clear it during address lookup and verify the send's fallback at hand-off.
+  The tests use local senders and synthetic profiles. The new hints are machine drafts.
+  Checks passed for 33 PostgreSQL cases, 509 UI unit tests and five Chromium scenarios.
+  No live mail, hosted CI or full repository suite was run.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
-  profile/purpose editing, contact code fields, a sequence editor and preview counts by basis
+  profile/purpose editing, import mapping for contact codes, a sequence editor and preview counts by basis
   remain open. The profile shapes come from a register whose regions are all
   *not yet read*; this is not legal advice.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one

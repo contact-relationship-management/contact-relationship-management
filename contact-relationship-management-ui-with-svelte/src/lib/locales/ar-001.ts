@@ -591,7 +591,9 @@ export default {
   "campaign.create": "إنشاء الحملة",
   "campaign.currency": "العملة (ISO 4217)",
   "campaign.purpose": "غرض الموافقة",
-  "campaign.jurisdiction": "رمز الاختصاص القضائي للموافقة",
+  "consent.jurisdiction": "رمز الاختصاص القضائي للموافقة",
+  "contact.jurisdictionHint":
+    "يمكن للمسؤولين إدخال رمز مسجّل أو ترك الحقل فارغًا لاستخدام رمز الحملة أو التسلسل.",
   "campaign.jurisdictionHint":
     "يمكن للمسؤولين إدخال رمز مسجّل لجهات الاتصال التي ليس لها رمز خاص بها.",
   "purpose.marketing": "التسويق",

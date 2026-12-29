@@ -564,7 +564,9 @@ export default {
   "campaign.create": "Skapa kampanj",
   "campaign.currency": "Valuta (ISO 4217)",
   "campaign.purpose": "Ändamål för samtycke",
-  "campaign.jurisdiction": "Jurisdiktionskod för samtycke",
+  "consent.jurisdiction": "Jurisdiktionskod för samtycke",
+  "contact.jurisdictionHint":
+    "Administratörer kan ange en registrerad kod eller lämna fältet tomt för att använda kampanjens eller sekvensens kod.",
   "campaign.jurisdictionHint":
     "Administratörer kan ange en registrerad kod för kontakter som saknar egen kod.",
   "purpose.marketing": "Marknadsföring",

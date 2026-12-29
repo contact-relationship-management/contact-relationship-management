@@ -45,6 +45,14 @@
     { key: "given_name", kind: "text", get label() { return t("contact.dupField.given_name"); } },
     { key: "family_name", kind: "text", get label() { return t("contact.dupField.family_name"); } },
     { key: "job_title", kind: "text", get label() { return t("contact.dupField.job_title"); } },
+    {
+      key: "consent_jurisdiction",
+      kind: "text",
+      get label() { return t("consent.jurisdiction"); },
+      get hint() { return t("contact.jurisdictionHint"); },
+      trim: false,
+      attributes: { dir: "ltr", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" },
+    },
   ] as const;
   type ContactKey = (typeof CONTACT_FIELDS)[number]["key"];
 
@@ -388,6 +396,7 @@
           given_name: detail.contact.given_name ?? "",
           family_name: detail.contact.family_name ?? "",
           job_title: detail.contact.job_title ?? "",
+          consent_jurisdiction: detail.contact.consent_jurisdiction ?? "",
         }}
         save={saveEdit}
         close={() => (editing = false)}
@@ -397,6 +406,11 @@
         {t("contact.dupField.given_name")}: {detail.contact.given_name ?? "—"} ·
         {t("contact.dupField.family_name")}: {detail.contact.family_name ?? "—"}
       </p>
+      {#if detail.contact.consent_jurisdiction}
+        <p data-testid="contact-jurisdiction">
+          {t("consent.jurisdiction")} <bdi>{detail.contact.consent_jurisdiction}</bdi>
+        </p>
+      {/if}
       <button onclick={startEdit} data-testid="contact-edit">{t("contact.edit")}</button>
       {#if saved}<span data-testid="contact-saved">{t("contact.saved")}</span>{/if}
     {/if}
