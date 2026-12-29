@@ -1589,6 +1589,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "get",
+        "/api/insights/leadership-outcomes",
+        "insights",
+        "Leadership pack operational outcomes (?from=&to=&stuck_days=&limit=, CRM-T320): breached, reopened, stuck, oldest open, and returning themes (count >= 2 under CRM-R78 suppression), each with its visible list and no combined health figure",
+        Kind::Ok,
+    ),
+    (
+        "get",
         "/api/engagement-exercises",
         "engagement",
         "List structured partner and public engagement exercises (CRM-T324, idea 7)",

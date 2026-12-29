@@ -3435,9 +3435,16 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Not done / not verified:** no admin UI editor for creating/retiring themes yet (API `PUT /api/ticket-themes`
       only); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279); the new non-English
       UI strings are machine drafts and not speaker-reviewed.
-- [ ] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
-      commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
-      CRM-T315, T317, T318 and T319. (S)
+- [~] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
+  commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
+  CRM-T315, T317, T318 and T319. (S)
+  - **Done (2026-12-29):** added `GET /api/insights/leadership-outcomes?from=&to=&stuck_days=&limit=` (ETag-conditional,
+    read-audited, record-level read access per ticket with masked titles, no combined health figure) reporting
+    `breached`, `reopened`, `stuck`, `oldest_open`, and `themes_returned` (count >= 2 under CRM-R78 `min_cell_size`
+    suppression), each with its count and visible list. Verified with PostgreSQL request tests (`support`,
+    `openapi_schemas`, `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, `test`, and `lint`.
+  - **Not done / not verified:** `resolved_and_not_told` waits on CRM-T318 (owner decision) and `commitments_moved`
+    waits on CRM-T322 (owner decision); UI rendering on `/executive` is next.
 - [ ] CRM-T321 **Record-level access on tickets.** The ticket handlers have no record-level check: anyone through the general
       read gate reads any ticket. Add it; the first step before any restricted or confidential concern channel, and raised in
       priority by the public-engagement decision. Also say on the web form where sensitive concerns go. (M)

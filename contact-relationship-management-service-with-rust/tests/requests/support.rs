@@ -671,3 +671,146 @@ async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_e
     })
     .await;
 }
+
+/// CRM-T320 (idea 6): `GET /api/insights/leadership-outcomes` reports breached, reopened, stuck,
+/// oldest open, and returning themes (count >= 2 under CRM-R78 suppression), each with its list
+/// and no combined health figure.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn leadership_outcomes_reports_breached_reopened_stuck_oldest_and_themes() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let _restore = super::no_suppression_restore();
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 0);
+
+        // Define two themes: one will recur (2 tickets), one appears once (not returning).
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "delays", "label": "Service delays", "active": true }))
+            .await
+            .assert_status_ok();
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "other", "label": "Other", "active": true }))
+            .await
+            .assert_status_ok();
+
+        // Ticket 1: oldest open, breached, stuck (backdated 10 days), themed "delays".
+        let t1: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Old breached stuck ticket", "priority": "high" }))
+            .await
+            .json();
+        let pid1 = t1["pid"].as_str().unwrap().to_string();
+        request
+            .put(&format!("/api/tickets/{pid1}/theme"))
+            .json(&json!({ "theme_key": "delays" }))
+            .await
+            .assert_status_ok();
+        sqlx::query(
+            "UPDATE tickets \
+             SET opened_at = now() - interval '10 days', \
+                 updated_at = now() - interval '10 days', \
+                 first_response_due_at = now() - interval '8 days' \
+             WHERE pid = $1::uuid",
+        )
+        .bind(&pid1)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        // Ticket 2: resolved then reopened, themed "delays" (makes "delays" return with count 2).
+        let t2: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Reopened ticket", "priority": "normal" }))
+            .await
+            .json();
+        let pid2 = t2["pid"].as_str().unwrap().to_string();
+        request
+            .put(&format!("/api/tickets/{pid2}/theme"))
+            .json(&json!({ "theme_key": "delays" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/tickets/{pid2}/status"))
+            .json(&json!({ "to": "resolved" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/tickets/{pid2}/status"))
+            .json(&json!({ "to": "open" }))
+            .await
+            .assert_status_ok();
+
+        // Ticket 3: single-occurrence theme "other" (should NOT appear in themes_returned).
+        let t3: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Single theme ticket", "priority": "low" }))
+            .await
+            .json();
+        let pid3 = t3["pid"].as_str().unwrap().to_string();
+        request
+            .put(&format!("/api/tickets/{pid3}/theme"))
+            .json(&json!({ "theme_key": "other" }))
+            .await
+            .assert_status_ok();
+
+        // Validation errors: bad stuck_days, bad limit, inverted window.
+        request
+            .get("/api/insights/leadership-outcomes?stuck_days=0")
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .get("/api/insights/leadership-outcomes?limit=101")
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .get("/api/insights/leadership-outcomes?from=2026-12-20&to=2026-12-01")
+            .await
+            .assert_status_unprocessable_entity();
+
+        // Fetch leadership outcomes.
+        let out: Value = request
+            .get("/api/insights/leadership-outcomes")
+            .await
+            .json();
+        assert!(
+            out.get("health").is_none(),
+            "no combined health figure: {out}"
+        );
+        assert_eq!(out["breached_count"], 1, "{out}");
+        assert_eq!(out["breached"][0]["pid"], pid1, "{out}");
+        assert_eq!(out["stuck_count"], 1, "{out}");
+        assert_eq!(out["stuck"][0]["pid"], pid1, "{out}");
+        assert_eq!(out["reopened_count"], 1, "{out}");
+        assert_eq!(out["reopened"][0]["pid"], pid2, "{out}");
+        assert_eq!(out["reopened"][0]["reopen_count"], 1, "{out}");
+        assert_eq!(out["oldest_open_count"], 3, "{out}");
+        assert_eq!(out["oldest_open"][0]["pid"], pid1, "{out}");
+
+        let themes = out["themes_returned"]["themes"].as_array().unwrap();
+        assert_eq!(themes.len(), 1, "only returning themes (>=2): {out}");
+        assert_eq!(themes[0]["key"], "delays");
+        assert_eq!(themes[0]["count"], 2);
+
+        // CRM-R78 small-group suppression: min_cell_size = 3 suppresses delays (count 2).
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 3);
+        let suppressed: Value = request
+            .get("/api/insights/leadership-outcomes")
+            .await
+            .json();
+        assert!(
+            suppressed["themes_returned"]["themes"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{suppressed}"
+        );
+        assert_eq!(
+            suppressed["themes_returned"]["suppressed"], 1,
+            "{suppressed}"
+        );
+    })
+    .await;
+}

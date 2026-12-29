@@ -45,7 +45,9 @@ use compliance::{consent_by_account, dpo};
 use outreach::{cadence, contact_load, engagement, funnel, members};
 use relationships::{memberships_view, partnerships_register, stakeholders};
 use sales::{executive, followups, forecast_trends, pipeline_hygiene, stale_deals};
-use support::{sla_attainment, sla_register, stuck_tickets, ticket_theme_recurrence};
+use support::{
+    leadership_outcomes, sla_attainment, sla_register, stuck_tickets, ticket_theme_recurrence,
+};
 
 /// A `?days=` recency threshold: `default` when absent, a `422` when outside 1 to 365.
 fn days_or(query_days: Option<u32>, default: u32) -> Result<i64> {
@@ -123,6 +125,7 @@ pub fn routes() -> Routes {
         .add("/insights/stuck-tickets", get(stuck_tickets))
         .add("/insights/sla-attainment", get(sla_attainment))
         .add("/insights/ticket-themes", get(ticket_theme_recurrence))
+        .add("/insights/leadership-outcomes", get(leadership_outcomes))
         .add("/insights/dpo", get(dpo))
         .add("/insights/cadence", get(cadence))
         .add("/insights/contact-load", get(contact_load))

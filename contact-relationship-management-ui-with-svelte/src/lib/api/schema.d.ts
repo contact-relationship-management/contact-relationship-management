@@ -11585,6 +11585,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/leadership-outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leadership pack operational outcomes (?from=&to=&stuck_days=&limit=, CRM-T320): breached, reopened, stuck, oldest open, and returning themes (count >= 2 under CRM-R78 suppression), each with its visible list and no combined health figure */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadershipOutcomes"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/insights/members": {
         parameters: {
             query?: never;
@@ -23596,6 +23668,71 @@ export interface components {
              */
             person_ref: string | null;
             to: string;
+        };
+        /** @description An oldest open/pending ticket listed in `GET /api/insights/leadership-outcomes` (CRM-T320). */
+        LeadershipOldestOpen: {
+            /** Format: int64 */
+            age_days: number;
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: uuid */
+            pid: string;
+            priority: string;
+            status: string;
+            title: string;
+        };
+        /**
+         * @description `GET /api/insights/leadership-outcomes` (CRM-T320, idea 6).
+         *
+         *     No combined health figure: each outcome carries its own count and the visible list behind it.
+         *     `resolved_and_not_told` (CRM-T318) and `commitments_moved` (CRM-T322) await owner decisions and
+         *     are not fabricated here.
+         */
+        LeadershipOutcomes: {
+            /** Format: date-time */
+            as_of?: string;
+            breached: components["schemas"]["SlaBreach"][];
+            /** Format: uint */
+            breached_count: number;
+            derivation: string;
+            /** Format: uint */
+            limit: number;
+            oldest_open: components["schemas"]["LeadershipOldestOpen"][];
+            /** Format: uint */
+            oldest_open_count: number;
+            reopened: components["schemas"]["LeadershipReopened"][];
+            /** Format: uint */
+            reopened_count: number;
+            stuck: components["schemas"]["StuckTicket"][];
+            /** Format: uint */
+            stuck_count: number;
+            /** Format: int64 */
+            stuck_days: number;
+            themes_returned: components["schemas"]["LeadershipThemesReturned"];
+            time_zone: string;
+            window: components["schemas"]["SlaAttainmentWindow"];
+        };
+        /** @description A reopened ticket listed in `GET /api/insights/leadership-outcomes` (CRM-T320). */
+        LeadershipReopened: {
+            /** Format: date-time */
+            last_reopened_at: string;
+            /** Format: uuid */
+            pid: string;
+            priority: string;
+            /** Format: int64 */
+            reopen_count: number;
+            status: string;
+            title: string;
+        };
+        /** @description Returning themes (count >= 2) in the window, under CRM-R78 small-group suppression (CRM-T320). */
+        LeadershipThemesReturned: {
+            /** Format: int64 */
+            min_cell_size: number;
+            /** Format: uint */
+            no_theme: number | null;
+            /** Format: uint */
+            suppressed: number;
+            themes: components["schemas"]["TicketThemeCount"][];
         };
         /**
          * @description One deal as `GET /api/deals` lists it: the record, and whether it is stalled (CRM-R4,
