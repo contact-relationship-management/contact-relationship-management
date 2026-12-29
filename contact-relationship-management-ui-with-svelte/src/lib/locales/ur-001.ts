@@ -563,6 +563,8 @@ export default {
   "campaign.create": "مہم بنائیں",
   "campaign.currency": "کرنسی (ISO 4217)",
   "campaign.purpose": "رضامندی کا مقصد",
+  "import.jurisdictionHint":
+    "منتظمین رجسٹرڈ کوڈز کا کالم منتخب کر سکتے ہیں۔ اگر خانہ خالی ہو تو رابطے کو کوئی کوڈ نہیں دیا جاتا۔",
   "consent.jurisdiction": "رضامندی کے دائرۂ اختیار کا کوڈ",
   "contact.jurisdictionHint":
     "منتظمین رجسٹرڈ کوڈ درج کر سکتے ہیں یا مہم یا سلسلے کا کوڈ استعمال کرنے کے لیے یہ خانہ خالی چھوڑ سکتے ہیں۔",

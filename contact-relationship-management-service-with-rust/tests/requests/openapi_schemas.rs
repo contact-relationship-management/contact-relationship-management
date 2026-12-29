@@ -25,6 +25,7 @@ async fn responses_match_the_documented_schemas() {
             "SequencePayload",
             "ContactPayload",
             "ContactChange",
+            "ContactImportMapping",
         ] {
             let code = &doc["components"]["schemas"][name]["properties"]["consent_jurisdiction"];
             assert!(
@@ -32,7 +33,34 @@ async fn responses_match_the_documented_schemas() {
                 "{name}: {code}"
             );
         }
+        for kind in ["Lead", "Contact", "Account"] {
+            let schemas = &doc["components"]["schemas"];
+            let mapping = &schemas[format!("{kind}ImportMapping")];
+            assert!(mapping.get("required").is_none(), "{kind} {mapping}");
+            for field in mapping["properties"].as_object().unwrap().values() {
+                assert!(field.get("default").is_none(), "{kind} {field}");
+            }
+            let commit = &schemas[format!("{kind}ImportCommitPayload")];
+            assert!(commit["properties"]["skip_likely_duplicates"].get("default").is_none());
+        }
         to_json_schema(&mut doc);
+        for kind in ["Lead", "Contact", "Account"] {
+            let path = format!("/api/{}-imports/preview", kind.to_lowercase());
+            let csv = "Name,Email\nAda,ada@example.test";
+            let mapping = if kind == "Contact" {
+                json!({"display_name":"Name", "email":"Email"})
+            } else {
+                json!({"display_name":"Name"})
+            };
+            for body in [json!({"csv":csv}), json!({"csv":csv,"mapping":mapping})] {
+                check(&doc, &format!("{kind}ImportPreviewPayload"), &body, &path);
+                let preview = request.post(&path).json(&body).await;
+                preview.assert_status_ok();
+                check(&doc, &format!("{kind}ImportPreview"), &preview.json(), &path);
+            }
+            let commit = json!({"csv":csv,"mapping":mapping,"source_note":"Show","obtained_on":"2026-01-01"});
+            check(&doc, &format!("{kind}ImportCommitPayload"), &commit, &path);
+        }
 
         let path = "/api/settings/organization";
         for payload in [

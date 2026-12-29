@@ -639,6 +639,35 @@ describe("template fallbacks and import columns in the UI's languages (CRM-T169)
     }
   });
 
+  it("checks only an explicitly mapped contact jurisdiction and counts the same rows at commit", () => {
+    const csv =
+      "Name,Email,Zone\nAda,a@x.test, XB-01 \nGrace,g@x.test,\nMia,m@x.test,xa\nBen,b@x.test,ZZ";
+    const mapping = { display_name: "Name", email: "Email" };
+    const preview = "contact-imports/preview";
+    expect(post(preview, { csv }).body).toMatchObject({
+      suggested_mapping: { consent_jurisdiction: null },
+    });
+    expect(post(preview, { csv, mapping }).body).toMatchObject({
+      valid: 4,
+      invalid: 0,
+    });
+    const body = { csv, mapping: { ...mapping, consent_jurisdiction: "Zone" } };
+    expect(post(preview, body).body).toMatchObject({ valid: 2, invalid: 2 });
+    expect(
+      post("contact-imports", {
+        ...body,
+        source_note: "Test",
+        obtained_on: "2026-01-01",
+      }).body,
+    ).toMatchObject({ created_count: 2, invalid_count: 2 });
+    expect(
+      post(preview, {
+        csv,
+        mapping: { ...mapping, consent_jurisdiction: "Missing" },
+      }).status,
+    ).toBe(422);
+  });
+
   it("reads quoted headers and cells as complete CSV records", () => {
     const csv = [
       '\uFEFFNotes,"Name, as filed",Email',

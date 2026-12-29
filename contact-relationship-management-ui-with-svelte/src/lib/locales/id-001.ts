@@ -563,6 +563,8 @@ export default {
   "campaign.create": "Buat kampanye",
   "campaign.currency": "Mata uang (ISO 4217)",
   "campaign.purpose": "Tujuan persetujuan",
+  "import.jurisdictionHint":
+    "Administrator dapat memilih kolom kode terdaftar. Jika sel kosong, kontak tidak diberi kode.",
   "consent.jurisdiction": "Kode yurisdiksi persetujuan",
   "contact.jurisdictionHint":
     "Administrator dapat memasukkan kode terdaftar atau mengosongkan kolom ini untuk menggunakan kode kampanye atau rangkaian.",

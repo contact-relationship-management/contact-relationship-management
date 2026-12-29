@@ -36,6 +36,11 @@ const PER_ROW: usize = 200;
 /// Duplicates reported per row.
 const ADVICE: usize = 3;
 
+/// Keep the flag optional for clients that require every member with a schema default.
+pub(super) fn optional_skip_flag(schema: &mut schemars::Schema) {
+    schema.remove("default");
+}
+
 /// `POST /api/lead-imports/preview` body.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "LeadImportPreviewPayload")]
@@ -44,7 +49,6 @@ pub(crate) struct PreviewPayload {
     /// The file's text: a header row, then one lead per row.
     csv: String,
     /// Which column holds what; leave out to get the columns and a suggestion.
-    #[serde(default)]
     mapping: Option<Mapping>,
 }
 
@@ -60,7 +64,9 @@ pub(crate) struct CommitPayload {
     /// The day the list was obtained.
     obtained_on: crate::time::Date,
     /// Leave out rows that look like someone already known.
+    /// Defaults to false when omitted.
     #[serde(default)]
+    #[schemars(transform = super::lead_imports::optional_skip_flag)]
     skip_likely_duplicates: bool,
 }
 
@@ -101,6 +107,8 @@ pub(crate) struct RowReport {
 pub(crate) struct Preview {
     columns: Vec<String>,
     rows: usize,
+    // Inline the complete response so it cannot replace the partial request mapping.
+    #[schemars(schema_with = "Mapping::json_schema")]
     suggested_mapping: Mapping,
     /// Present when a mapping was given.
     report: Option<Vec<RowReport>>,

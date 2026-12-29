@@ -518,6 +518,8 @@ export default {
   "campaign.create": "创建活动",
   "campaign.currency": "币种 (ISO 4217)",
   "campaign.purpose": "同意用途",
+  "import.jurisdictionHint":
+    "管理员可以选择包含已登记代码的列。若单元格为空，则不会为该联系人设置代码。",
   "consent.jurisdiction": "同意授权的司法辖区代码",
   "contact.jurisdictionHint":
     "管理员可以输入已登记的代码，也可以留空以使用营销活动或邮件序列的代码。",

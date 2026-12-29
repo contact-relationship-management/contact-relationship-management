@@ -1798,6 +1798,7 @@ export interface ContactImportMapping {
   given_name?: string | null;
   family_name?: string | null;
   job_title?: string | null;
+  consent_jurisdiction?: string | null;
 }
 
 /** Which CSV column holds what for an account import. */

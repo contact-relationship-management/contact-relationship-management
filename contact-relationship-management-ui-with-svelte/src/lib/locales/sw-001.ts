@@ -563,6 +563,8 @@ export default {
   "campaign.create": "Unda kampeni",
   "campaign.currency": "Sarafu (ISO 4217)",
   "campaign.purpose": "Madhumuni ya ridhaa",
+  "import.jurisdictionHint":
+    "Wasimamizi wanaweza kuchagua safu wima ya misimbo iliyosajiliwa. Seli ikiwa tupu, mtu huyu hatapewa msimbo.",
   "consent.jurisdiction": "Msimbo wa eneo la kisheria la idhini",
   "contact.jurisdictionHint":
     "Wasimamizi wanaweza kuweka msimbo uliosajiliwa au kuacha hapa wazi ili kutumia msimbo wa kampeni au mfululizo.",

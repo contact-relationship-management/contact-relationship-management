@@ -84,6 +84,9 @@ giving them access to the jurisdiction register. The creation audit records any 
 Assigning a contact's consent jurisdiction also requires `destructive`. On edit, check
 that permission against the existing contact for both assignment and removal. Ordinary
 edits omit the field. The contact audit records the field name without its value (CRM-R38).
+Mapping the jurisdiction column of a contact import requires the same `destructive`
+permission for both preview and commit, before checking codes against the register.
+Reading the headers and importing without this mapping keep their existing permissions.
 
 ## Sensitivity map
 

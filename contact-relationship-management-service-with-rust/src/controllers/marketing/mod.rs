@@ -55,12 +55,9 @@ async fn send_jurisdiction(
     Ok(Some(serde_json::json!({"consent_jurisdiction": code})))
 }
 
-/// Check permission even when clearing a contact's code. Keep a new code
-/// registered until the record and its audit row commit.
-pub(super) async fn authorize_jurisdiction(
-    txn: &mut sqlx::PgConnection,
+/// Check before consulting the register, including when mapping a CSV column.
+pub(super) fn require_jurisdiction_permission(
     caller: &MaybeAuthUser,
-    code: Option<&str>,
     contact: Option<&contacts::Model>,
 ) -> Result<()> {
     let resource = contact.map_or_default(crate::auth::contact_resource_attrs);
@@ -70,6 +67,18 @@ pub(super) async fn authorize_jurisdiction(
         &resource,
     )
     .map_err(crate::controllers::record_rejection)?;
+    Ok(())
+}
+
+/// Check permission even when clearing a contact's code. Keep a new code
+/// registered until the record and its audit row commit.
+pub(super) async fn authorize_jurisdiction(
+    txn: &mut sqlx::PgConnection,
+    caller: &MaybeAuthUser,
+    code: Option<&str>,
+    contact: Option<&contacts::Model>,
+) -> Result<()> {
+    require_jurisdiction_permission(caller, contact)?;
     let Some(code) = code else { return Ok(()) };
     if !crate::rules::consent_regime::valid_code(code)
         || sqlx::query_scalar!(

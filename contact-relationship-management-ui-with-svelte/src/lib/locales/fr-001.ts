@@ -580,6 +580,8 @@ export default {
   "campaign.create": "Créer la campagne",
   "campaign.currency": "Devise (ISO 4217)",
   "campaign.purpose": "Finalité du consentement",
+  "import.jurisdictionHint":
+    "Les administrateurs peuvent choisir une colonne de codes enregistrés. Si la cellule est vide, aucun code n’est attribué au contact.",
   "consent.jurisdiction": "Code de juridiction du consentement",
   "contact.jurisdictionHint":
     "Les administrateurs peuvent saisir un code enregistré ou laisser ce champ vide pour utiliser celui de la campagne ou de la séquence.",

@@ -24,20 +24,17 @@ const MAX_SHORT: usize = 200;
 #[serde(deny_unknown_fields)]
 pub struct ContactMapping {
     /// The column with the contact's name (required).
-    #[serde(default)]
     pub display_name: Option<String>,
     /// The column with the address (required): it goes to the person service, never into the CRM.
-    #[serde(default)]
     pub email: Option<String>,
     /// The column with the given name.
-    #[serde(default)]
     pub given_name: Option<String>,
     /// The column with the family name.
-    #[serde(default)]
     pub family_name: Option<String>,
     /// The column with the job title.
-    #[serde(default)]
     pub job_title: Option<String>,
+    /// Explicitly chosen registered consent jurisdiction column. Requires administrator or service permission.
+    pub consent_jurisdiction: Option<String>,
 }
 
 /// Which column holds what for an account import.
@@ -46,17 +43,13 @@ pub struct ContactMapping {
 #[serde(deny_unknown_fields)]
 pub struct AccountMapping {
     /// The column with the organization's name (required).
-    #[serde(default)]
     pub display_name: Option<String>,
     /// A column holding an `organization:` reference; without one the organization service is
     /// asked to find or make the organization by name.
-    #[serde(default)]
     pub organization_ref: Option<String>,
     /// The column with the tier (`prospect`, `customer`, `partner`, `former`); default `prospect`.
-    #[serde(default)]
     pub tier: Option<String>,
     /// The column with the industry.
-    #[serde(default)]
     pub industry: Option<String>,
 }
 
@@ -72,6 +65,8 @@ pub fn suggest_contact(headers: &[String]) -> ContactMapping {
         given_name: find(headers, &[Field::GivenName], &[]),
         family_name: find(headers, &[Field::FamilyName], &[]),
         job_title: find(headers, &[Field::JobTitle], &[]),
+        // A header alone must never select a consent profile.
+        consent_jurisdiction: None,
     }
 }
 
@@ -133,6 +128,11 @@ pub fn resolve_contact(mapping: &ContactMapping, headers: &[String]) -> Result<C
             ("given_name", mapping.given_name.as_ref(), false),
             ("family_name", mapping.family_name.as_ref(), false),
             ("job_title", mapping.job_title.as_ref(), false),
+            (
+                "consent_jurisdiction",
+                mapping.consent_jurisdiction.as_ref(),
+                false,
+            ),
         ],
         headers,
     )
@@ -168,6 +168,8 @@ pub struct ContactRow {
     pub family_name: Option<String>,
     /// The job title, when there is one.
     pub job_title: Option<String>,
+    /// The explicitly mapped jurisdiction code, still to be checked against the register.
+    pub consent_jurisdiction: Option<String>,
 }
 
 /// An account row, read.
@@ -230,12 +232,20 @@ pub fn judge_contact(
     if !valid_email(&email) {
         return Err("the email address is not usable".to_string());
     }
+    let consent_jurisdiction = cell(cells, columns, "consent_jurisdiction");
+    if consent_jurisdiction
+        .as_deref()
+        .is_some_and(|code| !super::consent_regime::valid_code(code))
+    {
+        return Err("invalid consent jurisdiction code".to_string());
+    }
     Ok(ContactRow {
         name,
         email,
         given_name: short(cell(cells, columns, "given_name"), "given name")?,
         family_name: short(cell(cells, columns, "family_name"), "family name")?,
         job_title: short(cell(cells, columns, "job_title"), "job title")?,
+        consent_jurisdiction,
     })
 }
 
@@ -374,6 +384,35 @@ mod tests {
                 .unwrap_err()
                 .contains("email")
         );
+    }
+
+    #[test]
+    fn a_contact_jurisdiction_requires_explicit_mapping_and_never_guesses_a_code() {
+        let h = headers(&["Name", "Email", "consent_jurisdiction"]);
+        let mut mapping = suggest_contact(&h);
+        assert_eq!(mapping.consent_jurisdiction, None);
+        let judge = |mapping: &ContactMapping, code: &str| {
+            let columns = resolve_contact(mapping, &h).unwrap();
+            judge_contact(&cells(&["Ada", "ada@x.test", code]), &columns, h.len())
+        };
+        assert_eq!(judge(&mapping, "XA").unwrap().consent_jurisdiction, None);
+        mapping.consent_jurisdiction = Some("consent_jurisdiction".into());
+        assert_eq!(judge(&mapping, "  ").unwrap().consent_jurisdiction, None);
+        assert_eq!(
+            judge(&mapping, " XB-01 ")
+                .unwrap()
+                .consent_jurisdiction
+                .as_deref(),
+            Some("XB-01")
+        );
+        for code in ["xb-01", "XA-", "example.test", "XA\nXB"] {
+            assert_eq!(
+                judge(&mapping, code).unwrap_err(),
+                "invalid consent jurisdiction code"
+            );
+        }
+        mapping.consent_jurisdiction = Some("Absent".into());
+        assert!(resolve_contact(&mapping, &h).is_err());
     }
 
     #[test]

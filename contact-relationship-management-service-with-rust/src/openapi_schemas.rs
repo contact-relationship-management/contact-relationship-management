@@ -110,6 +110,12 @@ fn generated() -> serde_json::Map<String, Value> {
         marketing::nurture::EnrollPayload,
         marketing::campaign::CampaignPayload,
         marketing::campaign::UnknownOutcomePayload,
+        lead_imports::PreviewPayload,
+        record_imports::ContactPreviewPayload,
+        record_imports::AccountPreviewPayload,
+        record_imports::ContactCommitPayload,
+        record_imports::AccountCommitPayload,
+        lead_imports::CommitPayload,
     );
     document!(
         generator:
@@ -252,12 +258,6 @@ fn generated() -> serde_json::Map<String, Value> {
         record_imports::Undone,
         lead_imports::ImportRecord,
         lead_imports::Undone,
-        lead_imports::PreviewPayload,
-        record_imports::ContactPreviewPayload,
-        record_imports::AccountPreviewPayload,
-        record_imports::ContactCommitPayload,
-        record_imports::AccountCommitPayload,
-        lead_imports::CommitPayload,
         notifications::UnreadCount,
         notifications::MarkedRead,
         crate::notifications::Outcome,

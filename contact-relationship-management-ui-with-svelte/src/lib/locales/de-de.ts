@@ -574,6 +574,8 @@ export default {
   "campaign.create": "Kampagne anlegen",
   "campaign.currency": "Währung (ISO 4217)",
   "campaign.purpose": "Einwilligungszweck",
+  "import.jurisdictionHint":
+    "Administratoren können eine Spalte mit registrierten Codes auswählen. Bei einer leeren Zelle erhält der Kontakt keinen Code.",
   "consent.jurisdiction": "Gebietscode für die Einwilligung",
   "contact.jurisdictionHint":
     "Administratoren können einen registrierten Code eingeben oder das Feld leer lassen, um den Code der Kampagne oder Sequenz zu verwenden.",

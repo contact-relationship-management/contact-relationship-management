@@ -603,6 +603,8 @@ export default {
   "campaign.create": "Creu ymgyrch",
   "campaign.currency": "Arian cyfred (ISO 4217)",
   "campaign.purpose": "Diben y caniatâd",
+  "import.jurisdictionHint":
+    "Gall gweinyddwyr ddewis colofn o godau cofrestredig. Os yw cell yn wag, ni roddir cod i’r cyswllt.",
   "consent.jurisdiction": "Cod awdurdodaeth cydsyniad",
   "contact.jurisdictionHint":
     "Gall gweinyddwyr roi cod cofrestredig neu adael y maes yn wag i ddefnyddio cod yr ymgyrch neu’r gyfres.",

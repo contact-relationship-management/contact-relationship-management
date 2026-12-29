@@ -21,13 +21,10 @@ pub const BATCH: usize = 100;
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
     /// The column with the lead's name (required).
-    #[serde(default)]
     pub display_name: Option<String>,
     /// The column with the address; only its domain is kept.
-    #[serde(default)]
     pub email: Option<String>,
     /// The column with the company, used only to judge duplicates.
-    #[serde(default)]
     pub company: Option<String>,
 }
 

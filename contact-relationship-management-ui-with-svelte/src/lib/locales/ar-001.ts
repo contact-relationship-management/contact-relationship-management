@@ -591,6 +591,8 @@ export default {
   "campaign.create": "إنشاء الحملة",
   "campaign.currency": "العملة (ISO 4217)",
   "campaign.purpose": "غرض الموافقة",
+  "import.jurisdictionHint":
+    "يمكن للمسؤولين اختيار عمود يحتوي على رموز مسجّلة. تترك الخلايا الفارغة جهة الاتصال بلا رمز.",
   "consent.jurisdiction": "رمز الاختصاص القضائي للموافقة",
   "contact.jurisdictionHint":
     "يمكن للمسؤولين إدخال رمز مسجّل أو ترك الحقل فارغًا لاستخدام رمز الحملة أو التسلسل.",

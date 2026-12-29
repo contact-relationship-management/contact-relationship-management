@@ -578,6 +578,8 @@ export default {
   "campaign.create": "Criar campanha",
   "campaign.currency": "Moeda (ISO 4217)",
   "campaign.purpose": "Finalidade do consentimento",
+  "import.jurisdictionHint":
+    "Os administradores podem escolher uma coluna de códigos registados. Se a célula estiver vazia, o contacto fica sem código.",
   "consent.jurisdiction": "Código de jurisdição do consentimento",
   "contact.jurisdictionHint":
     "Os administradores podem inserir um código registado ou deixar o campo vazio para usar o código da campanha ou sequência.",

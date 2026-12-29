@@ -1497,6 +1497,58 @@ async fn views_are_shared_without_sharing_access() {
     .await;
 }
 
+/// Ordinary preview must not turn into a lookup of registered consent codes.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn contact_import_jurisdiction_preview_requires_privilege() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let writer = sign_as(&kid, "writer", &[("access", &["write"])]);
+    let service = sign_as(&kid, "service", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national')")
+            .execute(pool)
+            .await
+            .unwrap();
+        let csv = "Name,Email,Code\nAda,a@example.test,XA";
+        let preview = "/api/contact-imports/preview";
+        let commit = "/api/contact-imports";
+        let mapping = json!({"display_name":"Name","email":"Email"});
+        let plain = json!({"csv":csv,"mapping":mapping});
+        let mut mapped = plain.clone();
+        mapped["mapping"]["consent_jurisdiction"] = json!("Code");
+        let mut save = mapped.clone();
+        save["source_note"] = json!("List");
+        save["obtained_on"] = json!("2026-01-01");
+        for (token, path, body, expected) in [
+            (&writer, preview, &plain, 200),
+            (&writer, preview, &mapped, 403),
+            (&writer, commit, &save, 403),
+            (&service, preview, &mapped, 200),
+            (&service, commit, &save, 200),
+        ] {
+            let reply = request
+                .post(path)
+                .add_header("authorization", format!("Bearer {token}"))
+                .json(body)
+                .await;
+            assert_eq!(reply.status_code(), expected, "{path} {}", reply.text());
+        }
+        let saved: Vec<String> = sqlx::query_scalar("SELECT consent_jurisdiction FROM contacts")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        assert_eq!(saved, ["XA"]);
+    })
+    .await;
+}
+
 /// CRM-D21: changing a contact's profile needs the privileged decision, including
 /// a removal that would switch the contact to the campaign's fallback.
 #[tokio::test]

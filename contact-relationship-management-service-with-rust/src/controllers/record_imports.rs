@@ -67,7 +67,6 @@ pub(crate) struct ContactPreviewPayload {
     /// The file's text: a header row, then one contact per row.
     csv: String,
     /// Which column holds what; leave out to get the columns and a suggestion.
-    #[serde(default)]
     mapping: Option<ContactMapping>,
 }
 
@@ -77,7 +76,6 @@ pub(crate) struct ContactPreviewPayload {
 #[serde(deny_unknown_fields)]
 pub(crate) struct AccountPreviewPayload {
     csv: String,
-    #[serde(default)]
     mapping: Option<AccountMapping>,
 }
 
@@ -93,7 +91,9 @@ pub(crate) struct ContactCommitPayload {
     /// The day the list was obtained.
     obtained_on: crate::time::Date,
     /// Leave out rows that look like someone already known.
+    /// Defaults to false when omitted.
     #[serde(default)]
+    #[schemars(transform = super::lead_imports::optional_skip_flag)]
     skip_likely_duplicates: bool,
 }
 
@@ -106,7 +106,9 @@ pub(crate) struct AccountCommitPayload {
     mapping: AccountMapping,
     source_note: String,
     obtained_on: crate::time::Date,
+    /// Defaults to false when omitted.
     #[serde(default)]
+    #[schemars(transform = super::lead_imports::optional_skip_flag)]
     skip_likely_duplicates: bool,
 }
 
@@ -116,6 +118,8 @@ pub(crate) struct AccountCommitPayload {
 pub(crate) struct ContactPreview {
     columns: Vec<String>,
     rows: usize,
+    // Inline the complete response so it cannot replace the partial request mapping.
+    #[schemars(schema_with = "ContactMapping::json_schema")]
     suggested_mapping: ContactMapping,
     /// Present when a mapping was given.
     report: Option<Vec<RowReport>>,
@@ -132,6 +136,8 @@ pub(crate) struct ContactPreview {
 pub(crate) struct AccountPreview {
     columns: Vec<String>,
     rows: usize,
+    // Inline the complete response so it cannot replace the partial request mapping.
+    #[schemars(schema_with = "AccountMapping::json_schema")]
     suggested_mapping: AccountMapping,
     report: Option<Vec<RowReport>>,
     valid: usize,
@@ -235,6 +241,25 @@ fn invalid(row: usize, reason: String) -> RowReport {
     }
 }
 
+/// One lookup for the whole preview or batch. Inside a batch transaction
+/// the key locks last until the contacts and their audits commit.
+async fn registered_codes<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    codes: &[String],
+) -> Result<HashSet<String>> {
+    if codes.is_empty() {
+        return Ok(HashSet::new());
+    }
+    Ok(sqlx::query_scalar!(
+        "SELECT code FROM consent_jurisdictions WHERE code = ANY($1::text[]) ORDER BY code FOR KEY SHARE",
+        codes,
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .collect())
+}
+
 /// Judge the rows of a contact file, and find who each valid one looks like.
 async fn analyse_contacts(
     ctx: &AppContext,
@@ -242,12 +267,29 @@ async fn analyse_contacts(
     table: &csv_rules::Table,
     mapping: &ContactMapping,
 ) -> Result<(Vec<RowReport>, Vec<Option<ContactRow>>, bool)> {
+    if mapping.consent_jurisdiction.is_some() {
+        super::marketing::require_jurisdiction_permission(caller, None)?;
+    }
     let columns = rules::resolve_contact(mapping, &table.headers).map_err(|m| unprocessable(&m))?;
-    let judged: Vec<std::result::Result<ContactRow, String>> = table
+    let mut judged: Vec<std::result::Result<ContactRow, String>> = table
         .rows
         .iter()
         .map(|cells| rules::judge_contact(cells, &columns, table.headers.len()))
         .collect();
+    let codes: Vec<_> = judged
+        .iter()
+        .flatten()
+        .filter_map(|row| row.consent_jurisdiction.clone())
+        .collect();
+    let registered = registered_codes(db::pool(ctx), &codes).await?;
+    for result in &mut judged {
+        if let Ok(row) = result
+            && let Some(code) = &row.consent_jurisdiction
+            && !registered.contains(code)
+        {
+            *result = Err("unregistered consent jurisdiction code".to_string());
+        }
+    }
     // The matcher sees the name and the domain of the address, as for leads; the address itself
     // goes no further than the person service.
     let for_advice = judged
@@ -588,8 +630,8 @@ async fn insert_contact(
     let pid = Uuid::new_v4();
     sqlx::query!(
         "INSERT INTO contacts (pid, person_ref, display_name, status, job_title, given_name, \
-         family_name, preferred_channel, marketing_consent) \
-         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, 'never')",
+         family_name, preferred_channel, marketing_consent, consent_jurisdiction) \
+         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, 'never', $8)",
         pid,
         urn,
         row.name,
@@ -597,10 +639,16 @@ async fn insert_contact(
         row.given_name,
         row.family_name,
         EncryptedText::from("email") as _,
+        row.consent_jurisdiction,
     )
     .execute(&mut *txn)
     .await?;
-    created_event(txn, caller, "contact", pid, &row.name, import).await?;
+    let snapshot = if row.consent_jurisdiction.is_some() {
+        serde_json::json!({"import": import, "fields": ["consent_jurisdiction"]})
+    } else {
+        serde_json::json!({"import": import})
+    };
+    created_event(txn, caller, "contact", pid, &row.name, snapshot).await?;
     Ok(pid.to_string())
 }
 
@@ -624,7 +672,15 @@ async fn insert_account(
     )
     .execute(&mut *txn)
     .await?;
-    created_event(txn, caller, "account", pid, &row.name, import).await?;
+    created_event(
+        txn,
+        caller,
+        "account",
+        pid,
+        &row.name,
+        serde_json::json!({"import": import}),
+    )
+    .await?;
     Ok(pid.to_string())
 }
 
@@ -635,17 +691,9 @@ async fn created_event(
     entity: &str,
     pid: Uuid,
     name: &str,
-    import: Uuid,
+    snapshot: serde_json::Value,
 ) -> Result<()> {
-    Audit::record_on(
-        txn,
-        entity,
-        pid,
-        "created",
-        caller.actor(),
-        Some(serde_json::json!({ "import": import })),
-    )
-    .await?;
+    Audit::record_on(txn, entity, pid, "created", caller.actor(), Some(snapshot)).await?;
     streaming::emit_in(
         txn,
         entity,
@@ -725,6 +773,11 @@ async fn commit_contacts(
         if !still_running(&mut txn, import).await? {
             break;
         }
+        let codes: Vec<_> = resolved
+            .iter()
+            .filter_map(|(row, _)| row.consent_jurisdiction.clone())
+            .collect();
+        let registered = registered_codes(&mut *txn, &codes).await?;
         let mut made = Vec::new();
         for (row, urn) in resolved {
             let held = sqlx::query_scalar!(
@@ -736,6 +789,14 @@ async fn commit_contacts(
             .await?;
             if held {
                 existing = existing.tally(1);
+                continue;
+            }
+            if row
+                .consent_jurisdiction
+                .as_ref()
+                .is_some_and(|code| !registered.contains(code))
+            {
+                failed = failed.tally(1);
                 continue;
             }
             made.push(insert_contact(&mut txn, &caller, import, row, urn).await?);

@@ -2806,7 +2806,7 @@ function recordImports(
   tail: string | undefined,
   body: unknown,
 ): DemoReply {
-  const reply = leadImports(method, id, tail, body);
+  const reply = leadImports(method, id, tail, body, contacts);
   if (reply.status !== 200) return reply;
   const out = reply.body as Record<string, unknown>;
   if (method === "POST" && id === "preview") {
@@ -2818,6 +2818,7 @@ function recordImports(
           given_name: null,
           family_name: null,
           job_title: null,
+          consent_jurisdiction: null,
         }
       : {
           display_name: base.display_name ?? base.company,
@@ -2837,11 +2838,16 @@ function leadImports(
   id: string | undefined,
   tail: string | undefined,
   body: unknown,
+  contacts = false,
 ): DemoReply {
   if (method === "POST" && id === "preview") {
     const { csv, mapping } = (body ?? {}) as {
       csv?: string;
-      mapping?: { display_name?: string; email?: string };
+      mapping?: {
+        display_name?: string;
+        email?: string;
+        consent_jurisdiction?: string | null;
+      };
     };
     if (typeof csv !== "string" || !csv)
       return problem(422, "the file is empty");
@@ -2898,6 +2904,11 @@ function leadImports(
     }
     const at = columns.indexOf(mapping.display_name?.trim() ?? "");
     if (at < 0) return problem(422, "display_name must be mapped to a column");
+    const jurisdiction = contacts ? mapping.consent_jurisdiction : null;
+    const codeAt =
+      jurisdiction == null ? null : columns.indexOf(jurisdiction.trim());
+    if (codeAt === -1)
+      return problem(422, "consent_jurisdiction must be mapped to a column");
     const known = state.contacts.map((c) => c.display_name.toLowerCase());
     const report = rows.map((cells, i) => {
       const name = (cells[at] ?? "").trim();
@@ -2907,6 +2918,11 @@ function leadImports(
       else if (!name) reason = "has no name";
       else if ([...name].length > 200 || /\p{Cc}/u.test(name))
         reason = "the name is too long or has a line break";
+      else if (codeAt !== null) {
+        const code = cells[codeAt]?.trim();
+        if (code && jurisdictionError(code))
+          reason = "invalid or unregistered consent jurisdiction code";
+      }
       const twin = !reason && known.find((k) => k === name.toLowerCase());
       return {
         row: i + 1,
@@ -2940,7 +2956,7 @@ function leadImports(
     });
   }
   if (method === "POST" && id === undefined) {
-    const preview = leadImports("POST", "preview", undefined, body);
+    const preview = leadImports("POST", "preview", undefined, body, contacts);
     if (preview.status !== 200) return preview;
     const p = preview.body as { rows: number; valid: number; invalid: number };
     const f = body as { source_note: string; obtained_on: string };

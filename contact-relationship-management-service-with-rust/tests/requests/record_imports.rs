@@ -173,6 +173,111 @@ async fn contacts_are_previewed_then_imported_with_no_consent_and_undone() {
     .await;
 }
 
+/// The register can change between preview and commit, and during a person lookup.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn mapped_jurisdictions_are_checked_before_lookup_and_at_insert() {
+    let _scope = scoped(|s| s.upstream_mode = Mode::Http);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer) VALUES \
+             ('XA','national'),('XB','national'),('XC','national')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let (tx, mut lookups) = tokio::sync::mpsc::unbounded_channel();
+        let db = pool.clone();
+        let lookup = move |axum::Json(body): axum::Json<Value>| {
+            let (db, tx) = (db.clone(), tx.clone());
+            async move {
+                if body["name"] == "Retired" {
+                    sqlx::query("DELETE FROM consent_jurisdictions WHERE code = 'XB'")
+                        .execute(&db)
+                        .await
+                        .unwrap();
+                }
+                tx.send(body).unwrap();
+                axum::Json(json!({"pid":uuid::Uuid::new_v4()}))
+            }
+        };
+        let router = axum::Router::new().route("/api/persons", axum::routing::post(lookup));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let mut env = crate::scoped_env::ScopedEnv::default();
+        env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+
+        let csv = "Name,Email,Zone\nAda,a@x.test, XA \nGrace,g@x.test,\nRetired,r@x.test,XB\n\
+                   Gone,c@x.test,XC\nUnknown,z@x.test,ZZ\nInvalid,i@x.test,private-value";
+        let mapping = json!({"display_name":"Name","email":"Email","consent_jurisdiction":"Zone"});
+        let preview: Value = request
+            .post("/api/contact-imports/preview")
+            .json(&json!({"csv":csv,"mapping":mapping}))
+            .await
+            .json();
+        assert_eq!(preview["valid"], 4, "{preview}");
+        assert_eq!(preview["invalid"], 2);
+        assert!(preview["suggested_mapping"]["consent_jurisdiction"].is_null());
+        assert_eq!(
+            preview["report"][4]["reason"],
+            "unregistered consent jurisdiction code"
+        );
+        assert!(!preview.to_string().contains("private-value"));
+        assert!(lookups.try_recv().is_err());
+        sqlx::query("DELETE FROM consent_jurisdictions WHERE code = 'XC'")
+            .execute(pool)
+            .await
+            .unwrap();
+        let done: Value = request
+            .post("/api/contact-imports")
+            .json(&json!({
+                "csv":csv,"mapping":mapping,"source_note":"Test","obtained_on":"2026-01-01"
+            }))
+            .await
+            .json();
+        server.abort();
+        assert_eq!(done["created_count"], 2, "{done}");
+        assert_eq!(done["invalid_count"], 3);
+        assert_eq!(done["failed_count"], 1);
+        let mut names = Vec::new();
+        while let Ok(body) = lookups.try_recv() {
+            assert_eq!(body, json!({"name":body["name"],"email":body["email"]}));
+            names.push(body["name"].as_str().unwrap().to_owned());
+        }
+        names.sort();
+        assert_eq!(names, ["Ada", "Grace", "Retired"]);
+        let rows: Vec<(String, Option<String>, String, Value)> = sqlx::query_as(
+            "SELECT c.display_name, c.consent_jurisdiction, c.marketing_consent, a.snapshot \
+             FROM contacts c JOIN audit_logs a ON a.entity_pid = c.pid \
+             WHERE a.action = 'created' ORDER BY c.id",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "Ada".into(),
+                    Some("XA".into()),
+                    "never".into(),
+                    json!({"import":done["pid"],"fields":["consent_jurisdiction"]})
+                ),
+                (
+                    "Grace".into(),
+                    None,
+                    "never".into(),
+                    json!({"import":done["pid"]})
+                ),
+            ]
+        );
+    })
+    .await;
+}
+
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]

@@ -1439,11 +1439,26 @@ test.describe("export, undo and search", () => {
       name: "people.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(
-        "Name,Email\nAda Lovelace,ada@x.test\n,nobody@x.test\n",
+        "Name,Email,Zone\nAda Lovelace,ada@x.test,XB-01\nOmitted,o@x.test,ZZ\n,nobody@x.test,\n",
       ),
     });
     await expect(page.getByTestId("map-email")).toHaveValue("Email");
+    const jurisdiction = page.getByTestId("map-consent_jurisdiction");
+    await expect(jurisdiction).not.toHaveValue("Zone");
     await page.getByTestId("check").click();
+    await expect(page.getByTestId("import-report")).toContainText("Omitted");
+    await jurisdiction.selectOption("Zone");
+    await expect(page.getByTestId("import-report")).toHaveCount(0);
+    await page.getByTestId("check").click();
+    await expect(page.getByTestId("import-report")).toContainText(
+      "invalid or unregistered consent jurisdiction code",
+    );
+    await expect(page.getByTestId("import-report")).not.toContainText(
+      "@x.test",
+    );
+    await expect(page.getByTestId("import-report")).not.toContainText(
+      "Omitted",
+    );
     await expect(page.getByTestId("summary")).toContainText("1");
     await expect(page.getByTestId("import-report")).toContainText(
       "has no name",

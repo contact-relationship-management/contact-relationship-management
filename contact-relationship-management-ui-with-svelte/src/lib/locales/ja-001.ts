@@ -555,6 +555,8 @@ export default {
   "campaign.create": "キャンペーンを作成",
   "campaign.currency": "通貨(ISO 4217)",
   "campaign.purpose": "同意の目的",
+  "import.jurisdictionHint":
+    "管理者は登録済みコードの列を選択できます。セルが空の場合、その連絡先にコードは設定されません。",
   "consent.jurisdiction": "同意に関する管轄区域コード",
   "contact.jurisdictionHint":
     "管理者は登録済みのコードを入力できます。空欄にするとキャンペーンまたはシーケンスのコードが使われます。",

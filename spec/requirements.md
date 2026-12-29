@@ -1307,6 +1307,17 @@ recipient would get before anything is sent, and be certain every message carrie
 - Resolve people and organizations before opening each batch transaction. Reuse HTTP connections
   and allow up to eight lookups at once per import. Apply answers in file order even when replies
   arrive out of order, so the first row for a reference still wins (CRM-T457, C-05).
+- For all three import kinds the API contract accepts a preview with just `csv`. A mapped
+  request may omit unused optional columns and the duplicate-skip flag. A preview response
+  still includes every suggested mapping key and uses `null` for an unmapped column.
+- **Consent jurisdiction (CRM-T166, CRM-D21).** On contact imports an administrator or service
+  caller can explicitly map `consent_jurisdiction`. Never suggest this mapping. Leave blank
+  cells unset. Trim surrounding whitespace and require a registered code in its original case.
+  On preview and commit, mark malformed and unknown codes invalid before person lookup.
+  Report the reason without the cell value. Recheck registration when saving the batch.
+  If a code disappears during lookup, count the affected row as failed. A jurisdiction
+  grants no consent, changes no existing contacts and is never sent to the person service.
+  The creation audit names the field without its value. The tour checks the synthetic codes.
 - It works as the lead import does (CRM-R34): the file is sent as text (`csv`), at most 500 rows and 1 MB; `POST /api/{contact|account}-imports/preview` with no `mapping` answers with the columns and a suggested mapping, and with a `mapping` one report line per row; `POST /api/{contact|account}-imports` saves in batches (50 per transaction) and needs `source_note` and `obtained_on`; `GET` lists and reads import records; `POST .../{pid}/undo` takes one back. A preview saves nothing.
 - **Contacts.** Mapped columns: `display_name` and `email` (both required), `given_name`, `family_name`, `job_title`. A contact is a reference to a person, so each valid row's name and address are sent to the person service (`clients::resolve_person`), which finds or makes the person; the CRM keeps the `person:` reference and never the address. A row whose person is already a contact here is left out and counted; a row the service cannot answer for is counted as failed and the rest go on. A new contact is `active`, prefers email, and has **no consent** (`never`). An import does **not** start workflows (CRM-R40), so a list of thousands cannot flood them.
 - **Accounts.** Mapped columns: `display_name` (required), `organization_ref` (an `organization:` reference), `tier` (`prospect`, `customer`, `partner`, `former`; default `prospect`), `industry`. With no reference in the file, the organization service is asked to find or make the organization by name (`clients::resolve_organization`); an organization already an account here is left out and counted.

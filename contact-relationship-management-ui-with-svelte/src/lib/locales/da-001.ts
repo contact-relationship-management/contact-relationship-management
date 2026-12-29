@@ -564,6 +564,8 @@ export default {
   "campaign.create": "Opret kampagne",
   "campaign.currency": "Valuta (ISO 4217)",
   "campaign.purpose": "Formål med samtykke",
+  "import.jurisdictionHint":
+    "Administratorer kan vælge en kolonne med registrerede koder. Ved en tom celle får kontakten ingen kode.",
   "consent.jurisdiction": "Jurisdiktionskode for samtykke",
   "contact.jurisdictionHint":
     "Administratorer kan angive en registreret kode eller lade feltet stå tomt for at bruge kampagnens eller sekvensens kode.",

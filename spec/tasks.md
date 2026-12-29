@@ -1998,9 +1998,21 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   The tests use local senders and synthetic profiles. The new hints are machine drafts.
   Checks passed for 33 PostgreSQL cases, 509 UI unit tests and five Chromium scenarios.
   No live mail, hosted CI or full repository suite was run.
+  **Contact CSV mapping (2026-12-29).** Administrators and service callers can choose a
+  consent jurisdiction column. Headers never select it automatically. Preview and commit
+  reject invalid rows before person lookup and batch writes recheck the registered codes.
+  Blank cells stay unset, existing contacts are untouched and consent starts at `never`.
+  The tour models validation and counts. The localized hints are machine drafts.
+  Import request schemas now accept partial mappings while preview responses document
+  all suggestions. Callers constructing Rust `ContactMapping` or `ContactRow` literals
+  must include the new optional field or use a default where available. Existing CSV
+  and JSON requests need no changes. Tests use synthetic data and a local person service.
+  Checks passed for 32 PostgreSQL cases, 361 domain tests, 511 UI unit tests and
+  four Chromium import scenarios.
+  Hosted CI, the full repository suite and live integrations were not run.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
-  profile/purpose editing, import mapping for contact codes, a sequence editor and preview counts by basis
+  profile/purpose editing, jurisdiction defaults on web forms, a sequence editor and preview counts by basis
   remain open. The profile shapes come from a register whose regions are all
   *not yet read*; this is not legal advice.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one

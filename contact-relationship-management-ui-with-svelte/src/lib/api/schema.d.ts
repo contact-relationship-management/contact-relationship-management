@@ -19456,33 +19456,23 @@ export interface components {
             mapping: components["schemas"]["AccountImportMapping"];
             /** Format: date */
             obtained_on: string;
-            /** @default false */
-            skip_likely_duplicates: boolean;
+            /** @description Defaults to false when omitted. */
+            skip_likely_duplicates?: boolean;
             source_note: string;
         };
         /** @description Which column holds what for an account import. */
         AccountImportMapping: {
-            /**
-             * @description The column with the organization's name (required).
-             * @default null
-             */
-            display_name: string | null;
-            /**
-             * @description The column with the industry.
-             * @default null
-             */
-            industry: string | null;
+            /** @description The column with the organization's name (required). */
+            display_name?: string | null;
+            /** @description The column with the industry. */
+            industry?: string | null;
             /**
              * @description A column holding an `organization:` reference; without one the organization service is
              *     asked to find or make the organization by name.
-             * @default null
              */
-            organization_ref: string | null;
-            /**
-             * @description The column with the tier (`prospect`, `customer`, `partner`, `former`); default `prospect`.
-             * @default null
-             */
-            tier: string | null;
+            organization_ref?: string | null;
+            /** @description The column with the tier (`prospect`, `customer`, `partner`, `former`); default `prospect`. */
+            tier?: string | null;
         };
         /** @description The preview of an account import. */
         AccountImportPreview: {
@@ -19496,15 +19486,27 @@ export interface components {
             report: components["schemas"]["LeadImportRow"][] | null;
             /** Format: uint */
             rows: number;
-            suggested_mapping: components["schemas"]["AccountImportMapping"];
+            /** @description Which column holds what for an account import. */
+            suggested_mapping: {
+                /** @description The column with the organization's name (required). */
+                display_name: string | null;
+                /** @description The column with the industry. */
+                industry: string | null;
+                /**
+                 * @description A column holding an `organization:` reference; without one the organization service is
+                 *     asked to find or make the organization by name.
+                 */
+                organization_ref: string | null;
+                /** @description The column with the tier (`prospect`, `customer`, `partner`, `former`); default `prospect`. */
+                tier: string | null;
+            };
             /** Format: uint */
             valid: number;
         };
         /** @description `POST /api/account-imports/preview` body. */
         AccountImportPreviewPayload: {
             csv: string;
-            /** @default null */
-            mapping: components["schemas"]["AccountImportMapping"] | (null);
+            mapping?: components["schemas"]["AccountImportMapping"] | (null);
         };
         /** @description `POST /api/accounts` body. */
         AccountPayload: {
@@ -20440,39 +20442,26 @@ export interface components {
             obtained_on: string;
             /**
              * @description Leave out rows that look like someone already known.
-             * @default false
+             *     Defaults to false when omitted.
              */
-            skip_likely_duplicates: boolean;
+            skip_likely_duplicates?: boolean;
             /** @description Where the list came from. */
             source_note: string;
         };
         /** @description Which column holds what for a contact import. Each value is a header from the file. */
         ContactImportMapping: {
-            /**
-             * @description The column with the contact's name (required).
-             * @default null
-             */
-            display_name: string | null;
-            /**
-             * @description The column with the address (required): it goes to the person service, never into the CRM.
-             * @default null
-             */
-            email: string | null;
-            /**
-             * @description The column with the family name.
-             * @default null
-             */
-            family_name: string | null;
-            /**
-             * @description The column with the given name.
-             * @default null
-             */
-            given_name: string | null;
-            /**
-             * @description The column with the job title.
-             * @default null
-             */
-            job_title: string | null;
+            /** @description Explicitly chosen registered consent jurisdiction column. Requires administrator or service permission. */
+            consent_jurisdiction?: string | null;
+            /** @description The column with the contact's name (required). */
+            display_name?: string | null;
+            /** @description The column with the address (required): it goes to the person service, never into the CRM. */
+            email?: string | null;
+            /** @description The column with the family name. */
+            family_name?: string | null;
+            /** @description The column with the given name. */
+            given_name?: string | null;
+            /** @description The column with the job title. */
+            job_title?: string | null;
         };
         /** @description The preview of a contact import. */
         ContactImportPreview: {
@@ -20487,7 +20476,21 @@ export interface components {
             report: components["schemas"]["LeadImportRow"][] | null;
             /** Format: uint */
             rows: number;
-            suggested_mapping: components["schemas"]["ContactImportMapping"];
+            /** @description Which column holds what for a contact import. Each value is a header from the file. */
+            suggested_mapping: {
+                /** @description Explicitly chosen registered consent jurisdiction column. Requires administrator or service permission. */
+                consent_jurisdiction: string | null;
+                /** @description The column with the contact's name (required). */
+                display_name: string | null;
+                /** @description The column with the address (required): it goes to the person service, never into the CRM. */
+                email: string | null;
+                /** @description The column with the family name. */
+                family_name: string | null;
+                /** @description The column with the given name. */
+                given_name: string | null;
+                /** @description The column with the job title. */
+                job_title: string | null;
+            };
             /** Format: uint */
             valid: number;
         };
@@ -20495,11 +20498,8 @@ export interface components {
         ContactImportPreviewPayload: {
             /** @description The file's text: a header row, then one contact per row. */
             csv: string;
-            /**
-             * @description Which column holds what; leave out to get the columns and a suggestion.
-             * @default null
-             */
-            mapping: components["schemas"]["ContactImportMapping"] | (null);
+            /** @description Which column holds what; leave out to get the columns and a suggestion. */
+            mapping?: components["schemas"]["ContactImportMapping"] | (null);
         };
         /** @description `POST /api/contacts/{pid}/merge`: what moved, what was dropped, what was filled. */
         ContactMerge: {
@@ -21710,9 +21710,9 @@ export interface components {
             obtained_on: string;
             /**
              * @description Leave out rows that look like someone already known.
-             * @default false
+             *     Defaults to false when omitted.
              */
-            skip_likely_duplicates: boolean;
+            skip_likely_duplicates?: boolean;
             /** @description Where the list came from (a trade show, a partner). */
             source_note: string;
         };
@@ -21737,21 +21737,12 @@ export interface components {
         };
         /** @description Which column holds what. Each value is a header from the file. */
         LeadImportMapping: {
-            /**
-             * @description The column with the company, used only to judge duplicates.
-             * @default null
-             */
-            company: string | null;
-            /**
-             * @description The column with the lead's name (required).
-             * @default null
-             */
-            display_name: string | null;
-            /**
-             * @description The column with the address; only its domain is kept.
-             * @default null
-             */
-            email: string | null;
+            /** @description The column with the company, used only to judge duplicates. */
+            company?: string | null;
+            /** @description The column with the lead's name (required). */
+            display_name?: string | null;
+            /** @description The column with the address; only its domain is kept. */
+            email?: string | null;
         };
         /** @description `POST /api/lead-imports/preview` response. */
         LeadImportPreview: {
@@ -21766,7 +21757,15 @@ export interface components {
             report: components["schemas"]["LeadImportRow"][] | null;
             /** Format: uint */
             rows: number;
-            suggested_mapping: components["schemas"]["LeadImportMapping"];
+            /** @description Which column holds what. Each value is a header from the file. */
+            suggested_mapping: {
+                /** @description The column with the company, used only to judge duplicates. */
+                company: string | null;
+                /** @description The column with the lead's name (required). */
+                display_name: string | null;
+                /** @description The column with the address; only its domain is kept. */
+                email: string | null;
+            };
             /** Format: uint */
             valid: number;
         };
@@ -21774,11 +21773,8 @@ export interface components {
         LeadImportPreviewPayload: {
             /** @description The file's text: a header row, then one lead per row. */
             csv: string;
-            /**
-             * @description Which column holds what; leave out to get the columns and a suggestion.
-             * @default null
-             */
-            mapping: components["schemas"]["LeadImportMapping"] | (null);
+            /** @description Which column holds what; leave out to get the columns and a suggestion. */
+            mapping?: components["schemas"]["LeadImportMapping"] | (null);
         };
         /** @description One row of the report. */
         LeadImportRow: {

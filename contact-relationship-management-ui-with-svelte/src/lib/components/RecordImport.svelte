@@ -35,6 +35,7 @@
       ["given_name", "import.givenCol"],
       ["family_name", "import.familyCol"],
       ["job_title", "import.titleCol"],
+      ["consent_jurisdiction", "consent.jurisdiction"],
     ],
     accounts: [
       ["display_name", "import.nameCol"],
@@ -158,13 +159,21 @@
       <p>
         <label>
           {t(key)}
-          <select data-testid={`map-${field}`} bind:value={mapping[field]} onchange={clearReport}>
+          <select
+            data-testid={`map-${field}`}
+            aria-describedby={field === "consent_jurisdiction" ? "jurisdiction-hint" : undefined}
+            bind:value={mapping[field]}
+            onchange={clearReport}
+          >
             <option value={null}>{t("import.none")}</option>
             {#each headers.selectable as column (column)}
               <option value={column}>{column}</option>
             {/each}
           </select>
         </label>
+        {#if field === "consent_jurisdiction"}
+          <span class="muted small" id="jurisdiction-hint">{t("import.jurisdictionHint")}</span>
+        {/if}
       </p>
     {/each}
     <button type="button" data-testid="check" disabled={!mapped} onclick={check}>
