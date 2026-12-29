@@ -186,6 +186,8 @@ interface State {
   followups: FollowupSeed[];
   accounts: Account[];
   contacts: Contact[];
+  /** Old tour links show a read-only placeholder by id. */
+  erasedContacts: Set<string>;
   /** Why a contact is sent no marketing whatever their consent (CRM-T448), by contact pid. */
   stops: Record<string, { reason: string; since: string }>;
   links: Record<string, Link>;
@@ -1020,6 +1022,7 @@ function build(): State {
     followups,
     accounts,
     contacts,
+    erasedContacts: new Set(),
     links,
     merged: [],
     external: {
@@ -2156,6 +2159,31 @@ function mergeContact(pid: string, body: unknown): DemoReply {
   return ok(reply);
 }
 
+function erasedDetail(pid: string): DemoReply {
+  const contact: Contact = {
+    pid,
+    person_ref: "person:00000000-0000-0000-0000-000000000000",
+    display_name: "Erased contact",
+    status: "erased",
+    marketing_consent: "withdrawn",
+    preferred_channel: "",
+    given_name: null,
+    family_name: null,
+    job_title: null,
+    consent_jurisdiction: null,
+    account_pid: null,
+    owner_ref: null,
+  };
+  return ok({
+    contact,
+    activities: [],
+    deals: [],
+    tickets: [],
+    employments: [],
+    truncated: { activities: false, deals: false, tickets: false },
+  });
+}
+
 function eraseContact(pid: string): DemoReply {
   const contact = state.contacts.find((c) => c.pid === pid);
   if (!contact) return problem(404, "contact not found");
@@ -2181,11 +2209,27 @@ function eraseContact(pid: string): DemoReply {
       "This contact has an open ticket. Resolve it before erasing.",
     );
   }
-  contact.display_name = "Erased contact";
-  contact.job_title = null;
-  contact.consent_jurisdiction = null;
-  contact.status = "erased";
-  contact.marketing_consent = "withdrawn";
+  // Merges may form a chain. Iterating a Set visits each newly added id once.
+  // Keep marketing stops through erasure (CRM-T448).
+  const erased = new Set([pid]);
+  for (const id of erased) {
+    for (const merge of state.merged) {
+      if (merge.survivor_pid === id) erased.add(merge.contact.pid);
+    }
+    state.erasedContacts.add(id);
+    delete state.links[id];
+    delete state.external[id];
+    delete state.attachments[id];
+    delete state.tagged[id];
+    for (const key of Object.keys(state.customValues)) {
+      if (key.endsWith(`:${id}`)) delete state.customValues[key];
+    }
+  }
+  state.contacts = state.contacts.filter((row) => !erased.has(row.pid));
+  state.merged = state.merged.filter((merge) => !erased.has(merge.contact.pid));
+  state.activities = state.activities.filter(
+    (row) => !erased.has(row.subject_pid),
+  );
   return ok({
     erased: pid,
     note: "Personal details were anonymised (demo data).",
@@ -2932,6 +2976,11 @@ export function demoHandle(
   const post = method === "POST";
 
   if (head === "contacts") {
+    if (id && state.erasedContacts.has(id)) {
+      return seg.length === 2 && get
+        ? erasedDetail(id)
+        : problem(404, "contact not found");
+    }
     if (seg.length === 1 && get) return ok(taggedOnly(state.contacts, query));
     if (seg.length === 2 && get) return contactDetail(id!);
     if (tail === "duplicates" && get) return contactDuplicates(id!);

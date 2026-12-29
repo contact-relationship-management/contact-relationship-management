@@ -188,14 +188,70 @@ describe("the sample data hangs together", () => {
   });
 
   it("refuses to erase a contact with an open deal, and erases one without", () => {
+    const before = structuredClone(get("contacts/con-1").body);
     const refused = post("contacts/con-1/erase");
     expect(refused.status).toBe(422);
+    expect(get("contacts/con-1").body).toEqual(before);
     const erased = post("contacts/con-4/erase");
     expect(erased.status).toBe(200);
     const row = get("contacts/con-4").body as {
       contact: { display_name: string };
     };
     expect(row.contact.display_name).toBe("Erased contact");
+  });
+
+  it("keeps only a read-only placeholder for an erased contact and its merged duplicates", () => {
+    const path = "contacts/con-4";
+    const edit = (body: unknown) =>
+      demoHandle("PUT", path, new URLSearchParams(), body);
+    expect(
+      edit({
+        given_name: "Old",
+        family_name: "Name",
+        consent_jurisdiction: "XA",
+      }).status,
+    ).toBe(200);
+    expect(
+      post("contacts/con-9/merge", {
+        into_pid: "con-13",
+        reason: "Earlier duplicate",
+      }).status,
+    ).toBe(200);
+    expect(
+      post("contacts/con-13/merge", { into_pid: "con-4", reason: "Duplicate" })
+        .status,
+    ).toBe(200);
+    expect(post(path + "/erase").status).toBe(200);
+    for (const pid of ["con-4", "con-13", "con-9"]) {
+      expect(get("contacts").body).not.toContainEqual(
+        expect.objectContaining({ pid }),
+      );
+      expect(get(`contacts/${pid}`).body).toMatchObject({
+        contact: {
+          pid,
+          display_name: "Erased contact",
+          status: "erased",
+          marketing_consent: "withdrawn",
+          person_ref: "person:00000000-0000-0000-0000-000000000000",
+          given_name: null,
+          family_name: null,
+          consent_jurisdiction: null,
+          job_title: null,
+          account_pid: null,
+          owner_ref: null,
+        },
+        activities: [],
+        deals: [],
+        tickets: [],
+      });
+      expect(
+        post(`contacts/${pid}/consent`, { action: "granted" }).status,
+      ).toBe(404);
+      expect(post(`contacts/${pid}/unmerge`, { reason: "Undo" }).status).toBe(
+        404,
+      );
+    }
+    expect(edit({ display_name: "Restored" }).status).toBe(404);
   });
 
   it("keeps marketing stopped through a new consent until it is lifted", () => {

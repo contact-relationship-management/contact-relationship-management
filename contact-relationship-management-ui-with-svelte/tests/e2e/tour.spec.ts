@@ -1267,6 +1267,31 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("campaign-jurisdiction")).toHaveValue("");
   });
 
+  test("an erased contact has no name fields or editing controls on a return visit", async ({
+    page,
+  }) => {
+    await startTour(page);
+    await page.goto("/contacts/con-4");
+    await page.getByTestId("contact-edit").click();
+    await page
+      .getByTestId("contact-form")
+      .getByRole("textbox")
+      .nth(1)
+      .fill("Oldname");
+    await page.getByTestId("contact-save").click();
+    await expect(page.getByTestId("contact-names")).toContainText("Oldname");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByTestId("erase").click();
+    await expect(page).toHaveURL(/\/contacts$/);
+    await page.goto("/contacts/con-4");
+    await expect(
+      page.getByRole("heading", { name: "Erased contact" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("contact-edit")).toHaveCount(0);
+    await expect(page.getByTestId("consent")).toHaveCount(0);
+    await expect(page.getByText("Oldname", { exact: false })).toHaveCount(0);
+  });
+
   test("a contact jurisdiction rejects unknown codes and can be cleared", async ({
     page,
   }) => {

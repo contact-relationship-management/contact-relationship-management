@@ -445,6 +445,12 @@ system guessing at any of it.*
 an erasure request once no live commercial reason remains to keep the
 data, and show that data past its retention horizon does not linger.*
 
+- The synthetic tour keeps a read-only placeholder when a contact is erased. Remove
+  the contact and any merged duplicates from the working data and the undo history.
+  A direct visit shows the placeholder without the original names, reference, channel,
+  jurisdiction or linked records. The tour refuses later edits and consent changes.
+  A refused erasure leaves the record untouched. This is a demonstration of contact
+  erasure. The service handles the full retention and audit rules below.
 - `GET /api/contacts/{pid}/subject-access`: one audited JSON export of
   every table keyed to the contact (consent history, activities, leads,
   deals as primary contact, tickets, nurture enrolments), with genuine

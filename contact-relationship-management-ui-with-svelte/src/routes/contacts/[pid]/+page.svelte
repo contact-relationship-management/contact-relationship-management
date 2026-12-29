@@ -341,6 +341,8 @@
   <p class="error" data-testid="error">{t("common.error")}: {error}</p>
 {:else if detail === null}
   <p>{t("common.loading")}</p>
+{:else if detail.contact.status === "erased"}
+  <h1>{detail.contact.display_name}</h1>
 {:else}
   <h1>{detail.contact.display_name}</h1>
   <div class="panel">
