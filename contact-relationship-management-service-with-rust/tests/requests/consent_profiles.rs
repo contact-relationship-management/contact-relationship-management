@@ -280,3 +280,345 @@ async fn a_pending_purpose_that_was_withdrawn_before_is_blocked_under_every_regi
     })
     .await;
 }
+
+/// CRM-T166 / CRM-D21: administrator API for jurisdiction codes, append-only profile rows,
+/// and acknowledgements: RBAC (`destructive` only), validation (cycles, layers, registry,
+/// dates, `read` requiring `checked_on`, `through_id` existing for the code), audited writes,
+/// and live effect on campaign preview acknowledgements with synthetic `XA`, `XB`, `XB-01`.
+#[cfg(feature = "paseto")]
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[allow(clippy::too_many_lines)]
+async fn consent_profile_admin_api_enforces_rbac_validation_audits_and_acknowledgements() {
+    use super::enforcement::{keys_and_kid, sign_as};
+    use crate::scoped_auth::scoped;
+    use serde_json::{Value, json};
+
+    let (keys, kid) = keys_and_kid();
+    let policy = include_str!("../../config/abac-policy.reference.json");
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(policy.to_string());
+    });
+    let admin = sign_as(&kid, "profile-admin", &[("access", &["admin"])]);
+    let writer = sign_as(&kid, "profile-writer", &[("access", &["write"])]);
+    let marketing = sign_as(&kid, "profile-mkt", &[("marketing", &["true"])]);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let auth = |token: &str| format!("Bearer {token}");
+
+        // Non-admin callers cannot read or write consent profiles.
+        for token in [&writer, &marketing] {
+            assert_eq!(
+                request
+                    .get("/api/consent-profiles")
+                    .add_header("authorization", auth(token))
+                    .await
+                    .status_code(),
+                403
+            );
+            assert_eq!(
+                request
+                    .put("/api/consent-profiles/jurisdictions")
+                    .add_header("authorization", auth(token))
+                    .json(&json!({ "code": "XA", "layer": "national" }))
+                    .await
+                    .status_code(),
+                403
+            );
+            assert_eq!(
+                request
+                    .post("/api/consent-profiles/rows")
+                    .add_header("authorization", auth(token))
+                    .json(&json!({
+                        "code": "XA",
+                        "key": "consent.regime.email",
+                        "value": "soft_opt_in",
+                        "effective_from": "2026-01-01",
+                        "source": "CRM-D21 example",
+                        "status": "example"
+                    }))
+                    .await
+                    .status_code(),
+                403
+            );
+            assert_eq!(
+                request
+                    .post("/api/consent-profiles/acknowledgements")
+                    .add_header("authorization", auth(token))
+                    .json(&json!({ "code": "XA", "through_id": 1 }))
+                    .await
+                    .status_code(),
+                403
+            );
+        }
+
+        // Register synthetic XA, XB and XB-01 (subnational under XB).
+        for body in [
+            json!({ "code": "XA", "layer": "national", "name": "Synthetic XA" }),
+            json!({ "code": "XB", "layer": "national", "name": "Synthetic XB" }),
+            json!({ "code": "XB-01", "layer": "subnational", "parent": "XB", "name": "Synthetic XB-01" }),
+        ] {
+            let res = request
+                .put("/api/consent-profiles/jurisdictions")
+                .add_header("authorization", auth(&admin))
+                .json(&body)
+                .await;
+            res.assert_status_ok();
+        }
+
+        // Reject malformed code, layer/code mismatch, unregistered parent, self-parent,
+        // layer inversion, cycle, and chain > 8.
+        for bad in [
+            json!({ "code": "xa", "layer": "national" }),
+            json!({ "code": "XA", "layer": "subnational" }),
+            json!({ "code": "XB-02", "layer": "national" }),
+            json!({ "code": "XC", "layer": "national", "parent": "ZZ" }),
+            json!({ "code": "XA", "layer": "national", "parent": "XA" }),
+            json!({ "code": "XB", "layer": "national", "parent": "XB-01" }),
+            json!({ "code": "XA", "layer": "national", "name": "   " }),
+        ] {
+            let res = request
+                .put("/api/consent-profiles/jurisdictions")
+                .add_header("authorization", auth(&admin))
+                .json(&bad)
+                .await;
+            assert_eq!(res.status_code(), 422, "{bad}: {}", res.text());
+        }
+
+        // Chain of 8 is allowed; a 9th is refused.
+        for i in 0..8 {
+            let code = format!("S{i}");
+            let parent = (i > 0).then(|| format!("S{}", i - 1));
+            request
+                .put("/api/consent-profiles/jurisdictions")
+                .add_header("authorization", auth(&admin))
+                .json(&json!({ "code": code, "layer": "supranational", "parent": parent }))
+                .await
+                .assert_status_ok();
+        }
+        assert_eq!(
+            request
+                .put("/api/consent-profiles/jurisdictions")
+                .add_header("authorization", auth(&admin))
+                .json(&json!({ "code": "S8", "layer": "supranational", "parent": "S7" }))
+                .await
+                .status_code(),
+            422
+        );
+        // Closing S0 -> S7 would introduce a cycle.
+        assert_eq!(
+            request
+                .put("/api/consent-profiles/jurisdictions")
+                .add_header("authorization", auth(&admin))
+                .json(&json!({ "code": "S0", "layer": "supranational", "parent": "S7" }))
+                .await
+                .status_code(),
+            422
+        );
+
+        // Append-only profile rows: invalid shapes and rules are refused.
+        for bad in [
+            // Unregistered code
+            json!({ "code": "ZZ", "key": "consent.regime.email", "value": "opt_in", "effective_from": "2026-01-01", "source": "s", "status": "example" }),
+            // Unknown key
+            json!({ "code": "XA", "key": "unknown.key", "value": "opt_in", "effective_from": "2026-01-01", "source": "s", "status": "example" }),
+            // Invalid value for key
+            json!({ "code": "XA", "key": "consent.regime.email", "value": "maybe", "effective_from": "2026-01-01", "source": "s", "status": "example" }),
+            // effective_to before effective_from
+            json!({ "code": "XA", "key": "consent.regime.email", "value": "opt_in", "effective_from": "2026-06-01", "effective_to": "2026-05-31", "source": "s", "status": "example" }),
+            // status=read requires checked_on
+            json!({ "code": "XA", "key": "consent.regime.email", "value": "opt_in", "effective_from": "2026-01-01", "source": "statute", "status": "read" }),
+            // blank source
+            json!({ "code": "XA", "key": "consent.regime.email", "value": "opt_in", "effective_from": "2026-01-01", "source": "  ", "status": "example" }),
+        ] {
+            let res = request
+                .post("/api/consent-profiles/rows")
+                .add_header("authorization", auth(&admin))
+                .json(&bad)
+                .await;
+            assert_eq!(res.status_code(), 422, "{bad}: {}", res.text());
+        }
+
+        // Record example rows for XA and XB/XB-01, plus a read row with checked_on.
+        let xa_row: Value = request
+            .post("/api/consent-profiles/rows")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "code": "XA",
+                "key": "consent.regime.email",
+                "value": "soft_opt_in",
+                "effective_from": "2026-01-01",
+                "source": "CRM-D21 example",
+                "status": "example"
+            }))
+            .await
+            .json();
+        let xa_id = xa_row["id"].as_i64().unwrap();
+        let xb_row: Value = request
+            .post("/api/consent-profiles/rows")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "code": "XB",
+                "key": "consent.regime.email",
+                "value": "opt_out",
+                "effective_from": "2026-01-01",
+                "source": "CRM-D21 example",
+                "status": "example"
+            }))
+            .await
+            .json();
+        let xb_id = xb_row["id"].as_i64().unwrap();
+        let xb01_row: Value = request
+            .post("/api/consent-profiles/rows")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "code": "XB-01",
+                "key": "consent.regime.email",
+                "value": "implied",
+                "effective_from": "2026-01-01",
+                "effective_to": "2099-12-31",
+                "source": "CRM-D21 checked",
+                "checked_on": "2026-01-01",
+                "status": "read"
+            }))
+            .await
+            .json();
+        assert_eq!(xb01_row["status"], "read");
+
+        // Acknowledgements refuse non-existent or wrong-code through_id.
+        for bad in [
+            json!({ "code": "ZZ", "through_id": xa_id }),
+            json!({ "code": "XA", "through_id": 0 }),
+            json!({ "code": "XA", "through_id": xb_id }),
+            json!({ "code": "XA", "through_id": 999_999 }),
+        ] {
+            assert_eq!(
+                request
+                    .post("/api/consent-profiles/acknowledgements")
+                    .add_header("authorization", auth(&admin))
+                    .json(&bad)
+                    .await
+                    .status_code(),
+                422,
+                "{bad}"
+            );
+        }
+
+        // Campaign preview shows XA as unacknowledged before acknowledgement, then acknowledged after.
+        let contact: Value = request
+            .post("/api/contacts")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "person_ref": format!("person:{}", Uuid::new_v4()),
+                "display_name": "XA Subject",
+                "consent_jurisdiction": "XA"
+            }))
+            .await
+            .json();
+        let contact_pid = contact["pid"].as_str().unwrap();
+        request
+            .post(&format!("/api/contacts/{contact_pid}/consent"))
+            .add_header("authorization", auth(&admin))
+            .json(&json!({ "action": "granted", "source": "test" }))
+            .await
+            .assert_status_ok();
+        let segment: Value = request
+            .post("/api/segments")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({ "name": "All" }))
+            .await
+            .json();
+        let campaign: Value = request
+            .post("/api/campaigns")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "name": "XA Check",
+                "currency": "GBP",
+                "segment_pid": segment["pid"]
+            }))
+            .await
+            .json();
+        let camp_pid = campaign["pid"].as_str().unwrap();
+
+        let before: Value = request
+            .get(&format!("/api/campaigns/{camp_pid}/preview"))
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        assert_eq!(before["groups"][0]["regime"], "opt_in");
+        assert_eq!(before["groups"][0]["unacknowledged_regime"], "soft_opt_in");
+
+        let ack: Value = request
+            .post("/api/consent-profiles/acknowledgements")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({ "code": "XA", "through_id": xa_id }))
+            .await
+            .json();
+        assert_eq!(ack["code"], "XA");
+        assert_eq!(ack["through_id"], xa_id);
+
+        let after: Value = request
+            .get(&format!("/api/campaigns/{camp_pid}/preview"))
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        assert_eq!(after["groups"][0]["regime"], "soft_opt_in");
+        assert!(after["groups"][0]["unacknowledged_regime"].is_null());
+
+        // Appending a later example row for XA requires a fresh acknowledgement.
+        let newer: Value = request
+            .post("/api/consent-profiles/rows")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "code": "XA",
+                "key": "consent.regime.email",
+                "value": "opt_out",
+                "effective_from": "2026-01-01",
+                "source": "CRM-D21 newer example",
+                "status": "example"
+            }))
+            .await
+            .json();
+        assert!(newer["id"].as_i64().unwrap() > xa_id);
+        let after_new_row: Value = request
+            .get(&format!("/api/campaigns/{camp_pid}/preview"))
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        assert_eq!(after_new_row["groups"][0]["regime"], "opt_in");
+        assert_eq!(after_new_row["groups"][0]["unacknowledged_regime"], "opt_out");
+
+        // GET /api/consent-profiles returns registry, jurisdictions, rows, and acknowledgements.
+        let listed: Value = request
+            .get("/api/consent-profiles")
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        assert_eq!(listed["registry"].as_array().unwrap().len(), 13);
+        assert!(listed["jurisdictions"].as_array().unwrap().iter().any(|j| j["code"] == "XB-01"));
+        assert!(listed["rows"].as_array().unwrap().len() >= 4);
+        assert_eq!(listed["acknowledgements"].as_array().unwrap().len(), 1);
+
+        // Every write was audited.
+        for (entity, action) in [
+            ("consent_jurisdiction", "set"),
+            ("consent_profile_row", "recorded"),
+            ("consent_profile_acknowledgement", "acknowledged"),
+        ] {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM audit_logs WHERE entity = $1 AND action = $2",
+            )
+            .bind(entity)
+            .bind(action)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert!(count >= 1, "missing audit row for {entity}/{action}");
+        }
+    })
+    .await;
+}

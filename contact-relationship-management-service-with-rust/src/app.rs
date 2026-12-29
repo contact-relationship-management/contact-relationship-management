@@ -160,6 +160,7 @@ pub fn app_routes() -> AppRoutes {
         .add_route(controllers::docs::routes())
         .add_route(controllers::metrics::routes())
         .add_route(controllers::organization::routes())
+        .add_route(controllers::consent_profiles::routes())
 }
 
 /// The `contact-relationship-management` application.

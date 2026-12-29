@@ -57,6 +57,8 @@ Reports (CRM-R48) audit under the entity `report`: `created`, `updated`, `delete
 
 Exchange rates (CRM-R50) audit under the entity `fx_rate`: `set` (the pair, the rate, the day and the source) and `deleted`. Running a converted report audits as an ordinary `report_run`.
 
+Consent profiles (CRM-R6, CRM-D21) audit under the entities `consent_jurisdiction` (`set`, with the code, layer and parent), `consent_profile_row` (`recorded`, with the row id, code, key, status and effective dates) and `consent_profile_acknowledgement` (`acknowledged`, with the acknowledgement id, code and `through_id`).
+
 Campaign sends (CRM-R6) audit under the entity `campaign`: `campaign_run` for each batch sent (the counts sent, failed, without an address, suppressed and remaining), `campaign_completed`, and, when the send is handed to the job queue, `campaign_run_requested` (the queued job's id) in the request that asked for it (CRM-T412), and `campaign_unknown_outcome_changed` (`from` and `to`) when the rule for an unknown outcome is changed (CRM-T413).
 
 Attribution (CRM-R49) audits an ask as `attribution_run` under the entity `attribution` (an audited read: the model, the window and the number of deals; no amounts and no campaign names).

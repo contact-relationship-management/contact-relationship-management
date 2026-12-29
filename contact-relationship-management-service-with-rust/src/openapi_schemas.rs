@@ -38,11 +38,11 @@ fn reference(name: &str) -> Value {
 #[expect(clippy::too_many_lines, reason = "one list of the documented types")]
 fn generated() -> serde_json::Map<String, Value> {
     use crate::controllers::{
-        attachments, attribution, audits, board, break_glass, bridges, calendars, custom_fields,
-        dashboards, engagement, external_links, fx_rates, insights, kb, lead_imports, marketing,
-        merge, notifications, organization, privacy, quotas, record_imports, relationships,
-        reports, sales, search, support, tags, teams, templates, territories, unmerge, views,
-        webhooks, workflows,
+        attachments, attribution, audits, board, break_glass, bridges, calendars, consent_profiles,
+        custom_fields, dashboards, engagement, external_links, fx_rates, insights, kb,
+        lead_imports, marketing, merge, notifications, organization, privacy, quotas,
+        record_imports, relationships, reports, sales, search, support, tags, teams, templates,
+        territories, unmerge, views, webhooks, workflows,
     };
     // A request is read as the service deserializes it (an optional member may be left out); a
     // response is written as it serializes (an optional member is always there, as `null`).
@@ -58,6 +58,9 @@ fn generated() -> serde_json::Map<String, Value> {
     document!(
         requests:
         organization::SettingsPayload,
+        consent_profiles::ConsentJurisdictionPayload,
+        consent_profiles::ConsentProfileRowPayload,
+        consent_profiles::ConsentProfileAcknowledgementPayload,
         relationships::ContactPayload,
         bridges::WpmEventPayload,
         relationships::ContactChange,
@@ -242,6 +245,10 @@ fn generated() -> serde_json::Map<String, Value> {
         crate::rules::quota::Band,
         fx_rates::RatePayload,
         organization::SettingsView,
+        consent_profiles::ConsentProfilesView,
+        consent_profiles::ConsentJurisdiction,
+        consent_profiles::ConsentProfileRow,
+        consent_profiles::ConsentProfileAcknowledgement,
         fx_rates::RateView,
         fx_rates::RateUsed,
         fx_rates::Unconverted,
@@ -381,6 +388,11 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/reports") | ("put", "/api/reports/{pid}") => "ReportPayload",
         ("put", "/api/fx-rates") => "FxRatePayload",
         ("put", "/api/settings/organization") => "OrganizationSettingsPayload",
+        ("put", "/api/consent-profiles/jurisdictions") => "ConsentJurisdictionPayload",
+        ("post", "/api/consent-profiles/rows") => "ConsentProfileRowPayload",
+        ("post", "/api/consent-profiles/acknowledgements") => {
+            "ConsentProfileAcknowledgementPayload"
+        }
         ("put", "/api/commission-plans") => "CommissionPlanPayload",
         ("put", "/api/quotas") => "QuotaPayload",
         ("put", "/api/quotas/teams") => "TeamPayload",
@@ -452,6 +464,10 @@ pub fn response_schema(method: &str, path: &str) -> Option<&'static str> {
         ("put", "/api/fx-rates") => "FxRate",
         ("put", "/api/deals/{pid}") => "ExactDeal",
         ("get" | "put", "/api/settings/organization") => "OrganizationSettings",
+        ("get", "/api/consent-profiles") => "ConsentProfilesView",
+        ("put", "/api/consent-profiles/jurisdictions") => "ConsentJurisdiction",
+        ("post", "/api/consent-profiles/rows") => "ConsentProfileRow",
+        ("post", "/api/consent-profiles/acknowledgements") => "ConsentProfileAcknowledgement",
         ("put", "/api/commission-plans") => "CommissionPlan",
         ("put", "/api/quotas") => "Quota",
         ("put", "/api/quotas/teams") => "Team",

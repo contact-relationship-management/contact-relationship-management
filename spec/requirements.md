@@ -112,6 +112,18 @@ basis under the profile in force; with no profile the only basis is
 opt-in consent.* (Reworded 2026-10-31 by the product owner's CRM-D21
 decision 12; was "every marketing touch was consented to".)
 
+- **Consent profiles admin API (CRM-T166, CRM-D21).** Administrators and service callers
+  (`destructive` tier) manage jurisdiction codes and append-only profile data under
+  `/api/consent-profiles`: `GET /api/consent-profiles` returns the parameter registry,
+  registered jurisdictions, append-only parameter rows and acknowledgements;
+  `PUT /api/consent-profiles/jurisdictions` registers or updates a code, layer, optional
+  registered parent and label while rejecting invalid codes, layer/code mismatches, cycles,
+  inverted layer order and chains deeper than 8; `POST /api/consent-profiles/rows` appends a
+  dated, sourced parameter row validated against the registry (`status = read` requires
+  `checked_on`; `effective_to`, when set, must be on or after `effective_from`);
+  `POST /api/consent-profiles/acknowledgements` appends an acknowledgement covering a code's
+  `example` and `unverified` rows through an existing row id for that code. Every write is
+  audited in its transaction.
 - On campaign or nurture sequence creation, an administrator or service caller can supply
   `consent_jurisdiction` (CRM-T166, CRM-D21). Require the policy's destructive permission
   for a non-null value and record the code in the creation audit. Reject malformed or

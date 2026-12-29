@@ -2042,6 +2042,16 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
     Test denied writes, audited append-only changes, effective dates and acknowledgements
     against the synthetic XA and XB profiles. The administration UI, editable purposes
     and a sequence editor remain open.
+  **Consent profiles admin API (2026-12-29).** Added `/api/consent-profiles` (admin/service
+  `destructive` tier in `ADMIN_ONLY_PREFIXES`): `GET /api/consent-profiles` (registry,
+  jurisdictions, append-only rows, acknowledgements), `PUT /api/consent-profiles/jurisdictions`
+  (code/layer validation, registered parent, acyclic chain <= 8), `POST /api/consent-profiles/rows`
+  (append-only registry-validated dated rows, `status = read` requiring `checked_on`), and
+  `POST /api/consent-profiles/acknowledgements` (append-only acknowledgement covering an existing
+  row id for that code). Regenerated `.sqlx/` and `schema.d.ts`. Verified with PostgreSQL tests
+  (`consent_profiles`, `openapi_schemas`, `read_audit_census`, `persona_matrix` under strict
+  write-audit), `fmt`, `clippy`, `api-types`, and `lint`. Editable purposes, non-opt-in segment
+  evaluation, admin UI, seed profiles, and full CI remain open.
   - **Before expanding eligibility.** Segment evaluation and nurture enrolment still
     require an explicit grant. The preview therefore reports `Basis::Granted`. When
     implementing other bases, pass each actual decision into the preview and group by

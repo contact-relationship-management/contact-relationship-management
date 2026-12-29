@@ -4583,6 +4583,330 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/consent-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the consent parameter registry, registered jurisdiction codes, append-only profile rows and acknowledgements (admin/service only, CRM-D21) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentProfilesView"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consent-profiles/acknowledgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an administrator acknowledgement covering a jurisdiction's example and unverified profile rows through an existing row id (admin/service only, append-only, audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConsentProfileAcknowledgementPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentProfileAcknowledgement"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Idempotency-Key: the original request is still running (Retry-After), or it made a change and its response was lost (no Retry-After) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consent-profiles/jurisdictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register or update a consent jurisdiction code, layer, optional parent and label; refuses cycles, inverted layers and chains longer than 8 (admin/service only, audited) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConsentJurisdictionPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentJurisdiction"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consent-profiles/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append a dated, sourced consent profile parameter row for a registered jurisdiction code (admin/service only, append-only, audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConsentProfileRowPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentProfileRow"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Idempotency-Key: the original request is still running (Retry-After), or it made a change and its response was lost (no Retry-After) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contact-imports": {
         parameters: {
             query?: never;
@@ -20345,12 +20669,152 @@ export interface components {
             regime: string;
             unacknowledged_regime: string | null;
         };
+        /** @description One registered jurisdiction code. */
+        ConsentJurisdiction: {
+            /** @description The jurisdiction code (for example `XA` or `XB-01`). */
+            code: string;
+            /** @description `supranational`, `national`, or `subnational`. */
+            layer: string;
+            /** @description Optional human label. */
+            name: string | null;
+            /** @description The next wider registered code, if any. */
+            parent: string | null;
+            /** @description Who last set it. */
+            set_by: string | null;
+            /**
+             * Format: date-time
+             * @description When the code was last set.
+             */
+            updated_at: string;
+        };
+        /** @description `PUT /api/consent-profiles/jurisdictions` body. */
+        ConsentJurisdictionPayload: {
+            /** @description Jurisdiction code (`2-3` uppercase ASCII letters/digits, optionally `-` and `1-3` more). */
+            code: string;
+            /** @description `supranational`, `national`, or `subnational`. */
+            layer: string;
+            /** @description Optional human label (up to 200 characters). */
+            name?: string | null;
+            /** @description Optional registered parent jurisdiction code. */
+            parent?: string | null;
+        };
         /** @description `POST /api/contacts/{pid}/consent` body. */
         ConsentPayload: {
             action: string;
             /** @description `marketing` (the default), `newsletter`, `events` or `product_updates`. */
             purpose?: string | null;
             source: string;
+        };
+        /** @description One append-only acknowledgement of a code's `example` or `unverified` rows. */
+        ConsentProfileAcknowledgement: {
+            /**
+             * Format: date-time
+             * @description When it was acknowledged.
+             */
+            acknowledged_at: string;
+            /** @description Who acknowledged it. */
+            acknowledged_by: string | null;
+            /** @description The registered jurisdiction code. */
+            code: string;
+            /**
+             * Format: int64
+             * @description Monotonic acknowledgement id.
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description The last profile row id this acknowledgement covers.
+             */
+            through_id: number;
+        };
+        /** @description `POST /api/consent-profiles/acknowledgements` body. */
+        ConsentProfileAcknowledgementPayload: {
+            /** @description Registered jurisdiction code. */
+            code: string;
+            /**
+             * Format: int64
+             * @description Existing row id for `code` through which `example` and `unverified` rows are acknowledged.
+             */
+            through_id: number;
+        };
+        /** @description One append-only consent profile parameter row. */
+        ConsentProfileRow: {
+            /**
+             * Format: date
+             * @description When the source was checked whole; required when `status` is `read`.
+             */
+            checked_on: string | null;
+            /** @description The registered jurisdiction code. */
+            code: string;
+            /**
+             * Format: date
+             * @description First day in force.
+             */
+            effective_from: string;
+            /**
+             * Format: date
+             * @description Last day in force, if any.
+             */
+            effective_to: string | null;
+            /**
+             * Format: int64
+             * @description Monotonic recording order (`seq`).
+             */
+            id: number;
+            /** @description The registry parameter key. */
+            key: string;
+            /**
+             * Format: date-time
+             * @description When the row was recorded.
+             */
+            recorded_at: string;
+            /** @description Who recorded it. */
+            recorded_by: string | null;
+            /** @description Citation or description of what the row rests on. */
+            source: string;
+            /** @description `read`, `unverified`, or `example`. */
+            status: string;
+            /** @description The validated parameter value. */
+            value: unknown;
+        };
+        /** @description `POST /api/consent-profiles/rows` body. */
+        ConsentProfileRowPayload: {
+            /**
+             * Format: date
+             * @description Date checked whole; required when `status` is `read`.
+             */
+            checked_on?: string | null;
+            /** @description Registered jurisdiction code. */
+            code: string;
+            /**
+             * Format: date
+             * @description First day in force.
+             */
+            effective_from: string;
+            /**
+             * Format: date
+             * @description Optional last day in force (on or after `effective_from`).
+             */
+            effective_to?: string | null;
+            /** @description Parameter key from the registry. */
+            key: string;
+            /** @description Citation or description of what the row rests on. */
+            source: string;
+            /** @description `read`, `unverified`, or `example`. */
+            status: string;
+            /** @description Value matching the parameter's shape. */
+            value: unknown;
+        };
+        /** @description `GET /api/consent-profiles` response. */
+        ConsentProfilesView: {
+            /** @description Append-only acknowledgements, oldest first. */
+            acknowledgements: components["schemas"]["ConsentProfileAcknowledgement"][];
+            /** @description Registered jurisdiction codes, ordered by code. */
+            jurisdictions: components["schemas"]["ConsentJurisdiction"][];
+            /** @description The fixed parameter registry. */
+            registry: components["schemas"]["ConsentRegistryParameter"][];
+            /** @description Append-only profile parameter rows, oldest first. */
+            rows: components["schemas"]["ConsentProfileRow"][];
         };
         /** @description One purpose and where the contact stands on it. */
         ConsentPurpose: {
@@ -20378,6 +20842,24 @@ export interface components {
         /** @description `GET /api/contacts/{pid}/consents`: where the contact stands on each purpose. */
         ConsentPurposes: {
             purposes: components["schemas"]["ConsentPurpose"][];
+        };
+        /** @description One parameter in the fixed registry, serialized for administrators and the UI. */
+        ConsentRegistryParameter: {
+            /** @description How layers combine: `most_specific`, `strictest`, or `strictest_max`. */
+            combine: string;
+            /** @description The parameter key. */
+            key: string;
+            /**
+             * Format: int64
+             * @description Maximum allowed whole days when `shape` is `days`.
+             */
+            max_days: number | null;
+            /** @description What the parameter governs. */
+            meaning: string;
+            /** @description `token`, `days`, or `labels`. */
+            shape: string;
+            /** @description Allowed tokens (strictest first) when `shape` is `token`. */
+            tokens: string[] | null;
         };
         /** @description `POST /api/contacts/{pid}/consent/request` body. */
         ConsentRequestPayload: {

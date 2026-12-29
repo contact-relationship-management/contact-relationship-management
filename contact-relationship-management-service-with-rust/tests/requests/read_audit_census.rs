@@ -25,6 +25,10 @@ const NOT_A_RECORD: &[(&str, &str)] = &[
     ("/api/business-calendars", "working hours and holidays"),
     ("/api/campaigns", "campaign definitions and their totals"),
     ("/api/commission-plans", "plan definitions"),
+    (
+        "/api/consent-profiles",
+        "consent jurisdiction and profile definitions",
+    ),
     ("/api/custom-fields", "field definitions, not values"),
     ("/api/email-templates", "template text"),
     ("/api/email-templates/tokens", "a fixed list"),

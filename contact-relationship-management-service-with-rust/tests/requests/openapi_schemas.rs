@@ -73,6 +73,45 @@ async fn responses_match_the_documented_schemas() {
             check(&doc, "OrganizationSettings", &response.json(), path);
         }
 
+        let j_body = json!({ "code": "XA", "layer": "national", "name": "Synthetic XA" });
+        check(&doc, "ConsentJurisdictionPayload", &j_body, "/api/consent-profiles/jurisdictions");
+        let j_res = request
+            .put("/api/consent-profiles/jurisdictions")
+            .json(&j_body)
+            .await;
+        j_res.assert_status_ok();
+        check(&doc, "ConsentJurisdiction", &j_res.json(), "/api/consent-profiles/jurisdictions");
+
+        let r_body = json!({
+            "code": "XA",
+            "key": "consent.regime.email",
+            "value": "soft_opt_in",
+            "effective_from": "2026-01-01",
+            "source": "Schema example",
+            "status": "example"
+        });
+        check(&doc, "ConsentProfileRowPayload", &r_body, "/api/consent-profiles/rows");
+        let r_res = request
+            .post("/api/consent-profiles/rows")
+            .json(&r_body)
+            .await;
+        r_res.assert_status_ok();
+        let r_val: Value = r_res.json();
+        check(&doc, "ConsentProfileRow", &r_val, "/api/consent-profiles/rows");
+
+        let a_body = json!({ "code": "XA", "through_id": r_val["id"] });
+        check(&doc, "ConsentProfileAcknowledgementPayload", &a_body, "/api/consent-profiles/acknowledgements");
+        let a_res = request
+            .post("/api/consent-profiles/acknowledgements")
+            .json(&a_body)
+            .await;
+        a_res.assert_status_ok();
+        check(&doc, "ConsentProfileAcknowledgement", &a_res.json(), "/api/consent-profiles/acknowledgements");
+
+        let listed = request.get("/api/consent-profiles").await;
+        listed.assert_status_ok();
+        check(&doc, "ConsentProfilesView", &listed.json(), "/api/consent-profiles");
+
         let contact_pid = seed_contact!(&request, "Schema Subject").await;
         let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
 

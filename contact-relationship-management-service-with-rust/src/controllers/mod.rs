@@ -15,6 +15,7 @@ pub mod board;
 pub mod break_glass;
 pub mod bridges;
 pub mod calendars;
+pub mod consent_profiles;
 pub mod custom_fields;
 pub mod dashboards;
 pub mod docs;

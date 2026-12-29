@@ -1302,6 +1302,10 @@ fn workflows_and_bulk_imports_require_destructive_action() {
         (Method::POST, "/api/account-imports"),
         (Method::POST, "/api/lead-imports"),
         (Method::POST, "/api/contact-imports/123/undo"),
+        (Method::GET, "/api/consent-profiles"),
+        (Method::PUT, "/api/consent-profiles/jurisdictions"),
+        (Method::POST, "/api/consent-profiles/rows"),
+        (Method::POST, "/api/consent-profiles/acknowledgements"),
     ] {
         assert_eq!(
             derive_action(&method, path),

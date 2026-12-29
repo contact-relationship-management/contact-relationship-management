@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consent_jurisdictions (code, layer, parent, name, updated_at, set_by) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO UPDATE SET layer = EXCLUDED.layer, parent = EXCLUDED.parent, name = EXCLUDED.name, updated_at = EXCLUDED.updated_at, set_by = EXCLUDED.set_by RETURNING code, layer, parent, name, updated_at, set_by",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "layer",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "layer"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parent",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "parent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "set_by",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "consent_jurisdictions",
+            "name": "set_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "d587d87c96f6be0e79002c69a5b741b79b1a680e32b86f1242dceee49c038c1a"
+}

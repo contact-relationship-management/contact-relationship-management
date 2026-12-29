@@ -50,15 +50,18 @@ pub const PRIVILEGED_READ_PREFIXES: [&str; 4] = [
 /// commission plans, CRM-R59: what a person is paid is neither theirs to set nor everyone's to read;
 /// the bridges to other services, CRM-R72: they send data out and read people in; operational
 /// facts for an assurance review, CRM-R106: they describe the deployment; workflows, CRM-R40:
-/// rules can bulk-reassign `owner_ref` and modify fields across records without per-record ABAC).
+/// rules can bulk-reassign `owner_ref` and modify fields across records without per-record ABAC;
+/// consent profiles, CRM-D21: jurisdiction definitions, parameter rows and acknowledgements govern
+/// what commercial mail may be sent).
 /// Every request under one derives [`Action::Destructive`].
-pub const ADMIN_ONLY_PREFIXES: [&str; 6] = [
+pub const ADMIN_ONLY_PREFIXES: [&str; 7] = [
     "/api/webhook-subscriptions",
     "/api/quotas",
     "/api/commission-plans",
     "/api/bridges",
     "/api/operations",
     "/api/workflows",
+    "/api/consent-profiles",
 ];
 
 /// Whether `path` is under an [`ADMIN_ONLY_PREFIXES`] entry, on whole path segments.

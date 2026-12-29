@@ -80,6 +80,9 @@ Creating a campaign or nurture sequence requires `write`. If the request assigns
 `consent_jurisdiction`, the handler also checks `destructive` on the entity before looking
 up the code (CRM-D21, CRM-T166). This lets a writer omit the code or pass `null` without
 giving them access to the jurisdiction register. The creation audit records any assigned code.
+Every route under `/api/consent-profiles` derives `destructive` (admin or service only), so
+ordinary readers and writers cannot read or modify jurisdiction codes, profile parameter rows
+or acknowledgements.
 
 Campaign consent previews use the segment preview's contact read checks. Masked readers
 cannot preview a segment filtered by tags or channels. Only visible contacts contribute to
