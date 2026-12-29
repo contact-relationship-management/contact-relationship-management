@@ -412,7 +412,7 @@ pub(super) async fn sla_attainment(
                 row.resolved_at,
             ),
         ] {
-            let Some(due) = due.filter(&in_window) else {
+            let Some(due) = due.filter(in_window) else {
                 continue;
             };
             let outcome = crate::rules::sla::outcome(clock, due, done);

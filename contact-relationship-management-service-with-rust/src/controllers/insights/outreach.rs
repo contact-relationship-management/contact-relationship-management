@@ -399,7 +399,7 @@ pub(super) async fn funnel(
                 clippy::float_arithmetic,
                 reason = "a display ratio, not money math"
             )]
-            let value = (prev != 0).then(|| count as f64 / prev as f64);
+            let value = (prev != 0).then_some(count as f64 / prev as f64);
             crate::rules::analytics::Ratio {
                 numerator: crate::rules::bounds::len_i64(count),
                 denominator: crate::rules::bounds::len_i64(prev),

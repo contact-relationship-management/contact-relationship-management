@@ -487,7 +487,7 @@ pub(super) async fn executive(
         std::collections::BTreeMap::new();
     for deal in deal_rows
         .iter()
-        .filter(|d| d.closed_at.is_some_and(&in_window))
+        .filter(|d| d.closed_at.is_some_and(in_window))
     {
         if deal.won {
             won = won.tally(1);

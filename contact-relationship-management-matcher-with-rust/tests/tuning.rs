@@ -80,8 +80,8 @@ fn at(scored: &[Scored], threshold: f64) -> (Option<f64>, Option<f64>) {
     let selected = scored.iter().filter(|s| s.probability >= threshold).count();
     let positives = scored.iter().filter(|s| s.same).count();
     (
-        (selected > 0).then(|| correct / selected as f64),
-        (positives > 0).then(|| correct / positives as f64),
+        (selected > 0).then_some(correct / selected as f64),
+        (positives > 0).then_some(correct / positives as f64),
     )
 }
 
