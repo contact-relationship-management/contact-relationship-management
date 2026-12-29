@@ -24,6 +24,7 @@ import type {
   Activity,
   Article,
   Campaign,
+  CampaignPreview,
   Contact,
   Deal,
   ListedDeal,
@@ -556,6 +557,7 @@ function build(): State {
     name,
     status,
     cost_minor: costMinor,
+    segment_pid: "seg-1",
     currency: "GBP",
     recipients,
     delivered,
@@ -2477,13 +2479,67 @@ function editFollowup(pid: string, body: unknown): DemoReply {
   return ok(f);
 }
 
+/** The tour's one segment uses the live demo contacts. Only marketing
+ * grants are recorded here. The synthetic profiles are unacknowledged. */
+function campaignConsent(c: Campaign): CampaignPreview {
+  const purpose = c.purpose ?? "marketing";
+  let count = 0;
+  let suppressed = 0;
+  const counts = new Map<string | null, number>();
+  for (const contact of state.contacts) {
+    if (purpose !== "marketing" || contact.marketing_consent !== "granted")
+      continue;
+    const code = contact.consent_jurisdiction ?? c.consent_jurisdiction ?? null;
+    const stopped = !!state.stops[contact.pid];
+    counts.set(code, (counts.get(code) ?? 0) + (stopped ? 0 : 1));
+    if (stopped) suppressed++;
+    else count++;
+  }
+  return {
+    purpose,
+    count,
+    suppressed,
+    as_of: organizationDay(),
+    time_zone: state.organization.time_zone,
+    groups: [...counts].map(([code, total]) => ({
+      consent_jurisdiction: code,
+      count: total,
+      basis: "granted",
+      regime: "opt_in",
+      profile_code: code,
+      profile_seq:
+        code === "XA" ? 1 : code === "XB" ? 2 : code === "XB-01" ? 3 : null,
+      profile_status: code ? "example" : null,
+      unacknowledged_regime:
+        code === "XA"
+          ? "soft_opt_in"
+          : code === "XB"
+            ? "opt_out"
+            : code === "XB-01"
+              ? "implied"
+              : null,
+      missing_sender_setting: null,
+    })),
+  };
+}
+
+function previewCampaign(pid: string): DemoReply {
+  const c = state.campaigns.find((row) => row.pid === pid);
+  if (!c) return problem(404, "campaign not found");
+  if (!["draft", "scheduled"].includes(c.status))
+    return problem(422, "preview is available only before the first run");
+  if (!c.segment_pid) return problem(422, "campaign has no segment");
+  return ok(campaignConsent(c));
+}
+
 function runCampaign(pid: string): DemoReply {
   const c = state.campaigns.find((x) => x.pid === pid);
   if (!c) return problem(404, "campaign not found");
   if (c.status !== "scheduled" && c.status !== "running") {
     return problem(422, "Only a scheduled or running campaign can be run.");
   }
-  if (c.recipients === 0) c.recipients = 420;
+  if (!c.segment_pid) return problem(422, "campaign has no segment");
+  if (c.status === "scheduled") c.recipients = campaignConsent(c).count;
   c.delivered = Math.round(c.recipients * 0.97);
   c.opened = Math.round(c.delivered * 0.48);
   c.clicked = Math.round(c.delivered * 0.11);
@@ -3233,6 +3289,7 @@ export function demoHandle(
     if (seg.length === 1 && post) {
       const input = (body ?? {}) as {
         name?: string;
+        segment_pid?: string | null;
         currency?: string;
         template_pid?: string;
         subject?: string;
@@ -3242,6 +3299,11 @@ export function demoHandle(
         unknown_outcome?: string;
       };
       if (!input.name?.trim()) return problem(422, "name is required");
+      if (
+        input.segment_pid != null &&
+        !state.segments.some((s) => s.pid === input.segment_pid)
+      )
+        return problem(404, "segment not found");
       const invalid = jurisdictionError(input.consent_jurisdiction);
       if (invalid) return invalid;
       if (input.purpose !== undefined && !isPurpose(input.purpose))
@@ -3264,6 +3326,7 @@ export function demoHandle(
         );
       const made = {
         pid: `camp-${state.campaigns.length + 1}-${Date.now()}`,
+        segment_pid: input.segment_pid ?? null,
         name: input.name.trim(),
         status: "draft",
         cost_minor: 0,
@@ -3282,6 +3345,7 @@ export function demoHandle(
       return ok({ pid: made.pid });
     }
     if (tail === "funnel" && get) return campaignFunnel(id!, query);
+    if (tail === "preview" && get) return previewCampaign(id!);
     if (tail === "run" && post) return runCampaign(id!);
     if (tail === "status" && post)
       return transition(state.campaigns, id!, body, "campaign");
@@ -3912,12 +3976,16 @@ export function fiscalLabel(
     : label;
 }
 
+function organizationDay(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: state.organization.time_zone,
+  }).format(new Date());
+}
+
 function organizationSettings(method: string, body: unknown): DemoReply {
   const view = () => ({
     ...state.organization,
-    today: new Intl.DateTimeFormat("en-CA", {
-      timeZone: state.organization.time_zone,
-    }).format(new Date()),
+    today: organizationDay(),
   });
   if (method === "GET") return ok(view());
   if (method !== "PUT") return problem(405, "method not allowed");

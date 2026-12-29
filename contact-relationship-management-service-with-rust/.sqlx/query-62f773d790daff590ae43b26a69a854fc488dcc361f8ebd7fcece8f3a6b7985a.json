@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.pid AS \"pid!\" FROM unnest($1::uuid[], $2::varchar[]) AS p(pid, fingerprint) WHERE EXISTS (SELECT 1 FROM email_suppressions e WHERE e.contact_pid = p.pid) OR EXISTS (SELECT 1 FROM do_not_contact_fingerprints d WHERE d.fingerprint = p.fingerprint)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "VarcharArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "62f773d790daff590ae43b26a69a854fc488dcc361f8ebd7fcece8f3a6b7985a"
+}

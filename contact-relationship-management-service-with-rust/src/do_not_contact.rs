@@ -21,7 +21,7 @@ pub const REASON: &str = "do_not_contact";
 
 /// The fingerprint of `person_ref` under `key`, the same for any case and surrounding space. `None`
 /// for the reference an erased contact has, which is nobody's.
-fn fingerprint(key: &str, person_ref: &str) -> Option<String> {
+pub(crate) fn fingerprint(key: &str, person_ref: &str) -> Option<String> {
     let person = person_ref.trim().to_lowercase();
     if person == TOMBSTONE_PERSON {
         return None;

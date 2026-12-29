@@ -445,6 +445,36 @@ pub async fn retriable<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) -> Resul
     .await?)
 }
 
+/// Both forms of suppression for a preview, in one query. Keep the two arrays
+/// aligned, including when the deployment retains no fingerprints.
+pub(crate) async fn suppressed_among(
+    pool: &sqlx::PgPool,
+    contacts: &[contacts::Model],
+) -> Result<std::collections::HashSet<Uuid>> {
+    let settings = crate::settings::current();
+    let key = settings.do_not_contact_key.as_deref();
+    let (pids, prints): (Vec<Uuid>, Vec<Option<String>>) = contacts
+        .iter()
+        .map(|c| {
+            (
+                c.pid,
+                key.and_then(|k| crate::do_not_contact::fingerprint(k, &c.person_ref)),
+            )
+        })
+        .unzip();
+    Ok(sqlx::query_scalar!(
+        "SELECT p.pid AS \"pid!\" FROM unnest($1::uuid[], $2::varchar[]) AS p(pid, fingerprint) \
+         WHERE EXISTS (SELECT 1 FROM email_suppressions e WHERE e.contact_pid = p.pid) \
+            OR EXISTS (SELECT 1 FROM do_not_contact_fingerprints d WHERE d.fingerprint = p.fingerprint)",
+        &pids,
+        &prints as _,
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect())
+}
+
 /// Whether the contact is sent no marketing whatever their consent: see [`suppression`].
 ///
 /// # Errors

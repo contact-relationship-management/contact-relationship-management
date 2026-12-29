@@ -14,6 +14,124 @@ use super::{a_person, seed_contact};
 
 #[tokio::test]
 #[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn campaign_preview_counts_profiles_and_suppressions_without_fixing_the_audience() {
+    use contact_relationship_management::{do_not_contact, models::deliveries};
+    let _scope = crate::scoped_auth::scoped(|s| s.do_not_contact_key = Some("k".repeat(32)));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer, parent) VALUES \
+            ('XA','national',NULL), ('XB','national',NULL), ('XB-01','subnational','XB')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO consent_profile_rows
+           (code, key, value, effective_from, source, status) VALUES
+           ('XB','consent.regime.email','"opt_out"','2020-01-01','sample','example'),
+           ('XA','consent.regime.email','"soft_opt_in"','2020-01-01','sample','read'),
+           ('XA','message.postal_address','"required"','2020-01-01','sample','read')"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let own = seed_contact!(&request, "First").await;
+        let fallback = seed_contact!(&request, "Second").await;
+        let bounce = seed_contact!(&request, "Third").await;
+        let stop = seed_contact!(&request, "Fourth").await;
+        let _other_purpose = seed_contact!(&request, "Fifth").await;
+        for pid in [&own, &fallback, &bounce, &stop] {
+            request
+                .post(&format!("/api/contacts/{pid}/consent"))
+                .json(&json!({"purpose":"newsletter","action":"granted","source":"test"}))
+                .await
+                .assert_status_ok();
+        }
+        sqlx::query("UPDATE contacts SET consent_jurisdiction='XA' WHERE pid=$1")
+            .bind(own.parse::<Uuid>().unwrap())
+            .execute(pool)
+            .await
+            .unwrap();
+        deliveries::suppress(pool, bounce.parse().unwrap(), "bounce_hard")
+            .await
+            .unwrap();
+        let refs: Vec<String> =
+            sqlx::query_scalar("SELECT person_ref FROM contacts WHERE pid IN ($1,$2)")
+                .bind(bounce.parse::<Uuid>().unwrap())
+                .bind(stop.parse::<Uuid>().unwrap())
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        do_not_contact::keep(&mut pool.acquire().await.unwrap(), &refs)
+            .await
+            .unwrap();
+        let segment: Value = request
+            .post("/api/segments")
+            .json(&json!({"name":"All"}))
+            .await
+            .json();
+        let campaign: Value = request
+            .post("/api/campaigns")
+            .json(&json!({
+                "name":"News","currency":"JPY","purpose":"newsletter",
+                "segment_pid":segment["pid"],"consent_jurisdiction":"XB-01"
+            }))
+            .await
+            .json();
+        let pid = campaign["pid"].as_str().unwrap();
+        let path = format!("/api/campaigns/{pid}/preview");
+        let preview: Value = request.get(&path).await.json();
+        assert_eq!(preview["count"], 2, "{preview}");
+        assert_eq!(preview["suppressed"], 2);
+        assert_eq!(preview["purpose"], "newsletter");
+        let groups = preview["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0]["count"], 1);
+        assert_eq!(groups[0]["consent_jurisdiction"], "XA");
+        assert_eq!(groups[0]["regime"], "soft_opt_in");
+        assert_eq!(groups[0]["basis"], "granted");
+        assert_eq!(groups[0]["missing_sender_setting"], "postal_address");
+        assert_eq!(groups[1]["count"], 1);
+        assert_eq!(groups[1]["consent_jurisdiction"], "XB-01");
+        assert_eq!(groups[1]["profile_code"], "XB");
+        assert_eq!(groups[1]["profile_status"], "example");
+        assert!(groups[1]["profile_seq"].is_number());
+        assert_eq!(groups[1]["regime"], "opt_in");
+        assert_eq!(groups[1]["unacknowledged_regime"], "opt_out");
+        let audit: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM audit_logs WHERE
+            action='campaign_preview_read' AND entity_pid=$1)",
+        )
+        .bind(pid.parse::<Uuid>().unwrap())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(audit);
+        request
+            .post(&format!("/api/contacts/{fallback}/consent"))
+            .json(&json!({"purpose":"newsletter","action":"withdrawn","source":"test"}))
+            .await
+            .assert_status_ok();
+        let revised: Value = request.get(&path).await.json();
+        assert_eq!(revised["count"], 1, "{revised}");
+        let untouched: bool = sqlx::query_scalar(
+            "SELECT NOT audience_fixed AND status='draft'
+            AND NOT EXISTS (SELECT 1 FROM email_deliveries WHERE campaign_pid=$1)
+            FROM campaigns WHERE pid=$1",
+        )
+        .bind(pid.parse::<Uuid>().unwrap())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(untouched);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
 // Consent gates the segment; the simulated campaign touches only the
 // consented; withdrawal exits the nurture enrolment and the next
@@ -50,6 +168,15 @@ async fn consent_gates_campaign_and_nurture() {
             .await
             .json();
         let campaign_pid = campaign["pid"].as_str().unwrap().to_string();
+        let preview_path = format!("/api/campaigns/{campaign_pid}/preview");
+        let before: Value = request.get(&preview_path).await.json();
+        assert_eq!(before["count"], 1, "{before}");
+        assert_eq!(before["suppressed"], 0);
+        assert_eq!(before["groups"][0]["basis"], "granted");
+        assert_eq!(before["groups"][0]["regime"], "opt_in");
+        assert!(before["groups"][0]["profile_code"].is_null());
+        assert!(!before.to_string().contains(&consented));
+        assert!(!before.to_string().contains("Consented Contact"));
         // Run from draft is refused; schedule first.
         assert_eq!(
             request
@@ -69,6 +196,7 @@ async fn consent_gates_campaign_and_nurture() {
             .json();
         assert_eq!(ran["recipients"], 1);
         assert_eq!(ran["status"], "completed");
+        assert_eq!(request.get(&preview_path).await.status_code(), 422);
         let campaign_basis = sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT basis FROM email_deliveries WHERE campaign_pid = $1 AND contact_pid = $2",
         )
@@ -77,7 +205,7 @@ async fn consent_gates_campaign_and_nurture() {
         .fetch_one(db::pool(&ctx))
         .await
         .unwrap();
-        assert_eq!(campaign_basis["basis"], "granted", "{campaign_basis}");
+        assert_eq!(campaign_basis["basis"], before["groups"][0]["basis"]);
         assert_eq!(campaign_basis["regime"], "opt_in", "{campaign_basis}");
         assert!(campaign_basis["profile"].is_null(), "{campaign_basis}");
         // Funnel/ROI: no attributed revenue yet ⇒ negative ROI with

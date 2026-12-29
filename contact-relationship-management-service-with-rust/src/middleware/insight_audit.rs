@@ -72,6 +72,12 @@ const RECORD_READS: &[(&str, &str, &str, &str)] = &[
         "campaign_funnel_read",
     ),
     (
+        "/api/campaigns/",
+        "/preview",
+        "campaign",
+        "campaign_preview_read",
+    ),
+    (
         "/api/contact-imports/",
         "",
         "record_import",

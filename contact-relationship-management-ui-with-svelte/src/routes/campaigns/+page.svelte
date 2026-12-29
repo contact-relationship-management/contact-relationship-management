@@ -2,6 +2,7 @@
   import { PageError, errorMessage } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import CampaignTimeline from "#lib/components/CampaignTimeline.svelte";
+  import CampaignConsentPreview from "#lib/components/CampaignConsentPreview.svelte";
   import DataTable from "#lib/components/DataTable.svelte";
   import {
     campaignFunnel,
@@ -44,8 +45,10 @@
   let convert = $state(false);
   let closeDay = $state(false);
   let actionError = $state<string | null>(null);
+  let previewRequest = $state(0);
 
   async function run(campaign: Campaign) {
+    previewRequest = 0;
     actionError = null;
     try {
       if (campaign.status === "draft") {
@@ -295,6 +298,7 @@
     {rows}
     onselect={(pid) => {
       selectedPid = pid;
+      previewRequest = 0;
       funnelSeq += 1;
       funnel = null;
       ruleDraft = null;
@@ -308,6 +312,11 @@
       {#if selected.consent_jurisdiction}
         <span>{t("consent.jurisdiction")} <bdi>{selected.consent_jurisdiction}</bdi></span>
       {/if}
+      {#if selected.segment_pid && ["draft", "scheduled"].includes(selected.status)}
+        <button data-testid="campaign-preview" onclick={() => previewRequest++}>
+          {t("campaign.previewConsent")}
+        </button>
+      {/if}
       <!-- A running campaign can be run on, where an earlier run stopped part-way. -->
       {#if ["draft", "scheduled", "running"].includes(selected.status)}
         <button onclick={() => void run(selected)}>{t("campaign.run")}</button>
@@ -316,6 +325,11 @@
         </button>
       {/if}
       <button onclick={() => void showFunnel(selected)}>{t("campaign.funnel")}</button>
+      {#if previewRequest && selected.segment_pid && ["draft", "scheduled"].includes(selected.status)}
+        {#key previewRequest}
+          <CampaignConsentPreview pid={selected.pid} />
+        {/key}
+      {/if}
       {#if selected.unknown_outcome && selected.status !== "completed" && selected.status !== "cancelled"}
         <form
           class="inline"

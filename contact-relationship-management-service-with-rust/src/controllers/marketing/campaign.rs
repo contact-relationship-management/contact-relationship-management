@@ -739,7 +739,7 @@ pub(crate) async fn check_release(conn: &mut PgConnection, args: &serde_json::Va
     check_runnable(&campaign, &mail::current())
 }
 
-async fn audience_fixed(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<bool> {
+pub(super) async fn audience_fixed(pool: &sqlx::PgPool, campaign_pid: Uuid) -> Result<bool> {
     Ok(sqlx::query_scalar!(
         "SELECT audience_fixed FROM campaigns WHERE pid = $1 AND deleted_at IS NULL",
         campaign_pid

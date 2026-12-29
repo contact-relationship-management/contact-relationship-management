@@ -146,6 +146,10 @@ describe("every read the UI makes has sample data", () => {
     .map((p) => p.replace(/^x\/x\//, "contacts/x/"))
     // The public help centre names an article one segment further in.
     .map((p) => p.replace(/^kb\/articles\/x/, "kb/articles/kb-1"))
+    // A completed campaign has no pre-run preview. Use the draft for this read.
+    .map((p) =>
+      p.replace(/^campaigns\/x\/preview$/, "campaigns/camp-4/preview"),
+    )
     .map((p) =>
       p.replace(
         /^(\w+)\/x/,
@@ -328,6 +332,61 @@ describe("the sample data hangs together", () => {
     expect(edit({ consent_jurisdiction: "XB-01" }).status).toBe(200);
     expect(post(path + "/erase").status).toBe(200);
     expect(read().consent_jurisdiction).toBeNull();
+  });
+
+  it("previews visible grants by code, excludes stops and rechecks at run time", () => {
+    expect(get("campaigns/missing/preview").status).toBe(404);
+    expect(get("campaigns/camp-1/preview").status).toBe(422);
+    expect(get("campaigns/camp-2/preview").status).toBe(422);
+    const make = (extra: object) =>
+      (
+        post("campaigns", {
+          name: "Audience",
+          currency: "GBP",
+          ...extra,
+        }).body as { pid: string }
+      ).pid;
+    expect(get(`campaigns/${make({})}/preview`).status).toBe(422);
+    const other = make({ segment_pid: "seg-1", purpose: "newsletter" });
+    expect(get(`campaigns/${other}/preview`).body).toMatchObject({
+      count: 0,
+      groups: [],
+    });
+    const pid = make({ segment_pid: "seg-1", consent_jurisdiction: "XB-01" });
+    demoHandle("PUT", "contacts/con-1", new URLSearchParams(), {
+      consent_jurisdiction: "XA",
+    });
+    const path = `campaigns/${pid}`;
+    expect(get(path + "/preview").body).toMatchObject({
+      count: 8,
+      suppressed: 1,
+      time_zone: "UTC",
+      groups: [
+        {
+          consent_jurisdiction: "XA",
+          count: 1,
+          basis: "granted",
+          regime: "opt_in",
+          profile_status: "example",
+        },
+        {
+          consent_jurisdiction: "XB-01",
+          count: 7,
+          unacknowledged_regime: "implied",
+        },
+      ],
+    });
+    expect(post(path + "/status", { to: "scheduled" }).status).toBe(200);
+    post("contacts/con-1/consent", { action: "withdrawn" });
+    expect(get(path + "/preview").body).toMatchObject({ count: 7 });
+    demoHandle(
+      "DELETE",
+      "contacts/con-8/email-suppression",
+      new URLSearchParams(),
+      null,
+    );
+    expect(post(path + "/run").body).toMatchObject({ recipients: 8 });
+    expect(get(path + "/preview").status).toBe(422);
   });
 
   it("accepts only registered demo jurisdictions and leaves a new campaign unset by default", () => {

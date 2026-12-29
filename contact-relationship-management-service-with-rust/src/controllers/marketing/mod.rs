@@ -27,6 +27,7 @@ use crate::streaming;
 use crate::validation::Problems;
 
 pub(crate) mod campaign;
+pub(crate) mod campaign_preview;
 pub(crate) mod consent;
 pub(crate) mod nurture;
 mod public;
@@ -199,6 +200,7 @@ pub fn routes() -> Routes {
             put(campaign_unknown_outcome),
         )
         .add("/campaigns/{pid}/run", post(run_campaign))
+        .add("/campaigns/{pid}/preview", get(campaign_preview::preview))
         .add("/campaigns/{pid}/deliveries", get(campaign_deliveries))
         .add("/campaigns/{pid}/funnel", get(campaign_funnel))
         .add("/nurture-sequences", post(create_sequence))

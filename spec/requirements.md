@@ -184,6 +184,23 @@ before sending.*
 
 *As a marketer I run email campaigns and see what they returned.*
 
+- **Consent preview (CRM-T166, CRM-D21).** Before the first run, the Campaigns
+  page can request `GET /api/campaigns/{pid}/preview` for a draft or scheduled
+  campaign with a segment. Return `422` without a segment, after selection is
+  fixed or in another state. Apply the same purpose, explicit grant, employment,
+  filter, masking and contact read checks as segment preview. Count suppressed
+  mailboxes and retained do-not-contact matches separately from potential recipients,
+  counting each contact once. Group the remaining counts by consent basis and
+  applicable jurisdiction. Show the effective email regime, contributing profile
+  code, row and review status, any unacknowledged regime and missing sender setting.
+  Use the organization's local day and report its zone. No profile means opt-in.
+  The count describes consent among contacts the caller can read. Delivery still
+  depends on sender settings, address availability and final checks. Audit the read
+  on the campaign. Return no names, addresses, contact references or evidence.
+  Never resolve addresses, fix the audience, queue work or send mail in preview.
+  In the tour, use the single synthetic segment and current marketing grants and stops.
+  Other purposes have no grants. Show the example profiles as unacknowledged. Recount
+  at the start of a simulated run. A campaign without a segment cannot run.
 - Delivery eligibility uses explicit hand-off and outcome fields. Failure text is diagnostic only. Retries
   of uncertain hand-offs follow the live campaign policy. Unknown SMTP outcomes stay uncertain unless a
   typed error establishes refusal (CRM-T475).

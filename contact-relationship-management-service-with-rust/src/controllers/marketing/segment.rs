@@ -191,31 +191,8 @@ pub(super) async fn preview_segment(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let segment = rows::segment(pool, pid).await?.ok_or(Error::NotFound)?;
-    if crate::auth::require_auth() {
-        let filter: segment_rules::Filter = crate::json::stored(segment.filter.clone(), "filter")?;
-        if (!filter.channels.is_empty() || !filter.tags.is_empty())
-            && crate::auth::aggregate_masked(&caller)
-                .map_err(crate::controllers::record_rejection)?
-        {
-            return Err(crate::controllers::record_rejection((
-                axum::http::StatusCode::FORBIDDEN,
-                "masked callers cannot preview segments filtered by channel or tags".to_string(),
-            )));
-        }
-    }
     let purpose = query.purpose.as_deref().unwrap_or(tokens::DEFAULT_PURPOSE);
-    let matched: Vec<_> = evaluate_segment(pool, &segment, purpose)
-        .await?
-        .into_iter()
-        .filter(|contact| {
-            crate::auth::authorize_record(
-                &caller,
-                authentication_verifier::Action::Read,
-                &crate::auth::contact_resource_attrs(contact),
-            )
-            .is_ok()
-        })
-        .collect();
+    let matched = preview_contacts(pool, &segment, purpose, &caller).await?;
     let sample: Vec<_> = matched
         .iter()
         .take(5)
@@ -235,6 +212,39 @@ pub(super) async fn preview_segment(
         count: matched.len(),
         sample,
     })
+}
+
+/// Segment and campaign previews share both filter restrictions and record visibility.
+pub(super) async fn preview_contacts(
+    pool: &PgPool,
+    segment: &segments::Model,
+    purpose: &str,
+    caller: &MaybeAuthUser,
+) -> Result<Vec<contacts::Model>> {
+    if crate::auth::require_auth() {
+        let filter: segment_rules::Filter = crate::json::stored(segment.filter.clone(), "filter")?;
+        if (!filter.channels.is_empty() || !filter.tags.is_empty())
+            && crate::auth::aggregate_masked(caller)
+                .map_err(crate::controllers::record_rejection)?
+        {
+            return Err(crate::controllers::record_rejection((
+                axum::http::StatusCode::FORBIDDEN,
+                "masked callers cannot preview segments filtered by channel or tags".to_string(),
+            )));
+        }
+    }
+    Ok(evaluate_segment(pool, segment, purpose)
+        .await?
+        .into_iter()
+        .filter(|contact| {
+            crate::auth::authorize_record(
+                caller,
+                authentication_verifier::Action::Read,
+                &crate::auth::contact_resource_attrs(contact),
+            )
+            .is_ok()
+        })
+        .collect())
 }
 
 /// `GET /api/segments`.

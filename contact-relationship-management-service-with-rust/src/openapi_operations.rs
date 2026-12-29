@@ -1111,6 +1111,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         Kind::Ok,
     ),
     (
+        "get",
+        "/api/campaigns/{pid}/preview",
+        "marketing",
+        "Pre-run consent counts for visible contacts by jurisdiction, effective regime and profile. Suppressions are counted separately. No address lookup or send.",
+        Kind::Ok,
+    ),
+    (
         "post",
         "/api/campaigns/{pid}/run",
         "marketing",

@@ -2020,11 +2020,36 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   All 27 selected PostgreSQL cases passed. The service unit suite passed 349 tests
   with three ignored. Clippy and the Svelte check passed.
   No live mail, hosted CI or full repository suite was run.
-  **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
-  configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
-  profile/purpose editing, a sequence editor and preview counts by basis
-  remain open. The profile shapes come from a register whose regions are all
-  *not yet read*; this is not legal advice.
+  **Campaign consent preview (2026-12-29).** The API and Campaigns page show consent
+  counts for readable contacts before the first run (CRM-R8). They group explicit
+  grants by jurisdiction and show the effective regime, profile row and review status,
+  unacknowledged regime and missing sender details. Suppression checks run in bulk.
+  A contact stopped for two reasons is counted once. Preview leaves the selection open
+  and never looks up addresses. The tour uses synthetic unacknowledged profiles and
+  marketing grants only. Localized labels are machine drafts. Profile status, regime,
+  consent basis and purpose use their API tokens.
+  All 28 selected PostgreSQL tests and 349 service unit tests passed. Three Redis tests
+  were ignored. Clippy passed after removing a redundant dereference in the test setup.
+  All 513 UI tests and two Chromium scenarios passed. UI lint and Svelte checks passed.
+  Tests use synthetic data. No live mail, hosted CI or full repository suite was run.
+  **Handoff for CRM-T166 (2026-12-29).** The campaign, sequence, contact, CSV import
+  and web form code paths are in place. The preview is `GET /api/campaigns/{pid}/preview`
+  in `src/controllers/marketing/campaign_preview.rs` and `CampaignConsentPreview.svelte`.
+  Its count covers the caller's visible contacts after suppression. A missing sender
+  setting may still prevent the whole campaign from starting.
+  - **Next suggested step.** Build the administrator API for jurisdiction codes and
+    profile rows from CRM-D21. Reuse `rules::consent_regime` and `src/consent_profiles.rs`.
+    Test denied writes, audited append-only changes, effective dates and acknowledgements
+    against the synthetic XA and XB profiles. The administration UI, editable purposes
+    and a sequence editor remain open.
+  - **Before expanding eligibility.** Segment evaluation and nurture enrolment still
+    require an explicit grant. The preview therefore reports `Basis::Granted`. When
+    implementing other bases, pass each actual decision into the preview and group by
+    basis as well as jurisdiction. Keep the fixed number of queries (CRM-T243),
+    withdrawal precedence, employee exclusions and final send checks. Compare preview
+    with recorded delivery decisions in `tests/requests/marketing.rs` and exercise
+    expired evidence, missing acknowledgements and the strict no-profile default.
+    The regulatory register's regions are all *not yet read*. The examples are synthetic.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one
       formatter and parser with the behaviour of the sibling apps' shared `src/lib/money.ts` (project portfolio commit `956d9ed`,
       workforce planning WPM-T373: the exponent from `Intl.NumberFormat#resolvedOptions().maximumFractionDigits`, `money`,

@@ -3,6 +3,7 @@
 // Playwright suite stubs these exact paths, so drift fails loudly.
 
 import { api, apiAll, apiUpload } from "#lib/api/client.js";
+import type { components } from "#lib/api/schema.js";
 
 type FetchLike = { fetch?: typeof fetch };
 
@@ -105,6 +106,7 @@ export interface ListedDeal extends Deal {
 /** One campaign with counters. */
 export interface Campaign {
   pid: string;
+  segment_pid?: string | null;
   name: string;
   status: string;
   /** `null` when the caller's policy masks amounts. */
@@ -881,6 +883,16 @@ export function createCampaign(input: CampaignInput): Promise<{ pid: string }> {
 /** Campaigns. */
 export function listCampaigns(init?: FetchLike): Promise<Campaign[]> {
   return api("/campaigns", init);
+}
+
+export type CampaignPreview = components["schemas"]["CampaignPreview"];
+
+/** Visible consent counts before the first run. */
+export function campaignPreview(
+  pid: string,
+  init?: FetchLike,
+): Promise<CampaignPreview> {
+  return api(`/campaigns/${pid}/preview`, init);
 }
 
 /** One campaign's funnel + ROI; `convert` counts other currencies at the rate in force (CRM-R52). */

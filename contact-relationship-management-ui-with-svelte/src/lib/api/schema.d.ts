@@ -4049,6 +4049,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{pid}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pre-run consent counts for visible contacts by jurisdiction, effective regime and profile. Suppressions are counted separately. No address lookup or send. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CampaignPreview"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{pid}/run": {
         parameters: {
             query?: never;
@@ -20004,6 +20076,20 @@ export interface components {
              */
             unknown_outcome: components["schemas"]["UnknownOutcome"] | (null);
         };
+        CampaignPreview: {
+            /** Format: date */
+            as_of: string;
+            /**
+             * Format: uint
+             * @description Visible segment members after both suppression checks.
+             */
+            count: number;
+            groups: components["schemas"]["ConsentGroup"][];
+            purpose: string;
+            /** Format: uint */
+            suppressed: number;
+            time_zone: string;
+        };
         /** @description The first row where the hash chain breaks. */
         ChainBreak: {
             /** Format: int64 */
@@ -20245,6 +20331,19 @@ export interface components {
             source: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ConsentGroup: {
+            basis: string;
+            consent_jurisdiction: string | null;
+            /** Format: uint */
+            count: number;
+            missing_sender_setting: string | null;
+            profile_code: string | null;
+            /** Format: int64 */
+            profile_seq: number | null;
+            profile_status: string | null;
+            regime: string;
+            unacknowledged_regime: string | null;
         };
         /** @description `POST /api/contacts/{pid}/consent` body. */
         ConsentPayload: {

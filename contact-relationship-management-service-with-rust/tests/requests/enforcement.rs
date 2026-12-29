@@ -2032,6 +2032,35 @@ async fn a_masked_reader_cannot_see_tags_and_a_tag_filter_does_not_show_masked_r
         assert_eq!(own.len(), 1);
 
         // The masked reader sees neither the tag nor, by filtering, which records carry it.
+        let segment: Value = request
+            .post("/api/segments")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({"name":"Tagged","filter":{"tags":["sensitive-label"]}}))
+            .await
+            .json();
+        let campaign: Value = request
+            .post("/api/campaigns")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({"name":"Private","currency":"JPY","segment_pid":segment["pid"]}))
+            .await
+            .json();
+        let path = format!(
+            "/api/campaigns/{}/preview",
+            campaign["pid"].as_str().unwrap()
+        );
+        request
+            .get(&path)
+            .add_header("authorization", bearer(&service))
+            .await
+            .assert_status_ok();
+        assert_eq!(
+            request
+                .get(&path)
+                .add_header("authorization", bearer(&reader))
+                .await
+                .status_code(),
+            403
+        );
         assert_eq!(
             request
                 .get(&format!("/api/contacts/{contact}/tags"))

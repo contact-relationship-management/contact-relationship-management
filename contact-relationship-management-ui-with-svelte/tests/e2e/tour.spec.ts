@@ -1263,6 +1263,20 @@ test.describe("export, undo and search", () => {
     await expect(page.getByTestId("campaign-form")).toHaveCount(0);
     await page.getByRole("rowheader", { name: "Autumn push" }).first().click();
     await expect(page.getByTestId("campaign-actions")).toContainText("XB-01");
+    await page.getByTestId("campaign-preview").click();
+    const preview = page.getByTestId("campaign-consent");
+    await expect(preview).toContainText("Recipients 8");
+    await expect(preview).toContainText("Suppressed 1");
+    await expect(preview).toContainText("XB-01");
+    await expect(preview).toContainText("opt_in");
+    await expect(preview).toContainText("implied");
+    await expect(preview).toContainText("example");
+    await page
+      .getByRole("rowheader", { name: "Spring product update" })
+      .first()
+      .click();
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByTestId("campaign-preview")).toHaveCount(0);
     await page.getByTestId("campaign-new").click();
     await expect(page.getByTestId("campaign-jurisdiction")).toHaveValue("");
   });

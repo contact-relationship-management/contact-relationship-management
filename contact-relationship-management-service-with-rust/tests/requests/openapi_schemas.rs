@@ -323,6 +323,10 @@ async fn read_responses_match_the_documented_schemas() {
                 "CampaignFunnel",
             ),
             (
+                format!("/api/campaigns/{campaign_pid}/preview"),
+                "CampaignPreview",
+            ),
+            (
                 format!("/api/contacts/{contact_pid}/subject-access"),
                 "SubjectAccessExport",
             ),
