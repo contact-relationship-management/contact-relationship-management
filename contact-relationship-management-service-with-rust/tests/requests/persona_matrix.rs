@@ -80,13 +80,9 @@ const TOTALS_OF_DEALS: &[(&str, &str)] = &[
 ];
 
 /// Reads this test asks but that have nothing to answer with, as it makes no such record: they are
-/// **not tested here**.
-const NOT_EXERCISED: &[&str] = &[
-    "/api/articles/{pid}/versions",
-    "/api/attachments/{pid}/content",
-    "/api/business-calendars/{pid}",
-    "mcp preview_unmerge_contact",
-];
+/// **not tested here**. Empty means every documented REST read and MCP read tool answered `200` to
+/// the service caller (CRM-T278).
+const NOT_EXERCISED: &[&str] = &[];
 
 /// Reads sent as `POST` that answer, but show nothing planted even to the service: the report leaves
 /// out a group this small (CRM-R78), and the dry run names records by id only, asked about below.
@@ -162,10 +158,16 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         json!({ "effect": "deny", "actions": ["read"],
                 "when": { "outsider": ["true"], "resource.owner": [hidden] } }),
     );
+    let attach_dir =
+        std::env::temp_dir().join(format!("crm-matrix-attach-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&attach_dir).unwrap();
+    let attach_path = attach_dir.to_string_lossy().to_string();
     let _scope = scoped(|s| {
         s.require_auth = true;
         s.paseto_keys = Some(keys.to_string());
         s.abac_policy = Some(policy.to_string());
+        s.attachment_dir = Some(attach_path);
+        s.attachment_max_bytes = 1024;
     });
     let service = sign_as(&kid, "matrix-svc", &[("svc", &["true"])]);
     let operator = sign_as(
@@ -419,6 +421,68 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             let body = json!({ "name": name, "spec": spec, "shared": true });
             reports.push(pid(&send("POST", "/api/reports".into(), body).await));
         }
+        let article = pid(&send(
+            "POST",
+            "/api/articles".into(),
+            json!({ "title": "Matrix article", "body": "Initial article body", "keywords": "matrix" }),
+        )
+        .await);
+        send(
+            "POST",
+            format!("/api/articles/{article}/status"),
+            json!({ "to": "published" }),
+        )
+        .await;
+        send(
+            "PUT",
+            format!("/api/articles/{article}"),
+            json!({ "title": "Matrix article v2", "body": "Updated article body" }),
+        )
+        .await;
+        let attachment_resp = request
+            .post(&format!("/api/contacts/{contact}/attachments?name=note.txt"))
+            .add_header("authorization", format!("Bearer {service}"))
+            .content_type("application/octet-stream")
+            .bytes(axum::body::Bytes::from_static(b"Matrix attachment note"))
+            .await;
+        assert_eq!(
+            attachment_resp.status_code(),
+            200,
+            "upload attachment: {}",
+            attachment_resp.text()
+        );
+        let attachment = pid(&attachment_resp.json::<Value>());
+        let day = json!([{ "start": "09:00", "end": "17:00" }]);
+        let calendar = pid(&send(
+            "POST",
+            "/api/business-calendars".into(),
+            json!({
+                "name": "Matrix calendar",
+                "timezone": "UTC",
+                "week": { "mon": day, "tue": day, "wed": day, "thu": day, "fri": day, "sat": [], "sun": [] }
+            }),
+        )
+        .await);
+        let merge_src = pid(&send(
+            "POST",
+            "/api/contacts".into(),
+            json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Matrix Merge Source", "owner_ref": owner }),
+        )
+        .await);
+        let merge_dst = pid(&send(
+            "POST",
+            "/api/contacts".into(),
+            json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Matrix Merge Survivor" }),
+        )
+        .await);
+        send(
+            "POST",
+            format!("/api/contacts/{merge_src}/merge"),
+            json!({ "into_pid": merge_dst, "reason": "duplicate in matrix" }),
+        )
+        .await;
 
         // Every documented read, with each record the path can name.
         let doc: Value = request.get("/api-docs/openapi.json").await.json();
@@ -429,6 +493,9 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }
             let records: Vec<&String> = match path.split('/').nth(2).unwrap() {
                 "accounts" => vec![&account],
+                "articles" => vec![&article],
+                "attachments" => vec![&attachment],
+                "business-calendars" => vec![&calendar],
                 "contacts" => vec![&contact],
                 "deals" => deals.iter().collect(),
                 "leads" => vec![&lead],
@@ -499,6 +566,9 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             let arguments = match (tool.name, tool.path.split('/').nth(2).unwrap()) {
                 ("preview_merge_contacts", _) => {
                     json!({ "merged_pid": contact, "into_pid": other, "reason": "same person" })
+                }
+                ("preview_unmerge_contact", _) => {
+                    json!({ "merged_pid": merge_src, "reason": "undo matrix duplicate" })
                 }
                 (_, _) if !tool.path.contains("{pid}") => json!({}),
                 (_, "accounts") => json!({ "pid": account }),

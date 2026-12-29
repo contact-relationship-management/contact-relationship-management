@@ -2611,8 +2611,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Found, and fixed 2026-12-19 (owner's decision: leave them out; CRM-T321):** six totals included a deal the caller
       is denied, so its amount could be read when it was the only one: account CLV, attribution, the campaign funnel,
       the sales dashboard, the forecast and the executive pack.
-      - **Not done / not verified:** three reads had nothing to answer with and are listed as not exercised: article
-      versions, attachment content and a calendar. A read that answers with an empty list for want of a record passes without
+      - **Done 2026-12-29 (remaining four reads exercised):** `tests/requests/persona_matrix.rs` now seeds a revised
+      article (`/api/articles/{pid}/versions`), an uploaded contact attachment (`/api/attachments/{pid}/content`), a
+      business calendar (`/api/business-calendars/{pid}`), and a merged contact pair (`mcp preview_unmerge_contact`),
+      emptying `NOT_EXERCISED` so every documented REST read and MCP read tool answers `200` to the service caller and
+      is checked across all five personas.
+      - **Not done / not verified:** a read that answers with an empty list for want of a record passes without
       testing anything. Writes' answers and the clients are not in the matrix, nor are a
       manager and an owner (who may see the fields). There is still no supplier support persona (CRM-T280).
       - **Done 2026-12-18 (MCP and `POST` reads):** the matrix also calls every tool an agent may read with, and four reads
