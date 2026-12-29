@@ -798,9 +798,14 @@ async fn check_sender(pool: &sqlx::PgPool, campaign: &campaigns::Model) -> Resul
     } else {
         None
     };
-    let audience =
-        super::segment::evaluate_selected(pool, &segment, &campaign.purpose, due.as_deref())
-            .await?;
+    let audience = super::segment::evaluate_selected(
+        pool,
+        &segment,
+        &campaign.purpose,
+        campaign.consent_jurisdiction.as_deref(),
+        due.as_deref(),
+    )
+    .await?;
     let mut checked = std::collections::HashSet::new();
     for contact in &audience {
         let code = crate::rules::consent_regime::applicable_code(
@@ -984,7 +989,13 @@ pub(super) async fn run_batch(
         .await?
         .ok_or(Error::NotFound)?;
     if !audience_fixed(pool, campaign_pid).await? {
-        let matches = evaluate_segment(pool, &segment, &campaign.purpose).await?;
+        let matches = evaluate_segment(
+            pool,
+            &segment,
+            &campaign.purpose,
+            campaign.consent_jurisdiction.as_deref(),
+        )
+        .await?;
         let pids: Vec<_> = matches.into_iter().map(|c| c.pid).collect();
         deliveries::fix_audience(pool, campaign.pid, &pids).await?;
     }
@@ -1005,12 +1016,17 @@ pub(super) async fn run_batch(
     let due = deliveries::due(pool, campaign_pid, limit).await?;
     // Keep the live segment check, without reading unrelated contacts on every batch.
     let pids: Vec<_> = due.iter().map(|row| row.contact_pid).collect();
-    let audience_pids =
-        super::segment::evaluate_selected(pool, &segment, &campaign.purpose, Some(&pids))
-            .await?
-            .into_iter()
-            .map(|c| c.pid)
-            .collect();
+    let audience_pids = super::segment::evaluate_selected(
+        pool,
+        &segment,
+        &campaign.purpose,
+        campaign.consent_jurisdiction.as_deref(),
+        Some(&pids),
+    )
+    .await?
+    .into_iter()
+    .map(|c| c.pid)
+    .collect();
     let mut outcome = RunOutcome::default();
     let run = Run {
         campaign: &campaign,

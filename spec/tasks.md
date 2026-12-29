@@ -2061,15 +2061,17 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   (active required for new campaigns, sequences, grants and confirmation links; retired purposes
   remain withdrawable and readable in history). Added per-channel consent (`email`, `sms`, `phone`,
   `post`) to `POST /api/contacts/{pid}/consent` and `GET /api/contacts/{pid}/consents?channel=`.
-  Non-opt-in segment evaluation, admin UI, seed profiles, and full CI remain open.
-  - **Before expanding eligibility.** Segment evaluation and nurture enrolment still
-    require an explicit grant. The preview therefore reports `Basis::Granted`. When
-    implementing other bases, pass each actual decision into the preview and group by
-    basis as well as jurisdiction. Keep the fixed number of queries (CRM-T243),
-    withdrawal precedence, employee exclusions and final send checks. Compare preview
-    with recorded delivery decisions in `tests/requests/marketing.rs` and exercise
-    expired evidence, missing acknowledgements and the strict no-profile default.
-    The regulatory register's regions are all *not yet read*. The examples are synthetic.
+  **Non-opt-in segment evaluation, preview, and nurture enrolment parity (2026-12-29).** Added
+  fixed-query-count `consent_profiles::decide_many` (`CRM-T243`) and wired segment evaluation
+  (`evaluate_segment`, `evaluate_selected`, `evaluate_with_decisions`), campaign preview
+  (`GET /api/campaigns/{pid}/preview`, grouped by `(consent_jurisdiction, basis)`), campaign
+  sender check and batch runs, manual nurture enrolment (`POST /api/nurture-sequences/{pid}/enrollments`),
+  and workflow nurture enrolment (`workflows::enrolment_blocker`) to evaluate `soft_opt_in`,
+  `implied`, `opt_out`, and strict no-profile `opt_in` identically to delivery. Verified preview
+  versus recorded `email_deliveries.basis` across `XA`, `XB`, `XB-01`, expired evidence,
+  withdrawals, and strict no-profile fallback in `tests/requests/marketing.rs`. Admin UI, seed
+  profiles, and full CI remain open.
+  The regulatory register's regions are all *not yet read*. The examples are synthetic.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one
       formatter and parser with the behaviour of the sibling apps' shared `src/lib/money.ts` (project portfolio commit `956d9ed`,
       workforce planning WPM-T373: the exponent from `Intl.NumberFormat#resolvedOptions().maximumFractionDigits`, `money`,

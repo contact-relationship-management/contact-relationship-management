@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT primary_contact_pid AS \"contact_pid!\", 'won_deal' AS \"kind!\", pid AS \"pid!\", closed_at AS \"at!\", NULL::varchar AS purpose FROM deals WHERE primary_contact_pid = ANY($1) AND won AND closed_at IS NOT NULL AND deleted_at IS NULL UNION ALL SELECT contact_pid AS \"contact_pid!\", 'inquiry', pid, created_at, purpose FROM form_submissions WHERE contact_pid = ANY($1) AND confirmed_at IS NOT NULL UNION ALL SELECT contact_pid AS \"contact_pid!\", 'inquiry', pid, opened_at, NULL FROM tickets WHERE contact_pid = ANY($1) AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "pid!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "purpose",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "196683d8088ccbd3f533e5a827353761b9ff26e1164fa7fb13766f76e7f3b2c9"
+}

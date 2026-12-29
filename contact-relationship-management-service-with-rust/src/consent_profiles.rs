@@ -7,11 +7,11 @@
 //!
 //! On `sqlx` since CRM-T215 (CRM-D24).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::time::{Date, Timestamp};
 use serde::Serialize;
-use sqlx::{PgConnection, PgExecutor};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::models::_entities::contacts;
@@ -379,4 +379,184 @@ pub async fn decide(
         rules,
         outcome,
     })
+}
+
+async fn load_evidence_many(
+    pool: &PgPool,
+    contact_pids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<regime::Evidence>>, sqlx::Error> {
+    let mut map: HashMap<Uuid, Vec<regime::Evidence>> = HashMap::new();
+    for row in sqlx::query!(
+        "SELECT primary_contact_pid AS \"contact_pid!\", 'won_deal' AS \"kind!\", \
+           pid AS \"pid!\", closed_at AS \"at!\", NULL::varchar AS purpose \
+         FROM deals \
+         WHERE primary_contact_pid = ANY($1) AND won AND closed_at IS NOT NULL \
+           AND deleted_at IS NULL \
+         UNION ALL \
+         SELECT contact_pid AS \"contact_pid!\", 'inquiry', pid, created_at, purpose \
+         FROM form_submissions \
+         WHERE contact_pid = ANY($1) AND confirmed_at IS NOT NULL \
+         UNION ALL \
+         SELECT contact_pid AS \"contact_pid!\", 'inquiry', pid, opened_at, NULL \
+         FROM tickets \
+         WHERE contact_pid = ANY($1) AND deleted_at IS NULL",
+        contact_pids,
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        map.entry(row.contact_pid)
+            .or_default()
+            .push(regime::Evidence {
+                kind: row.kind,
+                pid: row.pid.to_string(),
+                at: row.at,
+                purpose: row.purpose,
+            });
+    }
+    Ok(map)
+}
+
+async fn load_states_many(
+    pool: &PgPool,
+    contacts: &[contacts::Model],
+    purpose: &str,
+    channel: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    let pids: Vec<Uuid> = contacts.iter().map(|c| c.pid).collect();
+    let use_contact_column =
+        channel == regime::SEND_CHANNEL && purpose == crate::rules::tokens::DEFAULT_PURPOSE;
+    let stored_states: HashMap<Uuid, String> = if use_contact_column {
+        HashMap::new()
+    } else {
+        sqlx::query!(
+            "SELECT contact_pid, state FROM contact_consents \
+             WHERE contact_pid = ANY($1) AND purpose = $2 AND channel = $3",
+            &pids,
+            purpose,
+            channel,
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(|row| (row.contact_pid, row.state))
+        .collect()
+    };
+    let mut states: Vec<String> = contacts
+        .iter()
+        .map(|c| {
+            if use_contact_column {
+                c.marketing_consent.clone()
+            } else {
+                stored_states
+                    .get(&c.pid)
+                    .cloned()
+                    .unwrap_or_else(|| "never".to_string())
+            }
+        })
+        .collect();
+
+    let check_withdrawn_pids: Vec<Uuid> = contacts
+        .iter()
+        .zip(&states)
+        .filter(|(_, state)| matches!(state.as_str(), "never" | "pending"))
+        .map(|(c, _)| c.pid)
+        .collect();
+    if !check_withdrawn_pids.is_empty() {
+        let withdrawn: HashSet<Uuid> = sqlx::query!(
+            "SELECT DISTINCT ON (contact_pid) contact_pid, (action = 'withdrawn') AS \"withdrawn!\" \
+             FROM consent_events \
+             WHERE contact_pid = ANY($1) AND purpose = $2 AND channel = $3 \
+               AND action IN ('granted', 'withdrawn') \
+             ORDER BY contact_pid, occurred_at DESC, id DESC",
+            &check_withdrawn_pids,
+            purpose,
+            channel,
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .filter(|row| row.withdrawn)
+        .map(|row| row.contact_pid)
+        .collect();
+        for (contact, state) in contacts.iter().zip(&mut states) {
+            if matches!(state.as_str(), "never" | "pending") && withdrawn.contains(&contact.pid) {
+                *state = "withdrawn".to_string();
+            }
+        }
+    }
+    Ok(states)
+}
+
+/// Batch version of [`decide`] with a fixed query count regardless of audience size (CRM-T243).
+/// Returns one [`Decision`] per contact in `contacts`, in the same order.
+///
+/// # Errors
+///
+/// A database error.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "matches decide's inputs, each named in the design"
+)]
+pub async fn decide_many(
+    pool: &PgPool,
+    loaded: &Loaded,
+    contacts: &[contacts::Model],
+    purpose: &str,
+    channel: &str,
+    send_code: Option<&str>,
+    now: Timestamp,
+    as_of: Date,
+) -> Result<Vec<Decision>, sqlx::Error> {
+    use crate::rules::absent::OrEmpty;
+    if contacts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let states = load_states_many(pool, contacts, purpose, channel).await?;
+
+    let resolved: Vec<(Option<String>, Rules)> = contacts
+        .iter()
+        .map(|contact| {
+            let code = regime::applicable_code(contact.consent_jurisdiction.as_deref(), send_code)
+                .map(ToString::to_string);
+            let rules = loaded.rules(channel, code.as_deref(), as_of);
+            (code, rules)
+        })
+        .collect();
+
+    let needs_evidence_pids: Vec<Uuid> = contacts
+        .iter()
+        .zip(&states)
+        .zip(&resolved)
+        .filter(|((_, state), (_, rules))| {
+            matches!(rules.regime, Regime::SoftOptIn | Regime::Implied)
+                && matches!(state.as_str(), "never" | "pending")
+        })
+        .map(|((c, _), _)| c.pid)
+        .collect();
+
+    let (eligible, mut evidence_map) = if needs_evidence_pids.is_empty() {
+        (false, HashMap::new())
+    } else {
+        let eligible = crate::consent_profiles::purpose(pool, purpose)
+            .await?
+            .is_some_and(|p| p.soft_opt_in_eligible);
+        let map = load_evidence_many(pool, &needs_evidence_pids).await?;
+        (eligible, map)
+    };
+
+    Ok(contacts
+        .iter()
+        .zip(states)
+        .zip(resolved)
+        .map(|((contact, state), (code, rules))| {
+            let ev = evidence_map.remove(&contact.pid).or_empty();
+            let outcome = regime::basis(&rules, &state, purpose, eligible, &ev, now);
+            Decision {
+                code,
+                rules,
+                outcome,
+            }
+        })
+        .collect())
 }

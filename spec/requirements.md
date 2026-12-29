@@ -209,7 +209,9 @@ before sending.*
 - **Consent preview (CRM-T166, CRM-D21).** Before the first run, the Campaigns
   page can request `GET /api/campaigns/{pid}/preview` for a draft or scheduled
   campaign with a segment. Return `422` without a segment, after selection is
-  fixed or in another state. Apply the same purpose, explicit grant, employment,
+  fixed or in another state. Apply the same purpose, consent regime decision
+  (explicit grant, soft opt-in, implied, or opt-out under the contact's or
+  campaign's jurisdiction profile; strict opt-in when no profile applies), employment,
   filter, masking and contact read checks as segment preview. Count suppressed
   mailboxes and retained do-not-contact matches separately from potential recipients,
   counting each contact once. Group the remaining counts by consent basis and

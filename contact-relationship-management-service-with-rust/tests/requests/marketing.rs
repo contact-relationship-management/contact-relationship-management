@@ -720,3 +720,199 @@ async fn the_sequence_list_counts_steps_and_active_enrolments() {
     })
     .await;
 }
+
+/// Segment evaluation, campaign preview, campaign delivery and nurture enrolment all honour
+/// soft opt-in, opt-out, implied consent, withdrawals, employee pauses, and strict opt-in
+/// fallback when no profile applies (CRM-D21 / CRM-T166).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn non_opt_in_regimes_match_preview_delivery_and_nurture_enrolment() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        // Load XA (soft_opt_in, 730d), XB (opt_out), XB-01 (implied, 180d inquiry) as read rows.
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer, parent) VALUES \
+             ('XA','national',NULL), ('XB','national',NULL), ('XB-01','subnational','XB')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO consent_profile_rows
+               (code, key, value, effective_from, source, status) VALUES
+               ('XA','consent.regime.email','"soft_opt_in"','2020-01-01','sample','read'),
+               ('XA','consent.soft_opt_in.window_days.email','730','2020-01-01','sample','read'),
+               ('XB','consent.regime.email','"opt_out"','2020-01-01','sample','read'),
+               ('XB-01','consent.regime.email','"implied"','2020-01-01','sample','read'),
+               ('XB-01','consent.implied.expiry_days.inquiry','180','2020-01-01','sample','read'),
+               ('XB-01','consent.implied.expiry_days.won_deal','730','2020-01-01','sample','read')"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        // Make `newsletter` soft-opt-in eligible.
+        sqlx::query("UPDATE consent_purposes SET soft_opt_in_eligible = true WHERE key = 'newsletter'")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let mk = |name: &'static str, code: Option<&'static str>| {
+            let req = &request;
+            async move {
+                let person = format!("person:{}", Uuid::new_v4());
+                let mut body = json!({
+                    "person_ref": person,
+                    "display_name": name,
+                });
+                if let Some(c) = code {
+                    body["consent_jurisdiction"] = json!(c);
+                }
+                let res = req.post("/api/contacts").json(&body).await;
+                res.assert_status_ok();
+                let created: Value = res.json();
+                created["pid"].as_str().unwrap().to_string()
+            }
+        };
+
+        let xa_recent = mk("XA Recent Deal", Some("XA")).await;
+        let xa_expired = mk("XA Expired Deal", Some("XA")).await;
+        let xb_optout = mk("XB OptOut Never", Some("XB")).await;
+        let xb_withdrawn = mk("XB Withdrawn", Some("XB")).await;
+        let xb01_implied = mk("XB-01 Implied Ticket", Some("XB-01")).await;
+        let no_profile = mk("No Profile Never", None).await;
+
+        // Won deal for xa_recent (today) and xa_expired (1000 days ago).
+        let pipe = Uuid::new_v4();
+        let stage = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO deals (pid, pipeline_pid, stage_pid, name, primary_contact_pid, amount_minor, currency, won, closed_at) \
+             VALUES ($1, $5, $6, 'Recent', $2, 1000, 'USD', true, NOW()), \
+                    ($3, $5, $6, 'Old', $4, 1000, 'USD', true, NOW() - INTERVAL '1000 days')",
+        )
+        .bind(Uuid::new_v4())
+        .bind(xa_recent.parse::<Uuid>().unwrap())
+        .bind(Uuid::new_v4())
+        .bind(xa_expired.parse::<Uuid>().unwrap())
+        .bind(pipe)
+        .bind(stage)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        // Withdrawal on xb_withdrawn.
+        request
+            .post(&format!("/api/contacts/{xb_withdrawn}/consent"))
+            .json(&json!({"purpose":"newsletter","action":"withdrawn","source":"test"}))
+            .await
+            .assert_status_ok();
+
+        // Live ticket (inquiry) on xb01_implied.
+        sqlx::query(
+            "INSERT INTO tickets (pid, contact_pid, title, status, priority, channel, opened_at) \
+             VALUES ($1, $2, 'Question', 'open', 'normal', 'email', NOW())",
+        )
+        .bind(Uuid::new_v4())
+        .bind(xb01_implied.parse::<Uuid>().unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+
+        let seg: Value = request
+            .post("/api/segments")
+            .json(&json!({"name": "All Contacts"}))
+            .await
+            .json();
+        let camp: Value = request
+            .post("/api/campaigns")
+            .json(&json!({
+                "name": "Multi-Regime",
+                "currency": "USD",
+                "purpose": "newsletter",
+                "segment_pid": seg["pid"],
+                "subject": "Hello",
+                "body": "Body"
+            }))
+            .await
+            .json();
+        let camp_pid = camp["pid"].as_str().unwrap();
+
+        // Preview must match the 3 eligible contacts: xa_recent (soft_opt_in), xb_optout (opt_out), xb01_implied (implied).
+        let preview: Value = request
+            .get(&format!("/api/campaigns/{camp_pid}/preview"))
+            .await
+            .json();
+        assert_eq!(preview["count"], 3, "{preview}");
+        let groups = preview["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 3, "{preview}");
+        assert_eq!(groups[0]["consent_jurisdiction"], "XA");
+        assert_eq!(groups[0]["basis"], "soft_opt_in");
+        assert_eq!(groups[0]["count"], 1);
+        assert_eq!(groups[1]["consent_jurisdiction"], "XB");
+        assert_eq!(groups[1]["basis"], "opt_out");
+        assert_eq!(groups[1]["count"], 1);
+        assert_eq!(groups[2]["consent_jurisdiction"], "XB-01");
+        assert_eq!(groups[2]["basis"], "implied");
+        assert_eq!(groups[2]["count"], 1);
+
+        // Schedule and run the campaign and confirm recorded email_deliveries.basis matches preview 1:1.
+        request
+            .post(&format!("/api/campaigns/{camp_pid}/status"))
+            .json(&json!({ "to": "scheduled" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/campaigns/{camp_pid}/run"))
+            .await
+            .assert_status_ok();
+        let rows: Vec<(Uuid, Option<Value>)> = sqlx::query_as(
+            "SELECT contact_pid, basis FROM email_deliveries WHERE campaign_pid = $1 AND state = 'sent'",
+        )
+        .bind(camp_pid.parse::<Uuid>().unwrap())
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        let basis_of = |pid: &str| {
+            let u = pid.parse::<Uuid>().unwrap();
+            rows.iter()
+                .find(|(c, _)| *c == u)
+                .and_then(|(_, b)| b.as_ref())
+                .and_then(|v| v.get("basis"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
+        assert_eq!(basis_of(&xa_recent), "soft_opt_in");
+        assert_eq!(basis_of(&xb_optout), "opt_out");
+        assert_eq!(basis_of(&xb01_implied), "implied");
+
+        // Nurture sequence enrolment honours the same regime rules.
+        let seq: Value = request
+            .post("/api/nurture-sequences")
+            .json(&json!({
+                "name": "Regime Drip",
+                "purpose": "newsletter",
+                "steps": [{"delay_hours": 0, "template_ref": "step-1"}]
+            }))
+            .await
+            .json();
+        let seq_pid = seq["pid"].as_str().unwrap();
+        request
+            .post(&format!("/api/nurture-sequences/{seq_pid}/enrollments"))
+            .json(&json!({"contact_pid": xb_optout}))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/nurture-sequences/{seq_pid}/enrollments"))
+            .json(&json!({"contact_pid": xb_withdrawn}))
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .post(&format!("/api/nurture-sequences/{seq_pid}/enrollments"))
+            .json(&json!({"contact_pid": no_profile}))
+            .await
+            .assert_status_unprocessable_entity();
+    })
+    .await;
+}

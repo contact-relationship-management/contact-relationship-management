@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (contact_pid) contact_pid, (action = 'withdrawn') AS \"withdrawn!\" FROM consent_events WHERE contact_pid = ANY($1) AND purpose = $2 AND channel = $3 AND action IN ('granted', 'withdrawn') ORDER BY contact_pid, occurred_at DESC, id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "consent_events",
+            "name": "contact_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "withdrawn!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "09994f527fb0dfc9e688a9748992f9c0b4db59da7d7dc3c397f33c2e24b409a3"
+}

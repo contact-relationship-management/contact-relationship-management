@@ -68,29 +68,68 @@ pub(super) async fn create_segment(
     })
 }
 
-/// The contacts a segment matches right now, gated on consent for `purpose`.
+/// The contacts a segment matches right now, gated on consent for `purpose` under `send_code`.
 pub(super) async fn evaluate_segment(
     pool: &PgPool,
     segment: &segments::Model,
     purpose: &str,
+    send_code: Option<&str>,
 ) -> Result<Vec<contacts::Model>> {
-    evaluate_selected(pool, segment, purpose, None).await
+    evaluate_selected(pool, segment, purpose, send_code, None).await
 }
 
 pub(super) async fn evaluate_selected(
     pool: &PgPool,
     segment: &segments::Model,
     purpose: &str,
+    send_code: Option<&str>,
     pids: Option<&[Uuid]>,
 ) -> Result<Vec<contacts::Model>> {
+    Ok(
+        evaluate_with_decisions(pool, segment, purpose, send_code, pids)
+            .await?
+            .into_iter()
+            .map(|(contact, _)| contact)
+            .collect(),
+    )
+}
+
+/// Evaluate `segment` and return each matching contact together with its consent [`Decision`]
+/// (CRM-D21 / CRM-T166). Employees are always excluded (`!facts.employee`); consent is evaluated
+/// under the applicable jurisdiction profile (defaulting to strict `opt_in` when no profile applies).
+pub(super) async fn evaluate_with_decisions(
+    pool: &PgPool,
+    segment: &segments::Model,
+    purpose: &str,
+    send_code: Option<&str>,
+    pids: Option<&[Uuid]>,
+) -> Result<Vec<(contacts::Model, crate::consent_profiles::Decision)>> {
     let filter: segment_rules::Filter = crate::json::stored(segment.filter.clone(), "filter")?;
     let all = rows::selected_contacts(pool, pids).await?;
     let facts = facts_of_all(pool, &all, purpose).await?;
+    let profiles = crate::consent_profiles::load(&mut *pool.acquire().await?).await?;
+    let (calendar, _) = crate::controllers::organization::mail_settings(pool).await?;
+    let now = crate::clock::now();
+    let day = crate::rules::periods::today_in(now, &calendar.zone);
+    let decisions = crate::consent_profiles::decide_many(
+        pool,
+        &profiles,
+        &all,
+        purpose,
+        crate::rules::consent_regime::SEND_CHANNEL,
+        send_code,
+        now,
+        day,
+    )
+    .await?;
     Ok(all
         .into_iter()
         .zip(facts)
-        .filter(|(_, facts)| segment_rules::matches(&filter, facts))
-        .map(|(contact, _)| contact)
+        .zip(decisions)
+        .filter(|((_, facts), decision)| {
+            !facts.employee && segment_rules::clauses_match(&filter, facts) && decision.sends()
+        })
+        .map(|((contact, _), decision)| (contact, decision))
         .collect())
 }
 
@@ -227,6 +266,24 @@ pub(super) async fn preview_contacts(
     purpose: &str,
     caller: &MaybeAuthUser,
 ) -> Result<Vec<contacts::Model>> {
+    Ok(
+        preview_contacts_with_decisions(pool, segment, purpose, None, caller)
+            .await?
+            .into_iter()
+            .map(|(contact, _)| contact)
+            .collect(),
+    )
+}
+
+/// Same as [`preview_contacts`], returning each visible contact with its consent decision under
+/// `send_code`.
+pub(super) async fn preview_contacts_with_decisions(
+    pool: &PgPool,
+    segment: &segments::Model,
+    purpose: &str,
+    send_code: Option<&str>,
+    caller: &MaybeAuthUser,
+) -> Result<Vec<(contacts::Model, crate::consent_profiles::Decision)>> {
     if crate::auth::require_auth() {
         let filter: segment_rules::Filter = crate::json::stored(segment.filter.clone(), "filter")?;
         if (!filter.channels.is_empty() || !filter.tags.is_empty())
@@ -239,18 +296,20 @@ pub(super) async fn preview_contacts(
             )));
         }
     }
-    Ok(evaluate_segment(pool, segment, purpose)
-        .await?
-        .into_iter()
-        .filter(|contact| {
-            crate::auth::authorize_record(
-                caller,
-                authentication_verifier::Action::Read,
-                &crate::auth::contact_resource_attrs(contact),
-            )
-            .is_ok()
-        })
-        .collect())
+    Ok(
+        evaluate_with_decisions(pool, segment, purpose, send_code, None)
+            .await?
+            .into_iter()
+            .filter(|(contact, _)| {
+                crate::auth::authorize_record(
+                    caller,
+                    authentication_verifier::Action::Read,
+                    &crate::auth::contact_resource_attrs(contact),
+                )
+                .is_ok()
+            })
+            .collect(),
+    )
 }
 
 /// `GET /api/segments`.

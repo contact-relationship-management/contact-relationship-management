@@ -206,7 +206,21 @@ pub(super) async fn enroll(
     )
     .map_err(crate::controllers::record_rejection)?;
     let mut txn = pool.begin().await?;
-    if crate::consents::state_of(&mut *txn, &contact, &sequence.purpose).await? != "granted" {
+    let profiles = crate::consent_profiles::load(&mut txn).await?;
+    let now = crate::clock::now();
+    let day = crate::controllers::organization::organization_today(&mut *txn).await?;
+    let decision = crate::consent_profiles::decide(
+        &mut txn,
+        &profiles,
+        &contact,
+        &sequence.purpose,
+        crate::rules::consent_regime::SEND_CHANNEL,
+        sequence.consent_jurisdiction.as_deref(),
+        now,
+        day,
+    )
+    .await?;
+    if !decision.sends() {
         return Err(unprocessable(&format!(
             "contact has not granted {} consent",
             sequence.purpose

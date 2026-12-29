@@ -745,8 +745,22 @@ async fn enrolment_blocker(
     let Some(sequence) = rows::sequence(&mut *db, sequence_pid).await? else {
         return Ok(Err("the sequence no longer exists".to_string()));
     };
-    // Consent is read now, inside the action, not taken from the trigger (CRM-R40).
-    if crate::consents::state_of(&mut *db, contact, &sequence.purpose).await? != "granted" {
+    // Consent is read now, inside the action, not taken from the trigger (CRM-R40, CRM-D21).
+    let profiles = crate::consent_profiles::load(&mut *db).await?;
+    let now = crate::clock::now();
+    let day = crate::controllers::organization::organization_today(&mut *db).await?;
+    let decision = crate::consent_profiles::decide(
+        &mut *db,
+        &profiles,
+        contact,
+        &sequence.purpose,
+        crate::rules::consent_regime::SEND_CHANNEL,
+        sequence.consent_jurisdiction.as_deref(),
+        now,
+        day,
+    )
+    .await?;
+    if !decision.sends() {
         return Ok(Err(format!(
             "no {} consent at this moment",
             sequence.purpose
