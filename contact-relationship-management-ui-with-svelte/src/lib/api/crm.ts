@@ -3105,6 +3105,22 @@ export function upsertTicketTheme(payload: {
   return api("/ticket-themes", { method: "PUT", body: payload });
 }
 
+/** Assign or clear a ticket's deployment theme (CRM-T319). */
+export function setTicketTheme(
+  pid: string,
+  payload: {
+    theme_key: string | null;
+    action?: string | null;
+    closed_on?: string | null;
+  },
+): Promise<{
+  theme_key: string | null;
+  action: string | null;
+  closed_on: string | null;
+}> {
+  return api(`/tickets/${pid}/theme`, { method: "PUT", body: payload });
+}
+
 /** Ticket theme recurrence insight (CRM-T319). */
 export function ticketThemeRecurrence(
   params: { from?: string; to?: string } = {},

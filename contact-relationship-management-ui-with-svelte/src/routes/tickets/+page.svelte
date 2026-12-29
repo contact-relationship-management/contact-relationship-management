@@ -7,11 +7,14 @@
   import {
     assignTicket,
     listTickets,
+    setTicketTheme,
     ticketCustomerReply,
     ticketReference,
     ticketStatus,
     ticketMovements,
     ticketSuggestions,
+    ticketThemeRecurrence,
+    ticketThemes,
     stuckTickets,
   } from "#lib/api/crm.js";
   import { breachedCount, slaBreached } from "#lib/format.js";
@@ -46,9 +49,53 @@
     actionError = null;
   }
 
+  const themesList = resource(ticketThemes);
+  const recurrence = resource(() => ticketThemeRecurrence());
+  let themeKey = $state("");
+  let themeAction = $state("");
+  let themeBusy = $state(false);
+  let themeError = $state<string | null>(null);
+
+  const themeColumns = $derived([
+    { id: "label", header: t("common.name") },
+    { id: "count", kind: "number", header: t("rpt.measure.count") },
+    { id: "open", kind: "number", header: t("common.status") },
+    { id: "closed_with_action", kind: "number", header: t("ticket.themeAction") },
+  ]);
+  const themeRows = $derived(
+    (recurrence.value?.themes ?? []).map((th) => ({
+      id: th.key,
+      label: th.label,
+      count: th.count,
+      open: th.open,
+      closed_with_action: th.closed_with_action,
+    })),
+  );
+
+  async function saveTheme(pid: string) {
+    if (themeBusy) return;
+    themeError = null;
+    themeBusy = true;
+    try {
+      await setTicketTheme(pid, {
+        theme_key: themeKey || null,
+        action: themeAction.trim() || null,
+      });
+      themeAction = "";
+      await recurrence.reload();
+    } catch (cause) {
+      themeError = errorMessage(cause);
+    } finally {
+      themeBusy = false;
+    }
+  }
+
   function selectTicket(pid: string) {
     if (selectedPid === pid) return;
     selectedPid = pid;
+    themeKey = "";
+    themeAction = "";
+    themeError = null;
     cancelHandover();
   }
 
@@ -205,6 +252,35 @@
           {t("ticket.handOver")}
         </button>
       {/if}
+      {#if (themesList.value ?? []).length > 0 && selected.status !== "closed"}
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void saveTheme(selected.pid);
+          }}
+          data-testid="ticket-theme-form"
+        >
+          <label>
+            {t("ticket.themes")}
+            <select bind:value={themeKey} disabled={themeBusy} data-testid="ticket-theme-select">
+              <option value="">{t("ticket.themeNoTheme")}</option>
+              {#each (themesList.value ?? []).filter((th) => th.active) as th (th.key)}
+                <option value={th.key}>{th.label}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            {t("ticket.themeAction")}
+            <input bind:value={themeAction} disabled={themeBusy} data-testid="ticket-theme-action" />
+          </label>
+          <button type="submit" disabled={themeBusy} data-testid="ticket-theme-save">
+            {t("ticket.themeSet")}
+          </button>
+        </form>
+        {#if themeError}
+          <p class="error" data-testid="ticket-theme-error">{themeError}</p>
+        {/if}
+      {/if}
       {#if actionError}
         <p class="error" data-testid="action-error">{actionError}</p>
       {/if}
@@ -263,6 +339,25 @@
     rows={stuckRows}
     testid="stuck-tickets"
     empty={t("ticket.noneStuck")}
+  />
+{/if}
+
+<h2>{t("ticket.themes")}</h2>
+{#if recurrence.error}
+  <p class="error">{t("common.error")}: {recurrence.error}</p>
+{:else if recurrence.value}
+  <p class="muted small">
+    {recurrence.value.derivation}
+    · {t("grid.total")}: {recurrence.value.total}
+    {#if recurrence.value.no_theme !== null}· {t("ticket.themeNoTheme")}: {recurrence.value.no_theme}{/if}
+    {#if recurrence.value.suppressed > 0}· {t("ticket.themeSuppressed")}: {recurrence.value.suppressed}{/if}
+  </p>
+  <DataTable
+    label={t("ticket.themes")}
+    columns={themeColumns}
+    rows={themeRows}
+    testid="ticket-themes-recurrence"
+    empty={t("ticket.themeNoTheme")}
   />
 {/if}
 

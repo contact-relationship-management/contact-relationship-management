@@ -1,7 +1,14 @@
 <script lang="ts">
   import { resource } from "#lib/resource.svelte.js";
   import { page } from "$app/state";
-  import { editAccount, getAccount } from "#lib/api/crm.js";
+  import {
+    accountTeam,
+    editAccount,
+    getAccount,
+    removeAccountTeamMember,
+    upsertAccountTeamMember,
+  } from "#lib/api/crm.js";
+  import { errorMessage } from "#lib/errors.js";
   import { money } from "#lib/money.js";
   import ClvPanel from "#lib/components/ClvPanel.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
@@ -16,6 +23,41 @@
   const record = resource(() => getAccount(pid));
   const detail = $derived(record.value);
   const error = $derived(record.error);
+
+  const team = resource(() => accountTeam(pid));
+  let teamPersonRef = $state("");
+  let teamRole = $state("");
+  let teamBusy = $state(false);
+  let teamError = $state<string | null>(null);
+
+  async function addTeamMember() {
+    if (teamBusy || !teamPersonRef.trim() || !teamRole.trim()) return;
+    teamError = null;
+    teamBusy = true;
+    try {
+      await upsertAccountTeamMember(pid, {
+        person_ref: teamPersonRef.trim(),
+        role: teamRole.trim(),
+      });
+      teamPersonRef = "";
+      teamRole = "";
+      await team.reload();
+    } catch (cause) {
+      teamError = errorMessage(cause);
+    } finally {
+      teamBusy = false;
+    }
+  }
+
+  async function removeTeamMember(personRef: string) {
+    teamError = null;
+    try {
+      await removeAccountTeamMember(pid, personRef);
+      await team.reload();
+    } catch (cause) {
+      teamError = errorMessage(cause);
+    }
+  }
 
   // Editing the account's own details (CRM-R39). An emptied industry clears it.
   const TIERS = ["prospect", "customer", "partner", "former"];
@@ -96,6 +138,45 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  <h2>{t("account.team")}</h2>
+  {#if team.error}
+    <p class="error">{t("common.error")}: {team.error}</p>
+  {:else if team.value}
+    {#if team.value.length > 0}
+      <ul data-testid="account-team-list">
+        {#each team.value as member (member.person_ref)}
+          <li>
+            <code>{member.person_ref}</code> — <span class="chip">{member.role}</span>
+            <button type="button" onclick={() => void removeTeamMember(member.person_ref)}>
+              {t("contact.linkRemove")}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        void addTeamMember();
+      }}
+      data-testid="account-team-form"
+    >
+      <label>
+        {t("breakGlass.subject")}
+        <input bind:value={teamPersonRef} placeholder="person:..." required disabled={teamBusy} />
+      </label>
+      <label>
+        {t("col.role")}
+        <input bind:value={teamRole} required disabled={teamBusy} />
+      </label>
+      <button type="submit" disabled={teamBusy || !teamPersonRef.trim() || !teamRole.trim()}>
+        {t("account.teamAdd")}
+      </button>
+    </form>
+    {#if teamError}
+      <p class="error" data-testid="account-team-error">{teamError}</p>
+    {/if}
   {/if}
   <ClvPanel {pid} />
   <Tags kind="accounts" {pid} />

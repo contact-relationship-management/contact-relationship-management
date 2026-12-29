@@ -1196,4 +1196,28 @@ describe("the typed API can drive the complete demo", () => {
     for (const spec of reports)
       await crm.runReport({ filter: {}, ...spec } as never);
   });
+
+  it("sets a ticket theme and manages an account team (CRM-T319, CRM-T324)", async () => {
+    connectApiToDemo();
+    const assigned = await crm.setTicketTheme("tkt-1", {
+      theme_key: "billing",
+      action: "Issued credit",
+    });
+    expect(assigned.theme_key).toBe("billing");
+    expect(assigned.action).toBe("Issued credit");
+    const rec = await crm.ticketThemeRecurrence();
+    expect(rec.total).toBeGreaterThan(0);
+
+    const before = await crm.accountTeam("acc-1");
+    expect(before.length).toBe(1);
+    const added = await crm.upsertAccountTeamMember("acc-1", {
+      person_ref: "person:demo-2",
+      role: "sponsor",
+    });
+    expect(added.role).toBe("sponsor");
+    expect((await crm.accountTeam("acc-1")).length).toBe(2);
+    const removed = await crm.removeAccountTeamMember("acc-1", "person:demo-2");
+    expect(removed.removed).toBe(true);
+    expect((await crm.accountTeam("acc-1")).length).toBe(1);
+  });
 });

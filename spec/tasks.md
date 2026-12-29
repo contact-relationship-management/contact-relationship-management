@@ -3429,8 +3429,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       `GET /api/insights/ticket-themes?from=&to=` (record-level read access, explicit `no_theme` count, and CRM-R78
       small-group suppression via `min_cell_size`). Verified with PostgreSQL request tests (`support`, `openapi_schemas`,
       `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
-      - **Not done / not verified:** no UI editor or recurrence chart for ticket themes yet (service API, OpenAPI, and
-      generated `schema.d.ts` only); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279).
+      - **Done (2026-12-29, UI — `/tickets`):** added `setTicketTheme` to `crm.ts`, tour demo handlers in `demo.ts`,
+      theme assignment form on selected tickets and Ticket Themes recurrence table on `/tickets`
+      (`src/routes/tickets/+page.svelte`) with 5 machine-draft keys across all 21 locales.
+      - **Not done / not verified:** no admin UI editor for creating/retiring themes yet (API `PUT /api/ticket-themes`
+      only); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279); the new non-English
+      UI strings are machine drafts and not speaker-reviewed.
 - [ ] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
       commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
       CRM-T315, T317, T318 and T319. (S)
@@ -3553,13 +3557,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     outcomes & dates, audited as `participant_set`); contact erasure deletes participation rows. Verified with
     PostgreSQL request tests (`engagement`, `openapi_schemas`, `read_audit_census`, `persona_matrix`,
     `privacy::the_erasure_audit_counts_every_row_it_scrubbed`), `fmt`, `clippy`, and `lint`.
-  - **Done (2026-12-29, UI — `/engagement`):** added typed API wrappers (`crm.ts`), schema checks
-    (`schema-check.ts`), tour demo handlers (`demo.ts`), and Contact Load + Engagement Exercises
-    tables/creation form on `/engagement` (`src/routes/engagement/+page.svelte`) with 7 machine-draft
-    keys across all 21 locales and updated translation register.
-  - **Not done / not verified:** dedicated UI editors for account teams and network member roles/dates
-    remain open; the 7 new non-English UI strings are machine drafts and not speaker-reviewed;
-    `svelte-check` and ESLint remain blocked locally by the unrelated uncommitted TypeScript 7 edit.
+  - **Done (2026-12-29, UI — `/engagement` & `/accounts/[pid]`):** added typed API wrappers (`crm.ts`), schema checks
+    (`schema-check.ts`), tour demo handlers (`demo.ts`), Contact Load + Engagement Exercises tables/creation form on
+    `/engagement` (`src/routes/engagement/+page.svelte`), and the Account Team list/add/remove section on
+    `/accounts/[pid]` (`src/routes/accounts/[pid]/+page.svelte`) with machine-draft keys across all 21 locales and
+    updated translation register.
+  - **Not done / not verified:** dedicated UI editor for network member roles/dates remains open; the new non-English
+    UI strings are machine drafts and not speaker-reviewed; `svelte-check` and ESLint remain blocked locally by the
+    unrelated uncommitted TypeScript 7 edit.
 
 ## Health-care use audit (proposed 2026-11-25)
 

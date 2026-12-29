@@ -1129,6 +1129,7 @@ let state: State = build();
 /** Start the default copy (the one `demoHandle` uses alone) again. */
 export function resetDemo(): void {
   state = build();
+  demoAccountTeams.clear();
 }
 
 /** Each visitor's copy, least recently used first. */
@@ -3275,15 +3276,8 @@ export function demoHandle(
   }
   if (head === "accounts" && seg.length === 3 && tail === "clv" && get)
     return accountClv(id!, query);
-  if (head === "accounts" && seg.length === 3 && tail === "team" && get) {
-    return ok([
-      {
-        person_ref: "person:demo-lead",
-        role: "lead",
-        added_at: `${day(-14)}T09:00:00Z`,
-        added_by: "person:demo-admin",
-      },
-    ]);
+  if (head === "accounts" && seg.length === 3 && tail === "team") {
+    return demoAccountTeam(method, id!, query, body);
   }
   if (head === "accounts" && seg.length === 2 && get) {
     const account = state.accounts.find((a) => a.pid === id);
@@ -3451,6 +3445,24 @@ export function demoHandle(
       if (!t) return problem(404, "ticket not found");
       return ok({ ticket: t, movements: state.ticketMovements[t.pid] ?? [] });
     }
+    if (method === "PUT" && tail === "theme") {
+      const t = state.tickets.find((x) => x.pid === id);
+      if (!t) return problem(404, "ticket not found");
+      const input = bodyOf(body);
+      const theme_key =
+        typeof input.theme_key === "string" && input.theme_key.trim()
+          ? input.theme_key.trim()
+          : null;
+      const action =
+        typeof input.action === "string" && input.action.trim()
+          ? input.action.trim()
+          : null;
+      const closed_on =
+        typeof input.closed_on === "string" && input.closed_on.trim()
+          ? input.closed_on.trim()
+          : null;
+      return ok({ theme_key, action, closed_on });
+    }
     if (tail === "assign" && post) return assignTicket(id!, body);
     if (tail === "suggested-articles" && get) {
       const t = state.tickets.find((x) => x.pid === id);
@@ -3537,6 +3549,64 @@ export function demoHandle(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+const demoAccountTeams = new Map<
+  string,
+  Array<{
+    person_ref: string;
+    role: string;
+    added_at: string;
+    added_by: string | null;
+  }>
+>();
+
+function demoAccountTeam(
+  method: string,
+  pid: string,
+  query: URLSearchParams,
+  body: unknown,
+): DemoReply {
+  if (!demoAccountTeams.has(pid)) {
+    demoAccountTeams.set(pid, [
+      {
+        person_ref: "person:demo-lead",
+        role: "lead",
+        added_at: "2026-03-01T09:00:00Z",
+        added_by: "person:demo-admin",
+      },
+    ]);
+  }
+  const members = demoAccountTeams.get(pid)!;
+  if (method === "GET") return ok(members);
+  if (method === "PUT") {
+    const input = bodyOf(body);
+    const person_ref = String(input.person_ref ?? "").trim();
+    const role = String(input.role ?? "").trim();
+    if (!person_ref.startsWith("person:") || !role) {
+      return problem(422, "person_ref (person:...) and role are required");
+    }
+    const existing = members.find((m) => m.person_ref === person_ref);
+    if (existing) {
+      existing.role = role;
+      return ok(existing);
+    }
+    const added = {
+      person_ref,
+      role,
+      added_at: new Date().toISOString(),
+      added_by: "person:demo-admin",
+    };
+    members.push(added);
+    return ok(added);
+  }
+  if (method === "DELETE") {
+    const ref = query.get("person_ref") ?? "";
+    const idx = members.findIndex((m) => m.person_ref === ref);
+    if (idx >= 0) members.splice(idx, 1);
+    return ok({ removed: idx >= 0 });
+  }
+  return problem(405, "method not allowed");
 }
 
 const demoExercises = [
