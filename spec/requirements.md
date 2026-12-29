@@ -925,7 +925,15 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   site, `axa`'s `403` (`origin_mismatch` or `cross_site_write_refused`): axa 0.13 refuses a
   cross-site write except on the paths the service lists, which are the configured forms and
   `/mcp`, read when the service starts (CRM-T237). The visitor cannot choose the
-  purpose or the sequence.
+  purpose, sequence or consent jurisdiction.
+- **Consent jurisdiction (CRM-T166, CRM-D21).** The deployer may set `consent_jurisdiction`
+  on a form. An invalid code format prevents start-up. On a valid submission, check the
+  configured code against the register before person lookup and again in the write
+  transaction. If unregistered, return the same localized `503` for any address, save nothing
+  in the CRM and send nothing. Set the code only on a newly created contact and name
+  the field in its creation audit. Leave existing contacts unchanged even when their
+  code is unset. Ignore any code in the public request and never infer one. The default
+  grants no consent and leaves the confirmation requirement in place.
 - **`POST /forms/{slug}`** (outside `/api`, public by design, like the unsubscribe pages)
   takes `{ "name", "email" }`, a honeypot field `website` and an optional `language` (the
   BCP 47 tag of the page the form is on, CRM-T180). It answers `202` with the
@@ -973,7 +981,7 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   the language is stored (CRM-R29): it is in the request and in the link the person holds.
 - **The refusals' language (CRM-T182).** The `422` (name or address unusable), `403` (another
   website, or none), `429` (over a limit, with `Retry-After`) and `503` (the person service
-  unreachable) answers are in the same language as the `202`, with `Content-Language` and
+  unreachable or configured jurisdiction unavailable) answers are in the same language as the `202`, with `Content-Language` and
   `Vary: Accept-Language`: the problem document's `title`, `detail` and each field's `detail`
   are translated; its `error` code (`validation`, `forbidden`, `too_many_requests`,
   `unavailable`) and the `pointer`s are the same in every language. A preflight's `403`

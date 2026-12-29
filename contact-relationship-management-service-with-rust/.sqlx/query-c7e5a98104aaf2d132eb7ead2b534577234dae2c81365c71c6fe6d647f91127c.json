@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent) VALUES ($1, $2, $3, 'active', $4, 'never') RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction",
+  "query": "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, marketing_consent, consent_jurisdiction) VALUES ($1, $2, $3, 'active', $4, 'never', $5) RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: DateTimeWithTimeZone\", stakeholder_role, influence, interest, merged_into_pid, family_name, given_name, consent_jurisdiction",
   "describe": {
     "columns": [
       {
@@ -240,6 +240,7 @@
         "Uuid",
         "Varchar",
         "Varchar",
+        "Varchar",
         "Varchar"
       ]
     },
@@ -267,5 +268,5 @@
       true
     ]
   },
-  "hash": "bf29277e75b2d227ecc1f55345ae7e67590ed451e6f3676e7c7b30599cdbebd0"
+  "hash": "c7e5a98104aaf2d132eb7ead2b534577234dae2c81365c71c6fe6d647f91127c"
 }

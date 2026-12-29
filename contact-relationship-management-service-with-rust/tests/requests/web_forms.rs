@@ -62,6 +62,7 @@ fn form(slug: &str, purpose: &str, sequence: Option<uuid::Uuid>) -> WebForm {
         origins: vec![ORIGIN.to_string()],
         purpose: purpose.to_string(),
         sequence,
+        consent_jurisdiction: None,
     }
 }
 
@@ -256,6 +257,149 @@ async fn a_submission_makes_a_pending_lead_mails_one_confirmation_and_enrols_onl
             .await,
             0
         );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn only_the_form_can_set_a_new_contacts_jurisdiction() {
+    let _boot = forms_before_boot(&["plain", "first", "second"]);
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer) VALUES \
+             ('XA','national'), ('XB','national')",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        let (recorder, _restore) = arrange(vec![
+            form("plain", "marketing", None),
+            WebForm {
+                consent_jurisdiction: Some("XA".into()),
+                ..form("first", "marketing", None)
+            },
+            WebForm {
+                consent_jurisdiction: Some("XB".into()),
+                ..form("second", "marketing", None)
+            },
+        ]);
+        // A visitor cannot choose a code, fill a blank or replace an existing one.
+        let mut answers = Vec::new();
+        for (slug, name) in [
+            ("plain", "Ada"),
+            ("first", "Lin"),
+            ("second", "Ada"),
+            ("second", "Lin"),
+        ] {
+            let response = submit!(
+                request,
+                slug,
+                "192.0.2.185",
+                json!({
+                    "name": name, "email": format!("{name}@codes.test"),
+                    "language": "fr", "consent_jurisdiction": "XB"
+                })
+            );
+            assert_eq!(response.status_code(), StatusCode::ACCEPTED);
+            answers.push(response.json::<Value>());
+        }
+        assert!(answers.iter().all(|a| *a == answers[0]));
+        let created: Vec<(String, Option<String>, String, Option<Value>)> = sqlx::query_as(
+            "SELECT a.actor, c.consent_jurisdiction, c.marketing_consent, a.snapshot \
+             FROM contacts c JOIN audit_logs a ON a.entity_pid = c.pid \
+             WHERE a.action = 'created' ORDER BY c.id",
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+        assert_eq!(
+            created,
+            vec![
+                ("web_form:plain".into(), None, "pending".into(), None),
+                (
+                    "web_form:first".into(),
+                    Some("XA".into()),
+                    "pending".into(),
+                    Some(json!({"fields":["consent_jurisdiction"]}))
+                ),
+            ]
+        );
+        assert_eq!(recorder.sent().len(), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn a_missing_form_jurisdiction_stops_capture_before_and_after_person_lookup() {
+    let _boot = forms_before_boot(&["retiring"]);
+    request::<App, _, _>(|request, ctx| async move {
+        let db = contact_relationship_management::db::pool(&ctx);
+        let (recorder, _restore) = arrange(vec![WebForm {
+            consent_jurisdiction: Some("XA".into()),
+            ..form("retiring", "marketing", None)
+        }]);
+        let (tx, mut calls) = tokio::sync::mpsc::unbounded_channel();
+        let pool = db.clone();
+        let lookup = move |axum::Json(body): axum::Json<Value>| {
+            let (pool, tx) = (pool.clone(), tx.clone());
+            async move {
+                tx.send(body).unwrap();
+                sqlx::query("DELETE FROM consent_jurisdictions WHERE code = 'XA'")
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                axum::Json(json!({"pid":uuid::Uuid::new_v4()}))
+            }
+        };
+        let router = axum::Router::new().route("/api/persons", axum::routing::post(lookup));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let mut env = crate::scoped_env::ScopedEnv::default();
+        env.set("CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL", &url);
+        settings::update(|s| {
+            s.upstream_mode = contact_relationship_management::clients::Mode::Http
+        });
+
+        let visitor = json!({"name":"Ada","email":"ada@retiring.test","language":"fr"});
+        for registered in [false, true] {
+            if registered {
+                sqlx::query(
+                    "INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA','national')",
+                )
+                .execute(db)
+                .await
+                .unwrap();
+            }
+            let answer = submit!(request, "retiring", "192.0.2.186", visitor);
+            assert_eq!(answer.status_code(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(answer.header("content-language"), "fr");
+            let body: Value = answer.json();
+            let fr = contact_relationship_management::rules::public_text::text_for("fr").unwrap();
+            assert_eq!(body["error"], "unavailable");
+            assert_eq!(body["detail"], fr.form_unavailable);
+            assert!(!body.to_string().contains("XA"));
+            if registered {
+                assert_eq!(
+                    calls.try_recv().unwrap(),
+                    json!({"name":"Ada","email":"ada@retiring.test"})
+                );
+            }
+            assert!(calls.try_recv().is_err());
+        }
+        server.abort();
+        for table in ["contacts", "leads", "form_submissions"] {
+            assert_eq!(
+                count(db, &format!("SELECT count(*) AS n FROM {table}")).await,
+                0
+            );
+        }
+        assert!(recorder.sent().is_empty());
     })
     .await;
 }

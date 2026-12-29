@@ -20,6 +20,23 @@ use crate::rules::consent_regime::{
     Status, Step,
 };
 
+/// A write transaction keeps the selected code registered until commit.
+pub(crate) async fn registered_jurisdiction<'e>(
+    db: impl PgExecutor<'e>,
+    code: &str,
+) -> Result<bool, sqlx::Error> {
+    if !regime::valid_code(code) {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar!(
+        "SELECT code FROM consent_jurisdictions WHERE code = $1 FOR KEY SHARE",
+        code,
+    )
+    .fetch_optional(db)
+    .await?
+    .is_some())
+}
+
 /// Everything the resolver needs, read once per send or preview.
 #[derive(Debug, Clone, Default)]
 pub struct Loaded {

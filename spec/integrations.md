@@ -129,10 +129,16 @@ nothing to keep per client, and for the older versions no `Mcp-Session-Id` is is
 ## Web form lead capture (CRM-R31)
 
 `POST /forms/{slug}` is public by design and sits outside `/api`, like the unsubscribe and confirmation pages (`auth::is_public_path`).
-The forms are configuration, not data: `CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS` is a JSON list of `{slug, origins, purpose?, sequence?}`, read into
+The service reads `CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS` as a JSON list of
+`{slug, origins, purpose?, sequence?, consent_jurisdiction?}` into
 `Settings`. A list that is not JSON, or holds a form that is not valid, is named among the unusable settings and start-up
 refuses (RCA-IN-4; before 2026-11-27 such a form was left out and such a list gave no forms). Nothing the caller sends chooses the
-purpose or the sequence.
+purpose, sequence or jurisdiction. A deployer can set a registered jurisdiction on new contacts
+through this setting. For example, a test installation with the synthetic code `XA` registered can use
+`[{"slug":"news","origins":["https://example.org"],"consent_jurisdiction":"XA"}]`.
+Omit the field to leave the code unset. A malformed code prevents start-up. An unregistered
+code makes otherwise valid submissions return the generic `503`, even for existing contacts.
+The form never changes the code on an existing contact.
 
 What stands between the internet and the CRM, in order: the form must exist (`404`; from a page on another site, `axa`'s
 cross-site write guard answers a slug that is not a form with its own `403` first, CRM-T237), the `Origin` must be on its list (`403`,

@@ -88,6 +88,11 @@ Mapping the jurisdiction column of a contact import requires the same `destructi
 permission for both preview and commit, before checking codes against the register.
 Reading the headers and importing without this mapping keep their existing permissions.
 
+For a public web form (CRM-R31), only the deployer can configure a jurisdiction default.
+The service applies it on creation under the `web_form:<slug>` actor. A public request
+cannot supply a code or change one on an existing contact. Anyone can submit an address,
+so treat the default as the form's policy choice. It proves neither residence nor consent.
+
 ## Sensitivity map
 
 | Data | Tier |

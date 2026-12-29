@@ -152,6 +152,8 @@ pub struct WebForm {
     /// The nurture sequence to enrol into once the visitor confirms.
     #[serde(default)]
     pub sequence: Option<uuid::Uuid>,
+    /// The deployer's registered code for contacts created through this form.
+    pub consent_jurisdiction: Option<String>,
 }
 
 fn default_purpose() -> String {
@@ -159,7 +161,7 @@ fn default_purpose() -> String {
 }
 
 impl WebForm {
-    /// Whether the entry can be served: a short slug, a known purpose, and at least one origin.
+    /// Check the code's shape here. The register can change while the service runs.
     #[must_use]
     pub fn valid(&self) -> bool {
         !self.slug.is_empty()
@@ -169,6 +171,10 @@ impl WebForm {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             && crate::rules::tokens::PURPOSES.contains(&self.purpose.as_str())
+            && self
+                .consent_jurisdiction
+                .as_deref()
+                .is_none_or(crate::rules::consent_regime::valid_code)
             && !self.origins.is_empty()
     }
 
@@ -625,7 +631,7 @@ mod tests {
     #[test]
     fn web_forms_are_read_from_json_and_a_bad_list_is_refused() {
         let json = r#"[
-            {"slug": "news", "origins": ["https://a.example/"], "purpose": "newsletter"},
+            {"slug": "news", "origins": ["https://a.example/"], "purpose": "newsletter", "consent_jurisdiction": "XB-01"},
             {"slug": "plain", "origins": ["https://a.example"]}
         ]"#;
         let s = Settings::from_lookup(&lookup(&[(
@@ -634,6 +640,11 @@ mod tests {
         )]));
         let slugs: Vec<&str> = s.web_forms.iter().map(|f| f.slug.as_str()).collect();
         assert_eq!(slugs, ["news", "plain"]);
+        assert_eq!(
+            s.web_forms[0].consent_jurisdiction.as_deref(),
+            Some("XB-01")
+        );
+        assert_eq!(s.web_forms[1].consent_jurisdiction, None);
         assert_eq!(s.web_forms[1].purpose, "marketing");
         assert!(s.web_forms[0].allows("HTTPS://A.example"));
         assert!(!s.web_forms[0].allows("https://a.example.evil.test"));
@@ -658,6 +669,8 @@ mod tests {
             r#"[{"slug": "news", "origins": ["https://a.example"]}, {"slug": "Bad Slug", "origins": ["https://a.example"]}]"#,
             r#"[{"slug": "no-origin", "origins": []}]"#,
             r#"[{"slug": "odd-purpose", "origins": ["https://a.example"], "purpose": "spam"}]"#,
+            r#"[{"slug":"bad-code","origins":["https://a.example"],"consent_jurisdiction":"xa"}]"#,
+            r#"[{"slug":"blank-code","origins":["https://a.example"],"consent_jurisdiction":""}]"#,
         ] {
             let broken = Settings::from_lookup(&lookup(&[(
                 "CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS",

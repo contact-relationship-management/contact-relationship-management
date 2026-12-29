@@ -80,15 +80,7 @@ pub(super) async fn authorize_jurisdiction(
 ) -> Result<()> {
     require_jurisdiction_permission(caller, contact)?;
     let Some(code) = code else { return Ok(()) };
-    if !crate::rules::consent_regime::valid_code(code)
-        || sqlx::query_scalar!(
-            "SELECT code FROM consent_jurisdictions WHERE code = $1 FOR KEY SHARE",
-            code,
-        )
-        .fetch_optional(txn)
-        .await?
-        .is_none()
-    {
+    if !crate::consent_profiles::registered_jurisdiction(txn, code).await? {
         let mut problems = Problems::new();
         problems.push_field(
             "consent_jurisdiction",

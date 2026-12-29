@@ -2010,9 +2010,19 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   Checks passed for 32 PostgreSQL cases, 361 domain tests, 511 UI unit tests and
   four Chromium import scenarios.
   Hosted CI, the full repository suite and live integrations were not run.
+  **Web form defaults (2026-12-29).** A deployer can configure a registered consent
+  jurisdiction per form (CRM-R31). Only new contacts receive it. The code is checked
+  before person lookup and held in the write transaction. An unregistered code gives
+  the same localized refusal for any address. The audit names the field without its value.
+  The public request and existing configurations need no changes. Rust callers constructing
+  `WebForm` literals must supply `consent_jurisdiction` (`None` for no default).
+  Tests use synthetic data, a local person service and a recording sender.
+  All 27 selected PostgreSQL cases passed. The service unit suite passed 349 tests
+  with three ignored. Clippy and the Svelte check passed.
+  No live mail, hosted CI or full repository suite was run.
   **Still in progress:** segment evaluation and nurture enrolment still admit only explicitly granted contacts, so a
   configured soft-opt-in, implied-consent or opt-out profile cannot yet widen an audience. The administration API and UI,
-  profile/purpose editing, jurisdiction defaults on web forms, a sequence editor and preview counts by basis
+  profile/purpose editing, a sequence editor and preview counts by basis
   remain open. The profile shapes come from a register whose regions are all
   *not yet read*; this is not legal advice.
 - [x] CRM-T167 **Money uses the currency's own exponent.** (CRM-R95, CRM-D19; spec row 11; code rows 8 to 11) In the UI, one

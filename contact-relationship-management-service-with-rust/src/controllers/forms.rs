@@ -261,6 +261,21 @@ fn unavailable(text: &Text) -> Error {
     )
 }
 
+/// A missing default disables the form equally for new and known addresses.
+async fn check_jurisdiction<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    form: &WebForm,
+    text: &Text,
+) -> Result<()> {
+    if let Some(code) = &form.consent_jurisdiction
+        && !crate::consent_profiles::registered_jurisdiction(db, code).await?
+    {
+        tracing::warn!(form = %form.slug, "web form: consent jurisdiction is not registered");
+        return Err(unavailable(text));
+    }
+    Ok(())
+}
+
 /// Validate, then make or find the person, contact and lead, and ask for the confirmation.
 async fn accept(
     ctx: &AppContext,
@@ -285,6 +300,8 @@ async fn accept(
         problems.push_field("email", text.form_email_invalid);
     }
     problems.finish()?;
+    let pool = db::pool(ctx);
+    check_jurisdiction(pool, form, text).await?;
     let name = payload.name.trim();
     let email = payload.email.trim();
     let person_ref = crate::clients::resolve_person(name, email)
@@ -294,9 +311,17 @@ async fn accept(
             unavailable(text)
         })?;
     let actor = format!("web_form:{}", form.slug);
-    let pool = db::pool(ctx);
     let mut txn = pool.begin().await?;
-    let contact = find_or_create_contact(&mut txn, &person_ref, name, &actor).await?;
+    // The code may have disappeared during person lookup. Hold it through commit.
+    check_jurisdiction(&mut *txn, form, text).await?;
+    let contact = find_or_create_contact(
+        &mut txn,
+        &person_ref,
+        name,
+        &actor,
+        form.consent_jurisdiction.as_deref(),
+    )
+    .await?;
     let lead_pid = find_or_create_lead(&mut txn, &contact, name, email, &actor).await?;
     let state = crate::consents::state_of(&mut *txn, &contact, &form.purpose).await?;
     // A withdrawal stays in force until the person confirms: anyone can type this address, so the
@@ -336,6 +361,7 @@ async fn find_or_create_contact(
     person_ref: &str,
     name: &str,
     actor: &str,
+    jurisdiction: Option<&str>,
 ) -> Result<contacts::Model> {
     // The contact found is held until the submission is saved (CRM-T409). One erased or merged
     // while this waited is looked up again: a merge leaves its survivor, an erasure nobody, and
@@ -352,7 +378,7 @@ async fn find_or_create_contact(
     let row = sqlx::query_as!(
         contacts::Model,
         "INSERT INTO contacts (pid, person_ref, display_name, status, preferred_channel, \
-            marketing_consent) VALUES ($1, $2, $3, 'active', $4, 'never') \
+            marketing_consent, consent_jurisdiction) VALUES ($1, $2, $3, 'active', $4, 'never', $5) \
             RETURNING created_at, updated_at, id, pid, person_ref, account_pid, owner_ref, display_name, \
             status, job_title, preferred_channel, marketing_consent, consent_changed_at AS \
             \"consent_changed_at: DateTimeWithTimeZone\", deleted_at AS \"deleted_at: \
@@ -362,10 +388,12 @@ async fn find_or_create_contact(
         person_ref,
         name,
         EncryptedText::from("email") as _,
+        jurisdiction,
     )
     .fetch_one(&mut *txn)
     .await?;
-    Audit::record_on(txn, "contact", row.pid, "created", Some(actor), None).await?;
+    let snapshot = jurisdiction.map(|_| serde_json::json!({"fields": ["consent_jurisdiction"]}));
+    Audit::record_on(txn, "contact", row.pid, "created", Some(actor), snapshot).await?;
     crate::streaming::emit_in(
         txn,
         "contact",

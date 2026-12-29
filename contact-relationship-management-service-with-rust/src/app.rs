@@ -735,6 +735,7 @@ mod tests {
                 origins: vec!["https://www.example.org".to_string()],
                 purpose: "marketing".to_string(),
                 sequence: None,
+                consent_jurisdiction: None,
             })
             .collect();
         assert_eq!(
