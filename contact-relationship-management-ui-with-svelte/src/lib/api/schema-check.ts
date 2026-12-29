@@ -138,4 +138,10 @@ export type Checks = [
     Omit<ui.AttainmentDeadline, "measure" | "outcome">,
     Omit<Sent["SlaAttainmentDeadline"], "measure" | "outcome">
   >,
+  Serves<ui.ConsentParameterInfo, Sent["ParameterInfo"]>,
+  Serves<ui.ConsentJurisdictionRecord, Sent["JurisdictionRecord"]>,
+  Serves<ui.ConsentProfileRowRecord, Sent["ProfileRowRecord"]>,
+  Serves<ui.ConsentAcknowledgementRecord, Sent["AcknowledgementRecord"]>,
+  Serves<ui.ConsentProfilesResponse, Sent["ConsentProfilesResponse"]>,
+  Serves<ui.ConsentPurposeDefinition, Sent["ConsentPurposeDefinition"]>,
 ];

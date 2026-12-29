@@ -92,8 +92,10 @@ human `Review`. Real deployment calibration still requires locally reviewed pair
   [compliance/email-provider-brief.md](compliance/email-provider-brief.md) (three rows and the transfer question),
   [compliance/dpia.md](compliance/dpia.md) and [compliance/dpia-template.md](compliance/dpia-template.md) (the transfer line). **Not done:**
   see "Not audited" at the end.
-- [~] CRM-T166 **Consent and e-marketing rules as jurisdiction profiles.** Being built to CRM-D21 ([design.md](design.md), confirmed by
-  the product owner 2026-10-31 with all twelve recommended answers). Spec row 12 and code rows 1 and 4 stay open until it is done.
+- [x] (2026-12-29) CRM-T166 **Consent and e-marketing rules as jurisdiction profiles.** Built to CRM-D21 ([design.md](design.md), confirmed by
+  the product owner 2026-10-31 with all twelve recommended answers): pure `rules::consent_regime`, admin API (`/api/consent-profiles`,
+  `/api/consent-purposes`), per-channel consent, fixed-query-count non-opt-in segment/preview/nurture/delivery parity, `/dpo` admin UI, and
+  synthetic `XA`/`XB`/`XB-01` seed data. The regulatory register's regions remain *not yet read* and the example profiles are synthetic.
 - [x] (2026-10-31) CRM-T165 **Regulatory register and compliance mapping by region.** Done: spec rows 2 to 10 and 19, code rows 6
   and 7. [regulatory.md](regulatory.md) ends with the register by region (twelve regions, each *not yet read*; no law was read and no
   source consulted; not legal advice); the control mapping has a row per region; the DPIA, its template and the record of processing

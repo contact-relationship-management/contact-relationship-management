@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status) VALUES ($1, $2, $3, $4, 'synthetic example profile (CRM-D21)', 'example')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Jsonb",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a6885781a8aec792d75c5d5bbf9243f7c65282267559a5bac894375f4a13fbf"
+}

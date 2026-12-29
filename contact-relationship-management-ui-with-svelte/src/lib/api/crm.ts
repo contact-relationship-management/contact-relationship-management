@@ -2798,3 +2798,130 @@ export function accountClv(
   const qs = query.toString();
   return api(`/accounts/${pid}/clv${qs ? `?${qs}` : ""}`, init);
 }
+
+/** One parameter definition from the consent profile registry (CRM-D21 / CRM-T166). */
+export interface ConsentParameterInfo {
+  key: string;
+  shape: string;
+  combine: string;
+  meaning: string;
+}
+
+/** A registered consent jurisdiction code. */
+export interface ConsentJurisdictionRecord {
+  code: string;
+  layer: string;
+  parent: string | null;
+}
+
+/** One append-only consent profile row. */
+export interface ConsentProfileRowRecord {
+  id: number;
+  code: string;
+  key: string;
+  value: unknown;
+  effective_from: string;
+  effective_to: string | null;
+  source: string;
+  status: string;
+  checked_on: string | null;
+  set_at: string;
+  set_by: string | null;
+}
+
+/** One append-only consent profile acknowledgement. */
+export interface ConsentAcknowledgementRecord {
+  id: number;
+  code: string;
+  through_id: number;
+  acknowledged_at: string;
+  acknowledged_by: string | null;
+  note: string | null;
+}
+
+/** The administrator view of all consent jurisdiction profiles. */
+export interface ConsentProfilesResponse {
+  registry: ConsentParameterInfo[];
+  jurisdictions: ConsentJurisdictionRecord[];
+  rows: ConsentProfileRowRecord[];
+  acknowledgements: ConsentAcknowledgementRecord[];
+}
+
+/** Read all consent jurisdiction codes, append-only rows, acknowledgements, and the registry. */
+export function consentProfiles(
+  init?: FetchLike,
+): Promise<ConsentProfilesResponse> {
+  return api("/consent-profiles", init);
+}
+
+/** Register or update a consent jurisdiction code. */
+export function upsertConsentJurisdiction(payload: {
+  code: string;
+  layer: string;
+  parent?: string | null;
+}): Promise<ConsentJurisdictionRecord> {
+  return api("/consent-profiles/jurisdictions", {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+/** Append a dated consent profile row. */
+export function addConsentProfileRow(payload: {
+  code: string;
+  key: string;
+  value: unknown;
+  effective_from: string;
+  effective_to?: string | null;
+  source: string;
+  status: string;
+  checked_on?: string | null;
+}): Promise<ConsentProfileRowRecord> {
+  return api("/consent-profiles/rows", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+/** Record an append-only acknowledgement for a jurisdiction code through a row id. */
+export function acknowledgeConsentProfile(payload: {
+  code: string;
+  through_id: number;
+  note?: string | null;
+}): Promise<ConsentAcknowledgementRecord> {
+  return api("/consent-profiles/acknowledgements", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+/** One administrator-managed consent purpose definition (CRM-D21 / CRM-T166). */
+export interface ConsentPurposeDefinition {
+  key: string;
+  position: number;
+  names: Record<string, string>;
+  descriptions: Record<string, string>;
+  active: boolean;
+  soft_opt_in_eligible: boolean;
+}
+
+/** List every consent purpose in position order. */
+export function consentPurposes(
+  init?: FetchLike,
+): Promise<ConsentPurposeDefinition[]> {
+  return api("/consent-purposes", init);
+}
+
+/** Create or update a consent purpose definition. */
+export function upsertConsentPurpose(payload: {
+  key: string;
+  names: Record<string, string>;
+  descriptions?: Record<string, string>;
+  active?: boolean;
+  soft_opt_in_eligible?: boolean;
+}): Promise<ConsentPurposeDefinition> {
+  return api("/consent-purposes", {
+    method: "PUT",
+    body: payload,
+  });
+}

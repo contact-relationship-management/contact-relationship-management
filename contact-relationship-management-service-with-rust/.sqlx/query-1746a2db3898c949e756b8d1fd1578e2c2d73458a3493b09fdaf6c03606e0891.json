@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO contacts (pid, person_ref, account_pid, display_name, given_name, family_name, status, job_title, preferred_channel, marketing_consent, consent_jurisdiction) VALUES ($1, $2, $3, $4, $5, $6, 'active', 'Buyer', $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1746a2db3898c949e756b8d1fd1578e2c2d73458a3493b09fdaf6c03606e0891"
+}

@@ -3454,10 +3454,275 @@ export function demoHandle(
     const reply = waitingJobs(method, seg);
     if (reply) return reply;
   }
+  if (head === "consent-profiles") {
+    return demoConsentProfiles(method, seg, body);
+  }
+  if (head === "consent-purposes") {
+    return demoConsentPurposes(method, body);
+  }
   return problem(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+const demoJurisdictions = [
+  { code: "XA", layer: "national", parent: null as string | null },
+  { code: "XB", layer: "national", parent: null as string | null },
+  { code: "XB-01", layer: "subnational", parent: "XB" as string | null },
+];
+const demoProfileRows = [
+  {
+    id: 1,
+    code: "XA",
+    key: "consent.regime.email",
+    value: "soft_opt_in" as unknown,
+    effective_from: "2020-01-01",
+    effective_to: null as string | null,
+    source: "synthetic example profile (CRM-D21)",
+    status: "example",
+    checked_on: null as string | null,
+    set_at: "2020-01-01T00:00:00Z",
+    set_by: "person:demo-admin" as string | null,
+  },
+  {
+    id: 2,
+    code: "XB",
+    key: "consent.regime.email",
+    value: "opt_out" as unknown,
+    effective_from: "2020-01-01",
+    effective_to: null as string | null,
+    source: "synthetic example profile (CRM-D21)",
+    status: "example",
+    checked_on: null as string | null,
+    set_at: "2020-01-01T00:00:00Z",
+    set_by: "person:demo-admin" as string | null,
+  },
+  {
+    id: 3,
+    code: "XB-01",
+    key: "consent.regime.email",
+    value: "implied" as unknown,
+    effective_from: "2020-01-01",
+    effective_to: null as string | null,
+    source: "synthetic example profile (CRM-D21)",
+    status: "example",
+    checked_on: null as string | null,
+    set_at: "2020-01-01T00:00:00Z",
+    set_by: "person:demo-admin" as string | null,
+  },
+];
+const demoProfileAcks: Array<{
+  id: number;
+  code: string;
+  through_id: number;
+  acknowledged_at: string;
+  acknowledged_by: string | null;
+  note: string | null;
+}> = [];
+const demoPurposes = [
+  {
+    key: "marketing",
+    position: 0,
+    names: { en: "Marketing" } as Record<string, string>,
+    descriptions: { en: "Promotional and campaign messages" } as Record<
+      string,
+      string
+    >,
+    active: true,
+    soft_opt_in_eligible: false,
+  },
+  {
+    key: "newsletter",
+    position: 1,
+    names: { en: "Newsletter" } as Record<string, string>,
+    descriptions: { en: "Periodic news and updates" } as Record<string, string>,
+    active: true,
+    soft_opt_in_eligible: false,
+  },
+  {
+    key: "events",
+    position: 2,
+    names: { en: "Events" } as Record<string, string>,
+    descriptions: { en: "Event invitations and announcements" } as Record<
+      string,
+      string
+    >,
+    active: true,
+    soft_opt_in_eligible: false,
+  },
+  {
+    key: "product_updates",
+    position: 3,
+    names: { en: "Product updates" } as Record<string, string>,
+    descriptions: { en: "Release notes and product changes" } as Record<
+      string,
+      string
+    >,
+    active: true,
+    soft_opt_in_eligible: false,
+  },
+];
+
+function demoConsentProfiles(
+  method: string,
+  seg: string[],
+  body: unknown,
+): DemoReply {
+  const sub = seg[1];
+  if (method === "GET" && !sub) {
+    return ok({
+      registry: [
+        {
+          key: "consent.regime.email",
+          shape: "token(opt_in|soft_opt_in|implied|opt_out)",
+          combine: "strictest",
+          meaning: "e-marketing consent regime for email",
+        },
+        {
+          key: "consent.soft_opt_in.window_days.email",
+          shape: "days(0..=3660)",
+          combine: "strictest_max",
+          meaning: "soft opt-in window in days for email",
+        },
+        {
+          key: "consent.implied.expiry_days.inquiry",
+          shape: "days(0..=3660)",
+          combine: "strictest_max",
+          meaning: "implied consent expiry in days for inquiries",
+        },
+        {
+          key: "consent.implied.expiry_days.won_deal",
+          shape: "days(0..=3660)",
+          combine: "strictest_max",
+          meaning: "implied consent expiry in days for won deals",
+        },
+        {
+          key: "message.sender_identification",
+          shape: "token(required|not_required)",
+          combine: "strictest",
+          meaning: "sender identification requirement",
+        },
+        {
+          key: "message.postal_address",
+          shape: "token(required|not_required)",
+          combine: "strictest",
+          meaning: "postal address requirement",
+        },
+      ],
+      jurisdictions: demoJurisdictions,
+      rows: demoProfileRows,
+      acknowledgements: demoProfileAcks,
+    });
+  }
+  const input = bodyOf(body);
+  if (method === "PUT" && sub === "jurisdictions") {
+    const code = String(input.code ?? "").trim();
+    const layer = String(input.layer ?? "national").trim();
+    const parent =
+      typeof input.parent === "string" && input.parent.trim()
+        ? input.parent.trim()
+        : null;
+    if (!code) return problem(422, "code is required");
+    const existing = demoJurisdictions.find((j) => j.code === code);
+    if (existing) {
+      existing.layer = layer;
+      existing.parent = parent;
+      return ok(existing);
+    }
+    const created = { code, layer, parent };
+    demoJurisdictions.push(created);
+    return ok(created);
+  }
+  if (method === "POST" && sub === "rows") {
+    const code = String(input.code ?? "").trim();
+    const key = String(input.key ?? "").trim();
+    const source = String(input.source ?? "").trim();
+    const status = String(input.status ?? "example").trim();
+    const effective_from = String(input.effective_from ?? "2020-01-01").trim();
+    if (!code || !key || !source) {
+      return problem(422, "code, key, and source are required");
+    }
+    const row = {
+      id: demoProfileRows.length + 1,
+      code,
+      key,
+      value: input.value,
+      effective_from,
+      effective_to:
+        typeof input.effective_to === "string" && input.effective_to.trim()
+          ? input.effective_to.trim()
+          : null,
+      source,
+      status,
+      checked_on:
+        typeof input.checked_on === "string" && input.checked_on.trim()
+          ? input.checked_on.trim()
+          : null,
+      set_at: new Date().toISOString(),
+      set_by: "person:demo-admin",
+    };
+    demoProfileRows.push(row);
+    return ok(row);
+  }
+  if (method === "POST" && sub === "acknowledgements") {
+    const code = String(input.code ?? "").trim();
+    const through_id = Number(input.through_id ?? 0);
+    if (!code || !through_id) {
+      return problem(422, "code and through_id are required");
+    }
+    const ack = {
+      id: demoProfileAcks.length + 1,
+      code,
+      through_id,
+      acknowledged_at: new Date().toISOString(),
+      acknowledged_by: "person:demo-admin",
+      note:
+        typeof input.note === "string" && input.note.trim()
+          ? input.note.trim()
+          : null,
+    };
+    demoProfileAcks.push(ack);
+    return ok(ack);
+  }
+  return problem(404, "not found");
+}
+
+function demoConsentPurposes(method: string, body: unknown): DemoReply {
+  if (method === "GET") {
+    return ok(demoPurposes);
+  }
+  if (method === "PUT") {
+    const input = bodyOf(body);
+    const key = String(input.key ?? "").trim();
+    if (!key) return problem(422, "key is required");
+    const names = (input.names as Record<string, string>) ?? { en: key };
+    const descriptions = (input.descriptions as Record<string, string>) ?? {};
+    const active = input.active !== false;
+    const soft_opt_in_eligible = Boolean(input.soft_opt_in_eligible);
+    if (key === "marketing" && !active) {
+      return problem(422, "marketing cannot be retired");
+    }
+    const existing = demoPurposes.find((p) => p.key === key);
+    if (existing) {
+      existing.names = names;
+      existing.descriptions = descriptions;
+      existing.active = active;
+      existing.soft_opt_in_eligible = soft_opt_in_eligible;
+      return ok(existing);
+    }
+    const created = {
+      key,
+      position: demoPurposes.length,
+      names,
+      descriptions,
+      active,
+      soft_opt_in_eligible,
+    };
+    demoPurposes.push(created);
+    return ok(created);
+  }
+  return problem(404, "not found");
 }
 
 /**

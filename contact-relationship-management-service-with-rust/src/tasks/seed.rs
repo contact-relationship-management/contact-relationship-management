@@ -93,8 +93,43 @@ impl Task for Seed {
     async fn run(&self, ctx: &AppContext, _vars: &Vars) -> Result<()> {
         // One transaction, so a seed that fails leaves nothing half made (CRM-T216).
         let mut txn = crate::db::pool(ctx).begin().await?;
+        // Synthetic jurisdiction profiles (XA, XB, XB-01) for the demo book only (CRM-D21 #10).
+        let effective_from = crate::time::Date::from_ymd(2020, 1, 1);
+        for (code, layer, parent, rows) in crate::rules::consent_regime::example_profiles() {
+            sqlx::query!(
+                "INSERT INTO consent_jurisdictions (code, layer, parent) \
+                 VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING",
+                code,
+                layer.as_str(),
+                parent,
+            )
+            .execute(&mut *txn)
+            .await?;
+            let has_rows = sqlx::query_scalar!(
+                "SELECT EXISTS (SELECT 1 FROM consent_profile_rows WHERE code = $1) AS \"found!\"",
+                code,
+            )
+            .fetch_one(&mut *txn)
+            .await?;
+            if !has_rows {
+                for (key, value) in rows {
+                    sqlx::query!(
+                        "INSERT INTO consent_profile_rows \
+                         (code, key, value, effective_from, source, status) \
+                         VALUES ($1, $2, $3, $4, 'synthetic example profile (CRM-D21)', 'example')",
+                        code,
+                        key,
+                        value,
+                        effective_from,
+                    )
+                    .execute(&mut *txn)
+                    .await?;
+                }
+            }
+        }
         // Accounts + contacts.
         let tiers = ["customer", "customer", "prospect", "partner", "prospect"];
+        let demo_jurisdictions: [Option<&str>; 4] = [Some("XA"), Some("XB"), Some("XB-01"), None];
         let mut account_pids = Vec::new();
         for (index, tier) in tiers.iter().enumerate() {
             let account = Uuid::new_v4();
@@ -111,20 +146,27 @@ impl Task for Seed {
             .await?;
             account_pids.push(account);
             for c in 0..3 {
-                let Some(&(display, given, family)) = index
-                    .checked_mul(3)
-                    .and_then(|n| n.checked_add(c))
-                    .and_then(|n| n.checked_rem(CONTACT_NAMES.len()))
+                let Some(contact_idx) = index.checked_mul(3).and_then(|n| n.checked_add(c)) else {
+                    continue;
+                };
+                let Some(&(display, given, family)) = contact_idx
+                    .checked_rem(CONTACT_NAMES.len())
                     .and_then(|at| CONTACT_NAMES.get(at))
                 else {
                     continue;
                 };
+                let jurisdiction = contact_idx
+                    .checked_rem(demo_jurisdictions.len())
+                    .and_then(|at| demo_jurisdictions.get(at))
+                    .copied()
+                    .flatten();
                 // Two of three consented, one never — the segment gate is visible in the demo.
                 // `preferred_channel` is sealed: binding `EncryptedText` seals it (CRM-T41).
                 sqlx::query!(
                     "INSERT INTO contacts (pid, person_ref, account_pid, display_name, given_name, \
-                     family_name, status, job_title, preferred_channel, marketing_consent) \
-                     VALUES ($1, $2, $3, $4, $5, $6, 'active', 'Buyer', $7, $8)",
+                     family_name, status, job_title, preferred_channel, marketing_consent, \
+                     consent_jurisdiction) \
+                     VALUES ($1, $2, $3, $4, $5, $6, 'active', 'Buyer', $7, $8, $9)",
                     Uuid::new_v4(),
                     format!("person:{}", Uuid::new_v4()),
                     account,
@@ -133,6 +175,7 @@ impl Task for Seed {
                     family,
                     EncryptedText::from("email") as _,
                     if c == 2 { "never" } else { "granted" },
+                    jurisdiction,
                 )
                 .execute(&mut *txn)
                 .await?;

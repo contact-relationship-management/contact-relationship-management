@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consent_jurisdictions (code, layer, parent) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da6e2ba8d08e9f38ff5038a5af3ce5e21126955353fa83202307767ddcb71355"
+}
