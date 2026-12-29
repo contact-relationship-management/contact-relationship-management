@@ -150,4 +150,5 @@ export type Checks = [
   Serves<ui.AccountTeamMember, Sent["AccountTeamMember"]>,
   Serves<ui.TicketTheme, Sent["TicketTheme"]>,
   Serves<ui.TicketThemeRecurrence, Sent["TicketThemeRecurrence"]>,
+  Serves<ui.LeadershipOutcomes, Sent["LeadershipOutcomes"]>,
 ];

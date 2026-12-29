@@ -1627,6 +1627,72 @@ function insight(name: string, q: URLSearchParams): DemoReply | null {
         ],
       });
     }
+    case "leadership-outcomes": {
+      const open = state.tickets.filter(
+        (t) => t.status === "open" || t.status === "pending",
+      );
+      return ok({
+        as_of,
+        derivation:
+          "visible operational outcomes (breached, reopened, stuck, oldest open, and returning themes); no combined health figure",
+        window: { from: `${day(-30)}T00:00:00Z`, to: as_of },
+        time_zone: "UTC",
+        stuck_days: 7,
+        limit: 25,
+        breached_count: open.length > 0 ? 1 : 0,
+        breached: open.slice(0, 1).map((t) => ({
+          pid: t.pid,
+          title: t.title,
+          priority: t.priority,
+          status: t.status,
+          assignee_ref: t.assignee_ref ?? null,
+          breached: "first_response",
+          overdue_hours: 14,
+        })),
+        reopened_count: open.length > 1 ? 1 : 0,
+        reopened: open.slice(1, 2).map((t) => ({
+          pid: t.pid,
+          title: t.title,
+          priority: t.priority,
+          status: t.status,
+          reopen_count: 1,
+          last_reopened_at: `${day(-2)}T11:00:00Z`,
+        })),
+        stuck_count: open.length > 0 ? 1 : 0,
+        stuck: open.slice(0, 1).map((t) => ({
+          pid: t.pid,
+          title: t.title,
+          priority: t.priority,
+          status: t.status,
+          assignee_ref: t.assignee_ref ?? null,
+          last_touched_at: `${day(-9)}T10:00:00Z`,
+          idle_days: 9,
+        })),
+        oldest_open_count: open.length,
+        oldest_open: open.slice(0, 3).map((t, i) => ({
+          pid: t.pid,
+          title: t.title,
+          priority: t.priority,
+          status: t.status,
+          opened_at: `${day(-(12 - i * 3))}T09:00:00Z`,
+          age_days: 12 - i * 3,
+        })),
+        themes_returned: {
+          min_cell_size: 0,
+          suppressed: 0,
+          no_theme: 1,
+          themes: [
+            {
+              key: "billing",
+              label: "Billing",
+              count: 3,
+              open: 1,
+              closed_with_action: 2,
+            },
+          ],
+        },
+      });
+    }
     case "cadence":
       return ok({
         as_of,

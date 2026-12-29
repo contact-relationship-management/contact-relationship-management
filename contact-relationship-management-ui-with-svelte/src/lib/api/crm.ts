@@ -3132,3 +3132,83 @@ export function ticketThemeRecurrence(
   const qs = q.toString();
   return api(`/insights/ticket-themes${qs ? `?${qs}` : ""}`, init);
 }
+
+/** Leadership pack operational outcomes (CRM-T320, idea 6). No combined health figure. */
+export interface LeadershipOutcomes {
+  derivation: string;
+  window: { from: string; to: string };
+  time_zone: string;
+  stuck_days: number;
+  limit: number;
+  breached_count: number;
+  breached: Array<{
+    pid: string;
+    title: string;
+    priority: string;
+    status: string;
+    assignee_ref: string | null;
+    breached: string;
+    overdue_hours: number;
+  }>;
+  reopened_count: number;
+  reopened: Array<{
+    pid: string;
+    title: string;
+    priority: string;
+    status: string;
+    reopen_count: number;
+    last_reopened_at: string;
+  }>;
+  stuck_count: number;
+  stuck: Array<{
+    pid: string;
+    title: string;
+    priority: string;
+    status: string;
+    assignee_ref: string | null;
+    last_touched_at: string;
+    idle_days: number;
+  }>;
+  oldest_open_count: number;
+  oldest_open: Array<{
+    pid: string;
+    title: string;
+    priority: string;
+    status: string;
+    opened_at: string;
+    age_days: number;
+  }>;
+  themes_returned: {
+    min_cell_size: number;
+    suppressed: number;
+    no_theme: number | null;
+    themes: Array<{
+      key: string;
+      label: string;
+      count: number;
+      open: number;
+      closed_with_action: number;
+    }>;
+  };
+  as_of?: string | null;
+}
+
+/** Leadership pack operational outcomes (CRM-T320). */
+export function leadershipOutcomes(
+  params: {
+    from?: string;
+    to?: string;
+    stuck_days?: number;
+    limit?: number;
+  } = {},
+  init?: FetchLike,
+): Promise<LeadershipOutcomes> {
+  const q = new URLSearchParams();
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  if (params.stuck_days !== undefined)
+    q.set("stuck_days", String(params.stuck_days));
+  if (params.limit !== undefined) q.set("limit", String(params.limit));
+  const qs = q.toString();
+  return api(`/insights/leadership-outcomes${qs ? `?${qs}` : ""}`, init);
+}

@@ -3443,8 +3443,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     `breached`, `reopened`, `stuck`, `oldest_open`, and `themes_returned` (count >= 2 under CRM-R78 `min_cell_size`
     suppression), each with its count and visible list. Verified with PostgreSQL request tests (`support`,
     `openapi_schemas`, `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, `test`, and `lint`.
+  - **Done (2026-12-29, UI — `/executive`):** added `leadershipOutcomes` wrapper (`crm.ts`), schema check
+    (`schema-check.ts`), tour demo handler (`demo.ts`), and the Operational Outcomes tiles + lists at the top of
+    `/executive` (`src/routes/executive/+page.svelte`) with 5 machine-draft keys across all 21 locales.
   - **Not done / not verified:** `resolved_and_not_told` waits on CRM-T318 (owner decision) and `commitments_moved`
-    waits on CRM-T322 (owner decision); UI rendering on `/executive` is next.
+    waits on CRM-T322 (owner decision); the 5 new non-English UI strings are machine drafts and not speaker-reviewed;
+    `svelte-check` and ESLint remain blocked locally by the unrelated uncommitted TypeScript 7 edit.
 - [ ] CRM-T321 **Record-level access on tickets.** The ticket handlers have no record-level check: anyone through the general
       read gate reads any ticket. Add it; the first step before any restricted or confidential concern channel, and raised in
       priority by the public-engagement decision. Also say on the web form where sensitive concerns go. (M)
