@@ -3526,7 +3526,7 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       contact load, role/date networks, account teams, separate consent purposes for promotion vs engagement via `CRM-D21`,
       and unchanged upstream registry boundaries).
       - **Not done / not verified:** no code or schema changes (documentation/spec only; implementation is CRM-T324).
-- [~] CRM-T324 **Engagement exercises, contact load, networks, account teams (ideas 7, 8, 10, 11).** After CRM-T323. Each is
+- [x] CRM-T324 **Engagement exercises, contact load, networks, account teams (ideas 7, 8, 10, 11).** After CRM-T323. Each is
   its own spec edit, code edit and test edit; none is designed here beyond the lessons file. (L)
   - **Done (2026-12-29, idea 8 — contact load):** added `GET /api/insights/contact-load?days=&threshold=`
     (default 30 days, threshold 5; fixed 3-query batch over visible contacts counting logged contact activities, sent
@@ -3545,8 +3545,16 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     `joined_on`, and `left_on` (`left_on >= joined_on`, audited); `GET /api/groups/{pid}` returns
     them in `roster`. Verified with PostgreSQL request tests (`engagement`, `openapi_schemas`,
     `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
-  - **Not done / not verified:** engagement exercises (idea 7) and UI views for contact load,
-    account teams, and network member roles/dates remain open.
+  - **Done (2026-12-29, idea 7 — engagement exercises):** DDL-only migration
+    `20261229000004_engagement_exercises.sql` (`engagement_exercises`, `engagement_exercise_participants`);
+    `GET`/`POST /api/engagement-exercises` (validates active consent purpose per CRM-T323, audited),
+    `GET /api/engagement-exercises/{pid}` (visible participants filtered by contact read policy, audited as
+    `exercise_read`), and `PUT /api/engagement-exercises/{pid}/participants` (record-level contact write check,
+    outcomes & dates, audited as `participant_set`); contact erasure deletes participation rows. Verified with
+    PostgreSQL request tests (`engagement`, `openapi_schemas`, `read_audit_census`, `persona_matrix`,
+    `privacy::the_erasure_audit_counts_every_row_it_scrubbed`), `fmt`, `clippy`, and `lint`.
+  - **Not done / not verified:** Svelte UI views for engagement exercises, contact load, account teams, and
+    network member roles/dates remain open (service API, OpenAPI, and generated `schema.d.ts` complete).
 
 ## Health-care use audit (proposed 2026-11-25)
 

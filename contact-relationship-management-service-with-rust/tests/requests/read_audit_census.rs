@@ -33,6 +33,10 @@ const NOT_A_RECORD: &[(&str, &str)] = &[
     ("/api/custom-fields", "field definitions, not values"),
     ("/api/email-templates", "template text"),
     ("/api/email-templates/tokens", "a fixed list"),
+    (
+        "/api/engagement-exercises",
+        "engagement exercise definitions",
+    ),
     ("/api/fx-rates", "exchange rates"),
     ("/api/nurture-sequences", "sequence definitions"),
     (
@@ -197,6 +201,7 @@ const NOT_READ_HERE: &[&str] = &[
     "/api/contact-imports/{pid}",
     "/api/contacts/{pid}/consents",
     "/api/email-templates/{pid}",
+    "/api/engagement-exercises/{pid}",
     "/api/lead-imports/{pid}",
     "/api/quotas/clawbacks/{pid}",
     "/api/quotas/splits/{pid}",

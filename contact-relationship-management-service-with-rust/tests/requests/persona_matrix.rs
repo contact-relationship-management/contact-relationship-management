@@ -466,6 +466,18 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }),
         )
         .await);
+        let exercise = pid(&send(
+            "POST",
+            "/api/engagement-exercises".into(),
+            json!({ "title": "Matrix consultation", "purpose": "events", "status": "open" }),
+        )
+        .await);
+        send(
+            "PUT",
+            format!("/api/engagement-exercises/{exercise}/participants"),
+            json!({ "contact_pid": contact, "outcome": "invited" }),
+        )
+        .await;
         let merge_src = pid(&send(
             "POST",
             "/api/contacts".into(),
@@ -510,6 +522,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 "reports" => reports.iter().collect(),
                 "audits" => vec![&contact, &deals[0], &lead, &ticket, &campaign],
                 "email-templates" => vec![&template],
+                "engagement-exercises" => vec![&exercise],
                 "webhook-subscriptions" => vec![&subscription],
                 "workflows" => vec![&workflow],
                 kind => vec![imports.get(kind).unwrap_or(&contact)],

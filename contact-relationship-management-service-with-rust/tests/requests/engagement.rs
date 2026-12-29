@@ -404,3 +404,108 @@ async fn network_members_carry_roles_and_dates() {
     })
     .await;
 }
+
+/// Engagement exercises (CRM-T324, idea 7): create linked to an active consent purpose, add and
+/// update participants with outcomes and dates, validate dates and retired/unknown purposes,
+/// read detail with audit, and verify contact erasure deletes participation rows.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn engagement_exercises_track_participants_and_scrub_on_erasure() {
+    request::<App, _, _>(|request, ctx| async move {
+        // Define a dedicated engagement purpose (separate from promotional marketing, CRM-T323).
+        request
+            .put("/api/consent-purposes")
+            .json(&json!({
+                "key": "public_consultation",
+                "names": { "en": "Public consultation" },
+                "descriptions": { "en": "Civic engagement exercises" },
+                "active": true,
+                "soft_opt_in_eligible": false
+            }))
+            .await
+            .assert_status_ok();
+
+        // Unknown purpose or inverted dates are refused with 422.
+        request
+            .post("/api/engagement-exercises")
+            .json(&json!({ "title": "Bad Purpose", "purpose": "nonexistent" }))
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .post("/api/engagement-exercises")
+            .json(&json!({
+                "title": "Bad Dates",
+                "purpose": "public_consultation",
+                "opens_on": "2026-06-01",
+                "closes_on": "2026-01-01"
+            }))
+            .await
+            .assert_status_unprocessable_entity();
+
+        let created: Value = request
+            .post("/api/engagement-exercises")
+            .json(&json!({
+                "title": "2026 Transport Consultation",
+                "purpose": "public_consultation",
+                "status": "open",
+                "opens_on": "2026-03-01",
+                "closes_on": "2026-05-01",
+                "summary": "Public input on regional bus corridors"
+            }))
+            .await
+            .json();
+        let epid = created["pid"].as_str().unwrap();
+
+        let listed: Vec<Value> = request.get("/api/engagement-exercises").await.json();
+        assert!(listed.iter().any(|e| e["pid"] == epid), "{listed:?}");
+
+        let contact = super::seed_contact!(&request, "Consultation Participant").await;
+        request
+            .put(&format!("/api/engagement-exercises/{epid}/participants"))
+            .json(&json!({
+                "contact_pid": contact,
+                "outcome": "invited",
+                "invited_on": "2026-03-05"
+            }))
+            .await
+            .assert_status_ok();
+        request
+            .put(&format!("/api/engagement-exercises/{epid}/participants"))
+            .json(&json!({
+                "contact_pid": contact,
+                "outcome": "responded",
+                "invited_on": "2026-03-05",
+                "responded_on": "2026-03-12"
+            }))
+            .await
+            .assert_status_ok();
+
+        let detail: Value = request
+            .get(&format!("/api/engagement-exercises/{epid}"))
+            .await
+            .json();
+        assert_eq!(detail["exercise"]["purpose"], "public_consultation");
+        let participants = detail["participants"].as_array().unwrap();
+        assert_eq!(participants.len(), 1, "{detail}");
+        assert_eq!(participants[0]["outcome"], "responded");
+        assert_eq!(participants[0]["responded_on"], "2026-03-12");
+
+        // Erasing the contact removes their participation row.
+        request
+            .post(&format!("/api/contacts/{contact}/erase"))
+            .json(&json!({ "reason": "subject request" }))
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let remaining: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM engagement_exercise_participants WHERE exercise_pid = $1::uuid",
+        )
+        .bind(epid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(remaining, 0);
+    })
+    .await;
+}

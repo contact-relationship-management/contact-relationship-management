@@ -905,10 +905,368 @@ async fn remove_account_team_member(
     format::json(AccountTeamRemoved { removed: true })
 }
 
+const EXERCISE_STATUSES: &[&str] = &["planned", "open", "closed", "archived"];
+const PARTICIPANT_OUTCOMES: &[&str] = &["invited", "responded", "declined", "no_response"];
+
+/// An engagement exercise definition (CRM-T324, idea 7).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct EngagementExercise {
+    pub pid: Uuid,
+    pub title: String,
+    pub purpose: String,
+    pub status: String,
+    pub opens_on: Option<crate::time::Date>,
+    pub closes_on: Option<crate::time::Date>,
+    pub summary: Option<String>,
+    pub created_at: DateTimeWithTimeZone,
+}
+
+/// `POST /api/engagement-exercises` body (CRM-T324, idea 7).
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EngagementExercisePayload {
+    title: String,
+    purpose: String,
+    #[serde(default = "default_planned")]
+    status: String,
+    #[serde(default)]
+    opens_on: Option<crate::time::Date>,
+    #[serde(default)]
+    closes_on: Option<crate::time::Date>,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+fn default_planned() -> String {
+    "planned".to_string()
+}
+
+/// One visible participant in an engagement exercise (CRM-T324, idea 7).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct ExerciseParticipant {
+    pub contact_pid: Uuid,
+    pub display_name: String,
+    pub outcome: String,
+    pub invited_on: Option<crate::time::Date>,
+    pub responded_on: Option<crate::time::Date>,
+}
+
+/// `GET /api/engagement-exercises/{pid}` response (CRM-T324, idea 7).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct EngagementExerciseDetail {
+    exercise: EngagementExercise,
+    participants: Vec<ExerciseParticipant>,
+}
+
+/// `PUT /api/engagement-exercises/{pid}/participants` body (CRM-T324, idea 7).
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExerciseParticipantPayload {
+    contact_pid: Uuid,
+    #[serde(default = "default_invited")]
+    outcome: String,
+    #[serde(default)]
+    invited_on: Option<crate::time::Date>,
+    #[serde(default)]
+    responded_on: Option<crate::time::Date>,
+}
+
+fn default_invited() -> String {
+    "invited".to_string()
+}
+
+/// `GET /api/engagement-exercises` — list engagement exercises (CRM-T324, idea 7).
+#[debug_handler]
+async fn list_exercises(State(ctx): State<AppContext>) -> Result<Response> {
+    let rows = sqlx::query!(
+        "SELECT pid, title, purpose, status, opens_on, closes_on, summary, \
+           created_at AS \"created_at: DateTimeWithTimeZone\" \
+         FROM engagement_exercises ORDER BY created_at DESC, pid ASC"
+    )
+    .fetch_all(db::pool(&ctx))
+    .await?
+    .into_iter()
+    .map(|r| EngagementExercise {
+        pid: r.pid,
+        title: r.title,
+        purpose: r.purpose,
+        status: r.status,
+        opens_on: r.opens_on,
+        closes_on: r.closes_on,
+        summary: r.summary,
+        created_at: r.created_at,
+    })
+    .collect::<Vec<_>>();
+    format::json(rows)
+}
+
+/// `POST /api/engagement-exercises` — create a structured engagement exercise linked to an active
+/// consent purpose (CRM-T323, CRM-T324 idea 7).
+#[debug_handler]
+async fn create_exercise(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<EngagementExercisePayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    let title = payload.title.trim().to_string();
+    if title.is_empty() {
+        problems.push_field("title", "title cannot be blank");
+    } else if title.chars().count() > 200 {
+        problems.push_field("title", "title exceeds 200 characters");
+    } else if title.chars().any(char::is_control) {
+        problems.push_field("title", "title contains a control character");
+    }
+    problems.require_token("status", EXERCISE_STATUSES, &payload.status);
+    if let (Some(opens), Some(closes)) = (payload.opens_on, payload.closes_on)
+        && closes < opens
+    {
+        problems.push_field("closes_on", "closes_on cannot be before opens_on");
+    }
+    let summary = match payload.summary {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                None
+            } else {
+                if trimmed.chars().count() > 1000 {
+                    problems.push_field("summary", "summary exceeds 1000 characters");
+                }
+                if trimmed.chars().any(char::is_control) {
+                    problems.push_field("summary", "summary contains a control character");
+                }
+                Some(trimmed)
+            }
+        }
+        None => None,
+    };
+    problems.finish()?;
+    let pool = db::pool(&ctx);
+    let Some(purpose_def) = crate::consent_profiles::purpose(pool, &payload.purpose).await? else {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    };
+    if !purpose_def.active {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "cannot create an engagement exercise with a retired consent purpose",
+        ));
+    }
+    let pid = Uuid::new_v4();
+    let now = crate::clock::now();
+    let actor = caller.actor().map(ToString::to_string);
+    let mut txn = pool.begin().await?;
+    sqlx::query!(
+        "INSERT INTO engagement_exercises \
+         (pid, title, purpose, status, opens_on, closes_on, summary, created_at, updated_at, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)",
+        pid,
+        title,
+        payload.purpose,
+        payload.status,
+        payload.opens_on,
+        payload.closes_on,
+        summary,
+        now,
+        actor,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "engagement_exercise",
+        pid,
+        "created",
+        caller.actor(),
+        Some(serde_json::json!({ "purpose": payload.purpose, "status": payload.status })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(EngagementExercise {
+        pid,
+        title,
+        purpose: payload.purpose,
+        status: payload.status,
+        opens_on: payload.opens_on,
+        closes_on: payload.closes_on,
+        summary,
+        created_at: now,
+    })
+}
+
+/// `GET /api/engagement-exercises/{pid}` — detail with visible participants (CRM-T324, idea 7).
+#[debug_handler]
+async fn get_exercise(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+) -> Result<Response> {
+    let pool = db::pool(&ctx);
+    let row = sqlx::query!(
+        "SELECT pid, title, purpose, status, opens_on, closes_on, summary, \
+           created_at AS \"created_at: DateTimeWithTimeZone\" \
+         FROM engagement_exercises WHERE pid = $1",
+        pid,
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(Error::NotFound)?;
+    let exercise = EngagementExercise {
+        pid: row.pid,
+        title: row.title,
+        purpose: row.purpose,
+        status: row.status,
+        opens_on: row.opens_on,
+        closes_on: row.closes_on,
+        summary: row.summary,
+        created_at: row.created_at,
+    };
+    let part_rows = sqlx::query!(
+        "SELECT contact_pid, outcome, invited_on, responded_on \
+         FROM engagement_exercise_participants WHERE exercise_pid = $1 ORDER BY contact_pid",
+        exercise.pid,
+    )
+    .fetch_all(pool)
+    .await?;
+    let cpids: Vec<Uuid> = part_rows.iter().map(|r| r.contact_pid).collect();
+    let contacts = rows::contacts_page(pool, Some(&cpids), i64::MAX, 0).await?;
+    let visible: std::collections::HashMap<Uuid, String> = contacts
+        .into_iter()
+        .filter(|c| {
+            crate::auth::authorize_record(
+                &caller,
+                Action::Read,
+                &crate::auth::contact_resource_attrs(c),
+            )
+            .is_ok()
+        })
+        .map(|c| (c.pid, c.display_name))
+        .collect();
+    let participants: Vec<ExerciseParticipant> = part_rows
+        .into_iter()
+        .filter_map(|p| {
+            let display_name = visible.get(&p.contact_pid)?.clone();
+            Some(ExerciseParticipant {
+                contact_pid: p.contact_pid,
+                display_name,
+                outcome: p.outcome,
+                invited_on: p.invited_on,
+                responded_on: p.responded_on,
+            })
+        })
+        .collect();
+    Audit::record_read_on(
+        pool,
+        "engagement_exercise",
+        exercise.pid,
+        "exercise_read",
+        caller.actor(),
+        Some(serde_json::json!({ "participants": participants.len() })),
+    )
+    .await?;
+    format::json(EngagementExerciseDetail {
+        exercise,
+        participants,
+    })
+}
+
+/// `PUT /api/engagement-exercises/{pid}/participants` — record or update a contact's
+/// participation in an engagement exercise (CRM-T324, idea 7).
+#[debug_handler]
+async fn upsert_exercise_participant(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(payload): Json<ExerciseParticipantPayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    problems.require_token("outcome", PARTICIPANT_OUTCOMES, &payload.outcome);
+    if let (Some(inv), Some(resp)) = (payload.invited_on, payload.responded_on)
+        && resp < inv
+    {
+        problems.push_field("responded_on", "responded_on cannot be before invited_on");
+    }
+    problems.finish()?;
+    let pool = db::pool(&ctx);
+    let exists = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM engagement_exercises WHERE pid = $1) AS \"found!\"",
+        pid,
+    )
+    .fetch_one(pool)
+    .await?;
+    if !exists {
+        return Err(Error::NotFound);
+    }
+    let contact = rows::contact(pool, payload.contact_pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    crate::auth::authorize_record(
+        &caller,
+        Action::Write,
+        &crate::auth::contact_resource_attrs(&contact),
+    )
+    .map_err(super::record_rejection)?;
+    let now = crate::clock::now();
+    let actor = caller.actor().map(ToString::to_string);
+    let mut txn = pool.begin().await?;
+    if !rows::hold_live_contact(&mut txn, contact.pid).await? {
+        return Err(Error::NotFound);
+    }
+    sqlx::query!(
+        "INSERT INTO engagement_exercise_participants \
+         (exercise_pid, contact_pid, invited_on, responded_on, outcome, recorded_at, recorded_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (exercise_pid, contact_pid) DO UPDATE SET \
+           invited_on = EXCLUDED.invited_on, \
+           responded_on = EXCLUDED.responded_on, \
+           outcome = EXCLUDED.outcome, \
+           recorded_at = EXCLUDED.recorded_at, \
+           recorded_by = EXCLUDED.recorded_by",
+        pid,
+        contact.pid,
+        payload.invited_on,
+        payload.responded_on,
+        payload.outcome,
+        now,
+        actor,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "engagement_exercise",
+        pid,
+        "participant_set",
+        caller.actor(),
+        Some(serde_json::json!({
+            "contact_pid": contact.pid,
+            "outcome": payload.outcome,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(ExerciseParticipant {
+        contact_pid: contact.pid,
+        display_name: contact.display_name,
+        outcome: payload.outcome,
+        invited_on: payload.invited_on,
+        responded_on: payload.responded_on,
+    })
+}
+
 /// The engagement routes.
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api")
+        .add("/engagement-exercises", get(list_exercises))
+        .add("/engagement-exercises", post(create_exercise))
+        .add("/engagement-exercises/{pid}", get(get_exercise))
+        .add(
+            "/engagement-exercises/{pid}/participants",
+            put(upsert_exercise_participant),
+        )
         .add(
             "/contacts/{pid}/stakeholder",
             put(declare_contact_stakeholder),

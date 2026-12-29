@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT contact_pid, outcome, invited_on, responded_on FROM engagement_exercise_participants WHERE exercise_pid = $1 ORDER BY contact_pid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "engagement_exercise_participants",
+            "name": "contact_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "outcome",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "engagement_exercise_participants",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "invited_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "engagement_exercise_participants",
+            "name": "invited_on"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "responded_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "engagement_exercise_participants",
+            "name": "responded_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "1ce7e3846b615197f3a193cdd2bda00ef80ecc8e1051baf21c0d7e32327d03c9"
+}

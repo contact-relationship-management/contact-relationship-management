@@ -397,7 +397,7 @@ async fn erase_attached(txn: &mut PgConnection, contact: Uuid) -> Result<(Vec<Uu
 }
 
 /// The places [`scrub_linked`] scrubs, one statement each.
-const SCRUBBED_PLACES: usize = 19;
+const SCRUBBED_PLACES: usize = 20;
 
 /// Scrub what is keyed to the erased contact `cpid` and to the duplicates merged into it, one
 /// statement each, in the order of the audit row's counts. Returns the rows each one changed.
@@ -659,6 +659,17 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .await?
         .rows_affected(),
     );
+    affected.push(
+        sqlx::query!(
+            "DELETE FROM engagement_exercise_participants WHERE contact_pid = $1 \
+             OR contact_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+             /* deleted_at set or not: a merged duplicate is deleted */)",
+            cpid,
+        )
+        .execute(&mut *txn)
+        .await?
+        .rows_affected(),
+    );
     // One count for each statement above; a different number is a mistake in this function, and no
     // count is invented for a place that is missing.
     <[u64; SCRUBBED_PLACES]>::try_from(affected)
@@ -810,6 +821,7 @@ async fn scrub_person(
         event_labels,
         suppressions,
         workflow_runs,
+        exercise_participants,
     ] = affected;
     // The rows go in the transaction; the files go once it has committed.
     let (files, tags_removed) = erase_attached(txn, cpid).await?;
@@ -834,6 +846,7 @@ async fn scrub_person(
         "email_suppressions_deleted": suppressions,
         "do_not_contact_fingerprints_kept": opt_outs_kept,
         "workflow_runs_deleted": workflow_runs,
+        "engagement_exercise_participants_deleted": exercise_participants,
         "attachments_deleted": files.len(),
         "taggings_deleted": tags_removed,
     });
