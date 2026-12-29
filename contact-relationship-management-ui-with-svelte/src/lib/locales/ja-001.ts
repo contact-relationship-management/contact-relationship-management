@@ -555,6 +555,9 @@ export default {
   "campaign.create": "キャンペーンを作成",
   "campaign.currency": "通貨(ISO 4217)",
   "campaign.purpose": "同意の目的",
+  "campaign.jurisdiction": "同意に関する管轄区域コード",
+  "campaign.jurisdictionHint":
+    "管理者は、個別のコードがない連絡先に適用する登録済みのコードを入力できます。",
   "purpose.marketing": "マーケティング",
   "purpose.newsletter": "ニュースレター",
   "purpose.events": "イベント",

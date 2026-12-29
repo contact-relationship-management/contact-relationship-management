@@ -3149,9 +3149,18 @@ export function demoHandle(
         subject?: string;
         body?: string;
         purpose?: string;
+        consent_jurisdiction?: string | null;
         unknown_outcome?: string;
       };
       if (!input.name?.trim()) return problem(422, "name is required");
+      if (
+        input.consent_jurisdiction != null &&
+        !["XA", "XB", "XB-01"].includes(input.consent_jurisdiction)
+      )
+        return problem(
+          422,
+          "consent_jurisdiction must be a registered jurisdiction code",
+        );
       if (input.purpose !== undefined && !isPurpose(input.purpose))
         return problem(
           422,
@@ -3181,6 +3190,7 @@ export function demoHandle(
         opened: 0,
         clicked: 0,
         purpose: input.purpose ?? "marketing",
+        consent_jurisdiction: input.consent_jurisdiction ?? null,
         unknown_outcome:
           (input.unknown_outcome as UnknownOutcome | undefined) ??
           "do_not_resend",

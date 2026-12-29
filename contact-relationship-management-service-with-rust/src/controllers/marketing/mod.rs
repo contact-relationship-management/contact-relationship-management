@@ -44,6 +44,36 @@ use public::{
 };
 use segment::{create_segment, evaluate_segment, list_segments, preview_segment};
 
+/// Choosing a fallback profile needs the administrator or service permission.
+/// Keep the registered code stable until the send and its audit row commit.
+async fn send_jurisdiction(
+    txn: &mut sqlx::PgConnection,
+    caller: &MaybeAuthUser,
+    code: Option<&str>,
+) -> Result<Option<serde_json::Value>> {
+    let Some(code) = code else { return Ok(None) };
+    crate::auth::authorize_record(
+        caller,
+        authentication_verifier::Action::Destructive,
+        &std::collections::BTreeMap::new(),
+    )
+    .map_err(crate::controllers::record_rejection)?;
+    if !crate::rules::consent_regime::valid_code(code)
+        || sqlx::query_scalar!(
+            "SELECT code FROM consent_jurisdictions WHERE code = $1 FOR KEY SHARE",
+            code,
+        )
+        .fetch_optional(txn)
+        .await?
+        .is_none()
+    {
+        return Err(unprocessable(
+            "consent_jurisdiction must be a registered jurisdiction code",
+        ));
+    }
+    Ok(Some(serde_json::json!({"consent_jurisdiction": code})))
+}
+
 struct MessageSettings {
     sender: crate::rules::templates::SenderDetails,
     rules: crate::rules::consent_regime::MessageRules,

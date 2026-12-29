@@ -1497,6 +1497,94 @@ async fn views_are_shared_without_sharing_access() {
     .await;
 }
 
+/// CRM-D21: a writer may create a send. Choosing its fallback code needs the
+/// administrator or service permission, even when the code does not exist.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn consent_jurisdiction_on_a_send_requires_privilege_and_an_audit() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(test_policy());
+    });
+    let writer = sign_as(&kid, "send-writer", &[("access", &["write"])]);
+    let service = sign_as(&kid, "send-service", &[("svc", &["true"])]);
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer, parent) VALUES \
+             ('XB', 'national', NULL), ('XB-01', 'subnational', 'XB')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let step = json!({"delay_hours":0,"template_ref":"welcome","body":"Hello"});
+        for (path, mut body, pointer) in [
+            (
+                "/api/campaigns",
+                json!({"name":"News","currency":"GBP"}),
+                "/consent_jurisdiction",
+            ),
+            (
+                "/api/nurture-sequences",
+                json!({"name":"Welcome","steps":[step]}),
+                "/sequence/consent_jurisdiction",
+            ),
+        ] {
+            for (token, code, status) in [
+                (&writer, None, 200),
+                (&writer, Some("XB-01"), 403),
+                (&writer, Some("ZZ"), 403),
+                (&service, Some(""), 422),
+                (&service, Some("xb-01"), 422),
+                (&service, Some(" XB-01 "), 422),
+                (&service, Some("ZZ"), 422),
+                (&service, Some("XB-01"), 200),
+            ] {
+                body["consent_jurisdiction"] = json!(code);
+                let response = request
+                    .post(path)
+                    .add_header("authorization", format!("Bearer {token}"))
+                    .json(&body)
+                    .await;
+                assert_eq!(
+                    response.status_code(),
+                    status,
+                    "{path} {code:?} {}",
+                    response.text()
+                );
+            }
+            let listed: Vec<Value> = request
+                .get(path)
+                .add_header("authorization", format!("Bearer {service}"))
+                .await
+                .json();
+            assert_eq!(listed.len(), 2, "{listed:?}");
+            assert!(
+                listed
+                    .iter()
+                    .any(|v| v.pointer(pointer) == Some(&Value::Null))
+            );
+            assert!(
+                listed
+                    .iter()
+                    .any(|v| v.pointer(pointer) == Some(&json!("XB-01")))
+            );
+        }
+        let audits: Vec<String> = sqlx::query_scalar(
+            "SELECT entity FROM audit_logs WHERE actor = 'send-service' AND action = 'created' \
+             AND snapshot->>'consent_jurisdiction' = 'XB-01' ORDER BY entity",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(audits, ["campaign", "nurture_sequence"]);
+    })
+    .await;
+}
+
 /// CRM-R36: writing a template is a write; previewing a draft stores nothing, so a reader may.
 #[tokio::test]
 #[serial]

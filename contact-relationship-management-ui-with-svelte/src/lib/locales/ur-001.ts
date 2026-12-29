@@ -563,6 +563,9 @@ export default {
   "campaign.create": "مہم بنائیں",
   "campaign.currency": "کرنسی (ISO 4217)",
   "campaign.purpose": "رضامندی کا مقصد",
+  "campaign.jurisdiction": "رضامندی کے دائرۂ اختیار کا کوڈ",
+  "campaign.jurisdictionHint":
+    "منتظمین ایسے رابطوں کے لیے رجسٹرڈ کوڈ درج کر سکتے ہیں جن کا اپنا کوڈ نہیں ہے۔",
   "purpose.marketing": "مارکیٹنگ",
   "purpose.newsletter": "نیوز لیٹر",
   "purpose.events": "تقریبات",

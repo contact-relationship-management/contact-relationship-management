@@ -29,6 +29,8 @@ pub(crate) struct SequencePayload {
     /// The consent purpose it is sent under (`marketing` when absent).
     #[serde(default)]
     purpose: Option<String>,
+    /// Registered fallback code for recipients without their own. Requires administrator or service permission.
+    consent_jurisdiction: Option<String>,
 }
 
 /// One nurture step.
@@ -103,6 +105,9 @@ pub(super) async fn create_sequence(
     problems.finish()?;
     let sequence = Uuid::new_v4();
     let mut txn = db::pool(&ctx).begin().await?;
+    let snapshot =
+        super::send_jurisdiction(&mut txn, &caller, payload.consent_jurisdiction.as_deref())
+            .await?;
     for step in &payload.steps {
         if let Some(template) = step.template_pid
             && !templates::hold(&mut txn, template).await?
@@ -113,13 +118,14 @@ pub(super) async fn create_sequence(
         }
     }
     sqlx::query!(
-        "INSERT INTO nurture_sequences (pid, name, purpose) VALUES ($1, $2, $3)",
+        "INSERT INTO nurture_sequences (pid, name, purpose, consent_jurisdiction) VALUES ($1, $2, $3, $4)",
         sequence,
         payload.name,
         payload
             .purpose
             .as_deref()
             .unwrap_or(tokens::DEFAULT_PURPOSE),
+        payload.consent_jurisdiction,
     )
     .execute(&mut *txn)
     .await?;
@@ -150,7 +156,7 @@ pub(super) async fn create_sequence(
         sequence,
         "created",
         caller.actor(),
-        None,
+        snapshot,
     )
     .await?;
     txn.commit().await?;

@@ -563,6 +563,9 @@ export default {
   "campaign.create": "Unda kampeni",
   "campaign.currency": "Sarafu (ISO 4217)",
   "campaign.purpose": "Madhumuni ya ridhaa",
+  "campaign.jurisdiction": "Msimbo wa eneo la kisheria la idhini",
+  "campaign.jurisdictionHint":
+    "Wasimamizi wanaweza kuweka msimbo uliosajiliwa kwa watu wasio na msimbo wao wenyewe.",
   "purpose.marketing": "Masoko",
   "purpose.newsletter": "Jarida",
   "purpose.events": "Matukio",

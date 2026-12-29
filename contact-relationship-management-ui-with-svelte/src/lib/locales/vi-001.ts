@@ -553,6 +553,9 @@ export default {
   "campaign.create": "Tạo chiến dịch",
   "campaign.currency": "Tiền tệ (ISO 4217)",
   "campaign.purpose": "Mục đích đồng ý",
+  "campaign.jurisdiction": "Mã khu vực pháp lý về sự đồng ý",
+  "campaign.jurisdictionHint":
+    "Quản trị viên có thể nhập mã đã đăng ký cho những người liên hệ chưa có mã riêng.",
   "purpose.marketing": "Tiếp thị",
   "purpose.newsletter": "Bản tin",
   "purpose.events": "Sự kiện",

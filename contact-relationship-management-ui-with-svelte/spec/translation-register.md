@@ -22,31 +22,32 @@ counts differ by locale; `tests/unit/plurals.test.ts` checks each holds exactly 
 The method column records the original author. On 2026-11-28 Codex added the duplicate-search notice and retry button,
 the labels for partial and unavailable field comparisons and phone number, and the Vietnamese singular forms.
 On 2026-12-28 Codex added the sender fields and updated the organization settings heading and save
-button (CRM-T166). The translations are machine drafts.
+button (CRM-T166). On 2026-12-29 Codex added the campaign jurisdiction label and hint (CRM-T166).
+The translations are machine drafts.
 
 | Locale | Language | Status | Method | Reviewer | Reviewed on | Strings | Identical to English |
 |---|---|---|---|---|---|---|---|
-| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 1028 | 1 |
-| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 960 | 5 |
-| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 1028 | 10 |
-| `da-001` | Danish | `draft` | Written by Claude | — | — | 960 | 24 |
-| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 960 | 37 |
-| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 960 | 0 |
-| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 977 | 14 |
-| `fr-001` | French | `draft` | Written by Claude | — | — | 977 | 37 |
-| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 960 | 2 |
-| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 943 | 18 |
-| `it-001` | Italian | `draft` | Written by Claude | — | — | 977 | 17 |
-| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 943 | 5 |
-| `ko-001` | Korean | `draft` | Written by Claude | — | — | 943 | 5 |
-| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 960 | 42 |
-| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 977 | 21 |
-| `ru-001` | Russian | `draft` | Written by Claude | — | — | 994 | 4 |
-| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 960 | 18 |
-| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 960 | 6 |
-| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 960 | 4 |
-| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 943 | 7 |
-| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 943 | 1 |
+| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 1030 | 1 |
+| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 962 | 5 |
+| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 1030 | 10 |
+| `da-001` | Danish | `draft` | Written by Claude | — | — | 962 | 24 |
+| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 962 | 37 |
+| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 962 | 0 |
+| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 979 | 14 |
+| `fr-001` | French | `draft` | Written by Claude | — | — | 979 | 37 |
+| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 962 | 2 |
+| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 945 | 18 |
+| `it-001` | Italian | `draft` | Written by Claude | — | — | 979 | 17 |
+| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 945 | 5 |
+| `ko-001` | Korean | `draft` | Written by Claude | — | — | 945 | 5 |
+| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 962 | 42 |
+| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 979 | 21 |
+| `ru-001` | Russian | `draft` | Written by Claude | — | — | 996 | 4 |
+| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 962 | 18 |
+| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 962 | 6 |
+| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 962 | 4 |
+| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 945 | 7 |
+| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 945 | 1 |
 
 ## How a locale becomes `reviewed`
 

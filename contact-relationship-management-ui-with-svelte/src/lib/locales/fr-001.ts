@@ -580,6 +580,9 @@ export default {
   "campaign.create": "Créer la campagne",
   "campaign.currency": "Devise (ISO 4217)",
   "campaign.purpose": "Finalité du consentement",
+  "campaign.jurisdiction": "Code de juridiction du consentement",
+  "campaign.jurisdictionHint":
+    "Les administrateurs peuvent saisir un code enregistré pour les contacts qui n’ont pas de code propre.",
   "purpose.marketing": "Marketing",
   "purpose.newsletter": "Lettre d’information",
   "purpose.events": "Événements",

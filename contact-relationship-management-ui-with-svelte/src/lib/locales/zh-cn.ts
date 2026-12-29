@@ -518,6 +518,9 @@ export default {
   "campaign.create": "创建活动",
   "campaign.currency": "币种 (ISO 4217)",
   "campaign.purpose": "同意用途",
+  "campaign.jurisdiction": "同意授权的司法辖区代码",
+  "campaign.jurisdictionHint":
+    "管理员可以输入已登记的代码，供没有专属代码的联系人使用。",
   "purpose.marketing": "营销",
   "purpose.newsletter": "新闻简报",
   "purpose.events": "活动",

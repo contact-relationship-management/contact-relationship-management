@@ -118,6 +118,7 @@ export interface Campaign {
   updated_at?: string;
   /** The consent purpose it is sent under (CRM-R29). */
   purpose?: string;
+  consent_jurisdiction?: string | null;
   /** What a delivery whose outcome is unknown gets (CRM-T380). */
   unknown_outcome?: UnknownOutcome;
 }
@@ -865,6 +866,7 @@ export interface CampaignInput {
   body?: string;
   /** `marketing` when absent. */
   purpose?: Purpose;
+  consent_jurisdiction?: string | null;
   /** `do_not_resend` when absent. */
   unknown_outcome?: UnknownOutcome;
 }

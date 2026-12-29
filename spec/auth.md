@@ -76,6 +76,11 @@ not name it.
 Other records (campaigns, articles) are decided on the entity alone; no record-level attribute is derived for them. The `mask` obligation also redacts forecast values and campaign
 costs/ROI, while leaving structure (stages, counts, statuses) visible.
 
+Creating a campaign or nurture sequence requires `write`. If the request assigns a
+`consent_jurisdiction`, the handler also checks `destructive` on the entity before looking
+up the code (CRM-D21, CRM-T166). This lets a writer omit the code or pass `null` without
+giving them access to the jurisdiction register. The creation audit records any assigned code.
+
 ## Sensitivity map
 
 | Data | Tier |

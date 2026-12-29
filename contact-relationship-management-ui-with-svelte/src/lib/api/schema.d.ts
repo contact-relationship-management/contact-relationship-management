@@ -19961,6 +19961,8 @@ export interface components {
              * @default null
              */
             body: string | null;
+            /** @description Registered fallback code for recipients without their own. Requires administrator or service permission. */
+            consent_jurisdiction?: string | null;
             /**
              * Format: int64
              * @default 0
@@ -22862,6 +22864,8 @@ export interface components {
         };
         /** @description `POST /api/nurture-sequences` body. */
         SequencePayload: {
+            /** @description Registered fallback code for recipients without their own. Requires administrator or service permission. */
+            consent_jurisdiction?: string | null;
             name: string;
             /**
              * @description The consent purpose it is sent under (`marketing` when absent).

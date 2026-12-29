@@ -563,6 +563,9 @@ export default {
   "campaign.create": "Buat kampanye",
   "campaign.currency": "Mata uang (ISO 4217)",
   "campaign.purpose": "Tujuan persetujuan",
+  "campaign.jurisdiction": "Kode yurisdiksi persetujuan",
+  "campaign.jurisdictionHint":
+    "Administrator dapat memasukkan kode terdaftar untuk kontak yang tidak memiliki kode sendiri.",
   "purpose.marketing": "Pemasaran",
   "purpose.newsletter": "Buletin",
   "purpose.events": "Acara",

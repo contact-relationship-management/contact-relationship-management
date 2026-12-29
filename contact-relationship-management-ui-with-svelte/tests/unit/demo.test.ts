@@ -239,6 +239,32 @@ describe("the sample data hangs together", () => {
     expect(post("campaigns/camp-4/run").status).toBe(422);
   });
 
+  it("accepts only registered demo jurisdictions and leaves a new campaign unset by default", () => {
+    for (const code of ["", "xa", "ZZ", "XB-02"]) {
+      expect(
+        post("campaigns", {
+          name: "Unknown",
+          currency: "GBP",
+          consent_jurisdiction: code,
+        }).status,
+      ).toBe(422);
+    }
+    for (const code of ["XA", "XB", "XB-01", null, undefined]) {
+      const made = post("campaigns", {
+        name: "Draft",
+        currency: "GBP",
+        ...(code !== undefined ? { consent_jurisdiction: code } : {}),
+      }).body as { pid: string };
+      const campaigns = get("campaigns").body as {
+        pid: string;
+        consent_jurisdiction?: string | null;
+      }[];
+      expect(
+        campaigns.find((row) => row.pid === made.pid)?.consent_jurisdiction,
+      ).toBe(code ?? null);
+    }
+  });
+
   it("keeps a campaign's purpose and unknown-outcome rule, and changes the rule until it stops sending (CRM-T380, CRM-T413)", () => {
     const put = (path: string, body: unknown) =>
       demoHandle("PUT", path, new URLSearchParams(), body);

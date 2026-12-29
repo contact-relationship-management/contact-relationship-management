@@ -112,6 +112,15 @@ basis under the profile in force; with no profile the only basis is
 opt-in consent.* (Reworded 2026-10-31 by the product owner's CRM-D21
 decision 12; was "every marketing touch was consented to".)
 
+- On campaign or nurture sequence creation, an administrator or service caller can supply
+  `consent_jurisdiction` (CRM-T166, CRM-D21). Require the policy's destructive permission
+  for a non-null value and record the code in the creation audit. Reject malformed or
+  unregistered codes with `422`. Omission and `null` keep the ordinary write permission and
+  leave the send without a code. Show the code in the list. Use it only for contacts without
+  their own code. A code never grants consent or adds contacts to the audience.
+  The campaign form leaves the optional code empty by default, explains when it applies
+  and displays the saved code on the selected campaign. The synthetic tour recognises
+  the example codes `XA`, `XB` and `XB-01`.
 - Re-read consent profiles and the organization’s calendar day at the final send check. Store that
   decision, including withdrawal during the address lookup, with the attempt (CRM-T465).
   A failed lookup or a missing address still requires this check. Neither counts as a hand-off.

@@ -58,7 +58,7 @@ macro_rules! give_address {
 /// Create an everyone-segment and a scheduled campaign over it. Expands to the
 /// campaign pid.
 macro_rules! scheduled_campaign {
-    ($request:expr, $body:expr) => {{
+    ($request:expr, $body:expr $(, $code:expr)?) => {{
         let segment: Value = $request
             .post("/api/segments")
             .json(&json!({ "name": "Everyone", "filter": {} }))
@@ -73,6 +73,7 @@ macro_rules! scheduled_campaign {
         if let Some(body) = $body {
             payload["body"] = json!(body);
         }
+        $(payload["consent_jurisdiction"] = json!($code);)?
         let campaign: Value = $request.post("/api/campaigns").json(&payload).await.json();
         let pid = campaign["pid"].as_str().unwrap().to_string();
         $request
@@ -4384,9 +4385,10 @@ async fn audit_450_late_batch_keeps_the_completed_count() {
 }
 
 macro_rules! enrol_in_one_step {
-    ($request:expr, $contact:expr) => {{
+    ($request:expr, $contact:expr $(, $code:expr)?) => {{
         let sequence: Value = $request.post("/api/nurture-sequences")
-            .json(&json!({"name":"Welcome","steps":[{"delay_hours":0,"template_ref":"welcome-1","body":"One"}]}))
+            .json(&json!({"name":"Welcome", $("consent_jurisdiction":$code,)?
+                          "steps":[{"delay_hours":0,"template_ref":"welcome-1","body":"One"}]}))
             .await.json();
         let path = format!("/api/nurture-sequences/{}/enrollments", sequence["pid"].as_str().unwrap());
         $request.post(&path).json(&json!({"contact_pid":$contact})).await.assert_status_ok();
@@ -4635,17 +4637,15 @@ async fn required_sender_settings_block_before_queueing_and_do_not_starve_other_
         let (recorder, _restore) = recording();
         let ada = seed_contact!(&request, "Ada").await;
         give_address!(&request, ada, "ada@example.test");
-        let campaign = scheduled_campaign!(&request, Some("News"));
-        let run = format!("/api/campaigns/{campaign}/run");
-        enrol_in_one_step!(&request, ada);
         sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national')")
             .execute(pool).await.unwrap();
         sqlx::query("INSERT INTO consent_profile_rows (code, key, value, effective_from, source, status)
                      VALUES ('XA','message.sender_identification','\"required\"','2020-01-01','example','example'),
                             ('XA','message.postal_address','\"required\"','2020-01-01','example','example')")
             .execute(pool).await.unwrap();
-        sqlx::query("UPDATE campaigns SET consent_jurisdiction = 'XA'").execute(pool).await.unwrap();
-        sqlx::query("UPDATE nurture_sequences SET consent_jurisdiction = 'XA'").execute(pool).await.unwrap();
+        let campaign = scheduled_campaign!(&request, Some("News"), "XA");
+        let run = format!("/api/campaigns/{campaign}/run");
+        enrol_in_one_step!(&request, ada, "XA");
 
         let mut settings = json!({"time_zone":"UTC","fiscal_year_start_month":1});
         for (field, value) in [("sender_name","Example"),("contact_link","a@example.test"),("postal_address","Office 1")] {
@@ -4662,7 +4662,12 @@ async fn required_sender_settings_block_before_queueing_and_do_not_starve_other_
                 // A sequence without a requirement can still advance in the same sweep.
                 let grace = seed_contact!(&request, "Grace").await;
                 give_address!(&request, grace, "grace@example.test");
-                enrol_in_one_step!(&request, grace);
+                // A contact's own code takes precedence over both send defaults.
+                sqlx::query("INSERT INTO consent_jurisdictions (code, layer) VALUES ('XB', 'national')")
+                    .execute(pool).await.unwrap();
+                sqlx::query("UPDATE contacts SET consent_jurisdiction = 'XB' WHERE pid = $1::uuid")
+                    .bind(&grace).execute(pool).await.unwrap();
+                enrol_in_one_step!(&request, grace, "XA");
                 let sweep: Value = request.post("/api/nurture/advance").await.json();
                 assert_eq!(sweep["sent"], 1, "{sweep}");
                 assert_eq!(sweep["held"], 1, "{sweep}");
@@ -4677,6 +4682,10 @@ async fn required_sender_settings_block_before_queueing_and_do_not_starve_other_
         assert_eq!(sweep["sent"], 1, "{sweep}");
         assert_eq!(recorder.sent().len(), 3);
         assert!(recorder.sent().iter().all(|m| m.text.ends_with("Example\nOffice 1\na@example.test")));
+        let codes: Vec<String> = sqlx::query_scalar(
+            "SELECT basis->>'consent_jurisdiction' FROM email_deliveries ORDER BY 1"
+        ).fetch_all(pool).await.unwrap();
+        assert_eq!(codes, ["XA", "XA", "XB", "XB"]);
     }).await;
 }
 

@@ -1657,6 +1657,7 @@ test.describe("a campaign's unknown-outcome rule (CRM-T380, CRM-T413)", () => {
     await rules.getByRole("radio", { name: /^Send it again/ }).check();
     await page.getByTestId("campaign-create").click();
     await expect.poll(() => created).not.toBeNull();
+    expect(created).not.toHaveProperty("consent_jurisdiction");
     expect(created).toMatchObject({
       name: "Test results",
       currency: "GBP",

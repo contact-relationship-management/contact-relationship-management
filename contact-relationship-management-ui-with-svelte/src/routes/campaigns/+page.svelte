@@ -115,6 +115,7 @@
   // The currency its cost and ROI are in: required, never assumed (CRM-T168).
   let currency = $state("");
   let purpose = $state<Purpose>("marketing");
+  let jurisdiction = $state("");
   // At most once unless the campaign must reach the person (CRM-T380).
   let unknownOutcome = $state<UnknownOutcome>("do_not_resend");
   const purposeLabel: Record<Purpose, StringKey> = {
@@ -152,6 +153,7 @@
         name,
         currency: code,
         purpose,
+        ...(jurisdiction ? { consent_jurisdiction: jurisdiction } : {}),
         unknown_outcome: unknownOutcome,
         ...(segmentPid ? { segment_pid: segmentPid } : {}),
         ...(templatePid
@@ -161,6 +163,7 @@
       creating = false;
       name = segmentPid = templatePid = subject = body = currency = "";
       purpose = "marketing";
+      jurisdiction = "";
       unknownOutcome = "do_not_resend";
       await list.reload();
     } catch (cause) {
@@ -237,6 +240,20 @@
         {/each}
       </select>
     </label>
+    <label>
+      {t("campaign.jurisdiction")}
+      <input
+        data-testid="campaign-jurisdiction"
+        bind:value={jurisdiction}
+        aria-describedby="campaign-jurisdiction-hint"
+        dir="ltr"
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        size="8"
+      />
+    </label>
+    <p class="muted small" id="campaign-jurisdiction-hint">{t("campaign.jurisdictionHint")}</p>
     <fieldset data-testid="campaign-unknown-outcome" aria-describedby="unknown-outcome-hint">
       <legend>{t("campaign.unknownOutcome")}</legend>
       <p class="muted small" id="unknown-outcome-hint">{t("campaign.unknownOutcomeHint")}</p>
@@ -288,6 +305,9 @@
   {#if selected}
     <div class="panel" data-testid="campaign-actions">
       <strong>{selected.name}</strong>
+      {#if selected.consent_jurisdiction}
+        <span>{t("campaign.jurisdiction")} <bdi>{selected.consent_jurisdiction}</bdi></span>
+      {/if}
       <!-- A running campaign can be run on, where an earlier run stopped part-way. -->
       {#if ["draft", "scheduled", "running"].includes(selected.status)}
         <button onclick={() => void run(selected)}>{t("campaign.run")}</button>

@@ -55,6 +55,8 @@ pub(crate) struct CampaignPayload {
     /// granted *that* purpose are sent to (CRM-R29).
     #[serde(default)]
     purpose: Option<String>,
+    /// Registered fallback code for recipients without their own. Requires administrator or service permission.
+    consent_jurisdiction: Option<String>,
     /// What a delivery whose outcome is unknown gets (CRM-T380): `resend`, for a message that must
     /// reach the person, or `do_not_resend` (when absent), for one where a second copy does more harm.
     #[serde(default)]
@@ -117,6 +119,9 @@ pub(super) async fn create_campaign(
     }
     let pid = Uuid::new_v4();
     let mut txn = pool.begin().await?;
+    let snapshot =
+        super::send_jurisdiction(&mut txn, &caller, payload.consent_jurisdiction.as_deref())
+            .await?;
     if let Some(template) = payload.template_pid
         && !templates::hold(&mut txn, template).await?
     {
@@ -125,8 +130,8 @@ pub(super) async fn create_campaign(
     sqlx::query!(
         "INSERT INTO campaigns (pid, kind, purpose, name, status, cost_minor, currency, \
          segment_pid, recipients, delivered, opened, clicked, unsubscribed, subject, body, \
-         template_pid, unknown_outcome) \
-         VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, 0, 0, 0, 0, 0, $8, $9, $10, $11)",
+         template_pid, unknown_outcome, consent_jurisdiction) \
+         VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, 0, 0, 0, 0, 0, $8, $9, $10, $11, $12)",
         pid,
         payload.kind,
         payload
@@ -144,10 +149,19 @@ pub(super) async fn create_campaign(
             .unknown_outcome
             .as_deref()
             .unwrap_or(tokens::DEFAULT_UNKNOWN_OUTCOME),
+        payload.consent_jurisdiction,
     )
     .execute(&mut *txn)
     .await?;
-    Audit::record_on(&mut txn, "campaign", pid, "created", caller.actor(), None).await?;
+    Audit::record_on(
+        &mut txn,
+        "campaign",
+        pid,
+        "created",
+        caller.actor(),
+        snapshot,
+    )
+    .await?;
     txn.commit().await?;
     format::json(PidRef {
         pid: pid.to_string(),

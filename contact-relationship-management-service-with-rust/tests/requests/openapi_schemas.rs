@@ -19,6 +19,14 @@ use schema_check::{check, to_json_schema};
 async fn responses_match_the_documented_schemas() {
     request::<App, _, _>(|request, _ctx| async move {
         let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
+        // An explicit null default makes the generated TypeScript client require the key.
+        for name in ["CampaignPayload", "SequencePayload"] {
+            let code = &doc["components"]["schemas"][name]["properties"]["consent_jurisdiction"];
+            assert!(
+                code.is_object() && code.get("default").is_none(),
+                "{name}: {code}"
+            );
+        }
         to_json_schema(&mut doc);
 
         let path = "/api/settings/organization";
@@ -99,6 +107,13 @@ async fn responses_match_the_documented_schemas() {
                 "/api/campaigns",
                 "CampaignPayload",
                 json!({ "name": "Schema campaign", "currency": "NGN" }),
+            ),
+            (
+                "/api/nurture-sequences",
+                "SequencePayload",
+                json!({ "name": "Schema sequence", "steps": [
+                    { "delay_hours": 0, "template_ref": "welcome", "body": "Hello" }
+                ] }),
             ),
         ];
         for (path, schema, body) in &posts {

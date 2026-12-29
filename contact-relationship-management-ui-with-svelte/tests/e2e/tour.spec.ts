@@ -1252,6 +1252,7 @@ test.describe("export, undo and search", () => {
     await page.goto("/campaigns");
     await page.getByTestId("campaign-new").click();
     await page.getByTestId("campaign-name").fill("Autumn push");
+    await page.getByTestId("campaign-jurisdiction").fill("XB-01");
     await page.getByTestId("campaign-currency").fill("EUR");
     await page.getByTestId("campaign-segment").selectOption("seg-1");
     await page.getByTestId("campaign-template").selectOption("template-1");
@@ -1260,6 +1261,10 @@ test.describe("export, undo and search", () => {
     await page.getByTestId("campaign-create").click();
     await expect(page.getByTestId("campaigns")).toContainText("Autumn push");
     await expect(page.getByTestId("campaign-form")).toHaveCount(0);
+    await page.getByRole("rowheader", { name: "Autumn push" }).first().click();
+    await expect(page.getByTestId("campaign-actions")).toContainText("XB-01");
+    await page.getByTestId("campaign-new").click();
+    await expect(page.getByTestId("campaign-jurisdiction")).toHaveValue("");
   });
 
   test("a contact's names are edited, and an emptied box clears it", async ({

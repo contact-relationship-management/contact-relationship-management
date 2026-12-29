@@ -581,6 +581,9 @@ export default {
   "campaign.create": "Crea la campagna",
   "campaign.currency": "Valuta (ISO 4217)",
   "campaign.purpose": "Finalità del consenso",
+  "campaign.jurisdiction": "Codice della giurisdizione per il consenso",
+  "campaign.jurisdictionHint":
+    "Gli amministratori possono inserire un codice registrato per i contatti privi di un proprio codice.",
   "purpose.marketing": "Marketing",
   "purpose.newsletter": "Newsletter",
   "purpose.events": "Eventi",

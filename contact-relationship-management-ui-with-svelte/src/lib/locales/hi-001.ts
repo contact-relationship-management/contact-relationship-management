@@ -554,6 +554,9 @@ export default {
   "campaign.create": "अभियान बनाएँ",
   "campaign.currency": "मुद्रा (ISO 4217)",
   "campaign.purpose": "सहमति का उद्देश्य",
+  "campaign.jurisdiction": "सहमति के अधिकार क्षेत्र का कोड",
+  "campaign.jurisdictionHint":
+    "जिन संपर्कों का अपना कोड नहीं है, उनके लिए व्यवस्थापक एक पंजीकृत कोड डाल सकते हैं।",
   "purpose.marketing": "मार्केटिंग",
   "purpose.newsletter": "न्यूज़लेटर",
   "purpose.events": "कार्यक्रम",

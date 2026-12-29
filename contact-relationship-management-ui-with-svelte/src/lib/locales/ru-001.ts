@@ -584,6 +584,9 @@ export default {
   "campaign.create": "Создать кампанию",
   "campaign.currency": "Валюта (ISO 4217)",
   "campaign.purpose": "Цель согласия",
+  "campaign.jurisdiction": "Код юрисдикции для согласия",
+  "campaign.jurisdictionHint":
+    "Администраторы могут указать зарегистрированный код для контактов без собственного кода.",
   "purpose.marketing": "Маркетинг",
   "purpose.newsletter": "Рассылка новостей",
   "purpose.events": "Мероприятия",
