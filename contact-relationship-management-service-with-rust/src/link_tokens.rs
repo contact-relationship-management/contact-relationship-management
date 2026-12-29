@@ -170,16 +170,15 @@ pub async fn consume<'e>(
 /// # Errors
 ///
 /// When the database cannot be written.
-pub async fn void_confirmations<'e>(
-    db: impl PgExecutor<'e>,
+pub async fn void_confirmations(
+    db: &mut sqlx::PgConnection,
     contact: Uuid,
     purpose: &str,
 ) -> Result<u64, sqlx::Error> {
     // A purpose that no link can name has none outstanding.
-    let Some(detail) = crate::rules::tokens::PURPOSES
-        .iter()
-        .position(|p| *p == purpose)
-        .and_then(|i| i16::try_from(i).ok())
+    let Some(detail) = crate::consent_profiles::purpose(&mut *db, purpose)
+        .await?
+        .and_then(|p| i16::try_from(p.position).ok())
     else {
         return Ok(0);
     };
@@ -190,7 +189,7 @@ pub async fn void_confirmations<'e>(
         CONFIRM,
         detail,
     )
-    .execute(db)
+    .execute(&mut *db)
     .await?;
     Ok(done.rows_affected())
 }

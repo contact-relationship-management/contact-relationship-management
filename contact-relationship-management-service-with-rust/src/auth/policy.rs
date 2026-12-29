@@ -178,6 +178,8 @@ pub fn derive_action(method: &Method, path: &str) -> Action {
         }
         // The organization's time zone and fiscal year are an administrator's to set (CRM-T171).
         Method::PUT if path == "/api/settings/organization" => Action::Destructive,
+        // Editable consent purposes are an administrator's to create, edit or retire (CRM-D21).
+        Method::PUT if path == "/api/consent-purposes" => Action::Destructive,
         // A preview renders a draft for a made-up contact and stores nothing (CRM-R36).
         Method::POST if path == "/api/email-templates/preview" => Action::Read,
         Method::GET | Method::HEAD | Method::OPTIONS if is_privileged_read(path) => {

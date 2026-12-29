@@ -5,6 +5,7 @@ use super::{
     consent_events, contacts, debug_handler, format, streaming, tokens, unprocessable,
 };
 use crate::arith::OrOverflow;
+use axa::extract::Query;
 use sqlx::{PgConnection, PgPool};
 
 use crate::controllers::PidPath;
@@ -23,8 +24,10 @@ async fn find_contact(pool: &PgPool, pid: Uuid) -> Result<contacts::Model> {
 pub(crate) struct ConsentPayload {
     action: String,
     source: String,
-    /// `marketing` (the default), `newsletter`, `events` or `product_updates`.
+    /// Consent purpose key (`marketing` when absent).
     purpose: Option<String>,
+    /// Channel (`email` when absent): `email`, `sms`, `phone`, or `post`.
+    channel: Option<String>,
 }
 
 /// `POST /api/contacts/{pid}/consent/request` body.
@@ -51,9 +54,33 @@ pub(super) async fn record_consent(
     let mut problems = Problems::new();
     problems.require_token("action", tokens::CONSENT_ACTIONS, &payload.action);
     problems.require_text("source", &payload.source);
-    problems.token_opt("purpose", tokens::PURPOSES, payload.purpose.as_deref());
+    problems.token_opt(
+        "channel",
+        crate::rules::consent_regime::CHANNELS,
+        payload.channel.as_deref(),
+    );
     problems.finish()?;
+    let purpose_key = payload
+        .purpose
+        .as_deref()
+        .unwrap_or(tokens::DEFAULT_PURPOSE);
+    let channel = payload
+        .channel
+        .as_deref()
+        .unwrap_or(crate::rules::consent_regime::SEND_CHANNEL);
     let mut txn = db::pool(&ctx).begin().await?;
+    let Some(purpose_def) = crate::consent_profiles::purpose(&mut *txn, purpose_key).await? else {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    };
+    if !purpose_def.active && payload.action != "withdrawn" {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "retired consent purposes can only be withdrawn",
+        ));
+    }
     // Locked, and followed through a merge committed meanwhile, as the public pages do it: a
     // withdrawal reaches the contact that is left (CRM-T426). Anything but a withdrawal is for the
     // contact named, so one merged away is `404`.
@@ -67,13 +94,11 @@ pub(super) async fn record_consent(
         &crate::auth::contact_resource_attrs(&contact),
     )
     .map_err(crate::controllers::record_rejection)?;
-    apply_consent_in(
+    apply_consent_in_channel(
         &mut txn,
         contact,
-        payload
-            .purpose
-            .as_deref()
-            .unwrap_or(tokens::DEFAULT_PURPOSE),
+        purpose_key,
+        channel,
         &payload.action,
         &payload.source,
         caller.actor(),
@@ -83,11 +108,7 @@ pub(super) async fn record_consent(
     format::empty_json()
 }
 
-/// Record one consent change in the caller's transaction: append the `ConsentEvent`, set the
-/// purpose's state, end what a withdrawal ends, audit, and emit. Shared by the authenticated
-/// endpoint, the public unsubscribe link, the confirmation link and the preference page, so all
-/// leave the same evidence. `contact` is the row as locked by the caller. `action` is the
-/// new state: `granted`, `withdrawn` or `pending`.
+/// Record one consent change on `email` in the caller's transaction.
 pub(crate) async fn apply_consent_in(
     txn: &mut PgConnection,
     contact: contacts::Model,
@@ -96,21 +117,46 @@ pub(crate) async fn apply_consent_in(
     source: &str,
     actor: Option<&str>,
 ) -> Result<()> {
+    apply_consent_in_channel(
+        txn,
+        contact,
+        purpose,
+        crate::rules::consent_regime::SEND_CHANNEL,
+        action,
+        source,
+        actor,
+    )
+    .await
+}
+
+/// Record one consent change on `channel` in the caller's transaction: append the `ConsentEvent`,
+/// set the purpose's state, end what a withdrawal ends, audit, and emit.
+pub(crate) async fn apply_consent_in_channel(
+    txn: &mut PgConnection,
+    contact: contacts::Model,
+    purpose: &str,
+    channel: &str,
+    action: &str,
+    source: &str,
+    actor: Option<&str>,
+) -> Result<()> {
     let now: crate::models::DateTimeWithTimeZone = crate::clock::now();
     sqlx::query!(
-        "INSERT INTO consent_events (pid, contact_pid, action, source, purpose, occurred_at) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO consent_events (pid, contact_pid, action, source, purpose, channel, occurred_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         Uuid::new_v4(),
         contact.pid,
         action,
         source,
         purpose,
+        channel,
         now,
     )
     .execute(&mut *txn)
     .await?;
     let contact_pid = contact.pid;
-    if purpose == tokens::DEFAULT_PURPOSE {
+    let is_email = channel == crate::rules::consent_regime::SEND_CHANNEL;
+    if is_email && purpose == tokens::DEFAULT_PURPOSE {
         sqlx::query!(
             "UPDATE contacts SET marketing_consent = $2, consent_changed_at = $3 \
              WHERE id = $1 AND deleted_at IS NULL",
@@ -121,9 +167,9 @@ pub(crate) async fn apply_consent_in(
         .execute(&mut *txn)
         .await?;
     } else {
-        crate::consents::set_other(&mut *txn, contact_pid, purpose, action, now).await?;
+        crate::consents::set_on(&mut *txn, contact_pid, purpose, channel, action, now).await?;
     }
-    if action == "withdrawn" {
+    if is_email && action == "withdrawn" {
         // Exit every active enrolment in a sequence sent under this purpose, and spend the
         // confirmation links asked for before now.
         crate::consents::exit_enrolments(&mut *txn, contact_pid, purpose).await?;
@@ -135,7 +181,7 @@ pub(crate) async fn apply_consent_in(
         contact_pid,
         &kind,
         actor,
-        Some(serde_json::json!({ "source": source, "purpose": purpose })),
+        Some(serde_json::json!({ "source": source, "purpose": purpose, "channel": channel })),
     )
     .await?;
     streaming::emit_in(
@@ -151,6 +197,12 @@ pub(crate) async fn apply_consent_in(
     Ok(())
 }
 
+/// `GET /api/contacts/{pid}/consents` query.
+#[derive(Debug, Deserialize)]
+pub(super) struct ChannelQuery {
+    channel: Option<String>,
+}
+
 /// `GET /api/contacts/{pid}/consents`: where the contact stands on each purpose.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ConsentPurposes")]
@@ -164,7 +216,19 @@ pub(super) async fn consent_purposes(
     State(ctx): State<AppContext>,
     caller: MaybeAuthUser,
     PidPath(pid): PidPath,
+    Query(query): Query<ChannelQuery>,
 ) -> Result<Response> {
+    let mut problems = Problems::new();
+    problems.token_opt(
+        "channel",
+        crate::rules::consent_regime::CHANNELS,
+        query.channel.as_deref(),
+    );
+    problems.finish()?;
+    let channel = query
+        .channel
+        .as_deref()
+        .unwrap_or(crate::rules::consent_regime::SEND_CHANNEL);
     let pool = db::pool(&ctx);
     let contact = find_contact(pool, pid).await?;
     crate::auth::authorize_record(
@@ -175,7 +239,7 @@ pub(super) async fn consent_purposes(
     .map_err(crate::controllers::record_rejection)?;
     let mut conn = pool.acquire().await?;
     format::json(ConsentPurposes {
-        purposes: crate::consents::all(&mut *conn, &contact).await?,
+        purposes: crate::consents::all_on(&mut conn, &contact, channel).await?,
     })
 }
 
@@ -216,21 +280,31 @@ pub(super) async fn request_consent(
     Json(payload): Json<ConsentRequestPayload>,
 ) -> Result<Response> {
     let mut problems = Problems::new();
-    problems.require_token("purpose", tokens::PURPOSES, &payload.purpose);
+    problems.require_text("purpose", &payload.purpose);
     problems.require_text("source", &payload.source);
     problems.finish()?;
     let signer = unsubscriber()?;
-    let index = tokens::PURPOSES
-        .iter()
-        .position(|p| *p == payload.purpose)
-        .and_then(|i| u8::try_from(i).ok())
-        .ok_or_else(|| unprocessable("unknown purpose"))?;
     let expires_at = crate::clock::now()
         .checked_add_days(CONFIRM_DAYS)
         .or_overflow("expires_at")?;
     // The contact is locked, so a merge or a withdrawal is before all of this or after it, and the
     // link is made with the change (CRM-T426).
     let mut txn = db::pool(&ctx).begin().await?;
+    let Some(purpose_def) = crate::consent_profiles::purpose(&mut *txn, &payload.purpose).await?
+    else {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    };
+    if !purpose_def.active {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "cannot request consent for a retired purpose",
+        ));
+    }
+    let index = u8::try_from(purpose_def.position)
+        .map_err(|_| unprocessable("purpose position out of range"))?;
     let contact = rows::contact_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;

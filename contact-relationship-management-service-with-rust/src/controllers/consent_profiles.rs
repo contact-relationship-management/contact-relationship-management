@@ -6,19 +6,24 @@
 //! Profile rows and acknowledgements are append-only (enforced by PostgreSQL triggers as well as
 //! the API) and every write is audited in its mutation transaction.
 
+use std::collections::BTreeMap;
+
 use axa::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::views::owner_of;
+use crate::arith::OrOverflow;
 use crate::auth::MaybeAuthUser;
 use crate::clock;
+use crate::consent_profiles as store;
 use crate::db;
 use crate::json::Json;
 use crate::models::audit_logs::Model as Audit;
 use crate::rules::consent_regime::{
     self as regime, ChainError, Combine, Layer, Link, Shape, Status,
 };
+use crate::rules::tokens::DEFAULT_PURPOSE;
 use crate::validation::Problems;
 
 /// One parameter in the fixed registry, serialized for administrators and the UI.
@@ -528,6 +533,182 @@ async fn acknowledge(
     format::json(row)
 }
 
+/// `PUT /api/consent-purposes` body.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ConsentPurposePayload")]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ConsentPurposePayload {
+    /// Lowercase purpose key (1 to 64 ASCII letters, digits, `_` or `-`, starting with a letter).
+    key: String,
+    /// Localized purpose names by BCP 47 language tag; must include `"en"`.
+    names: BTreeMap<String, String>,
+    /// Localized purpose descriptions by BCP 47 language tag.
+    descriptions: BTreeMap<String, String>,
+    /// Whether new campaigns, sequences, and preference-page opt-ins may use this purpose.
+    /// `marketing` cannot be retired.
+    active: bool,
+    /// Whether a soft opt-in regime may apply to this purpose (CRM-D21 decision 5).
+    soft_opt_in_eligible: bool,
+}
+
+fn valid_purpose_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    (1..=64).contains(&bytes.len())
+        && bytes.first().is_some_and(u8::is_ascii_lowercase)
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-')
+}
+
+fn valid_locale_tag(tag: &str) -> bool {
+    (2..=35).contains(&tag.len())
+        && tag.split('-').all(|part| {
+            (1..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+}
+
+fn validate_localized_map(
+    field: &str,
+    map: &BTreeMap<String, String>,
+    require_en: bool,
+    max_len: usize,
+    problems: &mut Problems,
+) -> BTreeMap<String, String> {
+    if map.len() > 64 {
+        problems.push_field(field, format!("{field} may list at most 64 locales"));
+    }
+    if require_en && !map.contains_key("en") {
+        problems.push_field(field, format!("{field} must include an English (en) entry"));
+    }
+    let mut cleaned = BTreeMap::new();
+    for (tag, raw) in map {
+        let trimmed = raw.trim();
+        if !valid_locale_tag(tag)
+            || trimmed.is_empty()
+            || trimmed.chars().count() > max_len
+            || trimmed.chars().any(char::is_control)
+        {
+            problems.push_field(
+                field,
+                format!(
+                    "{field} must map valid language tags to single-line text of 1 to {max_len} characters"
+                ),
+            );
+            break;
+        }
+        cleaned.insert(tag.clone(), trimmed.to_string());
+    }
+    cleaned
+}
+
+/// `GET /api/consent-purposes` — list all consent purposes in position order.
+#[debug_handler]
+async fn list_purposes(State(ctx): State<AppContext>) -> Result<Response> {
+    format::json(store::purposes(db::pool(&ctx)).await?)
+}
+
+/// `PUT /api/consent-purposes` — create, update, or retire a consent purpose (admin/service only).
+#[debug_handler]
+async fn upsert_purpose(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<ConsentPurposePayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    if !valid_purpose_key(&payload.key) {
+        problems.push_field(
+            "key",
+            "key must be 1 to 64 lowercase ASCII letters, digits, _ or -, starting with a letter",
+        );
+    }
+    if payload.key == DEFAULT_PURPOSE && !payload.active {
+        problems.push_field(
+            "active",
+            "marketing is the default purpose and cannot be retired",
+        );
+    }
+    let names = validate_localized_map("names", &payload.names, true, 120, &mut problems);
+    let descriptions = validate_localized_map(
+        "descriptions",
+        &payload.descriptions,
+        false,
+        500,
+        &mut problems,
+    );
+    problems.finish()?;
+    let names_json = serde_json::to_value(&names)
+        .map_err(|_| Error::string("purpose names could not be serialized"))?;
+    let descriptions_json = serde_json::to_value(&descriptions)
+        .map_err(|_| Error::string("purpose descriptions could not be serialized"))?;
+    let who = owner_of(&caller)?;
+    let now = clock::now();
+    let mut txn = db::pool(&ctx).begin().await?;
+    let existing_rows =
+        sqlx::query!("SELECT key, position FROM consent_purposes ORDER BY position FOR UPDATE")
+            .fetch_all(&mut *txn)
+            .await?;
+    let position = if let Some(found) = existing_rows.iter().find(|r| r.key == payload.key) {
+        found.position
+    } else {
+        let next = existing_rows
+            .iter()
+            .map(|r| r.position)
+            .max()
+            .map_or(Ok(0_i32), |m| m.checked_add(1).or_overflow("position"))?;
+        if next > i32::from(u8::MAX) {
+            return Err(super::unprocessable(
+                "at most 256 consent purposes can be defined",
+            ));
+        }
+        next
+    };
+    sqlx::query!(
+        "INSERT INTO consent_purposes \
+         (key, position, names, descriptions, active, soft_opt_in_eligible, updated_at, set_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+         ON CONFLICT (key) DO UPDATE SET \
+           names = EXCLUDED.names, \
+           descriptions = EXCLUDED.descriptions, \
+           active = EXCLUDED.active, \
+           soft_opt_in_eligible = EXCLUDED.soft_opt_in_eligible, \
+           updated_at = EXCLUDED.updated_at, \
+           set_by = EXCLUDED.set_by",
+        payload.key,
+        position,
+        names_json,
+        descriptions_json,
+        payload.active,
+        payload.soft_opt_in_eligible,
+        now,
+        who,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "consent_purpose",
+        Uuid::nil(),
+        "set",
+        caller.actor(),
+        Some(serde_json::json!({
+            "key": payload.key,
+            "position": position,
+            "active": payload.active,
+            "soft_opt_in_eligible": payload.soft_opt_in_eligible,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(store::Purpose {
+        key: payload.key,
+        position,
+        names,
+        descriptions,
+        active: payload.active,
+        soft_opt_in_eligible: payload.soft_opt_in_eligible,
+    })
+}
+
 /// The routes.
 pub fn routes() -> Routes {
     Routes::new()
@@ -536,4 +717,6 @@ pub fn routes() -> Routes {
         .add("/consent-profiles/jurisdictions", put(upsert_jurisdiction))
         .add("/consent-profiles/rows", post(record_row))
         .add("/consent-profiles/acknowledgements", post(acknowledge))
+        .add("/consent-purposes", get(list_purposes))
+        .add("/consent-purposes", put(upsert_purpose))
 }

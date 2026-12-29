@@ -393,14 +393,14 @@ pub(super) async fn apply_event(
                         && let Some(contact) = survivor
                     {
                         // A spam complaint is a no to everything.
-                        for purpose in tokens::PURPOSES {
+                        for def in crate::consent_profiles::purposes(&mut *txn).await? {
                             let state =
-                                crate::consents::state_of(&mut *txn, &contact, purpose).await?;
+                                crate::consents::state_of(&mut *txn, &contact, &def.key).await?;
                             if state != "withdrawn" {
                                 apply_consent_in(
                                     &mut *txn,
                                     contact.clone(),
-                                    purpose,
+                                    &def.key,
                                     "withdrawn",
                                     "complaint",
                                     None,
@@ -529,8 +529,26 @@ fn invalid_link(text: &Text, path: Option<&str>) -> Response {
     )
 }
 
+/// The display label for a consent purpose on a public HTML page: the purpose's own
+/// localized name when set for this language, else the built-in translation for the original
+/// four purposes, else the purpose's English name, HTML-escaped.
+fn purpose_label(text: &Text, def: &crate::consent_profiles::Purpose) -> String {
+    let raw = crate::rules::consent_regime::label_for(&def.names, text.lang)
+        .or_else(|| {
+            tokens::PURPOSES
+                .contains(&def.key.as_str())
+                .then(|| text.purpose(&def.key))
+        })
+        .or_else(|| def.names.get("en").map(String::as_str))
+        .unwrap_or_else(|| text.purpose(&def.key));
+    crate::rules::templates::escape_html(raw)
+}
+
 /// The purpose a confirmation token names, with the contact, **without spending it** (CRM-R79).
-async fn confirm_target(pool: &PgPool, token: &str) -> Option<(Uuid, &'static str)> {
+async fn confirm_target(
+    pool: &PgPool,
+    token: &str,
+) -> Option<(Uuid, crate::consent_profiles::Purpose)> {
     let mut conn = pool.acquire().await.ok()?;
     let target = crate::link_tokens::peek(&mut *conn, crate::link_tokens::CONFIRM, token)
         .await
@@ -538,10 +556,10 @@ async fn confirm_target(pool: &PgPool, token: &str) -> Option<(Uuid, &'static st
     let contact = rows::live_or_merged_contact(&mut *conn, target.contact)
         .await
         .ok()??;
-    Some((
-        contact.pid,
-        tokens::PURPOSES.get(usize::from(target.detail))?,
-    ))
+    let def = crate::consent_profiles::purpose_at(&mut *conn, i32::from(target.detail))
+        .await
+        .ok()??;
+    Some((contact.pid, def))
 }
 
 /// `GET /confirm/{token}` — the page a confirmation message links to. It changes nothing,
@@ -558,13 +576,14 @@ pub(super) async fn confirm_page_get(
         Err(refused) => return refused.into_response(),
     };
     let path = safe_token_path("confirm", &token);
-    let Some((_, purpose)) = confirm_target(db::pool(&ctx), &token).await else {
+    let Some((_, def)) = confirm_target(db::pool(&ctx), &token).await else {
         return invalid_link(text, path.as_deref());
     };
     let Some(path) = path else {
         return invalid_link(text, None);
     };
     let escaped = escape_attr(&path);
+    let label = purpose_label(text, &def);
     public_page(
         axum::http::StatusCode::OK,
         text,
@@ -573,9 +592,7 @@ pub(super) async fn confirm_page_get(
         &format!(
             "<h1>{heading}</h1><form method=\"post\" action=\"{escaped}?lang={lang}\">\
              <button type=\"submit\">{button}</button></form>",
-            heading = text
-                .confirm_heading
-                .replace("{purpose}", text.purpose(purpose)),
+            heading = text.confirm_heading.replace("{purpose}", &label),
             lang = text.lang,
             button = text.confirm_button
         ),
@@ -602,7 +619,7 @@ pub(super) async fn confirm_post(
     // usable and a second request, even a simultaneous one, finds it spent (CRM-R79). The contact
     // is locked first, as a withdrawal locks it before it spends the outstanding links, so the two
     // never wait on each other and the link is judged after the withdrawal (CRM-T426).
-    let mut purpose = "";
+    let mut confirmed_label = String::new();
     let outcome: Result<Option<bool>> = async {
         let mut txn = db::pool(&ctx).begin().await?;
         let Some(target) =
@@ -620,10 +637,13 @@ pub(super) async fn confirm_post(
         else {
             return Ok(None);
         };
-        let Some(named) = tokens::PURPOSES.get(usize::from(spent.detail)) else {
+        let Some(def) =
+            crate::consent_profiles::purpose_at(&mut *txn, i32::from(spent.detail)).await?
+        else {
             return Ok(None);
         };
-        purpose = named;
+        confirmed_label = purpose_label(text, &def);
+        let purpose = def.key.as_str();
         let contact_pid = contact.pid;
         let state = crate::consents::state_of(&mut *txn, &contact, purpose).await?;
         let result = match state.as_str() {
@@ -656,7 +676,7 @@ pub(super) async fn confirm_post(
             text.confirmed_title,
             &format!(
                 "<h1>{}</h1>",
-                text.confirmed.replace("{purpose}", text.purpose(purpose))
+                text.confirmed.replace("{purpose}", &confirmed_label)
             ),
         ),
         Ok(None) => invalid_link(text, path.as_deref()),
@@ -698,8 +718,17 @@ async fn preferences_html(
     let contact = rows::live_or_merged_contact(&mut *conn, contact_pid)
         .await?
         .ok_or(axa::Error::NotFound)?;
+    let defs = crate::consent_profiles::purposes(&mut *conn).await?;
     let mut rows = String::new();
-    for entry in crate::consents::all(&mut *conn, &contact).await? {
+    for entry in crate::consents::all(&mut conn, &contact).await? {
+        let Some(def) = defs.iter().find(|d| d.key == entry.purpose) else {
+            continue;
+        };
+        // A retired purpose cannot be opted into on the preference page; if currently granted,
+        // the person may still stop it.
+        if !def.active && entry.state != "granted" {
+            continue;
+        }
         let (action, label) = if entry.state == "granted" {
             ("withdrawn", text.stop)
         } else {
@@ -717,7 +746,7 @@ async fn preferences_html(
              <input type=\"hidden\" name=\"purpose\" value=\"{}\">\
              <input type=\"hidden\" name=\"action\" value=\"{action}\">\
              <button type=\"submit\">{label}</button></form></li>",
-            text.purpose(&entry.purpose),
+            purpose_label(text, def),
             entry.purpose,
             lang = text.lang
         );
@@ -784,17 +813,22 @@ pub(super) async fn preferences_post(
             &format!("<h1>{}</h1>", text.not_available),
         )
     };
-    let Some(purpose) = tokens::PURPOSES.iter().find(|p| **p == choice.purpose) else {
-        return not_available();
-    };
     if !tokens::CONSENT_ACTIONS.contains(&choice.action.as_str()) {
         return not_available();
     }
+    let pool = db::pool(&ctx);
+    let Ok(Some(purpose_def)) = crate::consent_profiles::purpose(pool, &choice.purpose).await
+    else {
+        return not_available();
+    };
+    if !purpose_def.active && choice.action != "withdrawn" {
+        return not_available();
+    }
+    let purpose = purpose_def.key.as_str();
     // A choice is made with a link that works once: it is spent here, with the change, and the
     // page that answers carries a fresh one, for the next choice, that expires when the first
     // would have (CRM-R79).
     let outcome: Result<Response> = async {
-        let pool = db::pool(&ctx);
         let mut txn = pool.begin().await?;
         let Some(spent) =
             crate::link_tokens::consume(&mut *txn, crate::link_tokens::PREFERENCES, &token).await?

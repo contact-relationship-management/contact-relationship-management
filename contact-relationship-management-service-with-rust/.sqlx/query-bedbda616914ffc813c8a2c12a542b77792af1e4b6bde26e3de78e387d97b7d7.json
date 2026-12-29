@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consent_purposes (key, position, names, descriptions, active, soft_opt_in_eligible, updated_at, set_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (key) DO UPDATE SET names = EXCLUDED.names, descriptions = EXCLUDED.descriptions, active = EXCLUDED.active, soft_opt_in_eligible = EXCLUDED.soft_opt_in_eligible, updated_at = EXCLUDED.updated_at, set_by = EXCLUDED.set_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Int4",
+        "Jsonb",
+        "Jsonb",
+        "Bool",
+        "Bool",
+        "Timestamptz",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bedbda616914ffc813c8a2c12a542b77792af1e4b6bde26e3de78e387d97b7d7"
+}

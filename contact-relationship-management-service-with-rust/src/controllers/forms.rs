@@ -31,7 +31,6 @@ use crate::models::rows;
 use crate::rate_limit::Settable;
 use crate::rules::forms as rules;
 use crate::rules::public_text::{self, Text};
-use crate::rules::tokens;
 use crate::settings::{self, WebForm};
 use crate::validation::Problems;
 
@@ -512,10 +511,11 @@ async fn send_confirmation(
         tracing::warn!(form = %form.slug, "web form: no signed-link secret, so no confirmation");
         return false;
     };
-    let Some(index) = tokens::PURPOSES
-        .iter()
-        .position(|p| *p == form.purpose)
-        .and_then(|i| u8::try_from(i).ok())
+    let Some(index) = crate::consent_profiles::purpose(pool, &form.purpose)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|def| u8::try_from(def.position).ok())
     else {
         return false;
     };

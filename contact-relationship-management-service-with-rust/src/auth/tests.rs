@@ -1306,6 +1306,7 @@ fn workflows_and_bulk_imports_require_destructive_action() {
         (Method::PUT, "/api/consent-profiles/jurisdictions"),
         (Method::POST, "/api/consent-profiles/rows"),
         (Method::POST, "/api/consent-profiles/acknowledgements"),
+        (Method::PUT, "/api/consent-purposes"),
     ] {
         assert_eq!(
             derive_action(&method, path),

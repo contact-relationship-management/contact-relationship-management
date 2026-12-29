@@ -186,12 +186,18 @@ pub(super) async fn preview_segment(
     PidPath(pid): PidPath,
     axa::extract::Query(query): axa::extract::Query<PreviewQuery>,
 ) -> Result<Response> {
-    let mut problems = Problems::new();
-    problems.token_opt("purpose", tokens::PURPOSES, query.purpose.as_deref());
-    problems.finish()?;
     let pool = db::pool(&ctx);
-    let segment = rows::segment(pool, pid).await?.ok_or(Error::NotFound)?;
     let purpose = query.purpose.as_deref().unwrap_or(tokens::DEFAULT_PURPOSE);
+    if crate::consent_profiles::purpose(pool, purpose)
+        .await?
+        .is_none()
+    {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    }
+    let segment = rows::segment(pool, pid).await?.ok_or(Error::NotFound)?;
     let matched = preview_contacts(pool, &segment, purpose, &caller).await?;
     let sample: Vec<_> = matched
         .iter()

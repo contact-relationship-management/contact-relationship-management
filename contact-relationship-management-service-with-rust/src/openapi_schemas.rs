@@ -61,6 +61,7 @@ fn generated() -> serde_json::Map<String, Value> {
         consent_profiles::ConsentJurisdictionPayload,
         consent_profiles::ConsentProfileRowPayload,
         consent_profiles::ConsentProfileAcknowledgementPayload,
+        consent_profiles::ConsentPurposePayload,
         relationships::ContactPayload,
         bridges::WpmEventPayload,
         relationships::ContactChange,
@@ -249,6 +250,7 @@ fn generated() -> serde_json::Map<String, Value> {
         consent_profiles::ConsentJurisdiction,
         consent_profiles::ConsentProfileRow,
         consent_profiles::ConsentProfileAcknowledgement,
+        crate::consent_profiles::Purpose,
         fx_rates::RateView,
         fx_rates::RateUsed,
         fx_rates::Unconverted,
@@ -393,6 +395,7 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/consent-profiles/acknowledgements") => {
             "ConsentProfileAcknowledgementPayload"
         }
+        ("put", "/api/consent-purposes") => "ConsentPurposePayload",
         ("put", "/api/commission-plans") => "CommissionPlanPayload",
         ("put", "/api/quotas") => "QuotaPayload",
         ("put", "/api/quotas/teams") => "TeamPayload",
@@ -468,6 +471,7 @@ pub fn response_schema(method: &str, path: &str) -> Option<&'static str> {
         ("put", "/api/consent-profiles/jurisdictions") => "ConsentJurisdiction",
         ("post", "/api/consent-profiles/rows") => "ConsentProfileRow",
         ("post", "/api/consent-profiles/acknowledgements") => "ConsentProfileAcknowledgement",
+        ("put", "/api/consent-purposes") => "ConsentPurposeDefinition",
         ("put", "/api/commission-plans") => "CommissionPlan",
         ("put", "/api/quotas") => "Quota",
         ("put", "/api/quotas/teams") => "Team",
@@ -605,6 +609,7 @@ pub fn list_schema(path: &str) -> Option<&'static str> {
         "/api/reports" => "Report",
         "/api/fx-rates" => "FxRate",
         "/api/commission-plans" => "CommissionPlan",
+        "/api/consent-purposes" => "ConsentPurposeDefinition",
         "/api/quotas" => "Quota",
         "/api/quotas/teams" => "Team",
         "/api/quotas/territories" => "Territory",

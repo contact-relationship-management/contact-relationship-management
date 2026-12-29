@@ -72,16 +72,10 @@ pub(super) fn default_kind() -> String {
 }
 
 /// `POST /api/campaigns`.
-#[debug_handler]
-pub(super) async fn create_campaign(
-    State(ctx): State<AppContext>,
-    caller: MaybeAuthUser,
-    Json(payload): Json<CampaignPayload>,
-) -> Result<Response> {
+fn validate_campaign_payload(payload: &CampaignPayload) -> Result<()> {
     let mut problems = Problems::new();
     problems.require_text("name", &payload.name);
     problems.currency("currency", &payload.currency);
-    problems.token_opt("purpose", tokens::PURPOSES, payload.purpose.as_deref());
     problems.token_opt(
         "unknown_outcome",
         tokens::UNKNOWN_OUTCOMES,
@@ -112,13 +106,38 @@ pub(super) async fn create_campaign(
             "cannot be given together with a subject or body",
         );
     }
-    problems.finish()?;
+    problems.finish()
+}
+
+#[debug_handler]
+pub(super) async fn create_campaign(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<CampaignPayload>,
+) -> Result<Response> {
+    validate_campaign_payload(&payload)?;
     let pool = db::pool(&ctx);
     if let Some(segment) = payload.segment_pid {
         rows::segment(pool, segment).await?.ok_or(Error::NotFound)?;
     }
     let pid = Uuid::new_v4();
     let mut txn = pool.begin().await?;
+    let purpose_key = payload
+        .purpose
+        .as_deref()
+        .unwrap_or(tokens::DEFAULT_PURPOSE);
+    let Some(purpose_def) = crate::consent_profiles::purpose(&mut *txn, purpose_key).await? else {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    };
+    if !purpose_def.active {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "cannot create a campaign with a retired consent purpose",
+        ));
+    }
     let snapshot =
         super::send_jurisdiction(&mut txn, &caller, payload.consent_jurisdiction.as_deref())
             .await?;

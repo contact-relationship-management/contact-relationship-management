@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO contact_consents (contact_pid, purpose, channel, state, changed_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (contact_pid, purpose, channel) DO UPDATE SET state = $4, changed_at = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "574d9e67d40d68ed323038109d68071454d9dc87e798182507ad7c74ac60dc61"
+}

@@ -112,6 +112,18 @@ async fn responses_match_the_documented_schemas() {
         listed.assert_status_ok();
         check(&doc, "ConsentProfilesView", &listed.json(), "/api/consent-profiles");
 
+        let p_body = json!({
+            "key": "partner_news",
+            "names": { "en": "Partner news" },
+            "descriptions": { "en": "Updates for partner organizations" },
+            "active": true,
+            "soft_opt_in_eligible": false
+        });
+        check(&doc, "ConsentPurposePayload", &p_body, "/api/consent-purposes");
+        let p_res = request.put("/api/consent-purposes").json(&p_body).await;
+        p_res.assert_status_ok();
+        check(&doc, "ConsentPurposeDefinition", &p_res.json(), "/api/consent-purposes");
+
         let contact_pid = seed_contact!(&request, "Schema Subject").await;
         let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
 

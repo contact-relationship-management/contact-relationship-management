@@ -124,6 +124,16 @@ decision 12; was "every marketing touch was consented to".)
   `POST /api/consent-profiles/acknowledgements` appends an acknowledgement covering a code's
   `example` and `unverified` rows through an existing row id for that code. Every write is
   audited in its transaction.
+- **Editable consent purposes and per-channel consent (CRM-T166, CRM-D21 decisions 4 & 7).**
+  `GET /api/consent-purposes` lists all consent purposes in position order;
+  `PUT /api/consent-purposes` (admin/service `destructive` tier, audited) creates, updates,
+  or retires a purpose (with localized names requiring `en`, localized descriptions, `active`,
+  and `soft_opt_in_eligible`). `marketing` cannot be retired and positions are never reused.
+  Retired purposes cannot be chosen on new campaigns, nurture sequences, confirmation requests,
+  or non-withdrawal consent updates, while withdrawals and history remain valid.
+  `POST /api/contacts/{pid}/consent` and `GET /api/contacts/{pid}/consents` accept an optional
+  `channel` (`email` default, or `sms`, `phone`, `post`), keeping email consent on
+  `contacts.marketing_consent` for `marketing` and recording each channel independently.
 - On campaign or nurture sequence creation, an administrator or service caller can supply
   `consent_jurisdiction` (CRM-T166, CRM-D21). Require the policy's destructive permission
   for a non-null value and record the code in the creation audit. Reject malformed or

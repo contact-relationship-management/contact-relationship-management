@@ -29,6 +29,7 @@ const NOT_A_RECORD: &[(&str, &str)] = &[
         "/api/consent-profiles",
         "consent jurisdiction and profile definitions",
     ),
+    ("/api/consent-purposes", "consent purpose definitions"),
     ("/api/custom-fields", "field definitions, not values"),
     ("/api/email-templates", "template text"),
     ("/api/email-templates/tokens", "a fixed list"),

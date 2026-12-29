@@ -796,6 +796,20 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         Kind::Ok,
     ),
     (
+        "get",
+        "/api/consent-purposes",
+        "marketing",
+        "List consent purposes in position order (key, localized names and descriptions, active flag, soft_opt_in_eligible; CRM-D21)",
+        Kind::Ok,
+    ),
+    (
+        "put",
+        "/api/consent-purposes",
+        "marketing",
+        "Create, update, or retire a consent purpose (admin/service only, audited; marketing cannot be retired; positions are never reused)",
+        Kind::Ok,
+    ),
+    (
         "put",
         "/api/fx-rates",
         "insights",

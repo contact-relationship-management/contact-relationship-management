@@ -2050,8 +2050,18 @@ Each task traces to CRM-R95 and CRM-D19 (both confirmed by the product owner, 20
   `POST /api/consent-profiles/acknowledgements` (append-only acknowledgement covering an existing
   row id for that code). Regenerated `.sqlx/` and `schema.d.ts`. Verified with PostgreSQL tests
   (`consent_profiles`, `openapi_schemas`, `read_audit_census`, `persona_matrix` under strict
-  write-audit), `fmt`, `clippy`, `api-types`, and `lint`. Editable purposes, non-opt-in segment
-  evaluation, admin UI, seed profiles, and full CI remain open.
+  write-audit), `fmt`, `clippy`, `api-types`, and `lint`.
+  **Editable consent purposes and per-channel consent (2026-12-29).** Added
+  `GET /api/consent-purposes` (authenticated read) and `PUT /api/consent-purposes` (admin/service
+  destructive tier: validates key, locales, `en` required, `marketing` cannot be retired, monotonic
+  position <= 255, audited), seeded the four built-in purposes (`marketing`, `newsletter`,
+  `events`, `product_updates`) in migration `20261229000000_seed_default_consent_purposes.sql`,
+  and replaced the fixed purpose list across consent, campaign, nurture, segment, public
+  confirm/preference, web form, and privacy controllers with live `consent_purposes` lookups
+  (active required for new campaigns, sequences, grants and confirmation links; retired purposes
+  remain withdrawable and readable in history). Added per-channel consent (`email`, `sms`, `phone`,
+  `post`) to `POST /api/contacts/{pid}/consent` and `GET /api/contacts/{pid}/consents?channel=`.
+  Non-opt-in segment evaluation, admin UI, seed profiles, and full CI remain open.
   - **Before expanding eligibility.** Segment evaluation and nurture enrolment still
     require an explicit grant. The preview therefore reports `Basis::Granted`. When
     implementing other bases, pass each actual decision into the preview and group by

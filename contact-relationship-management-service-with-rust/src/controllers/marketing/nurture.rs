@@ -58,16 +58,9 @@ pub(crate) struct EnrollPayload {
 /// The longest delay a step may have, in hours: a year of 365 days (CRM-T426).
 const MAX_DELAY_HOURS: i32 = 8_760;
 
-/// `POST /api/nurture-sequences` — create with ordered steps.
-#[debug_handler]
-pub(super) async fn create_sequence(
-    State(ctx): State<AppContext>,
-    caller: MaybeAuthUser,
-    Json(payload): Json<SequencePayload>,
-) -> Result<Response> {
+fn validate_sequence_payload(payload: &SequencePayload) -> Result<()> {
     let mut problems = Problems::new();
     problems.require_text("name", &payload.name);
-    problems.token_opt("purpose", tokens::PURPOSES, payload.purpose.as_deref());
     if payload.steps.is_empty() || payload.steps.len() > 32 {
         problems.push("a sequence needs 1-32 steps".to_string());
     }
@@ -102,9 +95,35 @@ pub(super) async fn create_sequence(
     {
         problems.push("every step needs a body when real mail is on".to_string());
     }
-    problems.finish()?;
+    problems.finish()
+}
+
+/// `POST /api/nurture-sequences` — create with ordered steps.
+#[debug_handler]
+pub(super) async fn create_sequence(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<SequencePayload>,
+) -> Result<Response> {
+    validate_sequence_payload(&payload)?;
     let sequence = Uuid::new_v4();
     let mut txn = db::pool(&ctx).begin().await?;
+    let purpose_key = payload
+        .purpose
+        .as_deref()
+        .unwrap_or(tokens::DEFAULT_PURPOSE);
+    let Some(purpose_def) = crate::consent_profiles::purpose(&mut *txn, purpose_key).await? else {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "purpose must be a defined consent purpose",
+        ));
+    };
+    if !purpose_def.active {
+        return Err(crate::controllers::invalid_field(
+            "purpose",
+            "cannot create a nurture sequence with a retired consent purpose",
+        ));
+    }
     let snapshot =
         super::send_jurisdiction(&mut txn, &caller, payload.consent_jurisdiction.as_deref())
             .await?;

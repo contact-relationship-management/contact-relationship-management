@@ -622,3 +622,219 @@ async fn consent_profile_admin_api_enforces_rbac_validation_audits_and_acknowled
     })
     .await;
 }
+
+/// CRM-T166 / CRM-D21 decisions 4 & 7: editable consent purposes (create, update, retire;
+/// `marketing` cannot be retired; retired purposes rejected on new campaigns/sequences/grants
+/// while withdrawal stays allowed) and per-channel consent (`email`, `sms`, `phone`, `post`).
+#[cfg(feature = "paseto")]
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn editable_consent_purposes_and_per_channel_consent_work_end_to_end() {
+    use super::enforcement::{keys_and_kid, sign_as};
+    use crate::scoped_auth::scoped;
+    use serde_json::{Value, json};
+
+    let (keys, kid) = keys_and_kid();
+    let policy = include_str!("../../config/abac-policy.reference.json");
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(policy.to_string());
+    });
+    let admin = sign_as(&kid, "purpose-admin", &[("access", &["admin"])]);
+    let writer = sign_as(&kid, "purpose-writer", &[("access", &["write"])]);
+
+    request::<App, _, _>(|request, _ctx| async move {
+        let auth = |token: &str| format!("Bearer {token}");
+
+        // Writer can read purposes but cannot edit them.
+        let initial: Value = request
+            .get("/api/consent-purposes")
+            .add_header("authorization", auth(&writer))
+            .await
+            .json();
+        assert_eq!(initial.as_array().unwrap().len(), 4);
+        assert_eq!(
+            request
+                .put("/api/consent-purposes")
+                .add_header("authorization", auth(&writer))
+                .json(&json!({
+                    "key": "engagement",
+                    "names": { "en": "Public engagement" },
+                    "descriptions": {},
+                    "active": true,
+                    "soft_opt_in_eligible": false
+                }))
+                .await
+                .status_code(),
+            403
+        );
+
+        // Marketing cannot be retired.
+        assert_eq!(
+            request
+                .put("/api/consent-purposes")
+                .add_header("authorization", auth(&admin))
+                .json(&json!({
+                    "key": "marketing",
+                    "names": { "en": "Marketing" },
+                    "descriptions": {},
+                    "active": false,
+                    "soft_opt_in_eligible": true
+                }))
+                .await
+                .status_code(),
+            422
+        );
+
+        // Admin creates a custom purpose, uses it on a contact and campaign, then retires it.
+        let created: Value = request
+            .put("/api/consent-purposes")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "key": "community_updates",
+                "names": { "en": "Community updates", "fr": "Nouvelles communautaires" },
+                "descriptions": { "en": "Periodic partner engagement notices" },
+                "active": true,
+                "soft_opt_in_eligible": false
+            }))
+            .await
+            .json();
+        assert_eq!(created["position"], 4);
+
+        let contact: Value = request
+            .post("/api/contacts")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "person_ref": format!("person:{}", Uuid::new_v4()),
+                "display_name": "Channel Subject"
+            }))
+            .await
+            .json();
+        let pid = contact["pid"].as_str().unwrap();
+
+        // Grant on email and sms independently; phone stays never.
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "purpose": "community_updates",
+                "channel": "email",
+                "action": "granted",
+                "source": "test"
+            }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "purpose": "community_updates",
+                "channel": "sms",
+                "action": "granted",
+                "source": "test"
+            }))
+            .await
+            .assert_status_ok();
+        assert_eq!(
+            request
+                .post(&format!("/api/contacts/{pid}/consent"))
+                .add_header("authorization", auth(&admin))
+                .json(&json!({
+                    "purpose": "community_updates",
+                    "channel": "fax",
+                    "action": "granted",
+                    "source": "test"
+                }))
+                .await
+                .status_code(),
+            422
+        );
+
+        let sms: Value = request
+            .get(&format!("/api/contacts/{pid}/consents?channel=sms"))
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        let sms_state = sms["purposes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["purpose"] == "community_updates")
+            .unwrap()["state"]
+            .as_str()
+            .unwrap();
+        assert_eq!(sms_state, "granted");
+        let phone: Value = request
+            .get(&format!("/api/contacts/{pid}/consents?channel=phone"))
+            .add_header("authorization", auth(&admin))
+            .await
+            .json();
+        let phone_state = phone["purposes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["purpose"] == "community_updates")
+            .unwrap()["state"]
+            .as_str()
+            .unwrap();
+        assert_eq!(phone_state, "never");
+
+        // Retire community_updates: new campaigns and new grants are refused, withdrawal stays allowed.
+        let retired: Value = request
+            .put("/api/consent-purposes")
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "key": "community_updates",
+                "names": { "en": "Community updates" },
+                "descriptions": {},
+                "active": false,
+                "soft_opt_in_eligible": false
+            }))
+            .await
+            .json();
+        assert_eq!(retired["position"], 4);
+        assert_eq!(retired["active"], false);
+
+        assert_eq!(
+            request
+                .post("/api/campaigns")
+                .add_header("authorization", auth(&admin))
+                .json(&json!({
+                    "name": "Retired Purpose Push",
+                    "currency": "GBP",
+                    "purpose": "community_updates"
+                }))
+                .await
+                .status_code(),
+            422
+        );
+        assert_eq!(
+            request
+                .post(&format!("/api/contacts/{pid}/consent"))
+                .add_header("authorization", auth(&admin))
+                .json(&json!({
+                    "purpose": "community_updates",
+                    "channel": "post",
+                    "action": "granted",
+                    "source": "test"
+                }))
+                .await
+                .status_code(),
+            422
+        );
+        request
+            .post(&format!("/api/contacts/{pid}/consent"))
+            .add_header("authorization", auth(&admin))
+            .json(&json!({
+                "purpose": "community_updates",
+                "channel": "sms",
+                "action": "withdrawn",
+                "source": "test"
+            }))
+            .await
+            .assert_status_ok();
+    })
+    .await;
+}

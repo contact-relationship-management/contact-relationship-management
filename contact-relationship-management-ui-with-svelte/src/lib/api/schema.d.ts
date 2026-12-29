@@ -4907,6 +4907,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/consent-purposes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List consent purposes in position order (key, localized names and descriptions, active flag, soft_opt_in_eligible; CRM-D21) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentPurposeDefinition"][];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** Create, update, or retire a consent purpose (admin/service only, audited; marketing cannot be retired; positions are never reused) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConsentPurposePayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConsentPurposeDefinition"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contact-imports": {
         parameters: {
             query?: never;
@@ -20701,7 +20833,9 @@ export interface components {
         /** @description `POST /api/contacts/{pid}/consent` body. */
         ConsentPayload: {
             action: string;
-            /** @description `marketing` (the default), `newsletter`, `events` or `product_updates`. */
+            /** @description Channel (`email` when absent): `email`, `sms`, `phone`, or `post`. */
+            channel?: string | null;
+            /** @description Consent purpose key (`marketing` when absent). */
             purpose?: string | null;
             source: string;
         };
@@ -20828,6 +20962,28 @@ export interface components {
             /** @description `granted`, `withdrawn`, `never` or `pending`. */
             state: string;
         };
+        /** @description A purpose, as an administrator keeps it (CRM-D21, "Purposes an administrator edits"). */
+        ConsentPurposeDefinition: {
+            /** @description Whether a new campaign, sequence or preference-page row may name it. */
+            active: boolean;
+            /** @description Its description per locale. */
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @description The key campaigns, sequences and consent name it by. */
+            key: string;
+            /** @description Its name per locale. */
+            names: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int32
+             * @description Its place in the list, which a signed link names it by; never reused.
+             */
+            position: number;
+            /** @description Whether a soft opt-in may apply to it (decision 5). */
+            soft_opt_in_eligible: boolean;
+        };
         /** @description How one non-default purpose combined in a merge or an unmerge. */
         ConsentPurposeOutcome: {
             /** @description The receiving contact's state before. */
@@ -20838,6 +20994,26 @@ export interface components {
             purpose: string;
             /** @description The state the receiving contact has now: the stricter of the two. */
             result: string;
+        };
+        /** @description `PUT /api/consent-purposes` body. */
+        ConsentPurposePayload: {
+            /**
+             * @description Whether new campaigns, sequences, and preference-page opt-ins may use this purpose.
+             *     `marketing` cannot be retired.
+             */
+            active: boolean;
+            /** @description Localized purpose descriptions by BCP 47 language tag. */
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @description Lowercase purpose key (1 to 64 ASCII letters, digits, `_` or `-`, starting with a letter). */
+            key: string;
+            /** @description Localized purpose names by BCP 47 language tag; must include `"en"`. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Whether a soft opt-in regime may apply to this purpose (CRM-D21 decision 5). */
+            soft_opt_in_eligible: boolean;
         };
         /** @description `GET /api/contacts/{pid}/consents`: where the contact stands on each purpose. */
         ConsentPurposes: {
