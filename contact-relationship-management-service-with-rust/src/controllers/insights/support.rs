@@ -448,3 +448,137 @@ pub(super) async fn sla_attainment(
         }),
     ))
 }
+
+/// One theme row in `GET /api/insights/ticket-themes` (CRM-T319).
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct TicketThemeCount {
+    key: String,
+    label: String,
+    count: usize,
+    open: usize,
+    closed_with_action: usize,
+}
+
+/// `GET /api/insights/ticket-themes?from=&to=` (CRM-T319).
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct TicketThemeRecurrence {
+    derivation: &'static str,
+    window: Window,
+    time_zone: String,
+    total: usize,
+    min_cell_size: i64,
+    suppressed: usize,
+    /// Unthemed tickets in the window, or `null` when suppressed by `min_cell_size` (CRM-R78).
+    no_theme: Option<usize>,
+    themes: Vec<TicketThemeCount>,
+    as_of: Option<crate::time::Timestamp>,
+}
+
+/// `GET /api/insights/ticket-themes?from=&to=` — recurrence of human-chosen deployment themes
+/// among visible tickets opened in the window (default trailing 30 days), with `no_theme` counted
+/// explicitly and small-group suppression (`min_cell_size`, CRM-R78) applied (CRM-T319).
+#[debug_handler]
+pub(super) async fn ticket_theme_recurrence(
+    axa::extract::Query(query): axa::extract::Query<super::WindowQuery>,
+    State(ctx): State<AppContext>,
+    caller: crate::auth::MaybeAuthUser,
+    headers: HeaderMap,
+) -> Result<Response> {
+    let now = crate::clock::now();
+    let pool = crate::db::pool(&ctx);
+    let zone = crate::controllers::organization::caller_zone(pool, &headers).await?;
+    let to = super::window_bound(query.to.as_deref(), "to", true, &zone)?.unwrap_or(now);
+    let from = match super::window_bound(query.from.as_deref(), "from", false, &zone)? {
+        Some(from) => from,
+        None => to.checked_sub_days(30).or_overflow("from")?,
+    };
+    if from > to {
+        return Err(super::super::unprocessable("from must not be after to"));
+    }
+    let rows = sqlx::query!(
+        "SELECT t.assignee_ref, t.status, t.priority, t.channel, \
+           a.theme_key, th.label AS theme_label, a.action, a.closed_on \
+         FROM tickets t \
+         LEFT JOIN ticket_theme_assignments a ON a.ticket_pid = t.pid \
+         LEFT JOIN ticket_themes th ON th.key = a.theme_key \
+         WHERE t.deleted_at IS NULL AND t.opened_at BETWEEN $1 AND $2",
+        from,
+        to,
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut total = 0_usize;
+    let mut no_theme_count = 0_usize;
+    let mut by_theme: std::collections::BTreeMap<String, TicketThemeCount> =
+        std::collections::BTreeMap::new();
+    for row in rows {
+        if crate::auth::authorize_record(
+            &caller,
+            authentication_verifier::Action::Read,
+            &crate::auth::ticket_attrs_of(
+                row.assignee_ref.as_deref(),
+                &row.status,
+                &row.priority,
+                &row.channel,
+            ),
+        )
+        .is_err()
+        {
+            continue;
+        }
+        total = total.tally(1);
+        let Some(key) = row.theme_key else {
+            no_theme_count = no_theme_count.tally(1);
+            continue;
+        };
+        let label = row.theme_label.unwrap_or_else(|| key.clone());
+        let entry = by_theme.entry(key.clone()).or_insert(TicketThemeCount {
+            key,
+            label,
+            count: 0,
+            open: 0,
+            closed_with_action: 0,
+        });
+        entry.count = entry.count.tally(1);
+        if matches!(row.status.as_str(), "open" | "pending") {
+            entry.open = entry.open.tally(1);
+        }
+        if row.closed_on.is_some() && row.action.is_some() {
+            entry.closed_with_action = entry.closed_with_action.tally(1);
+        }
+    }
+    let min_cell_size = crate::settings::current().min_cell_size;
+    let threshold = usize::try_from(min_cell_size.max(0)).unwrap_or(usize::MAX);
+    let mut suppressed = 0_usize;
+    let mut themes = Vec::new();
+    for item in by_theme.into_values() {
+        if threshold > 0 && item.count < threshold {
+            suppressed = suppressed.tally(1);
+        } else {
+            themes.push(item);
+        }
+    }
+    themes.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.key.cmp(&b.key)));
+    let no_theme = if threshold > 0 && no_theme_count > 0 && no_theme_count < threshold {
+        suppressed = suppressed.tally(1);
+        None
+    } else {
+        Some(no_theme_count)
+    };
+    Ok(conditional(
+        &headers,
+        serde_json::json!(TicketThemeRecurrence {
+            derivation: "visible tickets opened in the window, grouped by human-chosen deployment \
+                         theme; unthemed tickets are counted in no_theme; any non-empty group \
+                         below min_cell_size is omitted and counted in suppressed (CRM-R78)",
+            window: Window { from, to },
+            time_zone: crate::rules::periods::zone_name(&zone).to_owned(),
+            total,
+            min_cell_size,
+            suppressed,
+            no_theme,
+            themes,
+            as_of: None,
+        }),
+    ))
+}

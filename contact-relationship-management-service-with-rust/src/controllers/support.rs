@@ -671,6 +671,54 @@ fn listed_ticket(
     Ok(Some(value))
 }
 
+/// A deployment-set ticket theme definition (CRM-T319).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct TicketTheme {
+    pub key: String,
+    pub label: String,
+    pub active: bool,
+}
+
+/// `PUT /api/ticket-themes` body (CRM-T319).
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TicketThemePayload {
+    key: String,
+    label: String,
+    #[serde(default = "default_true")]
+    active: bool,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+/// A human-chosen theme assignment on a ticket (CRM-T319, CRM-D13: never inferred).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct TicketThemeAssignment {
+    pub theme_key: String,
+    pub theme_label: String,
+    pub action: Option<String>,
+    pub closed_on: Option<crate::time::Date>,
+}
+
+/// `PUT /api/tickets/{pid}/theme` response (CRM-T319).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct TicketThemeResponse {
+    pub theme: Option<TicketThemeAssignment>,
+}
+
+/// `PUT /api/tickets/{pid}/theme` body (CRM-T319). Send `theme_key: null` to clear the assignment.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TicketThemeAssignPayload {
+    theme_key: Option<String>,
+    #[serde(default)]
+    action: Option<String>,
+    #[serde(default)]
+    closed_on: Option<crate::time::Date>,
+}
+
 /// `GET /api/tickets/{pid}`: the ticket and its activities, oldest first.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct TicketDetail {
@@ -685,6 +733,8 @@ pub(crate) struct TicketDetail {
     reopenings: Vec<crate::models::ticket_movements::Reopening>,
     /// How many times the ticket was reopened: the length of `reopenings`.
     reopen_count: usize,
+    /// The human-chosen deployment theme, optional action, and closed-on date (CRM-T319).
+    theme: Option<TicketThemeAssignment>,
 }
 
 /// What the sweep did with the tickets past their policy's wait limit.
@@ -923,6 +973,20 @@ async fn get_ticket(
     let mut activity_rows = rows::activities_of(pool, "ticket", ticket.pid).await?;
     let mut movements = crate::models::ticket_movements::of_ticket(pool, ticket.pid).await?;
     let reopenings = crate::models::ticket_movements::reopenings_of(pool, ticket.pid).await?;
+    let mut theme = sqlx::query!(
+        "SELECT a.theme_key, t.label AS theme_label, a.action, a.closed_on \
+         FROM ticket_theme_assignments a JOIN ticket_themes t ON t.key = a.theme_key \
+         WHERE a.ticket_pid = $1",
+        ticket.pid,
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|row| TicketThemeAssignment {
+        theme_key: row.theme_key,
+        theme_label: row.theme_label,
+        action: row.action,
+        closed_on: row.closed_on,
+    });
     if masked(&obligations) {
         ticket.title = crate::auth::MASKED.to_string();
         for activity in &mut activity_rows {
@@ -930,6 +994,11 @@ async fn get_ticket(
         }
         for movement in &mut movements {
             movement.reason = crate::auth::MASKED.to_string();
+        }
+        if let Some(ref mut t) = theme
+            && t.action.is_some()
+        {
+            t.action = Some(crate::auth::MASKED.to_string());
         }
     }
     format::json(TicketDetail {
@@ -939,6 +1008,7 @@ async fn get_ticket(
         movements,
         reopen_count: reopenings.len(),
         reopenings,
+        theme,
     })
 }
 
@@ -1869,6 +1939,220 @@ pub fn public_routes() -> Routes {
     Routes::new().add("/webhooks/inbound-email", post(inbound_email))
 }
 
+fn valid_theme_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_lowercase()
+        && key.len() <= 64
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
+}
+
+fn validate_theme_action(raw: Option<String>, problems: &mut Problems) -> Option<String> {
+    let trimmed = raw?.trim().to_string();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.chars().count() > 500 {
+        problems.push_field("action", "action exceeds 500 characters");
+    }
+    if trimmed.chars().any(char::is_control) {
+        problems.push_field("action", "action contains a control character");
+    }
+    Some(trimmed)
+}
+
+/// `GET /api/ticket-themes` — list all deployment-defined ticket themes (CRM-T319).
+#[debug_handler]
+async fn list_ticket_themes(State(ctx): State<AppContext>) -> Result<Response> {
+    let rows = sqlx::query!("SELECT key, label, active FROM ticket_themes ORDER BY key")
+        .fetch_all(db::pool(&ctx))
+        .await?
+        .into_iter()
+        .map(|row| TicketTheme {
+            key: row.key,
+            label: row.label,
+            active: row.active,
+        })
+        .collect::<Vec<_>>();
+    format::json(rows)
+}
+
+/// `PUT /api/ticket-themes` — create, rename, or retire a deployment ticket theme (CRM-T319).
+#[debug_handler]
+async fn upsert_ticket_theme(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<TicketThemePayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    if !valid_theme_key(&payload.key) {
+        problems.push_field(
+            "key",
+            "key must be 1 to 64 lowercase ASCII letters, digits, _ or -, starting with a letter",
+        );
+    }
+    let label = payload.label.trim().to_string();
+    if label.is_empty() {
+        problems.push_field("label", "label cannot be blank");
+    } else if label.chars().count() > 120 {
+        problems.push_field("label", "label exceeds 120 characters");
+    } else if label.chars().any(char::is_control) {
+        problems.push_field("label", "label contains a control character");
+    }
+    problems.finish()?;
+    let now = crate::clock::now();
+    let actor = caller.actor().map(ToString::to_string);
+    let mut txn = db::pool(&ctx).begin().await?;
+    sqlx::query!(
+        "INSERT INTO ticket_themes (key, label, active, updated_at, set_by) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (key) DO UPDATE SET \
+           label = EXCLUDED.label, \
+           active = EXCLUDED.active, \
+           updated_at = EXCLUDED.updated_at, \
+           set_by = EXCLUDED.set_by",
+        payload.key,
+        label,
+        payload.active,
+        now,
+        actor,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "ticket_theme",
+        Uuid::nil(),
+        "set",
+        caller.actor(),
+        Some(serde_json::json!({ "key": payload.key, "active": payload.active })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(TicketTheme {
+        key: payload.key,
+        label,
+        active: payload.active,
+    })
+}
+
+async fn clear_ticket_theme(
+    txn: &mut PgConnection,
+    ticket_pid: Uuid,
+    actor: Option<&str>,
+) -> Result<()> {
+    sqlx::query!(
+        "DELETE FROM ticket_theme_assignments WHERE ticket_pid = $1",
+        ticket_pid,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(txn, "ticket", ticket_pid, "theme_cleared", actor, None).await?;
+    Ok(())
+}
+
+/// `PUT /api/tickets/{pid}/theme` — assign or clear a human-chosen theme, optional action, and
+/// closed-on date on a ticket (CRM-T319, CRM-D13: never inferred).
+#[debug_handler]
+async fn set_ticket_theme(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(payload): Json<TicketThemeAssignPayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    let action = validate_theme_action(payload.action, &mut problems);
+    if payload.theme_key.is_none() && (action.is_some() || payload.closed_on.is_some()) {
+        problems.push_field(
+            "theme_key",
+            "theme_key is required when action or closed_on is set",
+        );
+    }
+    problems.finish()?;
+    let mut txn = db::pool(&ctx).begin().await?;
+    let ticket = rows::ticket_for_update(&mut *txn, pid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    authorize_ticket(&caller, Action::Write, &ticket)?;
+    let Some(theme_key) = payload.theme_key else {
+        clear_ticket_theme(&mut txn, ticket.pid, caller.actor()).await?;
+        txn.commit().await?;
+        return format::json(TicketThemeResponse { theme: None });
+    };
+    let Some(theme) = sqlx::query!(
+        "SELECT key, label, active FROM ticket_themes WHERE key = $1",
+        theme_key,
+    )
+    .fetch_optional(&mut *txn)
+    .await?
+    else {
+        return Err(crate::controllers::invalid_field(
+            "theme_key",
+            "theme_key must be a defined ticket theme",
+        ));
+    };
+    if !theme.active {
+        let already = sqlx::query_scalar!(
+            "SELECT EXISTS (SELECT 1 FROM ticket_theme_assignments \
+             WHERE ticket_pid = $1 AND theme_key = $2) AS \"found!\"",
+            ticket.pid,
+            theme.key,
+        )
+        .fetch_one(&mut *txn)
+        .await?;
+        if !already {
+            return Err(crate::controllers::invalid_field(
+                "theme_key",
+                "cannot assign a retired ticket theme",
+            ));
+        }
+    }
+    let now = crate::clock::now();
+    let actor = caller.actor().map(ToString::to_string);
+    sqlx::query!(
+        "INSERT INTO ticket_theme_assignments \
+         (ticket_pid, theme_key, action, closed_on, updated_at, set_by) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (ticket_pid) DO UPDATE SET \
+           theme_key = EXCLUDED.theme_key, \
+           action = EXCLUDED.action, \
+           closed_on = EXCLUDED.closed_on, \
+           updated_at = EXCLUDED.updated_at, \
+           set_by = EXCLUDED.set_by",
+        ticket.pid,
+        theme.key,
+        action,
+        payload.closed_on,
+        now,
+        actor,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "ticket",
+        ticket.pid,
+        "theme_updated",
+        caller.actor(),
+        Some(serde_json::json!({
+            "theme_key": theme.key,
+            "closed_on": payload.closed_on,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(TicketThemeResponse {
+        theme: Some(TicketThemeAssignment {
+            theme_key: theme.key,
+            theme_label: theme.label,
+            action,
+            closed_on: payload.closed_on,
+        }),
+    })
+}
+
 /// The support routes.
 pub fn routes() -> Routes {
     Routes::new()
@@ -1878,9 +2162,12 @@ pub fn routes() -> Routes {
         .add("/sla-policies/{pid}", put(update_policy))
         .add("/sla-policies/{pid}", delete(remove_policy))
         .add("/sla-policies/{pid}/calendar", put(set_policy_calendar))
+        .add("/ticket-themes", get(list_ticket_themes))
+        .add("/ticket-themes", put(upsert_ticket_theme))
         .add("/tickets", post(create_ticket))
         .add("/tickets", get(list_tickets))
         .add("/tickets/{pid}", get(get_ticket))
+        .add("/tickets/{pid}/theme", put(set_ticket_theme))
         .add("/tickets/{pid}/suggested-articles", get(suggested_articles))
         .add("/tickets/{pid}/status", post(ticket_status))
         .add("/tickets/{pid}/customer-reply", post(ticket_customer_reply))

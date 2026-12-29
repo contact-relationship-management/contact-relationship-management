@@ -1554,9 +1554,37 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "get",
+        "/api/ticket-themes",
+        "support",
+        "List deployment-defined ticket themes (CRM-T319)",
+        Kind::Ok,
+    ),
+    (
+        "put",
+        "/api/ticket-themes",
+        "support",
+        "Create, rename, or retire a deployment ticket theme (admin/service only, audited; CRM-T319)",
+        Kind::Ok,
+    ),
+    (
+        "put",
+        "/api/tickets/{pid}/theme",
+        "support",
+        "Assign or clear a human-chosen deployment theme, optional action, and closed-on date on a ticket (CRM-T319, CRM-D13: never inferred)",
+        Kind::Ok,
+    ),
+    (
+        "get",
         "/api/insights/sla-attainment",
         "insights",
         "Service level attainment over a window (?from=&to=, dates or RFC 3339; the trailing 30 days by default, CRM-T315): for the first-response and resolution deadlines due in it, how many were met, missed or are not yet decided, the share met of those decided, and the deadlines behind the figures; each ticket takes its record-level read decision",
+        Kind::Ok,
+    ),
+    (
+        "get",
+        "/api/insights/ticket-themes",
+        "insights",
+        "Ticket theme recurrence over a window (?from=&to=, dates or RFC 3339; trailing 30 days by default, CRM-T319): counts visible tickets by human-chosen theme, counts unthemed tickets in no_theme, and suppresses groups below min_cell_size (CRM-R78)",
         Kind::Ok,
     ),
     (

@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.assignee_ref, t.status, t.priority, t.channel, a.theme_key, th.label AS theme_label, a.action, a.closed_on FROM tickets t LEFT JOIN ticket_theme_assignments a ON a.ticket_pid = t.pid LEFT JOIN ticket_themes th ON th.key = a.theme_key WHERE t.deleted_at IS NULL AND t.opened_at BETWEEN $1 AND $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "assignee_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "assignee_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "priority",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "channel",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "channel"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "theme_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "theme_key"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "theme_label",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_themes",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "action",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "closed_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "closed_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "877ccb3988880ea625aba7d3ffbc65aa88d5624607c02e9f7243288304e760fe"
+}

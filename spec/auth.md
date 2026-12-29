@@ -83,7 +83,10 @@ giving them access to the jurisdiction register. The creation audit records any 
 Every route under `/api/consent-profiles` derives `destructive` (admin or service only), so
 ordinary readers and writers cannot read or modify jurisdiction codes, profile parameter rows
 or acknowledgements. `PUT /api/consent-purposes` likewise derives `destructive`, while
-`GET /api/consent-purposes` is an ordinary `read`.
+`GET /api/consent-purposes` is an ordinary `read`. `PUT /api/ticket-themes` derives `destructive`
+(admin or service only) and `GET /api/ticket-themes` is an ordinary `read`; `PUT /api/tickets/{pid}/theme`
+takes the caller's record-level `write` decision on the ticket, and its free-text `action` is masked
+alongside the ticket's title under a `mask` obligation (CRM-T319).
 
 Campaign consent previews use the segment preview's contact read checks. Masked readers
 cannot preview a segment filtered by tags or channels. Only visible contacts contribute to

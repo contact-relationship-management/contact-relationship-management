@@ -488,3 +488,186 @@ async fn a_reopened_ticket_keeps_each_resolution_it_had() {
     })
     .await;
 }
+
+/// Deployment-set ticket themes, human-chosen assignment (action + closed_on), recurrence insight
+/// with `no_theme` counted, CRM-R78 small-group suppression (`min_cell_size`), and contact erasure
+/// scrubbing of `action` (CRM-T319).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_erasure() {
+    request::<App, _, _>(|request, ctx| async move {
+        // 1. Define active and retired deployment themes.
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "billing", "label": "Billing issue", "active": true }))
+            .await
+            .assert_status_ok();
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "onboarding", "label": "Onboarding help", "active": true }))
+            .await
+            .assert_status_ok();
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "legacy", "label": "Legacy", "active": false }))
+            .await
+            .assert_status_ok();
+
+        let listed: Vec<Value> = request.get("/api/ticket-themes").await.json();
+        assert_eq!(listed.len(), 3, "{listed:?}");
+
+        // 2. Seed tickets: 3 billing (1 closed with action), 1 onboarding, 1 unthemed.
+        let contact = seed_contact!(&request, "Theme Subject").await;
+        let mut billing_pids = Vec::new();
+        for i in 0..3 {
+            let made: Value = request
+                .post("/api/tickets")
+                .json(&json!({
+                    "title": format!("Billing {i}"),
+                    "contact_pid": contact,
+                }))
+                .await
+                .json();
+            let pid = made["pid"].as_str().unwrap().to_string();
+            let body = if i == 0 {
+                json!({
+                    "theme_key": "billing",
+                    "action": "Issued credit note for duplicate charge",
+                    "closed_on": "2026-12-20"
+                })
+            } else {
+                json!({ "theme_key": "billing" })
+            };
+            request
+                .put(&format!("/api/tickets/{pid}/theme"))
+                .json(&body)
+                .await
+                .assert_status_ok();
+            billing_pids.push(pid);
+        }
+
+        // Unknown and retired themes are refused with 422.
+        request
+            .put(&format!("/api/tickets/{}/theme", billing_pids[1]))
+            .json(&json!({ "theme_key": "unknown_theme" }))
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .put(&format!("/api/tickets/{}/theme", billing_pids[1]))
+            .json(&json!({ "theme_key": "legacy" }))
+            .await
+            .assert_status_unprocessable_entity();
+
+        // Ticket detail shows the theme assignment.
+        let detail: Value = request
+            .get(&format!("/api/tickets/{}", billing_pids[0]))
+            .await
+            .json();
+        assert_eq!(detail["theme"]["theme_key"], "billing", "{detail}");
+        assert_eq!(detail["theme"]["theme_label"], "Billing issue");
+        assert_eq!(
+            detail["theme"]["action"],
+            "Issued credit note for duplicate charge"
+        );
+        assert_eq!(detail["theme"]["closed_on"], "2026-12-20");
+
+        let onb: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Onboarding 1" }))
+            .await
+            .json();
+        request
+            .put(&format!(
+                "/api/tickets/{}/theme",
+                onb["pid"].as_str().unwrap()
+            ))
+            .json(&json!({ "theme_key": "onboarding" }))
+            .await
+            .assert_status_ok();
+
+        // One unthemed ticket.
+        request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Unthemed 1" }))
+            .await
+            .assert_status_ok();
+
+        // 3. Default min_cell_size = 5 (CRM-R78): all 3 groups (3, 1, 1) are below 5 and suppressed.
+        let _restore = super::no_suppression_restore();
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 5);
+        let default_view: Value = request.get("/api/insights/ticket-themes").await.json();
+        assert_eq!(default_view["total"], 5, "{default_view}");
+        assert_eq!(default_view["min_cell_size"], 5);
+        assert_eq!(default_view["suppressed"], 3, "{default_view}");
+        assert!(default_view["no_theme"].is_null(), "{default_view}");
+        assert!(default_view["themes"].as_array().unwrap().is_empty());
+
+        // 4. Recurrence view with min_cell_size = 0: all groups + no_theme shown.
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 0);
+        let view: Value = request.get("/api/insights/ticket-themes").await.json();
+        assert_eq!(view["total"], 5, "{view}");
+        assert_eq!(view["no_theme"], 1, "{view}");
+        assert_eq!(view["suppressed"], 0, "{view}");
+        let themes = view["themes"].as_array().unwrap();
+        assert_eq!(themes.len(), 2, "{view}");
+        assert_eq!(themes[0]["key"], "billing");
+        assert_eq!(themes[0]["count"], 3);
+        assert_eq!(themes[0]["closed_with_action"], 1);
+        assert_eq!(themes[1]["key"], "onboarding");
+        assert_eq!(themes[1]["count"], 1);
+
+        // 5. Recurrence view with min_cell_size = 3 (CRM-R78): onboarding (1) and no_theme (1) suppressed.
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 3);
+        let restricted: Value = request.get("/api/insights/ticket-themes").await.json();
+        assert_eq!(restricted["total"], 5, "{restricted}");
+        assert_eq!(restricted["min_cell_size"], 3);
+        assert_eq!(restricted["suppressed"], 2, "{restricted}");
+        assert!(restricted["no_theme"].is_null(), "{restricted}");
+        let kept = restricted["themes"].as_array().unwrap();
+        assert_eq!(kept.len(), 1, "{restricted}");
+        assert_eq!(kept[0]["key"], "billing");
+        assert_eq!(kept[0]["count"], 3);
+
+        // 5. Clearing a theme removes the assignment.
+        request
+            .put(&format!("/api/tickets/{}/theme", billing_pids[2]))
+            .json(&json!({ "theme_key": null }))
+            .await
+            .assert_status_ok();
+        let cleared: Value = request
+            .get(&format!("/api/tickets/{}", billing_pids[2]))
+            .await
+            .json();
+        assert!(cleared["theme"].is_null(), "{cleared}");
+
+        // 6. Close the contact's tickets, then erase the contact and verify `action` is scrubbed.
+        for pid in &billing_pids {
+            request
+                .post(&format!("/api/tickets/{pid}/status"))
+                .json(&json!({ "to": "resolved" }))
+                .await
+                .assert_status_ok();
+            request
+                .post(&format!("/api/tickets/{pid}/status"))
+                .json(&json!({ "to": "closed" }))
+                .await
+                .assert_status_ok();
+        }
+        request
+            .post(&format!("/api/contacts/{contact}/erase"))
+            .json(&json!({ "reason": "subject request" }))
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let scrubbed: Option<String> = sqlx::query_scalar(
+            "SELECT action FROM ticket_theme_assignments WHERE ticket_pid = $1::uuid",
+        )
+        .bind(&billing_pids[0])
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(scrubbed.as_deref(), Some("[erased]"));
+    })
+    .await;
+}

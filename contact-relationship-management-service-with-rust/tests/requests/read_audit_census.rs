@@ -49,6 +49,7 @@ const NOT_A_RECORD: &[(&str, &str)] = &[
     ),
     ("/api/sla-policies", "policy definitions"),
     ("/api/tags", "tag names and counts"),
+    ("/api/ticket-themes", "deployment ticket theme definitions"),
     ("/api/views", "saved list layouts"),
     ("/api/webhook-subscriptions", "endpoint settings"),
     ("/api/workflows", "rule definitions"),

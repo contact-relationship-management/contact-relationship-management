@@ -3419,8 +3419,18 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       contact can read. An outcome on resolving, a told-on date and channel apart from `resolved_at`, the person's answer,
       and a "resolved and not told" measure. Tickets from before show `outcome unknown`; an auto-close (CRM-R82) is not
       agreement. (M)
-- [ ] CRM-T319 **Ticket themes and recurrence (idea 3).** A deployment-set theme chosen by a person (CRM-D13: never inferred),
+- [x] CRM-T319 **Ticket themes and recurrence (idea 3).** A deployment-set theme chosen by a person (CRM-D13: never inferred),
       an action and closed-on date, a recurrence view, `no theme` counted, and the small-group rule (CRM-R78). (M)
+      - **Done (2026-12-29):** migration `20261229000001_ticket_themes.sql` (`ticket_themes` and `ticket_theme_assignments`,
+      DDL-only per CRM-R100); `GET /api/ticket-themes` (authenticated read) and `PUT /api/ticket-themes` (admin/service
+      `destructive` tier, audited); `PUT /api/tickets/{pid}/theme` (record-level write check on the ticket, human-chosen
+      deployment theme, optional free-text `action` masked alongside title and scrubbed to `[erased]` on contact erasure,
+      optional `closed_on` date; `theme_key: null` clears the assignment); `TicketDetail.theme`; and
+      `GET /api/insights/ticket-themes?from=&to=` (record-level read access, explicit `no_theme` count, and CRM-R78
+      small-group suppression via `min_cell_size`). Verified with PostgreSQL request tests (`support`, `openapi_schemas`,
+      `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
+      - **Not done / not verified:** no UI editor or recurrence chart for ticket themes yet (service API, OpenAPI, and
+      generated `schema.d.ts` only); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279).
 - [ ] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
       commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
       CRM-T315, T317, T318 and T319. (S)

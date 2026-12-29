@@ -11623,6 +11623,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/ticket-themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ticket theme recurrence over a window (?from=&to=, dates or RFC 3339; trailing 30 days by default, CRM-T319): counts visible tickets by human-chosen theme, counts unthemed tickets in no_theme, and suppresses groups below min_cell_size (CRM-R78) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketThemeRecurrence"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lead-imports": {
         parameters: {
             query?: never;
@@ -17294,6 +17366,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ticket-themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List deployment-defined ticket themes (CRM-T319) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketTheme"][];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** Create, rename, or retire a deployment ticket theme (admin/service only, audited; CRM-T319) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TicketThemePayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketTheme"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tickets": {
         parameters: {
             query?: never;
@@ -18069,6 +18273,82 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/{pid}/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign or clear a human-chosen deployment theme, optional action, and closed-on date on a ticket (CRM-T319, CRM-D13: never inferred) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TicketThemeAssignPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketThemeResponse"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -24279,6 +24559,8 @@ export interface components {
             reopen_count: number;
             /** @description Each resolution a reopen undid, oldest first (CRM-T317). */
             reopenings: components["schemas"]["TicketReopening"][];
+            /** @description The human-chosen deployment theme, optional action, and closed-on date (CRM-T319). */
+            theme: components["schemas"]["TicketThemeAssignment"] | (null);
             ticket: components["schemas"]["Ticket"];
         };
         /** @description `PUT /api/tickets/{pid}` body. */
@@ -24333,6 +24615,73 @@ export interface components {
              * @description When the ticket had been resolved.
              */
             resolved_at: string;
+        };
+        /** @description A deployment-set ticket theme definition (CRM-T319). */
+        TicketTheme: {
+            active: boolean;
+            key: string;
+            label: string;
+        };
+        /** @description `PUT /api/tickets/{pid}/theme` body (CRM-T319). Send `theme_key: null` to clear the assignment. */
+        TicketThemeAssignPayload: {
+            /** @default null */
+            action: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            closed_on: string | null;
+            theme_key: string | null;
+        };
+        /** @description A human-chosen theme assignment on a ticket (CRM-T319, CRM-D13: never inferred). */
+        TicketThemeAssignment: {
+            action: string | null;
+            /** Format: date */
+            closed_on: string | null;
+            theme_key: string;
+            theme_label: string;
+        };
+        /** @description One theme row in `GET /api/insights/ticket-themes` (CRM-T319). */
+        TicketThemeCount: {
+            /** Format: uint */
+            closed_with_action: number;
+            /** Format: uint */
+            count: number;
+            key: string;
+            label: string;
+            /** Format: uint */
+            open: number;
+        };
+        /** @description `PUT /api/ticket-themes` body (CRM-T319). */
+        TicketThemePayload: {
+            /** @default true */
+            active: boolean;
+            key: string;
+            label: string;
+        };
+        /** @description `GET /api/insights/ticket-themes?from=&to=` (CRM-T319). */
+        TicketThemeRecurrence: {
+            /** Format: date-time */
+            as_of: string | null;
+            derivation: string;
+            /** Format: int64 */
+            min_cell_size: number;
+            /**
+             * Format: uint
+             * @description Unthemed tickets in the window, or `null` when suppressed by `min_cell_size` (CRM-R78).
+             */
+            no_theme: number | null;
+            /** Format: uint */
+            suppressed: number;
+            themes: components["schemas"]["TicketThemeCount"][];
+            time_zone: string;
+            /** Format: uint */
+            total: number;
+            window: components["schemas"]["SlaAttainmentWindow"];
+        };
+        /** @description `PUT /api/tickets/{pid}/theme` response (CRM-T319). */
+        TicketThemeResponse: {
+            theme: components["schemas"]["TicketThemeAssignment"] | (null);
         };
         /**
          * @description The values of `unknown_outcome`, for the API document only: the column holds the text, checked

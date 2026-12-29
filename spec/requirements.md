@@ -361,6 +361,15 @@ themselves.*
   channel; lifecycle `open → pending → resolved → closed`, reopen
   `resolved → open` (pure core); the assignee's first outbound
   call/email activity stamps `first_responded_at`.
+- **Ticket themes and recurrence (CRM-T319).** Deployments define named ticket themes via
+  `PUT /api/ticket-themes` (admin/service `destructive` tier, audited) and list them via
+  `GET /api/ticket-themes`. A person chooses a theme, optional follow-up action text (max 500
+  chars, masked alongside the ticket title and scrubbed on contact erasure), and optional
+  `closed_on` date via `PUT /api/tickets/{pid}/theme` (`CRM-D13`: never inferred automatically);
+  sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
+  `theme` assignment. `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
+  in the window by theme, counts unthemed tickets (`no_theme`) explicitly, and applies the
+  small-group suppression threshold (`min_cell_size`, CRM-R78).
 
 ## CRM-R11 — SLA tracking
 

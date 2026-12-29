@@ -131,6 +131,7 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "DELETE /api/quotas/territories/{pid}",
     "DELETE /api/quotas/{pid}",
     "POST /api/tickets",
+    "PUT /api/tickets/{pid}/theme",
 ];
 
 #[tokio::test]

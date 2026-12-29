@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.theme_key, t.label AS theme_label, a.action, a.closed_on FROM ticket_theme_assignments a JOIN ticket_themes t ON t.key = a.theme_key WHERE a.ticket_pid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "theme_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "theme_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "theme_label",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_themes",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "action",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "closed_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "closed_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "7f7de97b04a2fe3c4e91cbec1af61f95c1e373c5934f731f70cac328cc6a9c6a"
+}

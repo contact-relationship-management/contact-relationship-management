@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ticket_theme_assignments WHERE ticket_pid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1915331ff0cd0c66246d6b60a3c1a17e7552770072012d574aab2dad8ce8f91e"
+}

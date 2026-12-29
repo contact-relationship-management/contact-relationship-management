@@ -21,7 +21,8 @@ const CACHE_WAIT: std::time::Duration = std::time::Duration::from_millis(750);
 /// The cache key for an insight read: a hash of the caller's token (so masking
 /// never crosses callers), their break-glass state, the time zone they name (their
 /// "today" decides the follow-ups, hygiene and memberships lists, CRM-T179), the
-/// current generation, and the path and query.
+/// active small-cell suppression threshold (CRM-R78), the current generation, and
+/// the path and query.
 fn insight_key(
     token: &str,
     glass: bool,
@@ -30,7 +31,8 @@ fn insight_key(
     path: &str,
     query: &str,
 ) -> String {
-    let keyed = format!("{token}|{glass}|{zone}|{generation}|{path}?{query}");
+    let min_cell_size = crate::settings::current().min_cell_size;
+    let keyed = format!("{token}|{glass}|{zone}|{min_cell_size}|{generation}|{path}?{query}");
     let hex = crate::rules::digest::hex(&crate::rules::digest::sha256(&[keyed.as_bytes()]));
     format!("crm:insight:{hex}")
 }

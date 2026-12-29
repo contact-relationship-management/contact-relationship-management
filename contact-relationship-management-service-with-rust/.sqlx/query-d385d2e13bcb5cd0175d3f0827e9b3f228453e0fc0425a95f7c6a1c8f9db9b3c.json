@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ticket_theme_assignments (ticket_pid, theme_key, action, closed_on, updated_at, set_by) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (ticket_pid) DO UPDATE SET theme_key = EXCLUDED.theme_key, action = EXCLUDED.action, closed_on = EXCLUDED.closed_on, updated_at = EXCLUDED.updated_at, set_by = EXCLUDED.set_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Date",
+        "Timestamptz",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d385d2e13bcb5cd0175d3f0827e9b3f228453e0fc0425a95f7c6a1c8f9db9b3c"
+}

@@ -397,7 +397,7 @@ async fn erase_attached(txn: &mut PgConnection, contact: Uuid) -> Result<(Vec<Uu
 }
 
 /// The places [`scrub_linked`] scrubs, one statement each.
-const SCRUBBED_PLACES: usize = 18;
+const SCRUBBED_PLACES: usize = 19;
 
 /// Scrub what is keyed to the erased contact `cpid` and to the duplicates merged into it, one
 /// statement each, in the order of the audit row's counts. Returns the rows each one changed.
@@ -603,6 +603,19 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .await?
         .rows_affected(),
     );
+    // A ticket's theme action is optional free text (CRM-T319); scrub it to the tombstone.
+    affected.push(
+        sqlx::query!(
+            "UPDATE ticket_theme_assignments SET action = $2 \
+             WHERE action IS NOT NULL AND action <> $2 AND ticket_pid IN \
+             (SELECT pid FROM tickets WHERE contact_pid = $1)",
+            cpid,
+            ERASED,
+        )
+        .execute(&mut *txn)
+        .await?
+        .rows_affected(),
+    );
     // The label of a stored event about the contact, a merged duplicate or the contact's leads is the
     // person's name (contact and lead events carry `display_name`); the outbox keeps it until its log
     // horizon (CRM-T325). Webhooks send no label, so this is the copy left in the service.
@@ -793,6 +806,7 @@ async fn scrub_person(
         custom_field_values,
         ticket_titles,
         movement_reasons,
+        ticket_theme_actions,
         event_labels,
         suppressions,
         workflow_runs,
@@ -815,6 +829,7 @@ async fn scrub_person(
         "custom_field_values_deleted": custom_field_values,
         "ticket_titles_scrubbed": ticket_titles,
         "ticket_movement_reasons_scrubbed": movement_reasons,
+        "ticket_theme_actions_scrubbed": ticket_theme_actions,
         "event_labels_scrubbed": event_labels,
         "email_suppressions_deleted": suppressions,
         "do_not_contact_fingerprints_kept": opt_outs_kept,
