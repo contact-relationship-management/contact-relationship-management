@@ -280,8 +280,21 @@ mod tests {
             Err(RequestError::InvalidTicketRef)
         );
         assert_eq!(
+            validate_request(
+                &"T".repeat(MAX_TICKET_REF_CHARS + 1),
+                "Investigating broken webhook delivery",
+                None,
+                None,
+            ),
+            Err(RequestError::InvalidTicketRef)
+        );
+        assert_eq!(
             validate_request("SUP-1", "too short", None, None),
             Err(RequestError::ReasonTooShort)
+        );
+        assert_eq!(
+            validate_request("SUP-1", &"r".repeat(MAX_REASON_CHARS + 1), None, None),
+            Err(RequestError::ReasonTooLong)
         );
         assert_eq!(
             validate_request(
@@ -301,6 +314,21 @@ mod tests {
             ),
             Err(RequestError::MinutesOutOfRange)
         );
+        assert_eq!(
+            validate_request(
+                "SUP-1",
+                "Investigating broken webhook delivery",
+                Some(60),
+                Some(&"v".repeat(MAX_REASON_CHARS + 1)),
+            ),
+            Err(RequestError::VettingTooLong)
+        );
+        assert_eq!(RequestError::InvalidTicketRef.field(), "ticket_ref");
+        assert_eq!(RequestError::ReasonTooShort.field(), "reason");
+        assert_eq!(RequestError::ReasonTooLong.field(), "reason");
+        assert_eq!(RequestError::MinutesOutOfRange.field(), "minutes");
+        assert_eq!(RequestError::VettingTooLong.field(), "vetting_claim");
+
         let ok = validate_request(
             " SUP-42 ",
             " Investigating webhook signature mismatch with customer ",
@@ -311,6 +339,25 @@ mod tests {
         assert_eq!(ok.ticket_ref, "SUP-42");
         assert_eq!(ok.minutes, DEFAULT_MINUTES);
         assert_eq!(ok.vetting_claim.as_deref(), Some("UK vetted"));
+
+        // Exact duration boundaries and whitespace-only vetting claim normalized to None.
+        let min_bound = validate_request(
+            "SUP-43",
+            "Investigating webhook signature mismatch",
+            Some(1),
+            Some("   "),
+        )
+        .expect("1 minute boundary");
+        assert_eq!(min_bound.minutes, 1);
+        assert_eq!(min_bound.vetting_claim, None);
+        let max_bound = validate_request(
+            "SUP-44",
+            "Investigating webhook signature mismatch",
+            Some(MAX_MINUTES),
+            None,
+        )
+        .expect("max minutes boundary");
+        assert_eq!(max_bound.minutes, MAX_MINUTES);
     }
 
     #[test]
@@ -323,33 +370,64 @@ mod tests {
         assert_eq!(
             validate_record_approval(
                 "sup-1",
+                "sup-1",
+                "ticket",
+                "Customer asked us to inspect this record"
+            ),
+            Err(ApprovalError::SelfApproval)
+        );
+        assert_eq!(
+            validate_record_approval(
+                "sup-1",
                 "cust-admin",
                 "unknown",
                 "Customer asked us to inspect this record"
             ),
             Err(ApprovalError::InvalidEntity)
         );
-        assert!(
+        assert_eq!(
+            validate_record_approval("sup-1", "cust-admin", "ticket", "too short"),
+            Err(ApprovalError::InvalidReason)
+        );
+        assert_eq!(
             validate_record_approval(
                 "sup-1",
                 "cust-admin",
                 "ticket",
-                "Customer asked us to inspect this record"
-            )
-            .is_ok()
+                &"r".repeat(MAX_REASON_CHARS + 1),
+            ),
+            Err(ApprovalError::InvalidReason)
         );
+        for entity in APPROVABLE_ENTITIES {
+            assert_eq!(
+                validate_record_approval(
+                    "sup-1",
+                    "cust-admin",
+                    entity,
+                    "  Customer asked us to inspect this record  ",
+                )
+                .expect("approvable entity"),
+                "Customer asked us to inspect this record"
+            );
+        }
     }
 
     #[test]
     fn registry_tracks_grant_and_record_approval_expiry() {
         let reg = Registry::default();
         let now = crate::clock::now();
-        let later = expiry(now, 60).expect("valid expiry");
+        let soon = expiry(now, 30).expect("soon expiry");
+        let later = expiry(now, 120).expect("later expiry");
+        let mid = expiry(now, 60).expect("mid expiry");
         let past = now.checked_sub_days(1).expect("past");
         let pid = Uuid::new_v4();
         assert!(!reg.active("sup-1", now));
-        reg.approve("sup-1", later);
+        reg.approve("sup-1", soon);
         assert!(reg.active("sup-1", now));
+        // Extending with a later expiry advances the grant; an earlier expiry does not shrink it.
+        reg.approve("sup-1", later);
+        reg.approve("sup-1", soon);
+        assert!(reg.active("sup-1", mid));
         reg.approve_record("sup-1", "ticket", pid, later);
         assert!(reg.record_approved("sup-1", "ticket", pid, now));
         reg.replace(HashMap::from([("sup-1".into(), past)]), HashMap::new());

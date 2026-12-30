@@ -450,3 +450,45 @@ pub fn routes() -> Routes {
         .add("/residency", get(residency))
         .add("/exit-export", post(exit_export))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_table_ident_accepts_snake_case_and_rejects_injection_shapes() {
+        for good in ["contacts", "audit_logs", "table_2026"] {
+            assert!(safe_table_ident(good), "{good:?} should be valid");
+        }
+        for bad in ["", "Contacts", "bad-name", "a b", "contacts; DROP TABLE x"] {
+            assert!(!safe_table_ident(bad), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn sha256_hex_matches_fips_vector() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn unseal_json_value_walks_nested_structures_and_errors_on_corrupt_ciphertext() {
+        let mut plain = serde_json::json!({
+            "name": "Ada",
+            "count": 3,
+            "active": true,
+            "note": null,
+            "nested": [{"channel": "email"}, ["ok", 42]]
+        });
+        let expected = plain.clone();
+        unseal_json_value(&mut plain).expect("plain JSON passes through unchanged");
+        assert_eq!(plain, expected);
+
+        let mut corrupt = serde_json::json!({
+            "nested": [{ "preferred_channel": "enc:v1:missing-key:not-valid-base64!!!" }]
+        });
+        assert!(unseal_json_value(&mut corrupt).is_err());
+    }
+}

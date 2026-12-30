@@ -342,13 +342,24 @@ mod tests {
     fn per_table_retention_overrides_validate_tables_and_floor() {
         assert!(parse_table_overrides(None).unwrap().is_empty());
         assert!(parse_table_overrides(Some("   ")).unwrap().is_empty());
-        let ok = parse_table_overrides(Some(r#"{"tickets": 90, "leads": 180}"#)).unwrap();
-        assert_eq!(horizon_for_table("tickets", 365, &ok), 90);
+        assert!(parse_table_overrides(Some("{}")).unwrap().is_empty());
+        let ok = parse_table_overrides(Some(r#"{"tickets": 30, "leads": 180}"#)).unwrap();
+        assert_eq!(horizon_for_table("tickets", 365, &ok), 30);
         assert_eq!(horizon_for_table("leads", 365, &ok), 180);
         assert_eq!(horizon_for_table("contacts", 365, &ok), 365);
-        assert!(parse_table_overrides(Some(r#"{"unknown_table": 90}"#)).is_err());
-        assert!(parse_table_overrides(Some(r#"{"tickets": 29}"#)).is_err());
-        assert!(parse_table_overrides(Some("not json")).is_err());
+        for bad in [
+            r#"{"unknown_table": 90}"#,
+            r#"{"tickets": 29}"#,
+            r#"{"tickets": -10}"#,
+            "[]",
+            "42",
+            "not json",
+        ] {
+            assert!(
+                parse_table_overrides(Some(bad)).is_err(),
+                "expected error for {bad:?}"
+            );
+        }
     }
 
     /// The horizon: the default when not set, a valid value passes through, and anything else is

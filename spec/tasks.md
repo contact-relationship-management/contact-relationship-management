@@ -3008,6 +3008,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       tagged while its tag was deleted kept a tagging of the deleted tag (`tag_pid` has no foreign key); the tagging now
       holds the tag `FOR KEY SHARE` and the deletion removes the tag before its taggings (fixed 2026-12-12; the request
       test failed without it). Not re-measured after the round.
+      - **Round 20 (2026-12-30):** closed unit-level behavioural gaps in the new compliance modules:
+      `src/support_grants.rs` (all `RequestError::field` variants, max ticket-ref / reason / vetting-claim length
+      refusals, duration boundaries `1` and `MAX_MINUTES`, blank vetting-claim normalization, `validate_record_approval`
+      self-approval / short / long reason / every approvable entity, and monotonic `Registry::approve` expiry
+      extension), `src/controllers/operations.rs` (`safe_table_ident` injection shapes, `sha256_hex` FIPS vector, and
+      nested `unseal_json_value` passthrough + corrupt-ciphertext error), and `rules/privacy.rs` (`parse_table_overrides`
+      exact floor, empty object, negative value, and non-object JSON shapes). **Not re-measured:** full merged
+      `cargo llvm-cov` census was not run locally because `llvm-tools-preview` is not installed on the pinned toolchain.
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,
