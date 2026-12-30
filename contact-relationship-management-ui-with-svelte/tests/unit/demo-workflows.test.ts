@@ -1432,6 +1432,22 @@ describe("the typed API can drive the complete demo", () => {
     fails("DELETE", "engagement-exercises", null, 404);
     fails("PUT", "ticket-themes", { key: "", label: "" }, 422);
     fails("DELETE", "ticket-themes", null, 404);
+    // Retiring and reactivating an existing theme updates its `active` flag (CRM-T319).
+    const retiredTheme = await crm.upsertTicketTheme({
+      key: "access",
+      label: "Access updated",
+      active: false,
+    });
+    expect(retiredTheme.active).toBe(false);
+    expect(
+      (await crm.ticketThemes()).find((th) => th.key === "access")?.active,
+    ).toBe(false);
+    const reactivatedTheme = await crm.upsertTicketTheme({
+      key: "access",
+      label: "Access updated",
+      active: true,
+    });
+    expect(reactivatedTheme.active).toBe(true);
     fails("PUT", "consent-profiles/jurisdictions", { code: "" }, 422);
     fails("POST", "consent-profiles/rows", { code: "" }, 422);
     fails("POST", "consent-profiles/acknowledgements", { code: "" }, 422);

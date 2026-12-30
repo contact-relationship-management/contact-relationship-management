@@ -81,6 +81,24 @@
     }
   }
 
+  async function toggleThemeActive(th: { key: string; label: string; active: boolean }) {
+    if (newThemeBusy) return;
+    newThemeError = null;
+    newThemeBusy = true;
+    try {
+      await upsertTicketTheme({
+        key: th.key,
+        label: th.label,
+        active: !th.active,
+      });
+      await Promise.all([themesList.reload(), recurrence.reload()]);
+    } catch (cause) {
+      newThemeError = errorMessage(cause);
+    } finally {
+      newThemeBusy = false;
+    }
+  }
+
   const themeColumns = $derived([
     { id: "label", header: t("common.name") },
     { id: "count", kind: "number", header: t("rpt.measure.count") },
@@ -416,6 +434,24 @@
   </form>
   {#if newThemeError}
     <p class="error" data-testid="ticket-theme-manage-error">{newThemeError}</p>
+  {/if}
+  {#if (themesList.value ?? []).length > 0}
+    <ul data-testid="ticket-themes-list">
+      {#each themesList.value ?? [] as th (th.key)}
+        <li>
+          <code>{th.key}</code> — {th.label}
+          · {t("wf.enabled")}: {th.active ? t("common.yes") : t("common.no")}
+          <button
+            type="button"
+            disabled={newThemeBusy}
+            onclick={() => void toggleThemeActive(th)}
+            data-testid={`ticket-theme-toggle-${th.key}`}
+          >
+            {th.active ? t("common.no") : t("common.yes")}
+          </button>
+        </li>
+      {/each}
+    </ul>
   {/if}
 {/if}
 

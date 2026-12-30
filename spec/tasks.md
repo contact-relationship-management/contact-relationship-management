@@ -3505,11 +3505,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       small-group suppression via `min_cell_size`). Verified with PostgreSQL request tests (`support`, `openapi_schemas`,
       `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
       - **Done (2026-12-29/30, UI — `/tickets`):** added `setTicketTheme` to `crm.ts`, tour demo handlers in `demo.ts`,
-      theme assignment form on selected tickets, Ticket Themes recurrence table, and theme create/update form on
-      `/tickets` (`src/routes/tickets/+page.svelte`) with machine-draft keys across all 21 locales.
-      - **Not done / not verified:** retiring an existing theme via UI is not wired yet (`PUT /api/ticket-themes`
-      supports `active: false`); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279);
-      the new non-English UI strings are machine drafts and not speaker-reviewed.
+      theme assignment form on selected tickets, Ticket Themes recurrence table, theme create/update form, and a
+      configured-themes list with retire/reactivate toggle (`PUT /api/ticket-themes` with `active: false` / `true`,
+      using existing `wf.enabled` / `common.yes` / `common.no` keys) on `/tickets` (`src/routes/tickets/+page.svelte`)
+      with machine-draft keys across all 21 locales and demo unit coverage in `tests/unit/demo-workflows.test.ts`.
+      - **Not done / not verified:** `theme_action` is masked and scrubbed on erasure but not field-encrypted
+      (CRM-T279); the new non-English UI strings are machine drafts and not speaker-reviewed.
 - [~] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
   commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
   CRM-T315, T317, T318 and T319. (S)
