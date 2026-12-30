@@ -1286,6 +1286,13 @@ fn reference_policy_persona_matrix() {
             true,
             false,
         ),
+        Persona::new(
+            "supplier support (no grant)",
+            &[("supplier_support", &["true"])],
+            (false, false),
+            false,
+            false,
+        ),
         Persona::new("plain reader", &[], (true, true), false, false),
     ];
     for persona in personas {
@@ -1328,6 +1335,92 @@ fn reference_policy_persona_matrix() {
     );
     assert!(!reference_decision(&[], Action::Write, &none, &break_glass).0);
     assert!(!reference_decision(&[], Action::Destructive, &none, &break_glass).0);
+}
+
+/// Supplier support is denied by default, reads masked only under an active customer-approved
+/// grant (`env.support_grant=true`), and may still request or revoke its own grant (CRM-R101,
+/// CRM-R103).
+#[test]
+fn reference_policy_supplier_support_and_self_service_routes() {
+    let none = BTreeMap::new();
+    let support_grant: BTreeMap<String, Vec<String>> =
+        [("support_grant".to_string(), vec!["true".to_string()])].into();
+
+    assert_eq!(
+        reference_decision(
+            &[("supplier_support", &["true"])],
+            Action::Read,
+            &none,
+            &support_grant,
+        ),
+        (true, true)
+    );
+    assert!(
+        !reference_decision(
+            &[("supplier_support", &["true"])],
+            Action::Write,
+            &none,
+            &support_grant,
+        )
+        .0
+    );
+    assert!(
+        !reference_decision(
+            &[("supplier_support", &["true"])],
+            Action::Destructive,
+            &none,
+            &support_grant,
+        )
+        .0
+    );
+
+    let policy = Policy::from_json(include_str!("../../config/abac-policy.reference.json"))
+        .expect("the reference policy parses");
+    let supplier_claims = claims_with_attrs(&[("supplier_support", &["true"])]);
+    assert!(
+        decide_with_env(
+            &supplier_claims,
+            &Method::POST,
+            "/api/support-grants",
+            &policy,
+            &none
+        )
+        .is_ok()
+    );
+    assert!(
+        decide_with_env(
+            &supplier_claims,
+            &Method::POST,
+            "/api/support-grants/00000000-0000-0000-0000-000000000000/revoke",
+            &policy,
+            &none
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        decide_with_env(
+            &supplier_claims,
+            &Method::GET,
+            "/api/contacts",
+            &policy,
+            &none
+        )
+        .unwrap_err()
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        decide_with_env(
+            &supplier_claims,
+            &Method::POST,
+            "/api/support-grants/00000000-0000-0000-0000-000000000000/approve",
+            &policy,
+            &none
+        )
+        .unwrap_err()
+        .0,
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[test]

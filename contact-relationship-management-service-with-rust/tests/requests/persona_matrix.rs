@@ -180,6 +180,13 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         "matrix-operator",
         &[("outsider", &["true"]), ("operator", &["true"])],
     );
+    let manager = sign_as(&kid, "matrix-manager", &[("manager", &["true"])]);
+    let owner_caller = sign_as(&kid, &hidden, &[]);
+    let supplier_active = sign_as(
+        &kid,
+        "matrix-supplier-active",
+        &[("supplier_support", &["true"])],
+    );
     let personas = [
         (
             "marketing",
@@ -197,6 +204,15 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             "signed in, no attributes",
             sign_as(&kid, "matrix-plain", &[]),
         ),
+        (
+            "supplier support (no grant)",
+            sign_as(
+                &kid,
+                "matrix-supplier-unapproved",
+                &[("supplier_support", &["true"])],
+            ),
+        ),
+        ("supplier support (active grant)", supplier_active.clone()),
         (
             "outsider",
             sign_as(&kid, "matrix-outsider", &[("outsider", &["true"])]),
@@ -483,6 +499,33 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }),
         )
         .await);
+        // Request and approve a live support grant for the active supplier support persona
+        // (CRM-T278, CRM-R101, CRM-R103).
+        let active_grant_resp = request
+            .post("/api/support-grants")
+            .add_header("authorization", format!("Bearer {supplier_active}"))
+            .json(&json!({
+                "ticket_ref": "SUP-MATRIX-ACTIVE",
+                "reason": "Persona matrix verification of masked supplier support access"
+            }))
+            .await;
+        assert_eq!(
+            active_grant_resp.status_code(),
+            200,
+            "supplier support request: {}",
+            active_grant_resp.text()
+        );
+        let active_grant_pid = pid(&active_grant_resp.json::<Value>());
+        let approve_resp = request
+            .post(&format!("/api/support-grants/{active_grant_pid}/approve"))
+            .add_header("authorization", format!("Bearer {service}"))
+            .await;
+        assert_eq!(
+            approve_resp.status_code(),
+            200,
+            "approve supplier support grant: {}",
+            approve_resp.text()
+        );
         send(
             "PUT",
             format!("/api/engagement-exercises/{exercise}/participants"),
@@ -718,9 +761,62 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         assert_eq!(status, 200, "{body}");
         assert!(body.contains("135792468") && !body.contains("736455463"), "{body}");
 
+        // Manager and record owner are allowed unmasked reads on the planted sensitive fields
+        // (CRM-T278, CRM-R101), proving both authorized visibility and masking/denial.
+        for (role, token) in [("manager", &manager), ("owner", &owner_caller)] {
+            for (path, expected_fields) in [
+                (
+                    format!("/api/contacts/{contact}"),
+                    &[
+                        "\"preferred_channel\":\"phone\"",
+                        "Quillfeather",
+                        "918273645",
+                        "Brackenridge",
+                    ][..],
+                ),
+                (
+                    format!("/api/contacts/{contact}/custom-fields"),
+                    &["Thistlewick", "Nettlecombe", "Yarrowdale"][..],
+                ),
+                ("/api/deals".to_string(), &["918273645", "736455463"][..]),
+                (format!("/api/leads/{lead}"), &["fernhollow"][..]),
+                (
+                    format!("/api/tickets/{ticket}"),
+                    &["Brackenridge", "Hollinsclough"][..],
+                ),
+                (
+                    "/api/activities".to_string(),
+                    &["Wexcombe", "Oxenholt", "Saltersby", "Hollinsclough"][..],
+                ),
+            ] {
+                let (status, body) = ask(&("GET", path.clone(), Value::Null), token).await;
+                assert_eq!(status, 200, "{role} GET {path}: {body}");
+                for needle in expected_fields {
+                    assert!(
+                        body.contains(needle),
+                        "{role} expected to see {needle} in GET {path}: {body}"
+                    );
+                }
+            }
+        }
+        // Campaigns have no record owner, so manager sees campaign cost unmasked while a plain
+        // record owner falls through to the masked catch-all rule.
+        let (mgr_camp_status, mgr_camp_body) =
+            ask(&("GET", "/api/campaigns".to_string(), Value::Null), &manager).await;
+        assert_eq!(mgr_camp_status, 200, "manager campaigns: {mgr_camp_body}");
+        assert!(mgr_camp_body.contains("564738291"), "manager sees campaign cost");
+        let (own_camp_status, own_camp_body) =
+            ask(&("GET", "/api/campaigns".to_string(), Value::Null), &owner_caller).await;
+        assert_eq!(own_camp_status, 200, "owner campaigns: {own_camp_body}");
+        assert!(
+            !own_camp_body.contains("564738291"),
+            "plain record owner does not see unowned campaign cost"
+        );
+
         let mut leaks = BTreeSet::new();
         for (persona, token) in &personas {
             let outsider = *persona == "outsider";
+            let unapproved_supplier = *persona == "supplier support (no grant)";
             for (path, calls) in &calls {
                 for call in calls {
                     let (status, body) = ask(call, token).await;
@@ -729,7 +825,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                         leaks.insert(format!("{persona}: {path} answered {status}"));
                     }
                     for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
-                        if if outsider { secret.denied } else { secret.masked } {
+                        let forbidden = if unapproved_supplier {
+                            true
+                        } else if outsider {
+                            secret.denied
+                        } else {
+                            secret.masked
+                        };
+                        if forbidden {
                             leaks.insert(format!("{persona}: {path} shows the {}", secret.field));
                         }
                     }
@@ -800,21 +903,45 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         let mut shown = BTreeSet::new();
         let mut answered = BTreeSet::new();
         for (persona, token) in &personas {
+            let outsider = *persona == "outsider";
+            let unapproved_supplier = *persona == "supplier support (no grant)";
+            let active_supplier = *persona == "supplier support (active grant)";
             for (label, record, body) in &writes {
                 let (method, path) = label.split_once(' ').unwrap();
                 let call = (method, path.replace("{pid}", record), body.clone());
                 let (status, body) = ask(&call, token).await;
-                let outsider = *persona == "outsider";
+                if (unapproved_supplier || active_supplier) && status == 200 {
+                    shown.insert(format!("{persona}: {label} unexpectedly succeeded with 200"));
+                }
                 if status == 200 && !outsider {
                     answered.insert(*label);
                 }
                 for secret in SECRETS.iter().filter(|s| body.contains(s.text)) {
-                    if if outsider { secret.denied } else { secret.masked } {
+                    let forbidden = if unapproved_supplier {
+                        true
+                    } else if outsider {
+                        secret.denied
+                    } else {
+                        secret.masked
+                    };
+                    if forbidden {
                         shown.insert(format!("{persona}: {label} shows the {}", secret.field));
                     }
                 }
             }
         }
+        // Revoke the temporary supplier support grant so the live in-process registry stays clean.
+        let revoke_resp = request
+            .post(&format!("/api/support-grants/{active_grant_pid}/revoke"))
+            .add_header("authorization", format!("Bearer {service}"))
+            .json(&json!({ "reason": "Matrix test complete" }))
+            .await;
+        assert_eq!(
+            revoke_resp.status_code(),
+            200,
+            "revoke supplier support grant: {}",
+            revoke_resp.text()
+        );
         // A name is hidden from the outsider in an answer it does get, and what it is shown instead
         // is not taken back as a name.
         for (path, field) in [

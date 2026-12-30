@@ -45,6 +45,14 @@
 
     { "effect": "allow",
       "actions": ["read"],
+      "when": { "supplier_support": ["true"], "env.support_grant": ["true"] },
+      "obligations": ["mask"] },
+    { "effect": "deny",
+      "actions": ["read", "write", "delete", "destructive"],
+      "when": { "supplier_support": ["true"] } },
+
+    { "effect": "allow",
+      "actions": ["read"],
       "when": {},
       "obligations": ["mask"] }
   ]

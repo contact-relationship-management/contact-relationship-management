@@ -151,8 +151,11 @@ config tweak:
    pipeline/forecast oversight); `rep=true` writes (coarse: CRM has no
    ownership-enforcing write handler yet, so this is a plain write
    grant, not a scoped one); `marketing=true` / `support=true` write
-   and read **masked**; every other authenticated caller gets the
-   masked-read fallback. Point `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE` at your copy (it
+   and read **masked**; `supplier_support=true` is denied all access
+   unless an approved customer support grant is active
+   (`env.support_grant=true`, CRM-R103), in which case it reads
+   **masked** only and cannot write; every other authenticated caller
+   gets the masked-read fallback. Point `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE` at your copy (it
    hot-reloads on change) or inline it via `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY`.
 2. **Point at the keys.** `CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS_URL` (boot-fetched +
    refreshed) or `CONTACT_RELATIONSHIP_MANAGEMENT_PASETO_KEYS`; set `CONTACT_RELATIONSHIP_MANAGEMENT_TOKEN_ISSUER` /
@@ -188,9 +191,12 @@ CRM-T24, CRM-T32 and CRM-T321):
 - **Stored forecasts open only for a caller who may read every deal** (CRM-T446), judged by each deal's owner and status
   now. A snapshot does not record whose deals it added up, so a deal purged since, or moved to another owner, is not
   seen by that check.
-- **The persona matrix covers reads** (CRM-T278): every documented `GET` is asked as each masked persona of the reference
-  policy, but for three it lists as not exercised, with the MCP read tools and four reads sent as `POST`. Answers to
-  writes and a deployment's own policy are not in it.
+- **The persona matrix covers reads and planted-record writes** (CRM-T278): every documented `GET`, MCP read tool, and
+  four `POST` reads are asked across every masked persona of the reference policy, an unapproved and an active-grant
+  `supplier_support` persona, an outsider denied one owner's records, plus positive unmasked visibility checks for
+  `manager` and the record's own `owner`. Thirty-three writes on the planted records are checked for masked leaks;
+  remaining creates/uploads/deletes listed in `WRITES_NOT_ASKED`, client UIs, and a deployment's own custom policy are
+  not in it.
 
 ## Production start-up check (CRM-T30)
 

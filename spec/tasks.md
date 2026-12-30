@@ -2616,9 +2616,18 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       business calendar (`/api/business-calendars/{pid}`), and a merged contact pair (`mcp preview_unmerge_contact`),
       emptying `NOT_EXERCISED` so every documented REST read and MCP read tool answers `200` to the service caller and
       is checked across all five personas.
+      - **Done 2026-12-30 (supplier support persona + manager/owner positive visibility):** added `supplier_support`
+      rules to `config/abac-policy.reference.json` (denied all actions by default; masked read-only when
+      `env.support_grant=true`), pinned them in `auth::tests::reference_policy_persona_matrix`, and extended
+      `tests/requests/persona_matrix.rs` to test both an unapproved `supplier_support` caller (denied every planted
+      secret and write) and an active customer-approved `supplier_support` caller (masked read-only across every
+      documented read, MCP read tool, and refused on writes), plus positive unmasked visibility checks for `manager`
+      and the record `owner` (`sub == hidden`) across contacts, custom fields, deals, leads, tickets, activities, and
+      campaigns.
       - **Not done / not verified:** a read that answers with an empty list for want of a record passes without
-      testing anything. Writes' answers and the clients are not in the matrix, nor are a
-      manager and an owner (who may see the fields). There is still no supplier support persona (CRM-T280).
+      testing anything; client UIs (Svelte, Swift, Kotlin) are not in the matrix; 38 documented writes listed in
+      `WRITES_NOT_ASKED` (creates, uploads, deletes, erasure, quota mutations) and writes on other records or MCP write
+      tools are not asked.
       - **Done 2026-12-18 (MCP and `POST` reads):** the matrix also calls every tool an agent may read with, and four reads
       sent as `POST`: the contact and lead import previews, a report run and a workflow dry run. No masked field was
       shown. **Found and fixed:** a workflow's run log named the subject of each run by id, and a dry run's sample named

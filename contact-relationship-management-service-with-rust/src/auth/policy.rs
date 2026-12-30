@@ -387,6 +387,18 @@ pub(super) fn decide(
     decide_with_env(claims, method, path, policy, &env)
 }
 
+/// Whether `method` + `path` is a self-service supplier support grant operation (`POST
+/// /api/support-grants` to request a pending grant with zero privilege, or `POST
+/// /api/support-grants/{pid}/revoke` to end one's own grant early; CRM-R103). Authentication has
+/// already succeeded before [`decide_with_env`] runs, and the revoke handler enforces that only
+/// the requester or an admin/service caller may revoke.
+fn is_self_service_support_grant(method: &Method, path: &str) -> bool {
+    let path = path.trim_end_matches('/');
+    *method == Method::POST
+        && (path == "/api/support-grants"
+            || (path.starts_with("/api/support-grants/") && path.ends_with("/revoke")))
+}
+
 /// Pure testable core of [`decide`] with caller-supplied `env.*` attributes.
 pub(super) fn decide_with_env(
     claims: &Claims,
@@ -395,6 +407,9 @@ pub(super) fn decide_with_env(
     policy: &Policy,
     env: &std::collections::BTreeMap<String, Vec<String>>,
 ) -> Result<(), (StatusCode, String)> {
+    if is_self_service_support_grant(method, path) {
+        return Ok(());
+    }
     let decision = policy.evaluate_with_context(
         claims,
         derive_action(method, path),

@@ -2123,9 +2123,12 @@ staff each reach only the fields their work needs, so that an assessment can rel
   checked through every route that can return it, so a new route that leaks a field fails.
 - The supplier's support role (CRM-R103) sees no high or medium tier field by default.
 - There today: the `mask` obligation over deals, forecasts, campaign money and contact channels (CRM-T32), record checks on
-  contacts, deals, leads and tickets; masking of ticket and activity text (CRM-T321); the matrix over every documented
-  `GET` (CRM-T278), but for three it lists. Not built: record checks on accounts, campaigns and articles; the matrix over
-  writes' answers; a support persona for the supplier's staff.
+  contacts, deals, leads and tickets; masking of ticket and activity text (CRM-T321); the `supplier_support` persona in
+  `config/abac-policy.reference.json` (denied by default; masked read-only when `env.support_grant=true`); and the
+  persona matrix (`tests/requests/persona_matrix.rs`, CRM-T278) covering every documented `GET`, MCP read tool, four
+  `POST` reads, 33 writes on planted records, `supplier_support` with and without a live grant, and positive unmasked
+  visibility for `manager` and `owner`. Not built: record checks on accounts, campaigns and articles; client UI matrix
+  and writes listed in `WRITES_NOT_ASKED`.
 
 ## CRM-R102 — Encryption in transit, at rest and of sensitive fields
 
@@ -2164,9 +2167,10 @@ reason, with what they did recorded, so that no one at the supplier reads our re
   admin/service only, self-approval refused, activates `env.support_grant=true`),
   `POST /api/support-grants/{pid}/revoke` (early revoke by requester or customer admin),
   `POST /api/support-grants/{pid}/record-approvals` (per-record second approval), `GET /api/support-grants`,
-  and `GET /api/support-grants/{pid}/export` (grant, record approvals, and audit rows acted during the grant).
-  Not built: UI screens for requesting/approving support grants, and automatic unmasked override in handlers
-  from per-record approvals without policy wiring.
+  and `GET /api/support-grants/{pid}/export` (grant, record approvals, and audit rows acted during the grant), plus
+  review/approve/revoke/export UI on `/break-glass/review` and `supplier_support` rules in
+  `config/abac-policy.reference.json`. Not built: automatic unmasked override in individual entity read handlers from
+  per-record approvals without policy wiring.
 
 ## CRM-R104 — Every read and export of sensitive data is audited and can go to the customer's SIEM
 
