@@ -13,6 +13,9 @@ certification, audit, or legal opinion, and no accreditation is claimed.
   assessment that law asks for).
 - [personal-data-inventory.md](personal-data-inventory.md) — every table, the personal data in it,
   its retention class and what erasure does to it; a test keeps it complete.
+- [aggregate-disclosure.md](aggregate-disclosure.md) — inventory of every aggregate, dashboard,
+  insight, and export endpoint, its ABAC scoping, small-group suppression (`CRM-R78`), differencing
+  risks, and Hazard H6 guardrail (`CRM-T332`).
 - [dpia.md](dpia.md) — the DPIA filled in as far as the software goes, with the deployer's own
   decisions left open.
 - [record-of-processing.md](record-of-processing.md) — the record of processing (GDPR Art. 30 in the

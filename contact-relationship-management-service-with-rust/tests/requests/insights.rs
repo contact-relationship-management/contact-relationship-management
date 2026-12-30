@@ -1002,3 +1002,80 @@ async fn contact_load_counts_touches_across_teams_and_flags_over_threshold() {
     })
     .await;
 }
+
+/// CRM-T332 / CRM-R78: a small group below `min_cell_size` stays suppressed consistently across
+/// every suppressing aggregate view (`POST /api/reports/run`, `GET /api/insights/ticket-themes`,
+/// and `GET /api/insights/leadership-outcomes`).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn small_group_stays_suppressed_across_reports_ticket_themes_and_leadership_outcomes() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::raw_sql("DELETE FROM tickets")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let _restore = super::no_suppression_restore();
+        contact_relationship_management::settings::update(|s| s.min_cell_size = 5);
+
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "rare_clinic", "label": "Rare Clinic", "active": true }))
+            .await
+            .assert_status_ok();
+
+        // Seed only 2 tickets in the rare group (below min_cell_size = 5).
+        for n in 1..=2 {
+            let made: Value = request
+                .post("/api/tickets")
+                .json(&json!({
+                    "title": format!("Rare clinic case {n}"),
+                    "priority": "urgent",
+                    "channel": "web"
+                }))
+                .await
+                .json();
+            let pid = made["pid"].as_str().unwrap();
+            request
+                .put(&format!("/api/tickets/{pid}/theme"))
+                .json(&json!({ "theme_key": "rare_clinic" }))
+                .await
+                .assert_status_ok();
+        }
+
+        // 1. Report builder suppresses the 2-ticket priority cell.
+        let report: Value = request
+            .post("/api/reports/run")
+            .json(&json!({
+                "kind": "ticket",
+                "group_by": "priority",
+                "measure": "count"
+            }))
+            .await
+            .json();
+        assert!(report["rows"].as_array().unwrap().is_empty(), "{report}");
+        assert_eq!(report["suppressed"], 1, "{report}");
+
+        // 2. Ticket theme recurrence suppresses the 2-ticket theme.
+        let themes: Value = request.get("/api/insights/ticket-themes").await.json();
+        assert!(themes["themes"].as_array().unwrap().is_empty(), "{themes}");
+        assert_eq!(themes["suppressed"], 1, "{themes}");
+
+        // 3. Leadership pack outcomes suppresses the 2-ticket returning theme.
+        let outcomes: Value = request
+            .get("/api/insights/leadership-outcomes")
+            .await
+            .json();
+        assert!(
+            outcomes["themes_returned"]["themes"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{outcomes}"
+        );
+        assert_eq!(outcomes["themes_returned"]["suppressed"], 1, "{outcomes}");
+    })
+    .await;
+}

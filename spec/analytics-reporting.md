@@ -45,3 +45,6 @@ follow the same honesty rules below. Full list in
 - Every ratio reports its numerator/denominator; zero denominators
   render as `null` + the absolute figures, not as 0% or 100%.
 - Dashboards carry `as_of` and the filter that produced them.
+- Small-group suppression (`CRM-R78`), cross-view differencing limits, and the Hazard H6
+  commercial-score guardrail are inventoried per endpoint in
+  [compliance/aggregate-disclosure.md](compliance/aggregate-disclosure.md) (`CRM-T332`).

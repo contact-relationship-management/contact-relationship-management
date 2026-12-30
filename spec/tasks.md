@@ -3799,11 +3799,19 @@ complete the ordinary production privacy, access and operational checks.
       are asked for, then answers none: the advice still comes, with `email_checked` false. On the old code it failed after
       59 s with 1 of 20 checked. **Limits:** each such page view now sends the person service up to 20 requests at once;
       no real person service was used.
-- [ ] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
-      limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
-      export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed
-      group stays undisclosed across every view the same user can reach. Keep sales lead scores and customer lifetime value
-      out of decisions about access to care (hazard H6). (M)
+- [~] CRM-T332 **What a dashboard can disclose.** CRM-R78 suppresses small groups in the report builder and documents the
+  limits across overlapping reports and fixed dashboards. For any health deployment, inventory each aggregate and
+  export, restrict breakdowns by role, have the privacy lead review the tables together, and test that a suppressed
+  group stays undisclosed across every view the same user can reach. Keep sales lead scores and customer lifetime value
+  out of decisions about access to care (hazard H6). (M)
+  - **Done (2026-12-30):** published the endpoint-by-endpoint aggregate and export disclosure inventory and Hazard H6
+    guardrail in [compliance/aggregate-disclosure.md](compliance/aggregate-disclosure.md) (linked from
+    `compliance/index.md` and `analytics-reporting.md`), and added PostgreSQL cross-view suppression test
+    `insights::small_group_stays_suppressed_across_reports_ticket_themes_and_leadership_outcomes` verifying consistent
+    `min_cell_size` suppression across `POST /api/reports/run`, `GET /api/insights/ticket-themes`, and
+    `GET /api/insights/leadership-outcomes`.
+  - **Not done / not verified:** restricting breakdowns by role and reviewing fixed dashboards together with the
+    deploying organisation's privacy lead is per-deployment operational work.
 - [ ] CRM-T333 **Reconcile claims that affect configuration or purchasing.** The regulatory introduction describes
       simulation only, the README allows real mail, and the first-release checklist still describes an unrun release
       workflow though CRM-T312 records a successful v0.3.0 release. Mark historical assessments with their revision, point
