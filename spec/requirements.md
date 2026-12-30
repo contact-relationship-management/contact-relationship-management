@@ -2154,7 +2154,8 @@ fields, inside the database, with keys we can hold.*
   employment marks) sealed with AES-256-GCM; audit snapshots and the event outbox no longer hold them in plain.
 - Keys can be held in the customer's or the cloud's key management service, so that destroying a key erases what it
   sealed (CRM-R109).
-- There today: two sealed columns plus sensitive custom fields and webhook secrets with local keys and rotation (CRM-T41),
+- There today: sealed columns (`contacts.preferred_channel`, `activities.summary`, `ticket_theme_assignments.action`,
+  sensitive custom fields, and webhook secrets) with local keys and rotation (CRM-T41, CRM-T279),
   `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION`; file attachments sealed at rest with AES-256-GCM
   (`CRMENC1\0` envelope in `src/crypto.rs`, sealed after malware scanning in `src/attachments.rs` and re-sealed by
   `rotate_field_keys`, CRM-T279); the Redis check (`CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is the way out)

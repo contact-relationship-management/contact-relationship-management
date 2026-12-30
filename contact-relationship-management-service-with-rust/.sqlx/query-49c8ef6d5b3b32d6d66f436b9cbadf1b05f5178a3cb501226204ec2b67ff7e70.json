@@ -83,7 +83,7 @@
       {
         "ordinal": 7,
         "name": "action",
-        "type_info": "Varchar",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "ticket_theme_assignments",

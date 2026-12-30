@@ -2672,13 +2672,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       comes from `rustls`, which has nothing below 1.2; a test now holds that, with a server answering 1.1 and 1.0
       refused and 1.2 taken. **Not done / not verified:** no real TLS Redis was connected to; `rediss://…#insecure`, which skips
       the certificate check, is not refused, as `sslmode=require` is not for the database.
-      - **Done 2026-12-30 (file attachments at rest):** `Keyring::seal_bytes` / `open_bytes` / `bytes_need_rotation`
+      - **Done 2026-12-30 (file attachments and ticket theme actions at rest):** `Keyring::seal_bytes` / `open_bytes` / `bytes_need_rotation`
       (`CRMENC1\0` AES-256-GCM envelope with key-id AAD) in `src/crypto.rs`, wired into `src/attachments.rs` (`put` seals
       after the malware scan; `get` decrypts transparently and fails closed if tampered or keys are missing; legacy
-      plaintext files still read), and `rotate_field_keys` re-seals attachment files on disk when
-      `CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR` is set. Pinned by unit tests in `src/crypto.rs` and PostgreSQL
-      round-trip/rotation test `attachments_are_sealed_at_rest_and_rotated_with_field_keys` in
-      `tests/requests/attachments.rs`.
+      plaintext files still read), plus `ticket_theme_assignments.action` widened to `text` (DDL-only migration
+      `20261230000003_ticket_theme_action_text.sql`) and sealed/opened via `crypto::seal`/`open` in
+      `src/controllers/support.rs`, with `rotate_field_keys` re-sealing both attachment files on disk and
+      `ticket_theme_assignments.action`. Pinned by unit tests in `src/crypto.rs`, PostgreSQL rotation tests
+      `attachments_are_sealed_at_rest_and_rotated_with_field_keys` (`tests/requests/attachments.rs`) and
+      `ticket_theme_action_is_sealed_at_rest_and_rotated_with_field_keys` (`tests/requests/support.rs`).
       - **Left:** the other columns (of a ticket's text only the title is in the clear, as activity summaries are sealed;
       a sealed title cannot be searched by its index, which needs a decision), snapshots and the outbox, a KMS.
 - [x] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
@@ -3516,8 +3518,9 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       configured-themes list with retire/reactivate toggle (`PUT /api/ticket-themes` with `active: false` / `true`,
       using existing `wf.enabled` / `common.yes` / `common.no` keys) on `/tickets` (`src/routes/tickets/+page.svelte`)
       with machine-draft keys across all 21 locales and demo unit coverage in `tests/unit/demo-workflows.test.ts`.
-      - **Not done / not verified:** `theme_action` is masked and scrubbed on erasure but not field-encrypted
-      (CRM-T279); the new non-English UI strings are machine drafts and not speaker-reviewed.
+      - **Not done / not verified:** the new non-English UI strings are machine drafts and not speaker-reviewed.
+      (`ticket_theme_assignments.action` is now field-encrypted with AES-256-GCM and rotated by `rotate_field_keys`,
+      2026-12-30, CRM-T279.)
 - [~] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
   commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
   CRM-T315, T317, T318 and T319. (S)

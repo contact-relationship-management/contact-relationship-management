@@ -1003,12 +1003,21 @@ async fn get_ticket(
     )
     .fetch_optional(pool)
     .await?
-    .map(|row| TicketThemeAssignment {
-        theme_key: row.theme_key,
-        theme_label: row.theme_label,
-        action: row.action,
-        closed_on: row.closed_on,
-    });
+    .map(|row| -> Result<TicketThemeAssignment> {
+        let action = row
+            .action
+            .as_deref()
+            .map(crate::crypto::open)
+            .transpose()
+            .map_err(|e| Error::string(&e.to_string()))?;
+        Ok(TicketThemeAssignment {
+            theme_key: row.theme_key,
+            theme_label: row.theme_label,
+            action,
+            closed_on: row.closed_on,
+        })
+    })
+    .transpose()?;
     if masked(&obligations) {
         ticket.title = crate::auth::MASKED.to_string();
         for activity in &mut activity_rows {
@@ -2187,6 +2196,11 @@ async fn set_ticket_theme(
     }
     let now = crate::clock::now();
     let actor = caller.actor().map(ToString::to_string);
+    let stored_action = action
+        .as_deref()
+        .map(crate::crypto::seal)
+        .transpose()
+        .map_err(|e| Error::string(&e.to_string()))?;
     sqlx::query!(
         "INSERT INTO ticket_theme_assignments \
          (ticket_pid, theme_key, action, closed_on, updated_at, set_by) \
@@ -2199,7 +2213,7 @@ async fn set_ticket_theme(
            set_by = EXCLUDED.set_by",
         ticket.pid,
         theme.key,
-        action,
+        stored_action,
         payload.closed_on,
         now,
         actor,

@@ -120,6 +120,10 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
         "idempotency_keys.body".to_string(),
         rotate_idempotent_answers(pool, &ring).await?,
     ));
+    report.push((
+        "ticket_theme_assignments.action".to_string(),
+        rotate_ticket_theme_actions(pool, &ring).await?,
+    ));
     if let Some(dir) = crate::settings::current().attachment_dir.as_deref() {
         report.push((
             "attachments (files)".to_string(),
@@ -127,6 +131,44 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
         ));
     }
     Ok(report)
+}
+
+/// Re-seal `ticket_theme_assignments.action` free text under the active key (CRM-T279, CRM-T319).
+async fn rotate_ticket_theme_actions(
+    pool: &PgPool,
+    ring: &crypto::Keyring,
+) -> std::result::Result<u64, String> {
+    let rows: Vec<(uuid::Uuid, String)> = sqlx::query_as(
+        "SELECT ticket_pid, action FROM ticket_theme_assignments \
+         WHERE action IS NOT NULL ORDER BY ticket_pid",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut changed = 0_u64;
+    for (ticket_pid, stored) in &rows {
+        if ring.needs_rotation(stored) {
+            let plain = ring
+                .open(stored)
+                .map_err(|e| format!("ticket_theme_assignments.action {ticket_pid}: {e}"))?;
+            let sealed = ring
+                .seal(&plain)
+                .map_err(|e| format!("ticket_theme_assignments.action {ticket_pid}: {e}"))?;
+            let n = sqlx::query(
+                "UPDATE ticket_theme_assignments SET action = $1 \
+                 WHERE ticket_pid = $2 AND action = $3",
+            )
+            .bind(sealed)
+            .bind(ticket_pid)
+            .bind(stored)
+            .execute(pool)
+            .await
+            .map_err(|e| e.to_string())?
+            .rows_affected();
+            changed = changed.tally(n);
+        }
+    }
+    Ok(changed)
 }
 
 /// Re-seal every stored attachment file on disk under the active key (CRM-T279, CRM-R102).

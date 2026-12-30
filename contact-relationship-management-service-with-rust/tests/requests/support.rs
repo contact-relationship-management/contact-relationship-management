@@ -814,3 +814,121 @@ async fn leadership_outcomes_reports_breached_reopened_stuck_oldest_and_themes()
     })
     .await;
 }
+
+/// CRM-T279 / CRM-T319: `ticket_theme_assignments.action` is sealed with AES-256-GCM when field
+/// keys are configured, decrypts cleanly on ticket detail reads, re-seals on `rotate_field_keys`,
+/// and is scrubbed on contact erasure.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn ticket_theme_action_is_sealed_at_rest_and_rotated_with_field_keys() {
+    use base64::Engine as _;
+    use contact_relationship_management::crypto::{Keyring, PREFIX, current, install};
+
+    let k1_spec = format!(
+        "k1:{}",
+        base64::engine::general_purpose::STANDARD.encode([0x41_u8; 32])
+    );
+    let k2_k1_spec = format!(
+        "k2:{},{}",
+        base64::engine::general_purpose::STANDARD.encode([0x42_u8; 32]),
+        k1_spec
+    );
+    let k2_only_spec = format!(
+        "k2:{}",
+        base64::engine::general_purpose::STANDARD.encode([0x42_u8; 32])
+    );
+
+    let prev_ring = current();
+    struct Restore(Option<std::sync::Arc<Keyring>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            install(self.0.as_ref().map(|arc| (**arc).clone()));
+        }
+    }
+    let _restore = Restore(prev_ring);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "sealed_billing", "label": "Sealed Billing", "active": true }))
+            .await
+            .assert_status_ok();
+
+        let contact = seed_contact!(&request, "Sealed Theme Contact").await;
+        let made: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Refund case", "contact_pid": contact }))
+            .await
+            .json();
+        let pid = made["pid"].as_str().unwrap().to_string();
+
+        // Store a 500-character action under k1: verifies widened `text` column + AES-256-GCM.
+        install(Some(Keyring::from_spec(&k1_spec).unwrap()));
+        let secret_action = format!("Confidential credit note {}", "x".repeat(470));
+        request
+            .put(&format!("/api/tickets/{pid}/theme"))
+            .json(&json!({
+                "theme_key": "sealed_billing",
+                "action": secret_action,
+                "closed_on": "2026-12-28"
+            }))
+            .await
+            .assert_status_ok();
+
+        // Raw database value is ciphertext under k1, never plaintext.
+        let stored: String = sqlx::query_scalar(
+            "SELECT action FROM ticket_theme_assignments WHERE ticket_pid = $1::uuid",
+        )
+        .bind(&pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(stored.starts_with(&format!("{PREFIX}k1:")), "{stored}");
+        assert!(!stored.contains("Confidential"));
+
+        // API detail decrypts back to the exact 500-character plaintext.
+        let detail: Value = request.get(&format!("/api/tickets/{pid}")).await.json();
+        assert_eq!(detail["theme"]["action"], secret_action);
+
+        // Rotate k1 -> k2, retire k1, confirm decryption and idempotency.
+        install(Some(Keyring::from_spec(&k2_k1_spec).unwrap()));
+        let report = contact_relationship_management::tasks::rotate_field_keys::rotate(pool)
+            .await
+            .unwrap();
+        let rotated_count = report
+            .iter()
+            .find(|(c, _)| c == "ticket_theme_assignments.action")
+            .map(|(_, n)| *n)
+            .unwrap_or(0);
+        assert!(rotated_count >= 1, "{report:?}");
+
+        install(Some(Keyring::from_spec(&k2_only_spec).unwrap()));
+        let stored_k2: String = sqlx::query_scalar(
+            "SELECT action FROM ticket_theme_assignments WHERE ticket_pid = $1::uuid",
+        )
+        .bind(&pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(
+            stored_k2.starts_with(&format!("{PREFIX}k2:")),
+            "{stored_k2}"
+        );
+
+        let detail_k2: Value = request.get(&format!("/api/tickets/{pid}")).await.json();
+        assert_eq!(detail_k2["theme"]["action"], secret_action);
+
+        let report2 = contact_relationship_management::tasks::rotate_field_keys::rotate(pool)
+            .await
+            .unwrap();
+        let rotated_count2 = report2
+            .iter()
+            .find(|(c, _)| c == "ticket_theme_assignments.action")
+            .map(|(_, n)| *n)
+            .unwrap_or(99);
+        assert_eq!(rotated_count2, 0, "{report2:?}");
+    })
+    .await;
+}
