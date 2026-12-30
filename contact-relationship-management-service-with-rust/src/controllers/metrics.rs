@@ -23,6 +23,7 @@ use crate::metrics::{self, JobCounts, Metrics};
 #[debug_handler]
 async fn metrics_prom(State(ctx): State<AppContext>) -> Response {
     refresh_job_counts(ctx.queue_provider.as_deref()).await;
+    refresh_audit_stream_backlog(crate::db::pool(&ctx)).await;
     let body = Metrics::global().render();
     (
         StatusCode::OK,
@@ -54,6 +55,19 @@ pub async fn refresh_job_counts(queue: Option<&axa::queue::Queue>) {
         },
     };
     Metrics::global().set_job_counts(counts);
+}
+
+/// Read the SIEM audit-stream cursor backlog into Prometheus gauges; logs and marks unread on error
+/// without failing the scrape (CRM-T281).
+pub async fn refresh_audit_stream_backlog(pool: &sqlx::PgPool) {
+    let reading = match crate::audit_stream::backlog(pool).await {
+        Ok(backlog) => backlog,
+        Err(error) => {
+            tracing::warn!(%error, "the audit stream backlog could not be read for the metrics");
+            None
+        }
+    };
+    Metrics::global().set_audit_stream_backlog(reading);
 }
 
 /// The `GET /metrics.prom` route, mounted at the root (no `/api` prefix) to

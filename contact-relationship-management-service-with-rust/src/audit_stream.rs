@@ -156,6 +156,35 @@ impl Sender for HttpsSender {
     }
 }
 
+/// Measure unsent audit rows behind `audit_stream.last_id` for Prometheus alerting (CRM-T281).
+/// Returns `Ok(None)` when `audit_stream` has no cursor row yet (SIEM streaming not initialized).
+///
+/// # Errors
+///
+/// Returns the database error if the read fails.
+pub async fn backlog(
+    pool: &PgPool,
+) -> Result<Option<crate::metrics::AuditStreamBacklog>, sqlx::Error> {
+    let last_id: Option<i64> = sqlx::query_scalar("SELECT last_id FROM audit_stream WHERE id = 1")
+        .fetch_optional(pool)
+        .await?;
+    let Some(last_id) = last_id else {
+        return Ok(None);
+    };
+    let (pending_rows, oldest_pending_seconds): (i64, f64) = sqlx::query_as(
+        "SELECT COUNT(*)::bigint, \
+                COALESCE(GREATEST(EXTRACT(EPOCH FROM (now() - MIN(created_at)))::double precision, 0.0), 0.0) \
+         FROM audit_logs WHERE id > $1",
+    )
+    .bind(last_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(Some(crate::metrics::AuditStreamBacklog {
+        pending_rows,
+        oldest_pending_seconds,
+    }))
+}
+
 /// Send every audit row not yet accepted. Returns how many the receiver accepted in this run.
 ///
 /// # Errors

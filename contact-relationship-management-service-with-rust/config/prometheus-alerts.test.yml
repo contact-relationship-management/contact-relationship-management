@@ -23,6 +23,10 @@ tests:
         values: "0 1 2 3"
       - series: tls_key_exchanges_total{group="X25519"}
         values: "0 0 1 1"
+      - series: audit_stream_backlog_read
+        values: "1x25"
+      - series: audit_stream_lag_seconds
+        values: "1000x25"
     alert_rule_test:
       - eval_time: 3m
         alertname: CrmWriteWithoutAudit
@@ -81,6 +85,19 @@ tests:
       - eval_time: 62m
         alertname: CrmTlsClassicalKeyExchange
         exp_alerts: []
+      - eval_time: 5m
+        alertname: CrmAuditStreamLagging
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: CrmAuditStreamLagging
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The SIEM audit stream is falling behind.
+              description: >-
+                The oldest unsent audit row has waited more than fifteen minutes (CRM-T281, CRM-R104).
+                Check that `task stream_audit` is running on schedule and that the SIEM receiver is
+                accepting batches.
 
   # A process that has not read the queue: its zeros and stale gauges fire nothing but the
   # rule that says so.
@@ -96,6 +113,10 @@ tests:
         values: "0x20"
       - series: tls_key_exchanges_total{group="X25519MLKEM768"}
         values: "0x20"
+      - series: audit_stream_backlog_read
+        values: "0x20"
+      - series: audit_stream_lag_seconds
+        values: "1800x20"
     alert_rule_test:
       - eval_time: 16m
         alertname: CrmJobsWaitingForReview
@@ -120,4 +141,7 @@ tests:
         exp_alerts: []
       - eval_time: 10m
         alertname: CrmTlsClassicalKeyExchange
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CrmAuditStreamLagging
         exp_alerts: []

@@ -79,3 +79,15 @@ groups:
             A connection using the process TLS provider completed without the post-quantum hybrid
             X25519MLKEM768 (CRM-R112). Drop or narrow this rule while a configured peer does not yet
             offer the hybrid.
+
+      - alert: CrmAuditStreamLagging
+        expr: audit_stream_lag_seconds > 900 and audit_stream_backlog_read == 1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: The SIEM audit stream is falling behind.
+          description: >-
+            The oldest unsent audit row has waited more than fifteen minutes (CRM-T281, CRM-R104).
+            Check that `task stream_audit` is running on schedule and that the SIEM receiver is
+            accepting batches.

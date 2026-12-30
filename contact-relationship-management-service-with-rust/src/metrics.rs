@@ -47,7 +47,23 @@ pub struct Metrics {
     pub jobs_oldest_ready_seconds: Gauge,
     /// Outbound TLS key exchanges completed on the process provider, by group (CRM-R112).
     pub tls_key_exchanges_total: IntCounterVec,
+    /// 1 when the SIEM audit-stream backlog gauges below were read from `audit_stream`; 0 when
+    /// streaming has never initialized a cursor or the read failed (CRM-T281).
+    pub audit_stream_backlog_read: IntGauge,
+    /// Audit rows in `audit_logs` not yet accepted by the SIEM receiver (CRM-T281).
+    pub audit_stream_backlog_rows: IntGauge,
+    /// Age in seconds of the oldest audit row waiting for the SIEM receiver (CRM-T281).
+    pub audit_stream_lag_seconds: Gauge,
     tls_sync: Mutex<()>,
+}
+
+/// Backlog of unsent SIEM audit rows read for a scrape (CRM-T281).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AuditStreamBacklog {
+    /// Rows with `audit_logs.id > audit_stream.last_id`.
+    pub pending_rows: i64,
+    /// Age in seconds of the oldest unsent row (`0.0` when none wait).
+    pub oldest_pending_seconds: f64,
 }
 
 /// The job counts a scrape shows.
@@ -69,6 +85,10 @@ impl Metrics {
     #[expect(
         clippy::expect_used,
         reason = "static options and a fresh registry cannot fail"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "registers all static Prometheus metrics in one place"
     )]
     fn new() -> Self {
         let registry = Registry::new();
@@ -122,7 +142,21 @@ impl Metrics {
         // Touch the preferred hybrid group so `# TYPE tls_key_exchanges_total counter` is always
         // emitted even before the first outbound TLS connection.
         let _ = tls_key_exchanges_total.with_label_values(&["X25519MLKEM768"]);
-        let collectors: [Box<dyn prometheus::core::Collector>; 15] = [
+        let audit_stream_backlog_read = gauge(
+            "audit_stream_backlog_read",
+            "1 when the audit_stream_* gauges were read from an initialized SIEM cursor; 0 when \
+             audit streaming has not run or the read failed.",
+        );
+        let audit_stream_backlog_rows = gauge(
+            "audit_stream_backlog_rows",
+            "Audit rows not yet accepted by the SIEM receiver.",
+        );
+        let audit_stream_lag_seconds = Gauge::with_opts(Opts::new(
+            "audit_stream_lag_seconds",
+            "Seconds since the oldest unsent audit row was written.",
+        ))
+        .expect("static gauge opts are always valid");
+        let collectors: [Box<dyn prometheus::core::Collector>; 18] = [
             Box::new(lead_captured_total.clone()),
             Box::new(lead_converted_total.clone()),
             Box::new(deal_won_total.clone()),
@@ -138,6 +172,9 @@ impl Metrics {
             Box::new(jobs_ready.clone()),
             Box::new(jobs_oldest_ready_seconds.clone()),
             Box::new(tls_key_exchanges_total.clone()),
+            Box::new(audit_stream_backlog_read.clone()),
+            Box::new(audit_stream_backlog_rows.clone()),
+            Box::new(audit_stream_lag_seconds.clone()),
         ];
         for collector in collectors {
             registry
@@ -161,6 +198,9 @@ impl Metrics {
             jobs_ready,
             jobs_oldest_ready_seconds,
             tls_key_exchanges_total,
+            audit_stream_backlog_read,
+            audit_stream_backlog_rows,
+            audit_stream_lag_seconds,
             tls_sync: Mutex::new(()),
         }
     }
@@ -196,6 +236,20 @@ impl Metrics {
         self.jobs_ready.set(shown.ready);
         self.jobs_oldest_ready_seconds
             .set(shown.oldest_ready_seconds);
+    }
+
+    /// Show the SIEM audit-stream backlog read for this scrape, or mark it unread when no cursor
+    /// exists or the database read failed (CRM-T281).
+    pub fn set_audit_stream_backlog(&self, backlog: Option<AuditStreamBacklog>) {
+        self.audit_stream_backlog_read
+            .set(i64::from(backlog.is_some()));
+        let shown = backlog.unwrap_or(AuditStreamBacklog {
+            pending_rows: 0,
+            oldest_pending_seconds: 0.0,
+        });
+        self.audit_stream_backlog_rows.set(shown.pending_rows);
+        self.audit_stream_lag_seconds
+            .set(shown.oldest_pending_seconds);
     }
 
     /// The process-wide metrics, initialised on first access.
@@ -295,6 +349,33 @@ mod tests {
             "job_queue_counts_read 0",
             "jobs_needs_review 0",
             "jobs_failed 0",
+        ] {
+            assert!(body.lines().any(|l| l == line), "{line} not in:\n{body}");
+        }
+    }
+
+    /// CRM-T281: audit stream backlog gauges are marked read only when a cursor reading exists.
+    #[test]
+    fn audit_stream_backlog_is_shown_only_as_a_reading() {
+        let m = Metrics::global();
+        m.set_audit_stream_backlog(Some(AuditStreamBacklog {
+            pending_rows: 42,
+            oldest_pending_seconds: 120.5,
+        }));
+        let body = m.render();
+        for line in [
+            "audit_stream_backlog_read 1",
+            "audit_stream_backlog_rows 42",
+            "audit_stream_lag_seconds 120.5",
+        ] {
+            assert!(body.lines().any(|l| l == line), "{line} not in:\n{body}");
+        }
+        m.set_audit_stream_backlog(None);
+        let body = m.render();
+        for line in [
+            "audit_stream_backlog_read 0",
+            "audit_stream_backlog_rows 0",
+            "audit_stream_lag_seconds 0",
         ] {
             assert!(body.lines().any(|l| l == line), "{line} not in:\n{body}");
         }

@@ -142,3 +142,7 @@ Each request is a `POST` of at most 500 lines, `application/x-ndjson`, oldest ro
 Delivery is at least once: the place reached (`audit_stream.last_id`) moves only after a `2xx`, so keep one line per
 `id`. The first run sends the whole trail. A database restored from a backup sends again what came after the backup's
 place, and rows written after the restore can carry an `id` the receiver already has with another `hash`.
+
+`GET /metrics.prom` exposes `audit_stream_backlog_read` (`1` once a cursor exists, `0` otherwise),
+`audit_stream_backlog_rows` (rows with `id > audit_stream.last_id`), and `audit_stream_lag_seconds` (age of the oldest
+unsent row), paired with example alert rule `CrmAuditStreamLagging` in `config/prometheus-alerts.example.yml`.

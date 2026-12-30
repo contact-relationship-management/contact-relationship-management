@@ -2717,9 +2717,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       `tests/requests/audit_stream.rs::two_concurrent_runs_take_turns_under_the_row_lock_without_duplicates` pauses one
       run inside `post()` via `Notify`, confirms in `pg_stat_activity` that a second concurrent run blocks on
       PostgreSQL's `FOR UPDATE` row lock, releases the first, and verifies all rows are delivered once with zero
-      duplicates. **Not done / not verified:** syslog; a schedule (the operator runs the task); no real SIEM and no TLS
+      duplicates. **Done 2026-12-30 (SIEM lag metrics & alert):** `GET /metrics.prom` exposes
+      `audit_stream_backlog_read`, `audit_stream_backlog_rows`, and `audit_stream_lag_seconds`
+      (`src/audit_stream.rs::backlog`, `src/metrics.rs`, `src/controllers/metrics.rs`), paired with
+      `CrmAuditStreamLagging` in `config/prometheus-alerts.example.yml` and `prometheus-alerts.test.yml`, pinned by
+      unit test `audit_stream_backlog_is_shown_only_as_a_reading` and PostgreSQL test
+      `metrics_report_audit_stream_backlog_and_clear_it_after_run` in `tests/requests/audit_stream.rs`.
+      **Not done / not verified:** syslog; a schedule (the operator runs the task); no real SIEM and no TLS
       connection was tried; a run holds one database connection while the receiver answers (at most 30 seconds a
-      request); nothing alerts when the stream falls behind.
+      request).
       - **Done 2026-12-11 (seven reads):** a record's file list, custom-field values, tags, outside links, a contact's
       merge history, a working group's roster and a segment preview each write an audit row, and are refused if it cannot be written.
       One request test reads each and finds its row; the attachment, custom-field, tag, link, merge and engagement

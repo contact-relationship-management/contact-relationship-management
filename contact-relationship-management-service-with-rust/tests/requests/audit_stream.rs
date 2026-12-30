@@ -258,3 +258,62 @@ async fn two_concurrent_runs_take_turns_under_the_row_lock_without_duplicates() 
     })
     .await;
 }
+
+/// CRM-T281: `/metrics.prom` exposes `audit_stream_backlog_read`, `audit_stream_backlog_rows`,
+/// and `audit_stream_lag_seconds` so monitoring alerts when SIEM delivery falls behind.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn metrics_report_audit_stream_backlog_and_clear_it_after_run() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let target = Target::new("https://siem.example/in", Some("receiver-token".into())).unwrap();
+
+        // Initialize the cursor and drain any startup rows.
+        run(pool, &Receiver::answering(204), &target).await.unwrap();
+
+        let clean = request.get("/metrics.prom").await.text();
+        assert!(
+            clean.lines().any(|l| l == "audit_stream_backlog_read 1"),
+            "{clean}"
+        );
+        assert!(
+            clean.lines().any(|l| l == "audit_stream_backlog_rows 0"),
+            "{clean}"
+        );
+
+        // Append 3 unsent audit rows; backlog gauge must report 3 waiting rows.
+        let mut txn = pool.begin().await.unwrap();
+        for _ in 0..3 {
+            Audit::record_on(
+                &mut txn,
+                "contact",
+                Uuid::new_v4(),
+                "contact_updated",
+                Some("person-lag"),
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        txn.commit().await.unwrap();
+
+        let waiting = request.get("/metrics.prom").await.text();
+        assert!(
+            waiting.lines().any(|l| l == "audit_stream_backlog_rows 3"),
+            "{waiting}"
+        );
+
+        // Running the stream drains the backlog back to zero.
+        assert_eq!(
+            run(pool, &Receiver::answering(200), &target).await.unwrap(),
+            3
+        );
+        let drained = request.get("/metrics.prom").await.text();
+        assert!(
+            drained.lines().any(|l| l == "audit_stream_backlog_rows 0"),
+            "{drained}"
+        );
+    })
+    .await;
+}
