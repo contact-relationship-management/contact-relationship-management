@@ -3910,6 +3910,13 @@ complete the ordinary production privacy, access and operational checks.
       restricted-ticket (CRM-T326) and erasure (CRM-T325) scenarios there and run them against the release candidate.
       Evidence: a reproducible run against the release digest, a named policy version and fixtures, and an independent
       review of the changed access surfaces. Owners: service and operations leads, before personal data. (M)
+      - **Done 2026-12-30 (live browser scenarios added):** added
+      `contact-relationship-management-ui-with-svelte/tests/live/restricted-tickets-and-erasure.spec.ts` covering
+      restricted-ticket team handover (`CRM-T326`) and contact erasure blocked by an open ticket then scrubbing contact,
+      closed ticket title, and ticket activity once closed (`CRM-T325`), matching the live suite's `playwright.live.config.ts`
+      conventions; verified with `svelte-check` and Prettier.
+      - **Not done / not verified:** running `pnpm test:live` against a live release-candidate digest with OIDC sign-in
+      enabled, a named ABAC policy version, and independent operational review.
 - [ ] CRM-T335 **Accessible and language-appropriate contact.** Ask which formats and support people need and show those
       needs where staff pick the channel; keep the minimum necessary reference in CRM and agree where corrections are made.
       Native clients already limit token and record persistence; mobile v1 is English-only, and browser locale parity cannot
