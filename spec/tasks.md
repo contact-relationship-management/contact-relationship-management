@@ -3573,8 +3573,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       register's workload, the SLA dashboard, the member-account insight's open tickets, and the tickets opened in the
       executive pack and the knowledge-base deflection report now count only tickets the caller may read. The two that
       counted in SQL load the four columns the decision reads and count in the service. The `tickets_open` metric stays
-      the service's total. `ticket_counts_leave_out_what_the_caller_may_not_read` checks the dashboard, the workload and
-      the executive pack for a reader kept from urgent tickets; the member-account and deflection counts are not asserted.
+      the service's total. `ticket_counts_leave_out_what_the_caller_may_not_read` checks the dashboard, the workload,
+      the executive pack, the member-account open-ticket count (`/api/insights/members`), and the knowledge-base
+      deflection ticket count (`/api/insights/kb-deflection`) for a reader kept from urgent tickets (member-account and
+      deflection assertions added 2026-12-30).
       - **Done 2026-11-27 (pages filled before they are cut, CRM-T326):** `axa-cursor-pagination` 0.1.4 (taken inside the
       two-day publish cooldown, the owner's exception of 2026-11-27) adds `CursorPage::fill` and `next_link_at`.
       `paging::Page::fill` reads on in batches until a page holds a page of rows the caller may see, at most

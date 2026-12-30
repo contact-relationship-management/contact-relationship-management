@@ -2942,6 +2942,68 @@ async fn ticket_counts_leave_out_what_the_caller_may_not_read() {
                 < pack_service["tickets_opened"].as_u64().unwrap(),
             "{pack_reader} {pack_service}"
         );
+
+        // Member-account open-ticket count and KB deflection ticket count also leave out
+        // hidden urgent tickets (CRM-T321).
+        let account_pid = request
+            .post("/api/accounts")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({
+                "organization_ref": format!("organization:{}", uuid::Uuid::new_v4()),
+                "display_name": "Member Count Account"
+            }))
+            .await
+            .json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let contact_pid = request
+            .post("/api/contacts")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({
+                "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                "display_name": "Member Count Contact",
+                "account_pid": account_pid
+            }))
+            .await
+            .json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for priority in ["urgent", "normal"] {
+            request
+                .post("/api/tickets")
+                .add_header("authorization", bearer(&service))
+                .json(&json!({
+                    "title": format!("Account {priority}"),
+                    "priority": priority,
+                    "contact_pid": contact_pid
+                }))
+                .await
+                .assert_status_ok();
+        }
+        let open_for = |view: &Value| -> i64 {
+            view["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["pid"] == account_pid)
+                .expect("seeded member account")["open_tickets"]
+                .as_i64()
+                .unwrap()
+        };
+        let members_service = get("/api/insights/members", service.clone()).await;
+        let members_reader = get("/api/insights/members", reader.clone()).await;
+        assert_eq!(open_for(&members_service), 2, "{members_service}");
+        assert_eq!(open_for(&members_reader), 1, "{members_reader}");
+
+        let kb_service = get("/api/insights/kb-deflection", service.clone()).await;
+        let kb_reader = get("/api/insights/kb-deflection", reader.clone()).await;
+        assert!(
+            kb_reader["tickets_opened"].as_i64().unwrap()
+                < kb_service["tickets_opened"].as_i64().unwrap(),
+            "{kb_reader} {kb_service}"
+        );
     })
     .await;
 }
