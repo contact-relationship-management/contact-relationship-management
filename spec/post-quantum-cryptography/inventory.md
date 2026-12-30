@@ -32,7 +32,7 @@ installs `aws-lc-rs` explicitly before any other crate can install `ring`.
 
 | Use | Algorithm | Where | At risk | Harm if broken | Owner |
 | --- | --- | --- | --- | --- | --- |
-| Sealed columns and sensitive custom fields | AES-256-GCM, value `enc:v1:<key id>:…` | `src/crypto.rs` | no | | maintainer |
+| Sealed columns, sensitive custom fields, and file attachments | AES-256-GCM, value `enc:v1:<key id>:…` (text) and `CRMENC1\0` binary envelope (attachments) | `src/crypto.rs`, `src/attachments.rs` | no | | maintainer |
 | How the field keys are stored and wrapped | the deployer's secret store | environment or file | **now**, if wrapped with RSA or elliptic curves | all sealed fields | deployer |
 | Database disks and backups | the deployer's | | **now**, if keys are wrapped with RSA or elliptic curves | all stored data | deployer |
 | Sign-in tokens | PASETO v4.public (Ed25519); Keycloak JWT as the issuer signs | `authentication-verifier` | later | forged sign-in | maintainer, identity provider |
@@ -97,7 +97,7 @@ categories. For example, `futures-util` schedules concurrent import lookups and 
 | `sqlx` | PostgreSQL over TLS (`aws-lc-rs`) |
 | `axa` | installs the counting `aws-lc-rs` provider and turns on `aws-lc-rs` for `rustls` and `sqlx` |
 | `authentication-verifier` | verifies sign-in tokens |
-| `aes-gcm` | field encryption |
+| `aes-gcm` | field and file-attachment encryption (`src/crypto.rs`, `src/attachments.rs`) |
 | `hmac` | signed links and webhooks |
 | `sha2` | hashes |
 | `uuid` | random identifiers, two of which make a link token |
