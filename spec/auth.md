@@ -102,7 +102,10 @@ Customer-approved supplier support grants (CRM-T280, CRM-R103) live under `/api/
 `GET /api/support-grants/{pid}/export`, `POST /api/support-grants/{pid}/approve`, and
 `POST /api/support-grants/{pid}/record-approvals` derive `destructive` (customer admin/service only).
 While an approved, unrevoked grant is live, `env.support_grant=true` is injected into the ABAC
-environment attributes alongside `env.break_glass`.
+environment attributes alongside `env.break_glass`; when the target record (`contact`, `deal`, `lead`,
+`account`, or `ticket`) also carries a live per-record second approval for that requester,
+`env.support_grant_record=true` is injected so the reference policy lifts the `mask` obligation for
+reads of that specific record while keeping all other records masked and all writes refused.
 
 Campaign consent previews use the segment preview's contact read checks. Masked readers
 cannot preview a segment filtered by tags or channels. Only visible contacts contribute to

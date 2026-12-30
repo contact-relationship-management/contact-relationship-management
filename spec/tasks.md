@@ -2695,10 +2695,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     (`schema-check.ts`), tour demo handlers (`demo.ts`), and the Supplier Support Grants list/approve/revoke/export
     section on `/break-glass/review` (`src/routes/break-glass/review/+page.svelte`) with 6 machine-draft keys across
     all 21 locales.
-  - **Not done / not verified:** per-record second approvals are recorded, audited, cached in
-    `support_grants::registry()`, and exported, while unmasking a specific record via `env.support_grant_record` in
-    individual entity read handlers remains follow-up work; the 6 new non-English UI strings are machine drafts and
-    not speaker-reviewed.
+  - **Done (2026-12-30, per-record unmasking via `env.support_grant_record`):** `contact_resource_attrs`,
+    `deal_resource_attrs`, `lead_resource_attrs`, `account_resource_attrs`, and `ticket_resource_attrs` now attach
+    `entity` and `pid`, `auth::records::authorize_record`/`may_read` inject `env.support_grant_record=true` when the
+    caller holds a live per-record approval in `support_grants::registry()`, and `config/abac-policy.reference.json`
+    lifts the `mask` obligation on read-only access for that specific record while keeping sibling records masked and
+    writes refused (verified in `auth::tests::reference_policy_supplier_support_and_self_service_routes` and
+    `tests/requests/support_grants.rs`).
+  - **Not done / not verified:** the 6 new non-English UI strings are machine drafts and not speaker-reviewed.
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)

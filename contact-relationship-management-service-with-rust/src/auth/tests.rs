@@ -1424,6 +1424,36 @@ fn reference_policy_supplier_support_and_self_service_routes() {
 }
 
 #[test]
+fn reference_policy_per_record_support_grant_lifts_mask_read_only() {
+    let none = BTreeMap::new();
+    let support_grant_record: BTreeMap<String, Vec<String>> = [
+        ("support_grant".to_string(), vec!["true".to_string()]),
+        ("support_grant_record".to_string(), vec!["true".to_string()]),
+    ]
+    .into();
+    assert_eq!(
+        reference_decision(
+            &[("supplier_support", &["true"])],
+            Action::Read,
+            &none,
+            &support_grant_record,
+        ),
+        (true, false)
+    );
+    for action in [Action::Write, Action::Delete, Action::Destructive] {
+        assert!(
+            !reference_decision(
+                &[("supplier_support", &["true"])],
+                action,
+                &none,
+                &support_grant_record,
+            )
+            .0
+        );
+    }
+}
+
+#[test]
 fn directory_group_persona_map_maps_idp_groups_to_reference_policy_personas() {
     let map = crate::settings::parse_group_persona_map(
         r#"{

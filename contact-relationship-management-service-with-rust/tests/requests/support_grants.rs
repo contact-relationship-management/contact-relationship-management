@@ -22,20 +22,7 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
     let _scope = scoped(|s| {
         s.require_auth = true;
         s.paseto_keys = Some(keys.to_string());
-        // Customer admin has full access; supplier_support can only request/revoke support grants
-        // until env.support_grant=true is active (which then allows masked read-only access).
-        s.abac_policy = Some(
-            json!({ "rules": [
-                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
-                  "when": { "access": ["admin"] } },
-                { "effect": "allow", "actions": ["read"],
-                  "when": { "supplier_support": ["true"], "env.support_grant": ["true"] },
-                  "obligations": ["mask"] },
-                { "effect": "deny", "actions": ["read", "write", "delete", "destructive"],
-                  "when": { "supplier_support": ["true"] } }
-            ] })
-            .to_string(),
-        );
+        s.abac_policy = Some(include_str!("../../config/abac-policy.reference.json").to_string());
     });
 
     let admin = sign_as(&kid, "customer-admin-1", &[("access", &["admin"])]);
@@ -55,7 +42,8 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
         let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
         schema_check::to_json_schema(&mut doc);
 
-        // Seed a ticket so we can test per-record second approval against a real record pid.
+        // Seed two tickets so we can verify per-record second approval unmasks ONLY the approved
+        // ticket while leaving another ticket masked and writes refused.
         let ticket: Value = request
             .post("/api/tickets")
             .add_header("authorization", bearer(&admin))
@@ -63,6 +51,13 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
             .await
             .json();
         let ticket_pid = ticket["pid"].as_str().unwrap().to_string();
+        let other_ticket: Value = request
+            .post("/api/tickets")
+            .add_header("authorization", bearer(&admin))
+            .json(&json!({ "title": "Unapproved sibling ticket" }))
+            .await
+            .json();
+        let other_ticket_pid = other_ticket["pid"].as_str().unwrap().to_string();
 
         // 1. Before any grant, supplier has zero read access to CRM routes.
         assert_eq!(
@@ -203,6 +198,38 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
                 uuid::Uuid::parse_str(&ticket_pid).unwrap(),
                 contact_relationship_management::clock::now(),
             )
+        );
+
+        // With the per-record second approval active, the approved ticket reads UNMASKED,
+        // while the unapproved sibling ticket stays MASKED and writes remain refused (403).
+        let approved_read: Value = request
+            .get(&format!("/api/tickets/{ticket_pid}"))
+            .add_header("authorization", bearer(&supplier))
+            .await
+            .json();
+        assert_eq!(
+            approved_read["ticket"]["title"], "Customer webhook failure",
+            "per-record approval lifts mask on the named record: {approved_read}"
+        );
+        let sibling_read: Value = request
+            .get(&format!("/api/tickets/{other_ticket_pid}"))
+            .add_header("authorization", bearer(&supplier))
+            .await
+            .json();
+        assert_eq!(
+            sibling_read["ticket"]["title"],
+            contact_relationship_management::auth::MASKED,
+            "unapproved sibling record stays masked: {sibling_read}"
+        );
+        assert_eq!(
+            request
+                .put(&format!("/api/tickets/{ticket_pid}"))
+                .add_header("authorization", bearer(&supplier))
+                .json(&json!({ "title": "Attempted write" }))
+                .await
+                .status_code(),
+            403,
+            "per-record approval remains read-only"
         );
 
         // 6. Customer admin lists grants and exports the grant + audit entries acted under it.

@@ -60,6 +60,8 @@ pub fn deal_resource_attrs(deal: &deals::Model) -> BTreeMap<String, Vec<String>>
         "lost"
     };
     attrs.insert("status".to_string(), vec![status.to_string()]);
+    attrs.insert("entity".to_string(), vec!["deal".to_string()]);
+    attrs.insert("pid".to_string(), vec![deal.pid.to_string()]);
     attrs
 }
 
@@ -69,6 +71,8 @@ pub fn deal_resource_attrs(deal: &deals::Model) -> BTreeMap<String, Vec<String>>
 pub fn contact_resource_attrs(contact: &contacts::Model) -> BTreeMap<String, Vec<String>> {
     let mut attrs = owner_attrs(contact.owner_ref.as_deref());
     attrs.insert("status".to_string(), vec![contact.status.clone()]);
+    attrs.insert("entity".to_string(), vec!["contact".to_string()]);
+    attrs.insert("pid".to_string(), vec![contact.pid.to_string()]);
     attrs
 }
 
@@ -76,10 +80,13 @@ pub fn contact_resource_attrs(contact: &contacts::Model) -> BTreeMap<String, Vec
 /// `resource.owner` and `resource.owner_ref` (when owned) and `resource.tier`.
 #[must_use]
 pub fn account_resource_attrs(account: &accounts::Model) -> BTreeMap<String, Vec<String>> {
-    record_attrs_of(
+    let mut attrs = record_attrs_of(
         account.owner_ref.as_deref(),
         &[("tier", Some(&account.tier))],
-    )
+    );
+    attrs.insert("entity".to_string(), vec!["account".to_string()]);
+    attrs.insert("pid".to_string(), vec![account.pid.to_string()]);
+    attrs
 }
 
 /// Whether `caller` may read an account with this owner and tier, for a query that does not load the
@@ -111,6 +118,8 @@ pub fn lead_resource_attrs(lead: &leads::Model) -> BTreeMap<String, Vec<String>>
     let mut attrs = owner_attrs(lead.owner_ref.as_deref());
     attrs.insert("status".to_string(), vec![lead.status.clone()]);
     attrs.insert("source".to_string(), vec![lead.source.clone()]);
+    attrs.insert("entity".to_string(), vec!["lead".to_string()]);
+    attrs.insert("pid".to_string(), vec![lead.pid.to_string()]);
     attrs
 }
 
@@ -120,13 +129,16 @@ pub fn lead_resource_attrs(lead: &leads::Model) -> BTreeMap<String, Vec<String>>
 /// confine a ticket to its assignee or owning team, or hide a channel, as policy.
 #[must_use]
 pub fn ticket_resource_attrs(ticket: &tickets::Model) -> BTreeMap<String, Vec<String>> {
-    ticket_attrs_of(
+    let mut attrs = ticket_attrs_of(
         ticket.assignee_ref.as_deref(),
         &ticket.status,
         &ticket.priority,
         &ticket.channel,
         ticket.team.as_deref(),
-    )
+    );
+    attrs.insert("entity".to_string(), vec!["ticket".to_string()]);
+    attrs.insert("pid".to_string(), vec![ticket.pid.to_string()]);
+    attrs
 }
 
 /// [`ticket_resource_attrs`] from the five columns it reads, for a query that loads only those.
@@ -347,6 +359,33 @@ pub(super) fn env_attrs_at(hour: u32) -> BTreeMap<String, Vec<String>> {
     env
 }
 
+/// Build request environment attributes including live break-glass (`env.break_glass`),
+/// customer-approved support grant (`env.support_grant`), and per-record second approval
+/// (`env.support_grant_record`) when `resource` names an approved `(entity, pid)` (CRM-T280).
+fn env_with_grants(
+    sub: &str,
+    resource: &BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, Vec<String>> {
+    let mut env = request_env_attrs();
+    let now = crate::clock::now();
+    if crate::break_glass::registry().active(sub, now) {
+        env.insert("break_glass".to_string(), vec!["true".to_string()]);
+    }
+    let grants = crate::support_grants::registry();
+    if grants.active(sub, now) {
+        env.insert("support_grant".to_string(), vec!["true".to_string()]);
+        if let (Some(entity), Some(pid_str)) = (
+            resource.get("entity").and_then(|v| v.first()),
+            resource.get("pid").and_then(|v| v.first()),
+        ) && let Ok(pid) = uuid::Uuid::parse_str(pid_str)
+            && grants.record_approved(sub, entity, pid, now)
+        {
+            env.insert("support_grant_record".to_string(), vec!["true".to_string()]);
+        }
+    }
+    env
+}
+
 /// **Record-level** authorization for a handler that has loaded the
 /// target record: evaluate the policy with the record's resource
 /// attributes ([`stay_resource_attrs`] / [`ward_resource_attrs`]) and
@@ -382,14 +421,7 @@ pub fn authorize_record(
     let claims = caller
         .claims()
         .ok_or((StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
-    let mut env = request_env_attrs();
-    let now = crate::clock::now();
-    if crate::break_glass::registry().active(&claims.sub, now) {
-        env.insert("break_glass".to_string(), vec!["true".to_string()]);
-    }
-    if crate::support_grants::registry().active(&claims.sub, now) {
-        env.insert("support_grant".to_string(), vec!["true".to_string()]);
-    }
+    let env = env_with_grants(&claims.sub, resource);
     let decision = policy()
         .current()
         .evaluate_with_context(claims, action, ENTITY, resource, &env);
@@ -408,14 +440,7 @@ pub fn may_read(claims: &Claims, resource: &BTreeMap<String, Vec<String>>) -> bo
     if !require_auth() {
         return true;
     }
-    let mut env = request_env_attrs();
-    let now = crate::clock::now();
-    if crate::break_glass::registry().active(&claims.sub, now) {
-        env.insert("break_glass".to_string(), vec!["true".to_string()]);
-    }
-    if crate::support_grants::registry().active(&claims.sub, now) {
-        env.insert("support_grant".to_string(), vec!["true".to_string()]);
-    }
+    let env = env_with_grants(&claims.sub, resource);
     policy()
         .current()
         .evaluate_with_context(claims, Action::Read, ENTITY, resource, &env)

@@ -2183,8 +2183,8 @@ reason, with what they did recorded, so that no one at the supplier reads our re
   `POST /api/support-grants/{pid}/record-approvals` (per-record second approval), `GET /api/support-grants`,
   and `GET /api/support-grants/{pid}/export` (grant, record approvals, and audit rows acted during the grant), plus
   review/approve/revoke/export UI on `/break-glass/review` and `supplier_support` rules in
-  `config/abac-policy.reference.json`. Not built: automatic unmasked override in individual entity read handlers from
-  per-record approvals without policy wiring.
+  `config/abac-policy.reference.json` (masked read-only under `env.support_grant=true`, unmasked read-only for an
+  individually approved record under `env.support_grant_record=true` via `src/auth/records.rs`).
 
 ## CRM-R104 — Every read and export of sensitive data is audited and can go to the customer's SIEM
 
