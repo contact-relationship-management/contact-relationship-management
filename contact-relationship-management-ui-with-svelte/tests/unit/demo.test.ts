@@ -125,6 +125,7 @@ const SAMPLE_ID: Record<string, string> = {
   articles: "kb-1",
   accounts: "acc-1",
   "engagement-exercises": "ex-1",
+  groups: "grp-1",
 };
 
 describe("every read the UI makes has sample data", () => {

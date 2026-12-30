@@ -1226,5 +1226,23 @@ describe("the typed API can drive the complete demo", () => {
     const removed = await crm.removeAccountTeamMember("acc-1", "person:demo-2");
     expect(removed.removed).toBe(true);
     expect((await crm.accountTeam("acc-1")).length).toBe(1);
+
+    const groupsBefore = await crm.workingGroups();
+    expect(groupsBefore.length).toBe(1);
+    const createdGroup = await crm.createWorkingGroup({
+      name: "Care Partners Board",
+      purpose: "Quarterly coordination",
+    });
+    expect(createdGroup.name).toBe("Care Partners Board");
+    await crm.upsertGroupMember(createdGroup.pid, {
+      contact_pid: "con-1",
+      role: "chair",
+      joined_on: "2026-01-15",
+      left_on: "2026-12-31",
+    });
+    const detail = await crm.workingGroup(createdGroup.pid);
+    expect(detail.roster.length).toBe(1);
+    expect(detail.roster[0]?.role).toBe("chair");
+    expect(detail.roster[0]?.joined_on).toBe("2026-01-15");
   });
 });

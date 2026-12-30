@@ -3217,3 +3217,65 @@ export function leadershipOutcomes(
   const qs = q.toString();
   return api(`/insights/leadership-outcomes${qs ? `?${qs}` : ""}`, init);
 }
+
+/** A working group / partner network (CRM-T20, CRM-T324 idea 10). */
+export interface WorkingGroup {
+  id: number;
+  pid: string;
+  name: string;
+  purpose: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+/** One member of a working group's roster with optional role and dates (CRM-T324 idea 10). */
+export interface GroupRosterMember {
+  pid: string;
+  display_name: string;
+  account_pid: string | null;
+  stakeholder_role: string | null;
+  role: string | null;
+  joined_on: string | null;
+  left_on: string | null;
+}
+
+/** `GET /api/groups/{pid}` detail. */
+export interface GroupDetail {
+  group: WorkingGroup;
+  roster: GroupRosterMember[];
+}
+
+/** List working groups / partner networks. */
+export function workingGroups(init?: FetchLike): Promise<WorkingGroup[]> {
+  return api("/groups", init);
+}
+
+/** Create a working group / partner network. */
+export function createWorkingGroup(payload: {
+  name: string;
+  purpose?: string | null;
+}): Promise<WorkingGroup> {
+  return api("/groups", { method: "POST", body: payload });
+}
+
+/** Read a working group and its roster (with roles and dates). */
+export function workingGroup(
+  pid: string,
+  init?: FetchLike,
+): Promise<GroupDetail> {
+  return api(`/groups/${pid}`, init);
+}
+
+/** Add or update a contact's role and dates in a working group (CRM-T324 idea 10). */
+export function upsertGroupMember(
+  pid: string,
+  payload: {
+    contact_pid: string;
+    role?: string | null;
+    joined_on?: string | null;
+    left_on?: string | null;
+  },
+): Promise<{ group_pid: string; contact_pid: string }> {
+  return api(`/groups/${pid}/members`, { method: "PUT", body: payload });
+}

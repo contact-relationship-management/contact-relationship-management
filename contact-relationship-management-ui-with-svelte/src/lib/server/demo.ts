@@ -1130,6 +1130,8 @@ let state: State = build();
 export function resetDemo(): void {
   state = build();
   demoAccountTeams.clear();
+  demoGroups.splice(0, demoGroups.length, ...initialDemoGroups());
+  demoGroupRosters.clear();
 }
 
 /** Each visitor's copy, least recently used first. */
@@ -3628,10 +3630,135 @@ export function demoHandle(
   if (head === "ticket-themes") {
     return demoTicketThemes(method, body);
   }
+  if (head === "groups") {
+    return demoWorkingGroups(method, seg, body);
+  }
   return problem(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+function initialDemoGroups() {
+  return [
+    {
+      id: 1,
+      pid: "grp-1",
+      name: "Regional Service Network",
+      purpose: "Coordinate partner directory and onboarding" as string | null,
+      created_at: "2026-02-01T09:00:00Z",
+      updated_at: "2026-02-01T09:00:00Z",
+      deleted_at: null as string | null,
+    },
+  ];
+}
+
+const demoGroups = initialDemoGroups();
+const demoGroupRosters = new Map<
+  string,
+  Array<{
+    pid: string;
+    display_name: string;
+    account_pid: string | null;
+    stakeholder_role: string | null;
+    role: string | null;
+    joined_on: string | null;
+    left_on: string | null;
+  }>
+>();
+
+function demoWorkingGroups(
+  method: string,
+  seg: string[],
+  body: unknown,
+): DemoReply {
+  const id = seg[1];
+  const sub = seg[2];
+  if (method === "GET" && !id) return ok(demoGroups);
+  if (method === "POST" && !id) {
+    const input = bodyOf(body);
+    const name = String(input.name ?? "").trim();
+    if (!name) return problem(422, "name is required");
+    const now = new Date().toISOString();
+    const created = {
+      id: demoGroups.length + 1,
+      pid: `grp-${demoGroups.length + 1}`,
+      name,
+      purpose:
+        typeof input.purpose === "string" && input.purpose.trim()
+          ? input.purpose.trim()
+          : null,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    };
+    demoGroups.push(created);
+    return ok(created);
+  }
+  if (!id) return problem(405, "method not allowed");
+  const group =
+    demoGroups.find((g) => g.pid === id) ??
+    (id === "x" ? demoGroups[0] : undefined);
+  if (!group) return problem(404, "working group not found");
+  if (!demoGroupRosters.has(group.pid)) {
+    const first = state.contacts[0];
+    demoGroupRosters.set(
+      group.pid,
+      first
+        ? [
+            {
+              pid: first.pid,
+              display_name: first.display_name,
+              account_pid: first.account_pid ?? null,
+              stakeholder_role: null,
+              role: "chair",
+              joined_on: "2026-02-01",
+              left_on: null,
+            },
+          ]
+        : [],
+    );
+  }
+  const roster = demoGroupRosters.get(group.pid)!;
+  if (method === "GET" && !sub) {
+    return ok({ group, roster, recent_activity: [] });
+  }
+  if ((method === "POST" || method === "PUT") && sub === "members") {
+    const input = bodyOf(body);
+    const contact_pid = String(input.contact_pid ?? "").trim();
+    if (!contact_pid) return problem(422, "contact_pid is required");
+    const contact = state.contacts.find((c) => c.pid === contact_pid);
+    const role =
+      typeof input.role === "string" && input.role.trim()
+        ? input.role.trim()
+        : null;
+    const joined_on =
+      typeof input.joined_on === "string" && input.joined_on.trim()
+        ? input.joined_on.trim()
+        : null;
+    const left_on =
+      typeof input.left_on === "string" && input.left_on.trim()
+        ? input.left_on.trim()
+        : null;
+    const existing = roster.find((m) => m.pid === contact_pid);
+    if (existing) {
+      existing.role = role;
+      existing.joined_on = joined_on;
+      existing.left_on = left_on;
+    } else {
+      roster.push({
+        pid: contact_pid,
+        display_name: contact?.display_name ?? contact_pid,
+        account_pid: contact?.account_pid ?? null,
+        stakeholder_role: null,
+        role,
+        joined_on,
+        left_on,
+      });
+    }
+    return ok({ group_pid: group.pid, contact_pid });
+  }
+  return problem(405, "method not allowed");
 }
 
 const demoAccountTeams = new Map<

@@ -28,27 +28,27 @@ The translations are machine drafts.
 
 | Locale | Language | Status | Method | Reviewer | Reviewed on | Strings | Identical to English |
 |---|---|---|---|---|---|---|---|
-| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 1074 | 1 |
-| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 1006 | 5 |
-| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 1074 | 10 |
-| `da-001` | Danish | `draft` | Written by Claude | — | — | 1006 | 24 |
-| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 1006 | 37 |
-| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 1006 | 0 |
-| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 1023 | 14 |
-| `fr-001` | French | `draft` | Written by Claude | — | — | 1023 | 37 |
-| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 1006 | 2 |
-| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 989 | 18 |
-| `it-001` | Italian | `draft` | Written by Claude | — | — | 1023 | 17 |
-| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 989 | 5 |
-| `ko-001` | Korean | `draft` | Written by Claude | — | — | 989 | 5 |
-| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 1006 | 42 |
-| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 1023 | 21 |
-| `ru-001` | Russian | `draft` | Written by Claude | — | — | 1040 | 4 |
-| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 1006 | 18 |
-| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 1006 | 6 |
-| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 1006 | 4 |
-| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 989 | 7 |
-| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 989 | 1 |
+| `ar-001` | Arabic (Modern Standard, right-to-left) | `draft` | Written by Claude | — | — | 1079 | 1 |
+| `bn-001` | Bengali | `draft` | Written by Claude | — | — | 1011 | 5 |
+| `cy-001` | Welsh | `draft` | Written by Claude | — | — | 1079 | 10 |
+| `da-001` | Danish | `draft` | Written by Claude | — | — | 1011 | 24 |
+| `de-de` | German (Germany) | `draft` | Written by Claude | — | — | 1011 | 37 |
+| `en-001` | English (international, Oxford spelling) | `source` | Written by the maintainers | — | — | 1011 | 0 |
+| `es-001` | Spanish (Latin America and Spain) | `draft` | Written by Claude | — | — | 1028 | 14 |
+| `fr-001` | French | `draft` | Written by Claude | — | — | 1028 | 37 |
+| `hi-001` | Hindi | `draft` | Written by Claude | — | — | 1011 | 2 |
+| `id-001` | Indonesian | `draft` | Written by Claude | — | — | 994 | 18 |
+| `it-001` | Italian | `draft` | Written by Claude | — | — | 1028 | 17 |
+| `ja-001` | Japanese | `draft` | Written by Claude | — | — | 994 | 5 |
+| `ko-001` | Korean | `draft` | Written by Claude | — | — | 994 | 5 |
+| `nl-001` | Dutch | `draft` | Written by Claude | — | — | 1011 | 42 |
+| `pt-001` | Portuguese | `draft` | Written by Claude | — | — | 1028 | 21 |
+| `ru-001` | Russian | `draft` | Written by Claude | — | — | 1045 | 4 |
+| `sv-001` | Swedish | `draft` | Written by Claude | — | — | 1011 | 18 |
+| `sw-001` | Swahili | `draft` | Written by Claude | — | — | 1011 | 6 |
+| `ur-001` | Urdu (right-to-left) | `draft` | Written by Claude | — | — | 1011 | 4 |
+| `vi-001` | Vietnamese | `draft` | Written by Claude | — | — | 994 | 7 |
+| `zh-cn` | Chinese (Simplified, China) | `draft` | Written by Claude | — | — | 994 | 1 |
 
 ## How a locale becomes `reviewed`
 

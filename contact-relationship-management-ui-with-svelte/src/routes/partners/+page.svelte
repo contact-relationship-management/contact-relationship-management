@@ -8,10 +8,17 @@
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
   import {
+    createWorkingGroup,
     membershipsView,
     partnershipsRegister,
     stakeholdersView,
+    upsertGroupMember,
+    workingGroup,
+    workingGroups,
+    type GroupDetail,
+    type WorkingGroup,
   } from "#lib/api/crm.js";
+  import { errorMessage } from "#lib/errors.js";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
   import { arrow, formatDateTime } from "#lib/locale-format.js";
 
@@ -20,17 +27,104 @@
   type Memberships = Awaited<ReturnType<typeof membershipsView>>;
 
   const data = resource(async () => {
-    const [stakeholders, partnerships, memberships] = await Promise.all([
+    const [stakeholders, partnerships, memberships, groups] = await Promise.all([
       stakeholdersView(),
       partnershipsRegister(),
       membershipsView(),
+      workingGroups(),
     ]);
-    return { stakeholders, partnerships, memberships };
+    return { stakeholders, partnerships, memberships, groups };
   });
   const stakeholders = $derived<Stakeholders | null>(data.value?.stakeholders ?? null);
   const partnerships = $derived<Partnerships | null>(data.value?.partnerships ?? null);
   const memberships = $derived<Memberships | null>(data.value?.memberships ?? null);
+  const groups = $derived<WorkingGroup[]>(data.value?.groups ?? []);
   const error = $derived(data.error);
+
+  let selectedGroupPid = $state<string | null>(null);
+  const selectedGroup = resource<GroupDetail | null>(() =>
+    selectedGroupPid ? workingGroup(selectedGroupPid) : Promise.resolve(null),
+  );
+  let newGroupName = $state("");
+  let newGroupPurpose = $state("");
+  let groupBusy = $state(false);
+  let groupError = $state<string | null>(null);
+
+  let memberContactPid = $state("");
+  let memberRole = $state("");
+  let memberJoinedOn = $state("");
+  let memberLeftOn = $state("");
+  let memberBusy = $state(false);
+  let memberError = $state<string | null>(null);
+
+  async function addGroup() {
+    if (groupBusy || !newGroupName.trim()) return;
+    groupError = null;
+    groupBusy = true;
+    try {
+      await createWorkingGroup({
+        name: newGroupName.trim(),
+        purpose: newGroupPurpose.trim() || null,
+      });
+      newGroupName = "";
+      newGroupPurpose = "";
+      await data.reload();
+    } catch (cause) {
+      groupError = errorMessage(cause);
+    } finally {
+      groupBusy = false;
+    }
+  }
+
+  async function saveGroupMember() {
+    if (!selectedGroupPid || memberBusy || !memberContactPid.trim()) return;
+    memberError = null;
+    memberBusy = true;
+    try {
+      await upsertGroupMember(selectedGroupPid, {
+        contact_pid: memberContactPid.trim(),
+        role: memberRole.trim() || null,
+        joined_on: memberJoinedOn.trim() || null,
+        left_on: memberLeftOn.trim() || null,
+      });
+      memberContactPid = "";
+      memberRole = "";
+      memberJoinedOn = "";
+      memberLeftOn = "";
+      await selectedGroup.reload();
+    } catch (cause) {
+      memberError = errorMessage(cause);
+    } finally {
+      memberBusy = false;
+    }
+  }
+
+  const groupColumns = $derived([
+    { id: "name", header: t("common.name") },
+    { id: "purpose", header: t("col.summary") },
+  ]);
+  const groupRows = $derived(
+    groups.map((g) => ({
+      id: g.pid,
+      name: g.name,
+      purpose: g.purpose ?? "",
+    })),
+  );
+  const rosterColumns = $derived([
+    { id: "name", header: t("common.name") },
+    { id: "role", header: t("col.role") },
+    { id: "joined_on", kind: "date", header: t("partner.joinedOn") },
+    { id: "left_on", kind: "date", header: t("partner.leftOn") },
+  ]);
+  const rosterRows = $derived(
+    (selectedGroup.value?.roster ?? []).map((m) => ({
+      id: m.pid,
+      name: m.display_name,
+      role: m.role ?? "",
+      joined_on: m.joined_on ?? "",
+      left_on: m.left_on ?? "",
+    })),
+  );
 
   const SCALE = [1, 2, 3, 4, 5] as const;
   const cell = (p: number, i: number) => stakeholders?.grid[`p${p}i${i}`] ?? 0;
@@ -167,6 +261,86 @@
       {/each}
     </ul>
   {/if}
+{/if}
+
+<h2>{t("partner.groups")}</h2>
+<DataTable
+  label={t("partner.groups")}
+  columns={groupColumns}
+  rows={groupRows}
+  onselect={(pid) => {
+    selectedGroupPid = pid;
+    memberError = null;
+  }}
+  testid="working-groups"
+  empty={t("partner.noGroups")}
+/>
+<form
+  onsubmit={(event) => {
+    event.preventDefault();
+    void addGroup();
+  }}
+  data-testid="working-group-form"
+>
+  <label>
+    {t("common.name")}
+    <input bind:value={newGroupName} required disabled={groupBusy} />
+  </label>
+  <label>
+    {t("col.summary")}
+    <input bind:value={newGroupPurpose} disabled={groupBusy} />
+  </label>
+  <button type="submit" disabled={groupBusy || !newGroupName.trim()}>
+    {t("partner.addGroup")}
+  </button>
+</form>
+{#if groupError}
+  <p class="error" data-testid="working-group-error">{groupError}</p>
+{/if}
+
+{#if selectedGroup.value}
+  <div class="panel" data-testid="working-group-detail">
+    <h3>{selectedGroup.value.group.name}</h3>
+    {#if selectedGroup.value.group.purpose}
+      <p class="muted">{selectedGroup.value.group.purpose}</p>
+    {/if}
+    <DataTable
+      label={selectedGroup.value.group.name}
+      columns={rosterColumns}
+      rows={rosterRows}
+      testid="working-group-roster"
+    />
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        void saveGroupMember();
+      }}
+      data-testid="working-group-member-form"
+    >
+      <label>
+        {t("breakGlass.subject")}
+        <input bind:value={memberContactPid} placeholder="contact pid" required disabled={memberBusy} />
+      </label>
+      <label>
+        {t("col.role")}
+        <input bind:value={memberRole} disabled={memberBusy} />
+      </label>
+      <label>
+        {t("partner.joinedOn")}
+        <input type="date" bind:value={memberJoinedOn} disabled={memberBusy} />
+      </label>
+      <label>
+        {t("partner.leftOn")}
+        <input type="date" bind:value={memberLeftOn} disabled={memberBusy} />
+      </label>
+      <button type="submit" disabled={memberBusy || !memberContactPid.trim()}>
+        {t("account.teamAdd")}
+      </button>
+    </form>
+    {#if memberError}
+      <p class="error" data-testid="working-group-member-error">{memberError}</p>
+    {/if}
+  </div>
 {/if}
 
 <style>
