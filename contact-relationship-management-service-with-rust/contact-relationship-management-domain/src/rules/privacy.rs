@@ -267,6 +267,48 @@ pub const SOFT_DELETED_TABLES: &[&str] = &[
     "working_groups",
 ];
 
+/// Parse per-table retention overrides from `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES`
+/// (a JSON object mapping a table in [`SOFT_DELETED_TABLES`] to a whole number of days >=
+/// [`RETENTION_FLOOR_DAYS`]; CRM-R109, CRM-T285).
+///
+/// # Errors
+///
+/// Returns an explanation when the JSON is malformed, names an unknown table, or sets a horizon
+/// below [`RETENTION_FLOOR_DAYS`].
+pub fn parse_table_overrides(
+    raw: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, i64>, String> {
+    let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(std::collections::BTreeMap::new());
+    };
+    let parsed: std::collections::BTreeMap<String, i64> =
+        serde_json::from_str(raw).map_err(|_| {
+            "must be a JSON object mapping soft-deleted table names to whole days".to_string()
+        })?;
+    for (table, days) in &parsed {
+        if !SOFT_DELETED_TABLES.contains(&table.as_str()) {
+            return Err(format!("unknown retention table `{table}`"));
+        }
+        if *days < RETENTION_FLOOR_DAYS {
+            return Err(format!(
+                "retention override for `{table}` must be at least {RETENTION_FLOOR_DAYS} days"
+            ));
+        }
+    }
+    Ok(parsed)
+}
+
+/// Effective retention horizon (days) for `table`, using its per-table override when configured
+/// or `default_days` otherwise (CRM-R109).
+#[must_use]
+pub fn horizon_for_table(
+    table: &str,
+    default_days: i64,
+    overrides: &std::collections::BTreeMap<String, i64>,
+) -> i64 {
+    overrides.get(table).copied().unwrap_or(default_days)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,6 +336,19 @@ mod tests {
             "active nurture enrolment blocks erasure"
         );
         assert!(!erasable(true, true, true));
+    }
+
+    #[test]
+    fn per_table_retention_overrides_validate_tables_and_floor() {
+        assert!(parse_table_overrides(None).unwrap().is_empty());
+        assert!(parse_table_overrides(Some("   ")).unwrap().is_empty());
+        let ok = parse_table_overrides(Some(r#"{"tickets": 90, "leads": 180}"#)).unwrap();
+        assert_eq!(horizon_for_table("tickets", 365, &ok), 90);
+        assert_eq!(horizon_for_table("leads", 365, &ok), 180);
+        assert_eq!(horizon_for_table("contacts", 365, &ok), 365);
+        assert!(parse_table_overrides(Some(r#"{"unknown_table": 90}"#)).is_err());
+        assert!(parse_table_overrides(Some(r#"{"tickets": 29}"#)).is_err());
+        assert!(parse_table_overrides(Some("not json")).is_err());
     }
 
     /// The horizon: the default when not set, a valid value passes through, and anything else is

@@ -14635,6 +14635,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/exit-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; requires two distinct administrators; audited (CRM-R109, CRM-T285) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExitExportPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExitExportResponse"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Idempotency-Key: the original request is still running (Retry-After), or it made a change and its response was lost (no Retry-After) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/jobs/waiting": {
         parameters: {
             query?: never;
@@ -23763,6 +23851,39 @@ export interface components {
              * @default null
              */
             responded_on: string | null;
+        };
+        /**
+         * @description `POST /api/operations/exit-export` body (CRM-T285, CRM-R109): requires two distinct
+         *     administrators (caller + `second_approver`) and a written reason.
+         */
+        ExitExportPayload: {
+            /** @description Written reason (20 to 500 characters). */
+            reason: string;
+            /** @description Named second administrator approving the whole-deployment exit export (must differ from caller). */
+            second_approver: string;
+        };
+        /** @description `POST /api/operations/exit-export` response (CRM-T285, CRM-R109). */
+        ExitExportResponse: {
+            deployment_id: string | null;
+            /** Format: date-time */
+            exported_at: string;
+            manifest: components["schemas"]["ExitTableManifest"][];
+            /** @description Lowercase hex SHA-256 over the JSON encoding of `manifest`. */
+            manifest_sha256: string;
+            not_included: string[];
+            requested_by: string;
+            second_approver: string;
+            tables: {
+                [key: string]: unknown[];
+            };
+        };
+        /** @description Manifest entry for one exported table (CRM-R109). */
+        ExitTableManifest: {
+            /** Format: uint */
+            row_count: number;
+            /** @description Lowercase hex SHA-256 of the canonical JSON array exported for this table. */
+            sha256: string;
+            table: string;
         };
         ExternalLink: {
             /** Format: date-time */

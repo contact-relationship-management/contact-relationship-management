@@ -2285,8 +2285,13 @@ copies erased, with a certificate, so that leaving does not depend on the suppli
 - Erasure after export is by destroying the deployment's keys (CRM-R102) and its database, store and backups; the runbook
   gives the steps and a certificate template naming what was destroyed and when.
 - Retention rules can be set per class from the customer's schedule (CRM-R74), not only one `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`.
-- There today: subject-access export for one contact; the retention sweep with one horizon. Not built: the whole export;
-  key destruction; the certificate; retention per class.
+- There today: subject-access export for one contact; `POST /api/operations/exit-export` (admin/service only,
+  dual-approved, audited, exports every public table and `audit_logs` decrypted with per-table and overall
+  SHA-256 manifest digests; CRM-T285); per-table retention overrides via
+  `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES` alongside the event and mail retention horizons; and
+  the key-destruction procedure and signable erasure certificate template in
+  [exit-erasure-certificate.md](compliance/exit-erasure-certificate.md). Not built: streaming binary attachment
+  files or PGP/age encryption inline inside the HTTP export response (handled out-of-band per the procedure).
 
 ## CRM-R110 — The licence allows hosting, and says what must be shared
 

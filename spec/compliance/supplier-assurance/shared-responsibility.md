@@ -24,8 +24,8 @@ requirement or a control-mapping row that does not exist, or if a requirement fr
 | Patching | CRM-R107 | Known-vulnerability scanning | Scans dependencies on every change and each night; images pinned by digest | Deploys fixes within the agreed time; scans the running images | Agrees maintenance windows |
 | Independent test | CRM-R108 | Independent penetration test | A test brief exists. No test has been done | Commissions an accredited test each year; fixes critical and high findings | Reads the report summary |
 | Incidents | CRM-R99 | Breach notification | The runbook's incident steps | Watches the platform, contains an incident, notifies the customer within the contract's hours | Notifies the regulator and the people affected |
-| Retention | CRM-R109 | Storage limitation | One retention horizon and an operator-run sweep. Not built: horizons per class | Runs the sweep on schedule | Sets the schedule from its records policy |
-| Exit | CRM-R109 | Exit export and certified erasure | Subject-access export per contact; table exports in the browser. Not built: a whole-deployment export, erasure by key destruction | Exports everything at the end of the contract, destroys its copies and certifies it | Checks the export before erasure |
+| Retention | CRM-R109 | Storage limitation | Base retention horizon, event/mail log horizons, and per-table overrides (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES`, floor 30 days) with an operator-run sweep (CRM-T285) | Runs the sweep on schedule | Sets the schedule from its records policy |
+| Exit | CRM-R109 | Exit export and certified erasure | Subject-access export per contact; dual-approved `POST /api/operations/exit-export` with decrypted JSON tables and SHA-256 manifest; key-destruction runbook and certificate template ([exit-erasure-certificate.md](../exit-erasure-certificate.md); CRM-T285). Out-of-band: attachment archive & PGP/age transfer encryption | Exports everything at the end of the contract, destroys its copies and keys, and certifies it | Checks the export manifest hashes before erasure |
 
 ## Not done
 

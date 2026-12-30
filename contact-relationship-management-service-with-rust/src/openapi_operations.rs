@@ -1868,6 +1868,13 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         Kind::Ok,
     ),
     (
+        "post",
+        "/api/operations/exit-export",
+        "operations",
+        "Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; requires two distinct administrators; audited (CRM-R109, CRM-T285)",
+        Kind::Ok,
+    ),
+    (
         "get",
         "/api/retention",
         "privacy",

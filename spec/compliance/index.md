@@ -23,6 +23,9 @@ certification, audit, or legal opinion, and no accreditation is claimed.
 - [risk-management.md](risk-management.md) — the ISO 14971 process mapped to what the software does, with the hazards a medical use would add to and their controls (not a risk management file; no conformity claimed).
 - [operations-runbook.md](operations-runbook.md) — deployment hardening,
   backup and restore, encryption, key management, logging, incident response.
+- [exit-erasure-certificate.md](exit-erasure-certificate.md) — per-class retention schedule,
+  whole-deployment exit export procedure, key destruction steps, and signable erasure certificate
+  template (`CRM-R109`, `CRM-T285`).
 
 Ground rules used throughout: a control is **Implemented** only when code or
 configuration in this repository enforces it and a test or check pins it;

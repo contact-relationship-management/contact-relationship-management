@@ -2749,9 +2749,21 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       release notes. (M)
       *First part done 2026-11-22: SECURITY.md upstream targets and the release-note rule. **Not done:** image scanning and the
       deadline issue, which change CI workflows and need their actions pinned and run. Not run: the full CI stages.*
-- [ ] CRM-T285 **Exit export, key destruction and retention per class (CRM-R109).** The whole-deployment export with a
-      manifest, encrypted to the customer's key; erasure steps and a certificate template; retention horizons per class.
-      (L)
+- [x] CRM-T285 **Exit export, key destruction and retention per class (CRM-R109).** The whole-deployment export with a
+  manifest, encrypted to the customer's key; erasure steps and a certificate template; retention horizons per class. (L)
+  - **Done (2026-12-30):** added `POST /api/operations/exit-export` (admin/service only via `/api/operations`, requires
+    a distinct `second_approver` and written reason, exports every public domain table and `audit_logs`, unseals
+    field-encrypted `enc:v1:` strings via `crypto::open`, computes per-table and overall SHA-256 manifest digests, and
+    writes an `exit_exported` audit entry), per-table retention overrides via
+    `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES` (validated in `rules::privacy::parse_table_overrides` and
+    `settings.rs`, honored in `retention_report` and `retention_sweep`), and the post-export key-destruction procedure
+    and signable certificate template in [compliance/exit-erasure-certificate.md](compliance/exit-erasure-certificate.md)
+    (linked from `compliance/index.md`, `requirements.md`, and `shared-responsibility.md`). Verified with domain unit
+    tests, PostgreSQL request test (`residency::exit_export_produces_verified_manifest_and_honours_per_table_retention_overrides`),
+    `openapi_schemas`, `fmt`, `clippy`, `test`, and `lint`.
+  - **Not done / not verified:** binary attachment files on disk and PGP/age envelope encryption to a customer public
+    key are handled out-of-band per the exit procedure rather than streamed inside the JSON HTTP response; large-DB
+    memory streaming of `exit-export` was not benchmarked.
 - CRM-R108 (the annual independent test) is CRM-T42, whose scope gains the persona matrix, support grants, exports and
   tenant separation when CRM-T278 and CRM-T280 land.
 

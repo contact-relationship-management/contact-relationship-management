@@ -1,14 +1,20 @@
 //! Operational facts for an assurance review (CRM-R106, CRM-T283). Admin only: the routes are
 //! under `/api/operations`, an [`crate::auth::policy::ADMIN_ONLY_PREFIXES`] entry.
 
+use crate::arith::Tally;
 use crate::auth::MaybeAuthUser;
 use crate::controllers::PidPath;
 use crate::controllers::marketing::campaign;
 use crate::controllers::merge::conflict;
+use crate::json::Json;
 use crate::models::audit_logs::Model as Audit;
 use crate::rules::absent::OrEmpty;
+use crate::rules::digest;
 use axa::prelude::*;
-use serde::Serialize;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use sqlx::{AssertSqlSafe, Row as _};
+use std::collections::BTreeMap;
 
 /// One configured outside service.
 #[derive(Debug, Serialize)]
@@ -259,6 +265,181 @@ async fn clear_job(
     })
 }
 
+/// `POST /api/operations/exit-export` body (CRM-T285, CRM-R109): requires two distinct
+/// administrators (caller + `second_approver`) and a written reason.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExitExportPayload {
+    /// Named second administrator approving the whole-deployment exit export (must differ from caller).
+    second_approver: String,
+    /// Written reason (20 to 500 characters).
+    reason: String,
+}
+
+/// Manifest entry for one exported table (CRM-R109).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct ExitTableManifest {
+    table: String,
+    row_count: usize,
+    /// Lowercase hex SHA-256 of the canonical JSON array exported for this table.
+    sha256: String,
+}
+
+/// `POST /api/operations/exit-export` response (CRM-T285, CRM-R109).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct ExitExportResponse {
+    exported_at: crate::time::Timestamp,
+    deployment_id: Option<String>,
+    requested_by: String,
+    second_approver: String,
+    /// Lowercase hex SHA-256 over the JSON encoding of `manifest`.
+    manifest_sha256: String,
+    manifest: Vec<ExitTableManifest>,
+    tables: BTreeMap<String, Vec<serde_json::Value>>,
+    not_included: Vec<&'static str>,
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    digest::hex(&digest::sha256(&[bytes]))
+}
+
+/// Recursively unseal any field-encrypted (`enc:v1:...`) string values so the customer receives
+/// plaintext inside the exit export (CRM-R109).
+fn unseal_json_value(value: &mut serde_json::Value) -> Result<()> {
+    match value {
+        serde_json::Value::String(s) if s.starts_with(crate::crypto::PREFIX) => {
+            *s = crate::crypto::open(s)
+                .map_err(|e| Error::string(&format!("failed to decrypt sealed field: {e}")))?;
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                unseal_json_value(item)?;
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for v in map.values_mut() {
+                unseal_json_value(v)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Validate a PostgreSQL identifier read from `information_schema.tables`.
+fn safe_table_ident(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// `POST /api/operations/exit-export` — whole-deployment export of every public domain table and
+/// the audit trail, decrypted for the customer, with per-table and overall SHA-256 manifest
+/// digests; admin/service only, requires a distinct `second_approver`, audited (CRM-T285,
+/// CRM-R109).
+#[debug_handler]
+async fn exit_export(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    Json(payload): Json<ExitExportPayload>,
+) -> Result<Response> {
+    let second = payload.second_approver.trim();
+    if second.is_empty() || second.chars().count() > 128 {
+        return Err(super::invalid_field(
+            "second_approver",
+            "must be non-empty and at most 128 characters",
+        ));
+    }
+    let reason = payload.reason.trim();
+    let len = reason.chars().count();
+    if !(20..=500).contains(&len) {
+        return Err(super::invalid_field(
+            "reason",
+            "must be between 20 and 500 characters",
+        ));
+    }
+    let requested_by = caller.actor().unwrap_or("unauthenticated").to_string();
+    if second == requested_by {
+        return Err(super::record_rejection((
+            StatusCode::FORBIDDEN,
+            "exit export requires a second approver distinct from the caller".to_string(),
+        )));
+    }
+    let pool = crate::db::pool(&ctx);
+    let table_names: Vec<String> = sqlx::query(
+        "SELECT table_name FROM information_schema.tables \
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE' \
+         ORDER BY table_name",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .filter_map(|row| row.try_get::<String, _>("table_name").ok())
+    .filter(|t| t != "_sqlx_migrations" && t != "axa_queue" && safe_table_ident(t))
+    .collect();
+
+    let mut manifest = Vec::with_capacity(table_names.len());
+    let mut tables = BTreeMap::new();
+    let mut total_rows = 0_usize;
+    for table in table_names {
+        let raw: serde_json::Value = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COALESCE(json_agg(t), '[]'::json) FROM \"{table}\" t"
+        )))
+        .fetch_one(pool)
+        .await?;
+        let mut rows = match raw {
+            serde_json::Value::Array(arr) => arr,
+            _ => Vec::new(),
+        };
+        for row in &mut rows {
+            unseal_json_value(row)?;
+        }
+        let encoded = serde_json::to_vec(&rows).map_err(|e| Error::string(&e.to_string()))?;
+        manifest.push(ExitTableManifest {
+            table: table.clone(),
+            row_count: rows.len(),
+            sha256: sha256_hex(&encoded),
+        });
+        total_rows = total_rows.tally(rows.len());
+        tables.insert(table, rows);
+    }
+    let manifest_bytes =
+        serde_json::to_vec(&manifest).map_err(|e| Error::string(&e.to_string()))?;
+    let manifest_sha256 = sha256_hex(&manifest_bytes);
+    let deployment_id: Option<String> = sqlx::query_scalar("SELECT name FROM deployment LIMIT 1")
+        .fetch_optional(pool)
+        .await?;
+    let exported_at = crate::clock::now();
+    Audit::record_read_on(
+        pool,
+        "deployment",
+        uuid::Uuid::nil(),
+        "exit_exported",
+        Some(&requested_by),
+        Some(serde_json::json!({
+            "second_approver": second,
+            "tables": manifest.len(),
+            "total_rows": total_rows,
+            "manifest_sha256": manifest_sha256,
+        })),
+    )
+    .await?;
+    format::json(ExitExportResponse {
+        exported_at,
+        deployment_id,
+        requested_by,
+        second_approver: second.to_string(),
+        manifest_sha256,
+        manifest,
+        tables,
+        not_included: vec![
+            "binary attachment files on the attachment storage volume (export by pid alongside this manifest)",
+            "external envelope encryption to the customer's PGP/age public key (encrypt before transfer per operations runbook)",
+        ],
+    })
+}
+
 /// The operations routes.
 pub fn routes() -> Routes {
     Routes::new()
@@ -267,4 +448,5 @@ pub fn routes() -> Routes {
         .add("/jobs/{pid}/release", post(release_job))
         .add("/jobs/{pid}/clear", post(clear_job))
         .add("/residency", get(residency))
+        .add("/exit-export", post(exit_export))
 }

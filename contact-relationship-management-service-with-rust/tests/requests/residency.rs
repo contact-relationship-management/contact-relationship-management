@@ -190,3 +190,118 @@ async fn a_start_is_refused_when_a_configured_service_is_not_declared() {
             .contains("not a host name")
     );
 }
+
+/// CRM-T285 / CRM-R109: `POST /api/operations/exit-export` requires two distinct administrators,
+/// exports every public table with verified SHA-256 manifest digests, unseals sealed fields, and
+/// audits the export; per-table retention overrides (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES`)
+/// govern individual tables in `GET /api/retention` and `POST /api/retention/sweep`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn exit_export_produces_verified_manifest_and_honours_per_table_retention_overrides() {
+    use sha2::{Digest, Sha256};
+
+    request::<App, _, _>(|request, ctx| async move {
+        let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
+        super::openapi_schemas::schema_check::to_json_schema(&mut doc);
+
+        let contact = super::seed_contact!(&request, "Exit Subject").await;
+        request
+            .post("/api/activities")
+            .json(&json!({
+                "subject_kind": "contact",
+                "subject_pid": contact,
+                "kind": "note",
+                "summary": "Plaintext summary for exit export"
+            }))
+            .await
+            .assert_status_ok();
+
+        // Short reason refused (422); self-approval refused (403).
+        request
+            .post("/api/operations/exit-export")
+            .json(&json!({ "second_approver": "person:approver-2", "reason": "short" }))
+            .await
+            .assert_status_unprocessable_entity();
+        assert_eq!(
+            request
+                .post("/api/operations/exit-export")
+                .json(&json!({
+                    "second_approver": "unauthenticated",
+                    "reason": "Contract termination exit export requested by customer"
+                }))
+                .await
+                .status_code(),
+            403
+        );
+
+        // Two-person exit export succeeds and every table digest verifies.
+        let resp = request
+            .post("/api/operations/exit-export")
+            .json(&json!({
+                "second_approver": "person:customer-dpo",
+                "reason": "Contract termination exit export requested by customer"
+            }))
+            .await;
+        resp.assert_status_ok();
+        let body: Value = resp.json();
+        super::openapi_schemas::schema_check::check(
+            &doc,
+            "ExitExportResponse",
+            &body,
+            "POST /api/operations/exit-export",
+        );
+        let manifest = body["manifest"].as_array().unwrap();
+        assert!(
+            manifest.iter().any(|m| m["table"] == "contacts"),
+            "contacts table in manifest"
+        );
+        assert!(
+            manifest.iter().any(|m| m["table"] == "audit_logs"),
+            "audit_logs table in manifest"
+        );
+        // Verify SHA-256 of the exported contacts rows matches manifest entry.
+        let contacts_entry = manifest
+            .iter()
+            .find(|m| m["table"] == "contacts")
+            .unwrap();
+        let contacts_bytes = serde_json::to_vec(&body["tables"]["contacts"]).unwrap();
+        let digest = Sha256::digest(&contacts_bytes);
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(contacts_entry["sha256"], hex);
+
+        // Audit row recorded for exit_exported.
+        let pool = db::pool(&ctx);
+        let exported_audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE entity = 'deployment' AND action = 'exit_exported'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(exported_audits >= 1);
+
+        // Per-table retention override: backdate a soft-deleted lead by 60 days; with default
+        // 365 days it stays, with leads override = 45 days it appears in /api/retention.
+        let lead: Value = request
+            .post("/api/leads")
+            .json(&json!({ "display_name": "Retention Override Lead", "source": "web" }))
+            .await
+            .json();
+        let lead_pid = lead["pid"].as_str().unwrap();
+        sqlx::query("UPDATE leads SET deleted_at = now() - interval '60 days' WHERE pid = $1::uuid")
+            .bind(lead_pid)
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let before: Value = request.get("/api/retention").await.json();
+        assert!(before["soft_deleted_past_horizon"].get("leads").is_none());
+
+        let _restore_overrides = crate::scoped_auth::scoped(|s| {
+            s.retention_overrides.insert("leads".to_string(), 45);
+        });
+        let after: Value = request.get("/api/retention").await.json();
+        assert_eq!(after["soft_deleted_past_horizon"]["leads"], 1, "{after}");
+    })
+    .await;
+}

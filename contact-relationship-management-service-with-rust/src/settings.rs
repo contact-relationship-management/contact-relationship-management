@@ -67,6 +67,8 @@ pub struct Settings {
     pub event_transport: EventTransport,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, raw (parsed and clamped by the retention rules).
     pub retention_days: Option<String>,
+    /// `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES`, per-table retention horizons (days >= 30; CRM-R109).
+    pub retention_overrides: std::collections::BTreeMap<String, i64>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_BATCH`: contacts handled per send call, 1 to 5000 (default 200).
     pub mail_batch: i64,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET`, at least [`MIN_WEBHOOK_SECRET`] bytes; a shorter one is named in
@@ -398,6 +400,15 @@ impl Settings {
                 crate::rules::privacy::RETENTION_FLOOR_DAYS,
                 &mut unusable,
             ),
+            retention_overrides: {
+                let raw = text("CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES");
+                if let Ok(map) = crate::rules::privacy::parse_table_overrides(raw.as_deref()) {
+                    map
+                } else {
+                    unusable.push("CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES");
+                    std::collections::BTreeMap::new()
+                }
+            },
             mail_batch: number(
                 get,
                 "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_BATCH",

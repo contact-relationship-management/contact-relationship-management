@@ -1375,10 +1375,13 @@ async fn retention_report(
     caller: MaybeAuthUser,
 ) -> Result<Response> {
     let days = horizon_days()?;
+    let overrides = crate::settings::current().retention_overrides.clone();
     let pool = db::pool(&ctx);
     let mut tables = std::collections::BTreeMap::new();
     for table in rules::SOFT_DELETED_TABLES {
-        let count = readable_count(pool, &caller, table, &sweep_condition(table, days)).await?;
+        let table_days = rules::horizon_for_table(table, days, &overrides);
+        let count =
+            readable_count(pool, &caller, table, &sweep_condition(table, table_days)).await?;
         if count > 0 {
             tables.insert((*table).to_string(), count);
         }
@@ -1451,14 +1454,16 @@ async fn retention_report(
 #[debug_handler]
 async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -> Result<Response> {
     let days = horizon_days()?;
+    let overrides = crate::settings::current().retention_overrides.clone();
     let mut txn = db::pool(&ctx).begin().await?;
     let mut deleted = std::collections::BTreeMap::new();
     let mut total: u64 = 0;
     for table in rules::SOFT_DELETED_TABLES {
+        let table_days = rules::horizon_for_table(table, days, &overrides);
         // Built from the list at run time; reviewed by hand (see the module documentation).
         let result = sqlx::raw_sql(AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE {}",
-            sweep_condition(table, days)
+            sweep_condition(table, table_days)
         )))
         .execute(&mut *txn)
         .await?;
