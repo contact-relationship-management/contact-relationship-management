@@ -1079,3 +1079,271 @@ async fn small_group_stays_suppressed_across_reports_ticket_themes_and_leadershi
     })
     .await;
 }
+
+/// CRM-T383 / CRM-R117: `GET /api/insights/executive` and `GET /api/insights/leadership-outcomes`
+/// resolve date-only `?from=&to=` windows in the caller's time zone (`CRM-Time-Zone`) across
+/// date-line zones on different calendar days (`America/Lima` vs `Pacific/Kiritimati`) AND across
+/// both `Europe/London` summer-time transitions (23-hour spring-forward day `2025-03-30` and
+/// 25-hour fall-back day `2025-10-26`).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn executive_and_leadership_outcomes_respect_multi_zone_and_dst_windows() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (pipeline_pid, stages) = super::seed_pipeline!(&request).await;
+
+        // Helper: create a won deal and stamp `closed_at`, plus a ticket reopening at the same instant.
+        let plant = |name: &'static str, instant: &'static str| {
+            let request = &request;
+            let pipeline_pid = pipeline_pid.clone();
+            let won_stage = stages[2].clone();
+            async move {
+                let deal: Value = request
+                    .post("/api/deals")
+                    .json(&json!({
+                        "name": name,
+                        "pipeline_pid": pipeline_pid,
+                        "amount_minor": 1000,
+                        "currency": "GBP"
+                    }))
+                    .await
+                    .json();
+                let deal_pid = deal["pid"].as_str().unwrap().to_string();
+                request
+                    .post(&format!("/api/deals/{deal_pid}/stage"))
+                    .json(&json!({ "stage_pid": won_stage }))
+                    .await
+                    .assert_status_ok();
+                sqlx::query("UPDATE deals SET closed_at = $1::timestamptz WHERE pid = $2::uuid")
+                    .bind(instant)
+                    .bind(&deal_pid)
+                    .execute(pool)
+                    .await
+                    .unwrap();
+
+                let ticket: Value = request
+                    .post("/api/tickets")
+                    .json(&json!({ "title": name }))
+                    .await
+                    .json();
+                let ticket_pid = ticket["pid"].as_str().unwrap().to_string();
+                sqlx::query(
+                    "INSERT INTO ticket_reopenings (ticket_pid, resolved_at, reopened_at) \
+                     VALUES ($1::uuid, $2::timestamptz - interval '1 hour', $2::timestamptz)",
+                )
+                .bind(&ticket_pid)
+                .bind(instant)
+                .execute(pool)
+                .await
+                .unwrap();
+            }
+        };
+
+        // 1. Cross-date-line boundary: 2025-02-01T03:00:00Z is 2025-01-31 in America/Lima (UTC-5)
+        //    and already 2025-02-01 in UTC and Pacific/Kiritimati (UTC+14).
+        plant("Date-line deal", "2025-02-01T03:00:00Z").await;
+
+        // 2. Europe/London spring forward (2025-03-30 is 23 hours: 00:00Z..23:00Z):
+        //    2025-03-30T23:30:00Z is already 2025-03-31 00:30 BST in Europe/London,
+        //    while still 2025-03-30 in UTC and America/Lima.
+        plant("Spring-forward deal", "2025-03-30T23:30:00Z").await;
+
+        // 3. Europe/London fall back (2025-10-26 is 25 hours: 2025-10-25T23:00Z..2025-10-26T24:00Z):
+        //    BOTH 2025-10-25T23:30:00Z (00:30 BST) AND 2025-10-26T23:30:00Z (23:30 GMT) belong to
+        //    2025-10-26 in Europe/London, whereas UTC splits them across 2025-10-25 and 2025-10-26.
+        plant("Fall-back early", "2025-10-25T23:30:00Z").await;
+        plant("Fall-back late", "2025-10-26T23:30:00Z").await;
+
+        let exec_won = |zone: &'static str, from: &'static str, to: &'static str| {
+            let request = &request;
+            async move {
+                let view: Value = request
+                    .get(&format!("/api/insights/executive?from={from}&to={to}"))
+                    .add_header("crm-time-zone", zone)
+                    .await
+                    .json();
+                view["deals_won"].as_u64().unwrap()
+            }
+        };
+        let reopened_in = |zone: &'static str, from: &'static str, to: &'static str| {
+            let request = &request;
+            async move {
+                let view: Value = request
+                    .get(&format!(
+                        "/api/insights/leadership-outcomes?from={from}&to={to}"
+                    ))
+                    .add_header("crm-time-zone", zone)
+                    .await
+                    .json();
+                assert_eq!(view["time_zone"], zone, "{view}");
+                view["reopened_count"].as_u64().unwrap()
+            }
+        };
+
+        // Cross-date-line check (America/Lima vs Pacific/Kiritimati).
+        assert_eq!(
+            exec_won("America/Lima", "2025-01-31", "2025-01-31").await,
+            1
+        );
+        assert_eq!(
+            exec_won("America/Lima", "2025-02-01", "2025-02-01").await,
+            0
+        );
+        assert_eq!(
+            exec_won("Pacific/Kiritimati", "2025-02-01", "2025-02-01").await,
+            1
+        );
+        assert_eq!(
+            reopened_in("America/Lima", "2025-01-31", "2025-01-31").await,
+            1
+        );
+        assert_eq!(
+            reopened_in("Pacific/Kiritimati", "2025-02-01", "2025-02-01").await,
+            1
+        );
+
+        // Spring-forward 23-hour day (2025-03-30 in Europe/London vs UTC).
+        assert_eq!(
+            exec_won("Europe/London", "2025-03-30", "2025-03-30").await,
+            0
+        );
+        assert_eq!(
+            exec_won("Europe/London", "2025-03-31", "2025-03-31").await,
+            1
+        );
+        assert_eq!(exec_won("UTC", "2025-03-30", "2025-03-30").await, 1);
+        assert_eq!(
+            reopened_in("Europe/London", "2025-03-30", "2025-03-30").await,
+            0
+        );
+        assert_eq!(
+            reopened_in("Europe/London", "2025-03-31", "2025-03-31").await,
+            1
+        );
+
+        // Fall-back 25-hour day (2025-10-26 in Europe/London holds both instants; UTC splits them).
+        assert_eq!(
+            exec_won("Europe/London", "2025-10-25", "2025-10-25").await,
+            0
+        );
+        assert_eq!(
+            exec_won("Europe/London", "2025-10-26", "2025-10-26").await,
+            2
+        );
+        assert_eq!(exec_won("UTC", "2025-10-25", "2025-10-25").await, 1);
+        assert_eq!(exec_won("UTC", "2025-10-26", "2025-10-26").await, 1);
+        assert_eq!(
+            reopened_in("Europe/London", "2025-10-26", "2025-10-26").await,
+            2
+        );
+        assert_eq!(reopened_in("UTC", "2025-10-26", "2025-10-26").await, 1);
+    })
+    .await;
+}
+
+/// CRM-T383 / CRM-R117: `GET /api/insights/engagement` month buckets reflect summer time (BST,
+/// UTC+1) vs winter time (GMT, UTC+0) in `Europe/London` as well as cross-date-line zones
+/// (`America/Lima` vs `Pacific/Kiritimati`).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn engagement_months_reflect_summer_and_winter_time_in_london_and_date_line_zones() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let (year, month): (i32, i32) = sqlx::query_as(
+            "SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'UTC')::int, \
+                    EXTRACT(MONTH FROM now() AT TIME ZONE 'UTC')::int",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+
+        // Pick the latest past July 31 23:30 UTC (always BST = UTC+1 in Europe/London) and the
+        // latest past January 31 23:30 UTC (always GMT = UTC+0 in Europe/London), both within 365d.
+        let summer_year = if month > 7 { year } else { year - 1 };
+        let winter_year = if month > 1 { year } else { year - 1 };
+        let summer_at = format!("{summer_year}-07-31T23:30:00Z");
+        let winter_at = format!("{winter_year}-01-31T23:30:00Z");
+
+        let contact = seed_contact!(&request, "DST Engagement Contact").await;
+        let summer_rec = format!("person:{}", uuid::Uuid::new_v4());
+        let winter_rec = format!("person:{}", uuid::Uuid::new_v4());
+
+        for (at, rec) in [(&summer_at, &summer_rec), (&winter_at, &winter_rec)] {
+            request
+                .post("/api/activities")
+                .json(&json!({
+                    "subject_kind": "contact",
+                    "subject_pid": contact,
+                    "kind": "call",
+                    "summary": "DST month boundary check",
+                    "occurred_at": at,
+                    "actor_ref": rec
+                }))
+                .await
+                .assert_status_ok();
+        }
+
+        let set_zone = |zone: &'static str| {
+            let request = &request;
+            async move {
+                request
+                    .put("/api/settings/organization")
+                    .json(&json!({ "time_zone": zone, "fiscal_year_start_month": 1 }))
+                    .await
+                    .assert_status_ok();
+                let view: Value = request
+                    .get("/api/insights/engagement?days=365")
+                    .await
+                    .json();
+                assert_eq!(view["time_zone"], zone, "{view}");
+                view
+            }
+        };
+
+        // Europe/London: July 31 23:30Z is already August (BST UTC+1), while January 31 23:30Z
+        // stays in January (GMT UTC+0).
+        let london = set_zone("Europe/London").await;
+        assert_eq!(
+            london["per_recorder_month"][format!("{summer_rec} {summer_year}-08")],
+            1,
+            "{london}"
+        );
+        assert_eq!(
+            london["per_recorder_month"][format!("{winter_rec} {winter_year}-01")],
+            1,
+            "{london}"
+        );
+
+        // America/Lima (UTC-5): both stay in July / January.
+        let lima = set_zone("America/Lima").await;
+        assert_eq!(
+            lima["per_recorder_month"][format!("{summer_rec} {summer_year}-07")],
+            1,
+            "{lima}"
+        );
+        assert_eq!(
+            lima["per_recorder_month"][format!("{winter_rec} {winter_year}-01")],
+            1,
+            "{lima}"
+        );
+
+        // Pacific/Kiritimati (UTC+14): both cross into August / February.
+        let kiritimati = set_zone("Pacific/Kiritimati").await;
+        assert_eq!(
+            kiritimati["per_recorder_month"][format!("{summer_rec} {summer_year}-08")],
+            1,
+            "{kiritimati}"
+        );
+        assert_eq!(
+            kiritimati["per_recorder_month"][format!("{winter_rec} {winter_year}-02")],
+            1,
+            "{kiritimati}"
+        );
+
+        // Restore organization default zone.
+        let _ = set_zone("UTC").await;
+    })
+    .await;
+}

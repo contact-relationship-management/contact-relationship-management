@@ -4431,6 +4431,13 @@ Assessment, 2026-12-04:
       - **Done 2026-12-10 (answers name their zone):** the quota, team and territory attainment answers, attribution
       and knowledge-base deflection carry `time_zone`; one request test reads all of them, and engagement, under UTC
       and under Kiritimati. The web UI does not show it.
+      - **Done 2026-12-30 (executive, leadership-outcomes, and engagement multi-zone + DST tests):** added
+      `executive_and_leadership_outcomes_respect_multi_zone_and_dst_windows` and
+      `engagement_months_reflect_summer_and_winter_time_in_london_and_date_line_zones` in `tests/requests/insights.rs`
+      verifying `GET /api/insights/executive`, `GET /api/insights/leadership-outcomes`, and
+      `GET /api/insights/engagement` across two zones on different calendar days (`America/Lima` vs
+      `Pacific/Kiritimati`) and across `Europe/London` summer-time transitions (23-hour spring-forward day, 25-hour
+      fall-back day, and BST vs GMT month boundaries).
       - **Open, from the list:** follow-ups, renewals and deals past their date are overdue by the reader's day, not the
       assignee's or owner's; a consent rule starts on the organization's day, not its jurisdiction's; one SLA policy
       follows one zone's hours. (An account's lifetime value and a campaign funnel converted by close day name the zone
