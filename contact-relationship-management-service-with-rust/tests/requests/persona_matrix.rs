@@ -92,34 +92,27 @@ const SHOWS_NOTHING_PLANTED: &[&str] =
 /// Writes that no persona with a masked read may make (`403`), so their answers are not tested.
 const WRITES_REFUSED: &[&str] = &[
     "POST /api/contacts/{pid}/merge",
+    "POST /api/contacts/{pid}/unmerge",
+    "POST /api/contacts/{pid}/erase",
+    "DELETE /api/contacts/{pid}/email-suppression",
     "DELETE /api/contacts/{pid}/duplicates/defer",
     "DELETE /api/accounts/{pid}/team",
-    "PUT /api/quotas/splits/{pid}",
-];
-
-/// Documented writes on these records that the test does not ask: **not tested here**. A new one
-/// fails the test until it is asked or listed.
-const WRITES_NOT_ASKED: &[&str] = &[
-    "POST /api/accounts/{pid}/attachments",
-    "POST /api/campaigns/{pid}/run",
-    "POST /api/contacts/{pid}/attachments",
-    "POST /api/contacts/{pid}/consent/request",
-    "DELETE /api/contacts/{pid}/email-suppression",
-    "POST /api/contacts/{pid}/erase",
-    "POST /api/contacts/{pid}/preferences-link",
-    "POST /api/contacts/{pid}/unmerge",
-    "POST /api/deals/{pid}/attachments",
-    "POST /api/leads/{pid}/attachments",
     "PUT /api/quotas",
+    "DELETE /api/quotas/{pid}",
+    "PUT /api/quotas/splits/{pid}",
+    "DELETE /api/quotas/splits/{pid}",
     "PUT /api/quotas/clawbacks/{pid}",
     "DELETE /api/quotas/clawbacks/{pid}",
-    "DELETE /api/quotas/splits/{pid}",
     "PUT /api/quotas/teams",
     "DELETE /api/quotas/teams/{pid}",
     "PUT /api/quotas/territories",
     "DELETE /api/quotas/territories/{pid}",
-    "DELETE /api/quotas/{pid}",
 ];
+
+/// Documented writes on these records that the test does not ask: **not tested here**. Empty means
+/// every documented write across all eight core families is asked in the matrix (CRM-T278). A new
+/// one fails the test until it is asked or listed.
+const WRITES_NOT_ASKED: &[&str] = &[];
 
 #[tokio::test]
 #[serial]
@@ -202,6 +195,26 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         ),
     ];
     request::<App, _, _>(|request, ctx| async move {
+        let prev_unsub = contact_relationship_management::unsubscribe::current();
+        contact_relationship_management::unsubscribe::install(Some(
+            contact_relationship_management::unsubscribe::Unsubscriber::new(
+                &"u".repeat(32),
+                "https://crm.example.test",
+                false,
+            )
+            .unwrap(),
+        ));
+        struct RestoreUnsub(
+            Option<std::sync::Arc<contact_relationship_management::unsubscribe::Unsubscriber>>,
+        );
+        impl Drop for RestoreUnsub {
+            fn drop(&mut self) {
+                contact_relationship_management::unsubscribe::install(
+                    self.0.as_ref().map(|arc| (**arc).clone()),
+                );
+            }
+        }
+        let _restore_unsub = RestoreUnsub(prev_unsub);
         let send = |method: &'static str, path: String, body: Value| {
             let (request, token) = (&request, service.clone());
             async move {
@@ -659,7 +672,11 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     .add_header("mcp-method", "tools/call")
                     .add_header("mcp-name", tool.to_string());
             }
-            if !call.2.is_null() {
+            if call.1.contains("/attachments?") {
+                sent = sent
+                    .content_type("application/octet-stream")
+                    .bytes(axum::body::Bytes::from_static(b"matrix upload"));
+            } else if !call.2.is_null() {
                 sent = sent.json(&call.2);
             }
             async move {
@@ -841,7 +858,9 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         let team_member = format!("person:{}", uuid::Uuid::new_v4());
         let team_query = format!("?person_ref={team_member}");
         let defer_query = format!("?candidate_pid={other}");
-        let writes: [(&str, &str, &str, Value); 52] = [
+        let clawback_query = format!("?owner_ref={owner}");
+        let placeholder = uuid::Uuid::new_v4().to_string();
+        let writes: [(&str, &str, &str, Value); 71] = [
             ("POST /api/accounts", "", "",
              json!({ "organization_ref": "organization:$fresh", "display_name": "Matrix Created Account" })),
             ("POST /api/contacts", "", "",
@@ -860,17 +879,25 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             ("PUT /api/contacts/{pid}/stakeholder", &contact, "", json!({ "influence": null })),
             ("PUT /api/contacts/{pid}/tags", &contact, "", json!({ "tags": [] })),
             ("POST /api/contacts/{pid}/external-links", &contact, "", link.clone()),
+            ("POST /api/contacts/{pid}/attachments", &contact, "?name=note.txt", Value::Null),
             ("POST /api/contacts/{pid}/consent", &contact, "", json!({ "action": "withdrawn", "source": "phone" })),
+            ("POST /api/contacts/{pid}/consent/request", &contact, "", json!({ "purpose": "newsletter", "source": "form" })),
+            ("POST /api/contacts/{pid}/preferences-link", &contact, "", json!({})),
             ("POST /api/contacts/{pid}/repoint", &contact, "",
              json!({ "person_ref": "person:$fresh", "reason": "Moved" })),
             ("POST /api/contacts/{pid}/merge", &contact, "",
              json!({ "into_pid": other, "reason": "Same person", "dry_run": true })),
+            ("POST /api/contacts/{pid}/unmerge", &contact, "",
+             json!({ "reason": "Undo matrix", "dry_run": true })),
+            ("POST /api/contacts/{pid}/erase", &contact, "", Value::Null),
+            ("DELETE /api/contacts/{pid}/email-suppression", &contact, "", Value::Null),
             ("POST /api/contacts/{pid}/duplicates/defer", &contact, "",
              json!({ "candidate_pid": other, "reason": "Matrix review deferral" })),
             ("DELETE /api/contacts/{pid}/duplicates/defer", &contact, &defer_query, Value::Null),
             ("PUT /api/accounts/{pid}", &account, "", json!({ "industry": "Toys" })),
             ("PUT /api/accounts/{pid}/custom-fields", &account, "", json!({ "values": { "business": "Plain" } })),
             ("POST /api/accounts/{pid}/external-links", &account, "", link.clone()),
+            ("POST /api/accounts/{pid}/attachments", &account, "?name=note.txt", Value::Null),
             ("PUT /api/accounts/{pid}/membership", &account, "",
              json!({ "joined_on": "2026-01-01", "status": "active" })),
             ("POST /api/accounts/{pid}/partnerships", &account, "",
@@ -887,12 +914,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             ("POST /api/deals/{pid}/reopen", &deals[1], "", json!({ "reason": "Matrix reopen check" })),
             ("PUT /api/deals/{pid}/tags", &deals[0], "", json!({ "tags": [] })),
             ("POST /api/deals/{pid}/external-links", &deals[0], "", link.clone()),
+            ("POST /api/deals/{pid}/attachments", &deals[0], "?name=note.txt", Value::Null),
             ("PUT /api/leads/{pid}", &lead, "", json!({ "display_name": "Matrix Dunmallow" })),
             ("PUT /api/leads/{pid}/custom-fields", &lead, "", json!({ "values": { "business": "Plain" } })),
             ("PUT /api/leads/{pid}/position", &lead, "", json!({ "position": 0 })),
             ("POST /api/leads/{pid}/status", &lead, "", json!({ "to": "contacted" })),
             ("PUT /api/leads/{pid}/tags", &lead, "", json!({ "tags": [] })),
             ("POST /api/leads/{pid}/external-links", &lead, "", link),
+            ("POST /api/leads/{pid}/attachments", &lead, "?name=note.txt", Value::Null),
             ("PUT /api/tickets/{pid}", &ticket, "", json!({ "title": "Matrix Brackenridge" })),
             ("PUT /api/tickets/{pid}/position", &ticket, "", json!({ "position": 0 })),
             ("PUT /api/tickets/{pid}/priority", &ticket, "", json!({ "priority": "high", "reason": "Urgent" })),
@@ -909,8 +938,22 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
              json!({ "subject_kind": "contact", "subject_pid": contact, "kind": "note", "summary": "Rang" })),
             ("PUT /api/campaigns/{pid}/unknown-outcome", &campaign, "", json!({ "unknown_outcome": "do_not_resend" })),
             ("POST /api/campaigns/{pid}/status", &campaign, "", json!({ "to": "scheduled" })),
+            ("POST /api/campaigns/{pid}/run", &campaign, "", json!({})),
+            ("PUT /api/quotas", "", "",
+             json!({ "owner_ref": owner, "period": "2030-Q1", "target_minor": 1000, "currency": "GBP" })),
+            ("DELETE /api/quotas/{pid}", &placeholder, "", Value::Null),
             ("PUT /api/quotas/splits/{pid}", &deals[0], "",
              json!({ "shares": [{ "owner_ref": owner, "share_bps": 10_000 }] })),
+            ("DELETE /api/quotas/splits/{pid}", &deals[0], "", Value::Null),
+            ("PUT /api/quotas/clawbacks/{pid}", &deals[1], "",
+             json!({ "owner_ref": owner, "amount_minor": 100, "reason": "Matrix" })),
+            ("DELETE /api/quotas/clawbacks/{pid}", &deals[1], &clawback_query, Value::Null),
+            ("PUT /api/quotas/teams", "", "",
+             json!({ "name": "Matrix Team", "members": [owner] })),
+            ("DELETE /api/quotas/teams/{pid}", &placeholder, "", Value::Null),
+            ("PUT /api/quotas/territories", "", "",
+             json!({ "name": "Matrix Territory", "owner_ref": owner, "account_pids": [] })),
+            ("DELETE /api/quotas/territories/{pid}", &placeholder, "", Value::Null),
         ];
         let families = ["accounts", "activities", "campaigns", "contacts", "deals", "leads", "quotas", "tickets"];
         let mut not_asked = Vec::new();

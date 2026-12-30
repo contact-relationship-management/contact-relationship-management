@@ -2137,9 +2137,10 @@ staff each reach only the fields their work needs, so that an assessment can rel
   contacts, deals, leads and tickets; masking of ticket and activity text (CRM-T321); the `supplier_support` persona in
   `config/abac-policy.reference.json` (denied by default; masked read-only when `env.support_grant=true`); and the
   persona matrix (`tests/requests/persona_matrix.rs`, CRM-T278) covering every documented `GET`, MCP read tool, four
-  `POST` reads, 52 calls across 51 writes (including creates, deal reopen, and team/deferral deletes),
-  `supplier_support` with and without a live grant, and positive unmasked visibility for `manager` and `owner`. Not
-  built: record checks on campaigns and articles; client UI matrix and 19 writes listed in `WRITES_NOT_ASKED`.
+  `POST` reads, and every documented write across all eight core families (71 calls across 70 routes; both
+  `NOT_EXERCISED` and `WRITES_NOT_ASKED` are empty), `supplier_support` with and without a live grant, and positive
+  unmasked visibility for `manager` and `owner`. Not built: record checks on campaigns and articles; client UI matrix
+  and writes on non-core routes or MCP write tools.
 
 ## CRM-R102 — Encryption in transit, at rest and of sensitive fields
 
