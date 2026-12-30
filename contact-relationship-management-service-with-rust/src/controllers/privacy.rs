@@ -1246,6 +1246,7 @@ struct Decided {
     source: Option<String>,
     priority: Option<String>,
     channel: Option<String>,
+    team: Option<String>,
     tier: Option<String>,
     n: i64,
 }
@@ -1286,8 +1287,8 @@ async fn readable_count(
     let rows: Vec<Decided> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT COALESCE({}, {}, {}, {}, {}) AS owner_ref, \
          COALESCE({}, {}, {}, {deal_status}) AS status, {} AS source, {} AS priority, \
-         {} AS channel, {} AS tier, COUNT(*) AS n \
-         FROM (SELECT * FROM {table} WHERE {condition}) r {joins} GROUP BY 1, 2, 3, 4, 5, 6",
+         {} AS channel, {} AS team, {} AS tier, COUNT(*) AS n \
+         FROM (SELECT * FROM {table} WHERE {condition}) r {joins} GROUP BY 1, 2, 3, 4, 5, 6, 7",
         shown("c", "owner_ref"),
         shown("a", "owner_ref"),
         shown("d", "owner_ref"),
@@ -1299,6 +1300,7 @@ async fn readable_count(
         shown("l", "source"),
         shown("t", "priority"),
         shown("t", "channel"),
+        shown("t", "team"),
         shown("a", "tier"),
     )))
     .fetch_all(pool)
@@ -1312,6 +1314,7 @@ async fn readable_count(
                 ("source", row.source.as_deref()),
                 ("priority", row.priority.as_deref()),
                 ("channel", row.channel.as_deref()),
+                ("team", row.team.as_deref()),
                 ("tier", row.tier.as_deref()),
             ],
         );

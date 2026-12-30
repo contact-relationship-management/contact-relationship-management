@@ -928,6 +928,7 @@ fn a_ticket(
         contact_pid: None,
         account_pid: None,
         assignee_ref: assignee.map(|a| format!("person:{a}")),
+        team: None,
         title: "Synthetic ticket".to_string(),
         priority: priority.to_string(),
         channel: "email".to_string(),
@@ -992,6 +993,45 @@ fn ticket_attrs_confine_a_ticket_to_its_assignee() {
         &other,
         &ticket_resource_attrs(&a_ticket(Some(me), "normal"))
     ));
+}
+
+/// A policy can confine a ticket to its owning team via `resource.team` (CRM-T326).
+#[test]
+fn ticket_attrs_confine_a_ticket_to_its_team() {
+    let policy = Policy::from_json(
+        r#"{ "rules": [
+            { "effect": "allow", "actions": ["read", "write"],
+              "when": { "team": ["alpha"], "resource.team": ["alpha"] } },
+            { "effect": "allow", "actions": ["read", "write"],
+              "when": { "team": ["beta"], "resource.team": ["beta"] } },
+            { "effect": "deny", "actions": ["read", "write"],
+              "when": { "resource.team": ["alpha"] } },
+            { "effect": "deny", "actions": ["read", "write"],
+              "when": { "resource.team": ["beta"] } }
+        ] }"#,
+    )
+    .expect("policy parses");
+    let mut ticket = a_ticket(None, "normal");
+    ticket.team = Some("alpha".to_string());
+    let attrs = ticket_resource_attrs(&ticket);
+    assert_eq!(attrs["team"], vec!["alpha".to_string()]);
+    let alpha = claims_with_attrs(&[("team", &["alpha"])]);
+    let beta = claims_with_attrs(&[("team", &["beta"])]);
+    assert!(
+        policy
+            .evaluate_with_resource(&alpha, Action::Read, ENTITY, &attrs)
+            .allowed
+    );
+    assert!(
+        !policy
+            .evaluate_with_resource(&beta, Action::Read, ENTITY, &attrs)
+            .allowed
+    );
+    assert!(
+        !policy
+            .evaluate_with_resource(&beta, Action::Write, ENTITY, &attrs)
+            .allowed
+    );
 }
 
 /// A write's answer hides what the caller's read of the record would: nothing from a plain read, the

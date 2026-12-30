@@ -528,7 +528,7 @@ pub(super) async fn executive(
     // Counted here, not in the database, so a ticket the caller may not read is left out
     // (CRM-T321); only the columns the decision reads are loaded.
     let opened = sqlx::query!(
-        "SELECT assignee_ref, status, priority, channel FROM tickets \
+        "SELECT assignee_ref, status, priority, channel, team FROM tickets \
          WHERE deleted_at IS NULL AND opened_at >= $1 AND opened_at <= $2",
         from,
         to,
@@ -543,6 +543,7 @@ pub(super) async fn executive(
                 &*t.status,
                 &*t.priority,
                 &*t.channel,
+                t.team.as_deref(),
             )
         }),
     ))
@@ -563,7 +564,7 @@ pub(super) async fn executive(
     // One per resolution, decided on the ticket as it is now, so one the caller may not read is
     // left out (CRM-T321).
     let resolved = sqlx::query!(
-        "SELECT t.assignee_ref, t.status, t.priority, t.channel \
+        "SELECT t.assignee_ref, t.status, t.priority, t.channel, t.team \
          FROM audit_logs a JOIN tickets t ON t.pid = a.entity_pid \
          /* deleted_at set or not: the resolution happened in the window either way */ \
          WHERE a.created_at >= $1 AND a.created_at <= $2 \
@@ -581,6 +582,7 @@ pub(super) async fn executive(
                 &*t.status,
                 &*t.priority,
                 &*t.channel,
+                t.team.as_deref(),
             )
         }),
     );

@@ -245,6 +245,7 @@ fn decided(kind: &str) -> &'static [(&'static str, &'static str)] {
             ("status", "k.status"),
             ("priority", "k.priority"),
             ("channel", "k.channel"),
+            ("team", "k.team"),
         ],
         _ => &[],
     }
@@ -1080,13 +1081,13 @@ mod tests {
         asked
             .filter
             .insert("priority".into(), vec!["urgent".into()]);
-        let readable = vec![r#"[null, "open", "urgent", "web"]"#.to_string()];
+        let readable = vec![r#"[null, "open", "urgent", "web", null]"#.to_string()];
         let p = plan_readable(&asked, &Periods::default(), &readable).unwrap();
         assert_eq!(p.binds[0], Bind::List(readable));
         assert_eq!(p.binds[1], Bind::List(vec!["urgent".into()]));
         assert!(
             p.sql.contains(
-                "jsonb_build_array(k.assignee_ref, k.status, k.priority, k.channel)::text \
+                "jsonb_build_array(k.assignee_ref, k.status, k.priority, k.channel, k.team)::text \
                  IN (SELECT jsonb_array_elements_text($1::jsonb))"
             ),
             "{}",
@@ -1107,7 +1108,7 @@ mod tests {
         assert_eq!(decided_by("deal"), ["owner_ref", "status"]);
         assert_eq!(
             decided_by("ticket"),
-            ["owner_ref", "status", "priority", "channel"]
+            ["owner_ref", "status", "priority", "channel", "team"]
         );
         for kind in KINDS {
             let sql = decision_query(kind).unwrap();

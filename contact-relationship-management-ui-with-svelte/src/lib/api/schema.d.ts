@@ -21175,12 +21175,17 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description `POST /api/tickets/{pid}/assign` body (CRM-T317): who takes the ticket over, and why. */
+        /**
+         * @description `POST /api/tickets/{pid}/assign` body (CRM-T317, CRM-T326): who (or which team) takes the
+         *     ticket over, and why.
+         */
         AssignPayload: {
-            /** @description The new assignee, a `person:` URN, or `null` to leave the ticket unassigned. */
+            /** @description The new assignee, a `person:` URN, or `null` to leave the ticket unassigned; omit to keep. */
             assignee_ref?: string | null;
             /** @description Why; kept in the ticket's movement history. */
             reason: string;
+            /** @description Optional owning team identifier, `null` to clear, or omit to keep (CRM-T326). */
+            team?: string | null;
         };
         /** @description One attached file's metadata. */
         Attachment: {
@@ -25409,6 +25414,8 @@ export interface components {
             /** Format: date-time */
             resolved_at: string | null;
             status: string;
+            /** @description Optional owning team identifier for team-scoped ABAC policies (CRM-T326). */
+            team: string | null;
             title: string;
             /** Format: date-time */
             updated_at: string;
@@ -25475,6 +25482,11 @@ export interface components {
             contact_pid: string | null;
             /** @default normal */
             priority: string;
+            /**
+             * @description Optional owning team identifier for team-scoped ABAC policies (CRM-T326).
+             * @default null
+             */
+            team: string | null;
             title: string;
         };
         /** @description A resolution that a reopen undid, as the ticket's page shows it. */

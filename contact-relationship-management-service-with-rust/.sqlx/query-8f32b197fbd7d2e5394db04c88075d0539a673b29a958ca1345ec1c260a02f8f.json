@@ -1,27 +1,27 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.assignee_ref, t.status, t.priority, t.channel, a.theme_key, th.label AS theme_label, a.action, a.closed_on FROM tickets t LEFT JOIN ticket_theme_assignments a ON a.ticket_pid = t.pid LEFT JOIN ticket_themes th ON th.key = a.theme_key WHERE t.deleted_at IS NULL AND t.opened_at BETWEEN $1 AND $2",
+  "query": "SELECT t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, t.team, COUNT(r.id) AS \"reopen_count!\", MAX(r.reopened_at) AS \"last_reopened_at!: crate::models::DateTimeWithTimeZone\" FROM ticket_reopenings r JOIN tickets t ON t.pid = r.ticket_pid WHERE t.deleted_at IS NULL AND r.reopened_at BETWEEN $1 AND $2 GROUP BY t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, t.team",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "assignee_ref",
-        "type_info": "Varchar",
+        "name": "pid",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "tickets",
-            "name": "assignee_ref"
+            "name": "pid"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "status",
+        "name": "title",
         "type_info": "Varchar",
         "origin": {
           "Table": {
             "table": "tickets",
-            "name": "status"
+            "name": "title"
           }
         }
       },
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "channel",
         "type_info": "Varchar",
         "origin": {
@@ -48,48 +59,38 @@
         }
       },
       {
-        "ordinal": 4,
-        "name": "theme_key",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "ticket_theme_assignments",
-            "name": "theme_key"
-          }
-        }
-      },
-      {
         "ordinal": 5,
-        "name": "theme_label",
+        "name": "assignee_ref",
         "type_info": "Varchar",
         "origin": {
           "Table": {
-            "table": "ticket_themes",
-            "name": "label"
+            "table": "tickets",
+            "name": "assignee_ref"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "action",
-        "type_info": "Varchar",
+        "name": "team",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "ticket_theme_assignments",
-            "name": "action"
+            "table": "tickets",
+            "name": "team"
           }
         }
       },
       {
         "ordinal": 7,
-        "name": "closed_on",
-        "type_info": "Date",
-        "origin": {
-          "Table": {
-            "table": "ticket_theme_assignments",
-            "name": "closed_on"
-          }
-        }
+        "name": "reopen_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_reopened_at!: crate::models::DateTimeWithTimeZone",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -99,15 +100,16 @@
       ]
     },
     "nullable": [
-      true,
       false,
       false,
       false,
+      false,
+      false,
       true,
       true,
-      true,
-      true
+      null,
+      null
     ]
   },
-  "hash": "877ccb3988880ea625aba7d3ffbc65aa88d5624607c02e9f7243288304e760fe"
+  "hash": "8f32b197fbd7d2e5394db04c88075d0539a673b29a958ca1345ec1c260a02f8f"
 }

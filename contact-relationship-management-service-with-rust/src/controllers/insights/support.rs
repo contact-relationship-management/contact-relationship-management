@@ -367,7 +367,7 @@ pub(super) async fn sla_attainment(
         return Err(super::super::unprocessable("from must not be after to"));
     }
     let rows = sqlx::query!(
-        "SELECT pid, title, priority, status, channel, assignee_ref, paused_at, \
+        "SELECT pid, title, priority, status, channel, assignee_ref, team, paused_at, \
            first_response_due_at, first_responded_at, resolution_due_at, resolved_at \
          FROM tickets WHERE deleted_at IS NULL AND \
            (first_response_due_at BETWEEN $1 AND $2 OR resolution_due_at BETWEEN $1 AND $2)",
@@ -388,6 +388,7 @@ pub(super) async fn sla_attainment(
                 &row.status,
                 &row.priority,
                 &row.channel,
+                row.team.as_deref(),
             ),
         ) else {
             continue;
@@ -496,7 +497,7 @@ pub(super) async fn ticket_theme_recurrence(
         return Err(super::super::unprocessable("from must not be after to"));
     }
     let rows = sqlx::query!(
-        "SELECT t.assignee_ref, t.status, t.priority, t.channel, \
+        "SELECT t.assignee_ref, t.status, t.priority, t.channel, t.team, \
            a.theme_key, th.label AS theme_label, a.action, a.closed_on \
          FROM tickets t \
          LEFT JOIN ticket_theme_assignments a ON a.ticket_pid = t.pid \
@@ -520,6 +521,7 @@ pub(super) async fn ticket_theme_recurrence(
                 &row.status,
                 &row.priority,
                 &row.channel,
+                row.team.as_deref(),
             ),
         )
         .is_err()
@@ -801,13 +803,13 @@ async fn leadership_reopened(
     limit: usize,
 ) -> Result<(usize, Vec<LeadershipReopened>)> {
     let reopened_rows = sqlx::query!(
-        "SELECT t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, \
+        "SELECT t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, t.team, \
            COUNT(r.id) AS \"reopen_count!\", \
            MAX(r.reopened_at) AS \"last_reopened_at!: crate::models::DateTimeWithTimeZone\" \
          FROM ticket_reopenings r \
          JOIN tickets t ON t.pid = r.ticket_pid \
          WHERE t.deleted_at IS NULL AND r.reopened_at BETWEEN $1 AND $2 \
-         GROUP BY t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref",
+         GROUP BY t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, t.team",
         from,
         to,
     )
@@ -823,6 +825,7 @@ async fn leadership_reopened(
                 &row.status,
                 &row.priority,
                 &row.channel,
+                row.team.as_deref(),
             ),
         ) else {
             continue;
@@ -860,7 +863,7 @@ async fn leadership_returning_themes(
     to: crate::time::Timestamp,
 ) -> Result<LeadershipThemesReturned> {
     let theme_rows = sqlx::query!(
-        "SELECT t.assignee_ref, t.status, t.priority, t.channel, \
+        "SELECT t.assignee_ref, t.status, t.priority, t.channel, t.team, \
            a.theme_key, th.label AS theme_label, a.action, a.closed_on \
          FROM tickets t \
          LEFT JOIN ticket_theme_assignments a ON a.ticket_pid = t.pid \
@@ -883,6 +886,7 @@ async fn leadership_returning_themes(
                 &row.status,
                 &row.priority,
                 &row.channel,
+                row.team.as_deref(),
             ),
         )
         .is_err()

@@ -205,7 +205,7 @@ pub async fn won_deals_of_account(
 pub async fn open_tickets(pool: &PgPool) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -358,7 +358,7 @@ pub async fn ticket<'e>(
 ) -> Result<Option<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -384,7 +384,7 @@ pub async fn ticket_for_update<'e>(
 ) -> Result<Option<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -414,7 +414,7 @@ pub async fn tickets_with_status<'e>(
 ) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -442,7 +442,7 @@ pub async fn tickets_page<'e>(
 ) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -471,7 +471,7 @@ pub async fn ticket_column<'e>(
 ) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -1567,7 +1567,7 @@ pub async fn recent_tickets_of_contact<'e>(
 ) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -1813,7 +1813,7 @@ pub async fn all_tickets_of_contact<'e>(
 ) -> Result<Vec<tickets::Model>, sqlx::Error> {
     sqlx::query_as!(
         tickets::Model,
-        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+        "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
         priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
         DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
         first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \

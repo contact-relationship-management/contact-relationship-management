@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.assignee_ref, t.status, t.priority, t.channel FROM audit_logs a JOIN tickets t ON t.pid = a.entity_pid /* deleted_at set or not: the resolution happened in the window either way */ WHERE a.created_at >= $1 AND a.created_at <= $2 AND a.entity = 'ticket' AND a.action = 'ticket_resolved'",
+  "query": "SELECT assignee_ref, status, priority, channel, team FROM tickets WHERE deleted_at IS NULL AND opened_at >= $1 AND opened_at <= $2",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "channel"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "team",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "team"
+          }
+        }
       }
     ],
     "parameters": {
@@ -58,8 +69,9 @@
       true,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "5f13146ccd5b7a78f83db63665fc064dcaaa003707ddff479d4b8eb0d2ad932b"
+  "hash": "e4d056b422da52c9e97d7450f3fea2785ae0fbdb9f10470c8b8bb3d37041b4f7"
 }

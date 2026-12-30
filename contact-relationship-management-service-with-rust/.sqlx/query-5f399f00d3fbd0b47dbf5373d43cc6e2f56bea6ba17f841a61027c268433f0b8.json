@@ -1,49 +1,49 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref, COUNT(r.id) AS \"reopen_count!\", MAX(r.reopened_at) AS \"last_reopened_at!: crate::models::DateTimeWithTimeZone\" FROM ticket_reopenings r JOIN tickets t ON t.pid = r.ticket_pid WHERE t.deleted_at IS NULL AND r.reopened_at BETWEEN $1 AND $2 GROUP BY t.pid, t.title, t.priority, t.status, t.channel, t.assignee_ref",
+  "query": "SELECT contact_pid AS \"contact_pid!\", assignee_ref, status, priority, channel, team, COUNT(*) AS \"n!\" FROM tickets WHERE contact_pid = ANY($1) AND deleted_at IS NULL AND opened_at >= $2 GROUP BY contact_pid, assignee_ref, status, priority, channel, team",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "pid",
+        "name": "contact_pid!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "tickets",
-            "name": "pid"
+            "name": "contact_pid"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "title",
+        "name": "assignee_ref",
         "type_info": "Varchar",
         "origin": {
           "Table": {
             "table": "tickets",
-            "name": "title"
+            "name": "assignee_ref"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "priority",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "tickets",
-            "name": "priority"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "status",
         "type_info": "Varchar",
         "origin": {
           "Table": {
             "table": "tickets",
             "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "priority",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "priority"
           }
         }
       },
@@ -60,44 +60,37 @@
       },
       {
         "ordinal": 5,
-        "name": "assignee_ref",
-        "type_info": "Varchar",
+        "name": "team",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "tickets",
-            "name": "assignee_ref"
+            "name": "team"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "reopen_count!",
+        "name": "n!",
         "type_info": "Int8",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 7,
-        "name": "last_reopened_at!: crate::models::DateTimeWithTimeZone",
-        "type_info": "Timestamptz",
         "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
+        "UuidArray",
         "Timestamptz"
       ]
     },
     "nullable": [
-      false,
-      false,
+      true,
+      true,
       false,
       false,
       false,
       true,
-      null,
       null
     ]
   },
-  "hash": "2ea38c8c8f726213ef78e0d8905b2c418b5dbc87c27df75f53984cff71afcc01"
+  "hash": "5f399f00d3fbd0b47dbf5373d43cc6e2f56bea6ba17f841a61027c268433f0b8"
 }

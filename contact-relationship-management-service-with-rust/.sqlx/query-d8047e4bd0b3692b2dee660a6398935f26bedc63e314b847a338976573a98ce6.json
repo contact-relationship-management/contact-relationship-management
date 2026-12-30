@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE tickets SET status = $2, paused_at = $3, wait_limit_exceeded_at = $4, first_response_paused_seconds = $5, resolution_paused_seconds = $6, first_response_due_at = $7, resolution_due_at = $8, resolved_at = $9 WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \"resolved_at: DateTimeWithTimeZone\", first_response_breached, resolution_breached, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", board_position, paused_at AS \"paused_at: DateTimeWithTimeZone\", first_response_paused_seconds, resolution_paused_seconds, wait_limit_exceeded_at AS \"wait_limit_exceeded_at: DateTimeWithTimeZone\"",
+  "query": "SELECT created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \"resolved_at: DateTimeWithTimeZone\", first_response_breached, resolution_breached, deleted_at AS \"deleted_at: DateTimeWithTimeZone\", board_position, paused_at AS \"paused_at: DateTimeWithTimeZone\", first_response_paused_seconds, resolution_paused_seconds, wait_limit_exceeded_at AS \"wait_limit_exceeded_at: DateTimeWithTimeZone\" FROM tickets WHERE deleted_at IS NULL AND status IN ('open', 'pending') ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "team",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tickets",
+            "name": "team"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "title",
         "type_info": "Varchar",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "priority",
         "type_info": "Varchar",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "channel",
         "type_info": "Varchar",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "status",
         "type_info": "Varchar",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "opened_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "first_response_due_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "resolution_due_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "first_responded_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "resolved_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "first_response_breached",
         "type_info": "Bool",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "resolution_breached",
         "type_info": "Bool",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "deleted_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "board_position",
         "type_info": "Int4",
         "origin": {
@@ -224,7 +235,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "paused_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -235,7 +246,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "first_response_paused_seconds",
         "type_info": "Int8",
         "origin": {
@@ -246,7 +257,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "resolution_paused_seconds",
         "type_info": "Int8",
         "origin": {
@@ -257,7 +268,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "wait_limit_exceeded_at: DateTimeWithTimeZone",
         "type_info": "Timestamptz",
         "origin": {
@@ -269,23 +280,14 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Int4",
-        "Varchar",
-        "Timestamptz",
-        "Timestamptz",
-        "Int8",
-        "Int8",
-        "Timestamptz",
-        "Timestamptz",
-        "Timestamptz"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
       false,
       false,
       false,
+      true,
       true,
       true,
       true,
@@ -308,5 +310,5 @@
       true
     ]
   },
-  "hash": "f229a7a8c7e4d0d57cdf31413f673eda522b96190961e0244aa4e3e9455e0fbe"
+  "hash": "d8047e4bd0b3692b2dee660a6398935f26bedc63e314b847a338976573a98ce6"
 }

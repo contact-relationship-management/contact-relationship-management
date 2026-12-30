@@ -4418,3 +4418,291 @@ async fn tag_workflow_and_retention_counts_leave_out_what_the_caller_may_not_rea
     })
     .await;
 }
+
+/// CRM-T326 acceptance test: in a two-team deployment with a synthetic restricted ticket, the
+/// assigned team completes its work, the other team's lists, search, activities, reports and
+/// counts reveal nothing, reassignment immediately transfers access and removes the former team's
+/// access by policy, and both normal and break-glass exceptional access are audited.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test main -- --ignored`"]
+async fn two_team_restricted_ticket_access_reassignment_and_break_glass_audit() {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.min_cell_size = 0;
+        // Team Alpha may read/write tickets with resource.team = alpha (and unassigned non-team
+        // records); Team Beta may read/write tickets with resource.team = beta. Each team is
+        // denied the other team's tickets by explicit deny rules on resource.team.
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "svc": ["true"] } },
+                { "effect": "allow", "actions": ["read"],
+                  "when": { "env.break_glass": ["true"] } },
+                { "effect": "allow", "actions": ["read", "write"],
+                  "when": { "team": ["alpha"], "resource.team": ["alpha"] } },
+                { "effect": "allow", "actions": ["read", "write"],
+                  "when": { "team": ["beta"], "resource.team": ["beta"] } },
+                { "effect": "deny", "actions": ["read", "write"],
+                  "when": { "resource.team": ["alpha"] } },
+                { "effect": "deny", "actions": ["read", "write"],
+                  "when": { "resource.team": ["beta"] } },
+                { "effect": "allow", "actions": ["read", "write"], "when": {} }
+            ] })
+            .to_string(),
+        );
+    });
+
+    let service = sign_as(&kid, "t326-svc", &[("svc", &["true"])]);
+    let alpha = sign_as(&kid, "t326-alpha-user", &[("team", &["alpha"])]);
+    let beta = sign_as(&kid, "t326-beta-user", &[("team", &["beta"])]);
+    let bearer = |token: &str| format!("Bearer {token}");
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        // Clean tickets so counts start from a known baseline.
+        sqlx::raw_sql("DELETE FROM tickets")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        // 1. Service opens a restricted ticket for Team Alpha with a distinct synthetic marker.
+        let created: Value = request
+            .post("/api/tickets")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({
+                "title": "Clinic-X confidential intake",
+                "priority": "high",
+                "channel": "web",
+                "team": "alpha"
+            }))
+            .await
+            .json();
+        let pid = created["pid"].as_str().unwrap().to_string();
+
+        // 2. Team Alpha reads unmasked, logs an activity, and moves status to pending -> open.
+        let detail_alpha = request
+            .get(&format!("/api/tickets/{pid}"))
+            .add_header("authorization", bearer(&alpha))
+            .await;
+        assert_eq!(detail_alpha.status_code(), 200);
+        let detail_json: Value = detail_alpha.json();
+        assert_eq!(
+            detail_json["ticket"]["title"],
+            "Clinic-X confidential intake"
+        );
+        assert_eq!(detail_json["ticket"]["team"], "alpha");
+
+        request
+            .post("/api/activities")
+            .add_header("authorization", bearer(&alpha))
+            .json(&json!({
+                "subject_kind": "ticket",
+                "subject_pid": pid,
+                "kind": "note",
+                "summary": "Alpha intake note"
+            }))
+            .await
+            .assert_status_ok();
+
+        request
+            .post(&format!("/api/tickets/{pid}/status"))
+            .add_header("authorization", bearer(&alpha))
+            .json(&json!({ "to": "pending" }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/tickets/{pid}/status"))
+            .add_header("authorization", bearer(&alpha))
+            .json(&json!({ "to": "open" }))
+            .await
+            .assert_status_ok();
+
+        // 3. Team Beta's reads, writes, lists, search, activities, reports and counts reveal nothing.
+        assert_eq!(
+            request
+                .get(&format!("/api/tickets/{pid}"))
+                .add_header("authorization", bearer(&beta))
+                .await
+                .status_code(),
+            403
+        );
+        assert_eq!(
+            request
+                .post(&format!("/api/tickets/{pid}/status"))
+                .add_header("authorization", bearer(&beta))
+                .json(&json!({ "to": "pending" }))
+                .await
+                .status_code(),
+            403
+        );
+        let beta_list: Value = request
+            .get("/api/tickets")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert!(beta_list.as_array().unwrap().is_empty(), "{beta_list}");
+
+        let beta_search: Value = request
+            .get("/api/search?q=Clinic-X")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert!(beta_search.as_array().unwrap().is_empty(), "{beta_search}");
+
+        let beta_activities: Value = request
+            .get("/api/activities")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert!(
+            !beta_activities.to_string().contains("Alpha intake note"),
+            "{beta_activities}"
+        );
+
+        let beta_sla: Value = request
+            .get("/api/dashboards/sla")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert_eq!(
+            beta_sla["by_priority"].as_array().unwrap().len(),
+            0,
+            "{beta_sla}"
+        );
+
+        let beta_exec: Value = request
+            .get("/api/insights/executive")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert_eq!(beta_exec["tickets_opened"], 0, "{beta_exec}");
+
+        let beta_outcomes: Value = request
+            .get("/api/insights/leadership-outcomes")
+            .add_header("authorization", bearer(&beta))
+            .await
+            .json();
+        assert_eq!(beta_outcomes["oldest_open_count"], 0, "{beta_outcomes}");
+
+        let beta_report: Value = request
+            .post("/api/reports/run")
+            .add_header("authorization", bearer(&beta))
+            .json(&json!({ "kind": "ticket", "group_by": "priority", "measure": "count" }))
+            .await
+            .json();
+        assert!(
+            beta_report["rows"].as_array().unwrap().is_empty(),
+            "{beta_report}"
+        );
+
+        // 4. Reassign ticket from Team Alpha to Team Beta with a reason.
+        request
+            .post(&format!("/api/tickets/{pid}/assign"))
+            .add_header("authorization", bearer(&alpha))
+            .json(&json!({
+                "team": "beta",
+                "reason": "Handover to Team Beta specialist queue"
+            }))
+            .await
+            .assert_status_ok();
+
+        // Former team (Alpha) immediately loses access; Beta now reads unmasked.
+        assert_eq!(
+            request
+                .get(&format!("/api/tickets/{pid}"))
+                .add_header("authorization", bearer(&alpha))
+                .await
+                .status_code(),
+            403
+        );
+        let alpha_after_list: Value = request
+            .get("/api/tickets")
+            .add_header("authorization", bearer(&alpha))
+            .await
+            .json();
+        assert!(
+            alpha_after_list.as_array().unwrap().is_empty(),
+            "{alpha_after_list}"
+        );
+
+        let beta_after_detail = request
+            .get(&format!("/api/tickets/{pid}"))
+            .add_header("authorization", bearer(&beta))
+            .await;
+        assert_eq!(beta_after_detail.status_code(), 200);
+        let beta_detail_json: Value = beta_after_detail.json();
+        assert_eq!(
+            beta_detail_json["ticket"]["title"],
+            "Clinic-X confidential intake"
+        );
+        assert_eq!(beta_detail_json["ticket"]["team"], "beta");
+
+        // 5. Exceptional break-glass access by Alpha (with reason) is audited and grants read-only
+        //    visibility for incident review, while writes remain refused.
+        let grant_resp = request
+            .post("/api/break-glass")
+            .add_header("authorization", bearer(&alpha))
+            .json(&json!({
+                "reason": "Urgent safeguarding review after handover to Team Beta"
+            }))
+            .await;
+        assert_eq!(grant_resp.status_code(), 200, "{}", grant_resp.text());
+
+        let bg_read = request
+            .get(&format!("/api/tickets/{pid}"))
+            .add_header("authorization", bearer(&alpha))
+            .await;
+        assert_eq!(bg_read.status_code(), 200, "break-glass read succeeds");
+        assert_eq!(
+            request
+                .post(&format!("/api/tickets/{pid}/status"))
+                .add_header("authorization", bearer(&alpha))
+                .json(&json!({ "to": "resolved" }))
+                .await
+                .status_code(),
+            403,
+            "break-glass is read-only"
+        );
+
+        // 6. Audit trail records normal reads, the team reassignment snapshot, and break-glass grant.
+        let audit_actions: Vec<String> = sqlx::query_scalar(
+            "SELECT action FROM audit_logs WHERE entity = 'ticket' AND entity_pid = $1::uuid",
+        )
+        .bind(&pid)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert!(
+            audit_actions.iter().any(|a| a == "ticket_read"),
+            "{audit_actions:?}"
+        );
+        assert!(
+            audit_actions.iter().any(|a| a == "reassigned"),
+            "{audit_actions:?}"
+        );
+
+        let reassign_snap: Value = sqlx::query_scalar(
+            "SELECT snapshot FROM audit_logs \
+             WHERE entity = 'ticket' AND entity_pid = $1::uuid AND action = 'reassigned' \
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(reassign_snap["from_team"], "alpha", "{reassign_snap}");
+        assert_eq!(reassign_snap["to_team"], "beta", "{reassign_snap}");
+
+        let bg_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM break_glass_grants WHERE subject = 't326-alpha-user'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(bg_count >= 1, "break-glass grant recorded");
+    })
+    .await;
+}

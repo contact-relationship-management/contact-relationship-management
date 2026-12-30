@@ -114,9 +114,10 @@ pub fn lead_resource_attrs(lead: &leads::Model) -> BTreeMap<String, Vec<String>>
     attrs
 }
 
-/// Record-level resource attributes of a **ticket** (CRM-T321): `resource.owner` and `resource.owner_ref`
-/// (the assignee, when there is one), `resource.status`, `resource.priority` and `resource.channel`. A
-/// deployment can then confine a ticket to its assignee, or hide a channel, as policy.
+/// Record-level resource attributes of a **ticket** (CRM-T321, CRM-T326): `resource.owner` and
+/// `resource.owner_ref` (the assignee, when there is one), `resource.team` (when assigned to a
+/// team), `resource.status`, `resource.priority` and `resource.channel`. A deployment can then
+/// confine a ticket to its assignee or owning team, or hide a channel, as policy.
 #[must_use]
 pub fn ticket_resource_attrs(ticket: &tickets::Model) -> BTreeMap<String, Vec<String>> {
     ticket_attrs_of(
@@ -124,21 +125,26 @@ pub fn ticket_resource_attrs(ticket: &tickets::Model) -> BTreeMap<String, Vec<St
         &ticket.status,
         &ticket.priority,
         &ticket.channel,
+        ticket.team.as_deref(),
     )
 }
 
-/// [`ticket_resource_attrs`] from the four columns it reads, for a query that loads only those.
+/// [`ticket_resource_attrs`] from the five columns it reads, for a query that loads only those.
 #[must_use]
 pub fn ticket_attrs_of(
     assignee_ref: Option<&str>,
     status: &str,
     priority: &str,
     channel: &str,
+    team: Option<&str>,
 ) -> BTreeMap<String, Vec<String>> {
     let mut attrs = owner_attrs(assignee_ref);
     attrs.insert("status".to_string(), vec![status.to_string()]);
     attrs.insert("priority".to_string(), vec![priority.to_string()]);
     attrs.insert("channel".to_string(), vec![channel.to_string()]);
+    if let Some(team) = team {
+        attrs.insert("team".to_string(), vec![team.to_string()]);
+    }
     attrs
 }
 
@@ -153,19 +159,20 @@ pub fn readable_ticket_rows(
         .collect()
 }
 
-/// How many of these tickets `caller` may read, each given by the four columns its decision reads
-/// (assignee, status, priority, channel): a count that leaves the others out (CRM-T321).
+/// How many of these tickets `caller` may read, each given by the five columns its decision reads
+/// (assignee, status, priority, channel, team): a count that leaves the others out (CRM-T321,
+/// CRM-T326).
 #[must_use]
 pub fn readable_tickets<'a>(
     caller: &MaybeAuthUser,
-    tickets: impl IntoIterator<Item = (Option<&'a str>, &'a str, &'a str, &'a str)>,
+    tickets: impl IntoIterator<Item = (Option<&'a str>, &'a str, &'a str, &'a str, Option<&'a str>)>,
 ) -> usize {
     tickets
         .into_iter()
-        .filter(|(assignee, status, priority, channel)| {
+        .filter(|(assignee, status, priority, channel, team)| {
             may_read_ticket(
                 caller,
-                &ticket_attrs_of(*assignee, status, priority, channel),
+                &ticket_attrs_of(*assignee, status, priority, channel, *team),
             )
         })
         .count()

@@ -298,6 +298,7 @@ type LoadCounts = (
 
 async fn contact_load_counts(
     pool: &sqlx::PgPool,
+    caller: &crate::auth::MaybeAuthUser,
     pids: &[Uuid],
     since: crate::time::Timestamp,
 ) -> Result<LoadCounts> {
@@ -339,19 +340,31 @@ async fn contact_load_counts(
         );
     }
     for row in sqlx::query!(
-        "SELECT contact_pid AS \"contact_pid!\", COUNT(*) AS \"n!\" FROM tickets \
+        "SELECT contact_pid AS \"contact_pid!\", assignee_ref, status, priority, channel, team, \
+           COUNT(*) AS \"n!\" FROM tickets \
          WHERE contact_pid = ANY($1) AND deleted_at IS NULL AND opened_at >= $2 \
-         GROUP BY contact_pid",
+         GROUP BY contact_pid, assignee_ref, status, priority, channel, team",
         pids,
         since,
     )
     .fetch_all(pool)
     .await?
     {
-        ticket_map.insert(
-            row.contact_pid,
-            usize::try_from(row.n).ok().or_overflow("tickets_opened")?,
-        );
+        if !crate::auth::may_read_ticket(
+            caller,
+            &crate::auth::ticket_attrs_of(
+                row.assignee_ref.as_deref(),
+                &row.status,
+                &row.priority,
+                &row.channel,
+                row.team.as_deref(),
+            ),
+        ) {
+            continue;
+        }
+        let n = usize::try_from(row.n).ok().or_overflow("tickets_opened")?;
+        let slot = ticket_map.entry(row.contact_pid).or_insert(0);
+        *slot = slot.tally(n);
     }
     Ok((act_map, email_map, ticket_map))
 }
@@ -379,7 +392,7 @@ pub(super) async fn contact_load(
     let contact_rows: Vec<contacts::Model> = readable_contacts(&caller, live!(contacts, &ctx));
     let pids: Vec<Uuid> = contact_rows.iter().map(|c| c.pid).collect();
     let (act_map, email_map, ticket_map) =
-        contact_load_counts(crate::db::pool(&ctx), &pids, since).await?;
+        contact_load_counts(crate::db::pool(&ctx), &caller, &pids, since).await?;
     let mut rows = Vec::new();
     let mut over_threshold_count = 0_usize;
     for contact in contact_rows {

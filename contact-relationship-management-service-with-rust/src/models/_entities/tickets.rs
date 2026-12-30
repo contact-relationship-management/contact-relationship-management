@@ -16,6 +16,8 @@ pub struct Model {
     pub contact_pid: Option<Uuid>,
     pub account_pid: Option<Uuid>,
     pub assignee_ref: Option<String>,
+    /// Optional owning team identifier for team-scoped ABAC policies (CRM-T326).
+    pub team: Option<String>,
     pub title: String,
     pub priority: String,
     pub channel: String,

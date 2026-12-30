@@ -108,14 +108,24 @@ pub(crate) struct TicketPayload {
     contact_pid: Option<Uuid>,
     #[serde(default)]
     assignee_ref: Option<String>,
+    /// Optional owning team identifier for team-scoped ABAC policies (CRM-T326).
+    #[serde(default)]
+    team: Option<String>,
 }
 
-/// `POST /api/tickets/{pid}/assign` body (CRM-T317): who takes the ticket over, and why.
+/// `POST /api/tickets/{pid}/assign` body (CRM-T317, CRM-T326): who (or which team) takes the
+/// ticket over, and why.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AssignPayload {
-    /// The new assignee, a `person:` URN, or `null` to leave the ticket unassigned.
-    assignee_ref: Option<String>,
+    /// The new assignee, a `person:` URN, or `null` to leave the ticket unassigned; omit to keep.
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    assignee_ref: Patch<String>,
+    /// Optional owning team identifier, `null` to clear, or omit to keep (CRM-T326).
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    team: Patch<String>,
     /// Why; kept in the ticket's movement history.
     reason: String,
 }
@@ -530,6 +540,17 @@ async fn create_ticket(
     problems.require_token("channel", tokens::TICKET_CHANNELS, &payload.channel);
     payload.assignee_ref = crate::rules::user_ref::normalise_opt(payload.assignee_ref.take());
     problems.user_opt("assignee_ref", payload.assignee_ref.as_deref());
+    let team = payload
+        .team
+        .take()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(t) = team.as_deref() {
+        problems.not_masked("team", t);
+        if t.len() > 64 {
+            problems.push_field("team", "must be at most 64 characters");
+        }
+    }
     problems.finish()?;
     let pool = db::pool(&ctx);
     let opened_at: DateTimeWithTimeZone = crate::clock::now();
@@ -556,14 +577,15 @@ async fn create_ticket(
     .await?;
     let pid = Uuid::new_v4();
     sqlx::query!(
-        "INSERT INTO tickets (pid, contact_pid, account_pid, assignee_ref, title, priority, \
+        "INSERT INTO tickets (pid, contact_pid, account_pid, assignee_ref, team, title, priority, \
          channel, status, opened_at, first_response_due_at, resolution_due_at, \
          first_response_breached, resolution_breached, sla_terms) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, false, false, $11)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', $9, $10, $11, false, false, $12)",
         pid,
         payload.contact_pid,
         account_pid,
         payload.assignee_ref,
+        team,
         payload.title,
         payload.priority,
         payload.channel,
@@ -1355,7 +1377,7 @@ async fn change_status(
         "UPDATE tickets SET status = $2, paused_at = $3, wait_limit_exceeded_at = $4, \
             first_response_paused_seconds = $5, resolution_paused_seconds = $6, \
             first_response_due_at = $7, resolution_due_at = $8, resolved_at = $9 WHERE id = $1 \
-            RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+            RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
             priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
             DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
             first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \
@@ -1449,6 +1471,41 @@ pub(super) fn mask_ticket_if_needed(
 /// kept in the ticket's append-only movement history and audited with the two assignees, not the
 /// reason; a reason is free text and stays in the history alone. A move to the assignee it already
 /// has, or of a closed ticket, is `422`.
+/// Validate and normalise the assignee and team patches for `POST /api/tickets/{pid}/assign`.
+fn parse_assign_patches(
+    payload: &mut AssignPayload,
+    problems: &mut Problems,
+) -> (Patch<String>, Patch<String>) {
+    let assignee = match std::mem::take(&mut payload.assignee_ref) {
+        Patch::Keep => Patch::Keep,
+        Patch::Clear => Patch::Clear,
+        Patch::Set(v) => match crate::rules::user_ref::normalise_opt(Some(v)) {
+            Some(norm) => {
+                problems.user_opt("assignee_ref", Some(&norm));
+                Patch::Set(norm)
+            }
+            None => Patch::Clear,
+        },
+    };
+    let team = match std::mem::take(&mut payload.team) {
+        Patch::Keep => Patch::Keep,
+        Patch::Clear => Patch::Clear,
+        Patch::Set(v) => {
+            let trimmed = v.trim().to_string();
+            if trimmed.is_empty() {
+                Patch::Clear
+            } else {
+                problems.not_masked("team", &trimmed);
+                if trimmed.len() > 64 {
+                    problems.push_field("team", "must be at most 64 characters");
+                }
+                Patch::Set(trimmed)
+            }
+        }
+    };
+    (assignee, team)
+}
+
 #[debug_handler]
 async fn assign_ticket(
     State(ctx): State<AppContext>,
@@ -1457,8 +1514,7 @@ async fn assign_ticket(
     Json(mut payload): Json<AssignPayload>,
 ) -> Result<Response> {
     let mut problems = Problems::new();
-    payload.assignee_ref = crate::rules::user_ref::normalise_opt(payload.assignee_ref.take());
-    problems.user_opt("assignee_ref", payload.assignee_ref.as_deref());
+    let (next_assignee_patch, next_team_patch) = parse_assign_patches(&mut payload, &mut problems);
     problems.require_text("reason", &payload.reason);
     problems.not_masked("reason", &payload.reason);
     problems.finish()?;
@@ -1470,13 +1526,24 @@ async fn assign_ticket(
     if ticket.status == "closed" {
         return Err(unprocessable("a closed ticket is not reassigned"));
     }
-    if ticket.assignee_ref == payload.assignee_ref {
+    let next_assignee = match next_assignee_patch {
+        Patch::Keep => ticket.assignee_ref.clone(),
+        Patch::Clear => None,
+        Patch::Set(v) => Some(v),
+    };
+    let next_team = match next_team_patch {
+        Patch::Keep => ticket.team.clone(),
+        Patch::Clear => None,
+        Patch::Set(v) => Some(v),
+    };
+    if ticket.assignee_ref == next_assignee && ticket.team == next_team {
         return Err(unprocessable("the ticket is already with that assignee"));
     }
     sqlx::query!(
-        "UPDATE tickets SET assignee_ref = $2 WHERE id = $1 AND deleted_at IS NULL",
+        "UPDATE tickets SET assignee_ref = $2, team = $3 WHERE id = $1 AND deleted_at IS NULL",
         ticket.id,
-        payload.assignee_ref,
+        next_assignee,
+        next_team,
     )
     .execute(&mut *txn)
     .await?;
@@ -1485,14 +1552,23 @@ async fn assign_ticket(
         crate::models::ticket_movements::Move {
             ticket_pid: pid,
             from_ref: ticket.assignee_ref.as_deref(),
-            to_ref: payload.assignee_ref.as_deref(),
+            to_ref: next_assignee.as_deref(),
             via: crate::models::ticket_movements::Via::Person,
             reason: payload.reason.trim(),
             actor_ref: caller.actor(),
         },
     )
     .await?;
-    let handover = serde_json::json!({ "from": ticket.assignee_ref, "to": payload.assignee_ref });
+    let mut handover = serde_json::json!({
+        "from": ticket.assignee_ref,
+        "to": next_assignee,
+    });
+    if ticket.team != next_team
+        && let Some(map) = handover.as_object_mut()
+    {
+        map.insert("from_team".to_string(), serde_json::json!(ticket.team));
+        map.insert("to_team".to_string(), serde_json::json!(next_team));
+    }
     Audit::record_on(
         &mut txn,
         "ticket",
@@ -1546,7 +1622,7 @@ async fn ticket_priority(
     let row = sqlx::query_as!(
         tickets::Model,
         "UPDATE tickets SET priority = $2, first_response_due_at = $3, resolution_due_at = $4, sla_terms = $5 \
-            WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+            WHERE id = $1 RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
             priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
             DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
             first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \

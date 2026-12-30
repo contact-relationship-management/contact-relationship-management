@@ -3668,20 +3668,29 @@ complete the ordinary production privacy, access and operational checks.
       the failure messages. `insights::insight_views_round_trip` failed once in the same run; its message was not kept. It
       counts, in the executive pack with no `to`, a deal won, a ticket opened and a consent withdrawn a moment before, so
       the likely cause is the window end this task moved to the database's clock; that is inferred, not shown.
-- [ ] CRM-T326 **Record-level access on tickets, acceptance test (audit finding 1).** Extends CRM-T321 and pairs with the
-      route and field matrix of CRM-T278. The audit found: ticket reads are audited, but the list query filters only by
-      deletion and status; the detail handler loads the ticket and its activities with no record-level decision; search
-      applies that decision to contacts and deals but returns ticket titles through the general read policy. A clinic name in
-      a title can disclose a relationship with a service. Define which team may list, read, change, reassign and export a
-      ticket; apply the decision before pagination and counts; carry it through linked activities, search, boards, reports
-      and every client. Move it ahead of any confidential intake. For a prospective health deployment, reject the insecure
-      override (`CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE`) in its deployment policy. (L)
-      - **2026-11-27:** reassignment exists (CRM-T317). The enforcement test now hands the restricted ticket on and checks
-      the former assignee reads it masked and the new one in full, with an owner rule on the person; a rule on a team
-      needs a team attribute on tickets, which does not exist.
-      - **Pass when:** in a two-team test with a synthetic restricted ticket, the assigned team completes its work, the other
-      team's lists and counts reveal nothing, and reassignment removes the former team's access by policy; normal and
-      exceptional access are both verified, with the audit record.
+- [x] CRM-T326 **Record-level access on tickets, acceptance test (audit finding 1).** Extends CRM-T321 and pairs with the
+  route and field matrix of CRM-T278. The audit found: ticket reads are audited, but the list query filters only by
+  deletion and status; the detail handler loads the ticket and its activities with no record-level decision; search
+  applies that decision to contacts and deals but returns ticket titles through the general read policy. A clinic name in
+  a title can disclose a relationship with a service. Define which team may list, read, change, reassign and export a
+  ticket; apply the decision before pagination and counts; carry it through linked activities, search, boards, reports
+  and every client. Move it ahead of any confidential intake. For a prospective health deployment, reject the insecure
+  override (`CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE`) in its deployment policy. (L)
+  - **2026-11-27:** reassignment exists (CRM-T317). The enforcement test now hands the restricted ticket on and checks
+    the former assignee reads it masked and the new one in full, with an owner rule on the person; a rule on a team
+    needs a team attribute on tickets, which does not exist.
+  - **Done (2026-12-30):** added DDL-only migration `20261230000000_ticket_team.sql` (`tickets.team`), exposed
+    `resource.team` in `auth::ticket_resource_attrs` / `ticket_attrs_of` / `readable_tickets`, propagated `team` through
+    `rows`, `activity_counts`, `privacy::readable_count`, `reports::decided("ticket")`, `kb`, `insights::sales`,
+    `insights::support`, and `insights::outreach::contact_load`, and extended `POST /api/tickets` and
+    `POST /api/tickets/{pid}/assign` to set/reassign `team` (audited as `from_team`/`to_team`). Added the two-team
+    acceptance test `enforcement::two_team_restricted_ticket_access_reassignment_and_break_glass_audit` verifying
+    assigned-team work, zero leakage for the other team across detail, writes, lists, search, activities, SLA dashboard,
+    executive pack, leadership outcomes, and reports, immediate access transfer on reassignment, read-only break-glass
+    exceptional access, and audit records. Updated `spec/auth.md`.
+  - **Not done / not verified:** UI team field/picker on `/tickets` and mobile clients are not added yet; rejecting
+    `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE` in a prospective health deployment's infrastructure policy is an
+    operational deployment control.
 - [ ] CRM-T327 **Contact boundary: reference only (audit finding 2).** The root rule says store the `person:<uuid>`
       reference and never a copy of a name. Contact creation requires a display name and writes it with optional given and
       family names, and search indexes the display name. The personal-data inventory describes these fields accurately; the

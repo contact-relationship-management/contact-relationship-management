@@ -339,7 +339,7 @@ async fn edit_ticket(
     let row = sqlx::query_as!(
         tickets::Model,
         "UPDATE tickets SET title = $2 WHERE pid = $1 AND deleted_at IS NULL \
-            RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, title, \
+            RETURNING created_at, updated_at, id, pid, contact_pid, account_pid, assignee_ref, team, title, \
             priority, channel, status, opened_at, first_response_due_at AS \"first_response_due_at: \
             DateTimeWithTimeZone\", resolution_due_at AS \"resolution_due_at: DateTimeWithTimeZone\", \
             first_responded_at AS \"first_responded_at: DateTimeWithTimeZone\", resolved_at AS \

@@ -358,6 +358,39 @@ struct DeflectionQuery {
 
 /// `GET /api/insights/kb-deflection?days=` — the public knowledge base's counts beside the tickets
 /// raised over the last `days` days (1 to 365, default 30). An audited read.
+/// Count visible tickets opened in `[from, to]` in the organization's time zone (CRM-T321, CRM-T326).
+async fn opened_ticket_count(
+    pool: &sqlx::PgPool,
+    caller: &MaybeAuthUser,
+    from: crate::time::Date,
+    to: crate::time::Date,
+    zone_name: &str,
+) -> Result<i64> {
+    let opened = sqlx::query!(
+        "SELECT assignee_ref, status, priority, channel, team FROM tickets \
+         WHERE deleted_at IS NULL AND (opened_at AT TIME ZONE $3)::date BETWEEN $1 AND $2",
+        from,
+        to,
+        zone_name,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(crate::rules::bounds::len_i64(
+        crate::auth::readable_tickets(
+            caller,
+            opened.iter().map(|t| {
+                (
+                    t.assignee_ref.as_deref(),
+                    t.status.as_str(),
+                    t.priority.as_str(),
+                    t.channel.as_str(),
+                    t.team.as_deref(),
+                )
+            }),
+        ),
+    ))
+}
+
 #[debug_handler]
 async fn deflection(
     State(ctx): State<AppContext>,
@@ -393,28 +426,14 @@ async fn deflection(
     .await?;
     // A ticket counts on the day it was opened in the organization's zone, which is bound by name
     // as `rules::periods::local` writes it.
-    // Counted here, not in the database, so a ticket the caller may not read is left out
-    // (CRM-T321); only the columns the decision reads are loaded.
-    let opened = sqlx::query!(
-        "SELECT assignee_ref, status, priority, channel FROM tickets \
-         WHERE deleted_at IS NULL AND (opened_at AT TIME ZONE $3)::date BETWEEN $1 AND $2",
+    let tickets_opened = opened_ticket_count(
+        pool,
+        &caller,
         from,
         to,
         crate::rules::periods::zone_name(&calendar.zone),
     )
-    .fetch_all(pool)
     .await?;
-    let tickets_opened = crate::rules::bounds::len_i64(crate::auth::readable_tickets(
-        &caller,
-        opened.iter().map(|t| {
-            (
-                t.assignee_ref.as_deref(),
-                &*t.status,
-                &*t.priority,
-                &*t.channel,
-            )
-        }),
-    ));
     let top = sqlx::query!(
         "SELECT k.article_pid AS pid, COALESCE(a.title, '(deleted article)') AS \"title!\", \
                 SUM(k.views)::bigint AS \"views!\", SUM(k.helpful_yes)::bigint AS \"yes!\", \
