@@ -1244,5 +1244,18 @@ describe("the typed API can drive the complete demo", () => {
     expect(detail.roster.length).toBe(1);
     expect(detail.roster[0]?.role).toBe("chair");
     expect(detail.roster[0]?.joined_on).toBe("2026-01-15");
+
+    const deferred = await crm.deferDuplicate("con-1", {
+      candidate_pid: "con-13",
+      reason: "Shared household email; keep apart until confirmed",
+      deferred_until: "2027-01-31",
+    });
+    expect(deferred.reason).toContain("Shared household");
+    const dups = await crm.getContactDuplicates("con-1");
+    expect(dups.duplicates[0]?.deferred?.deferred_until).toBe("2027-01-31");
+    const cleared = await crm.clearDuplicateDeferral("con-1", "con-13");
+    expect(cleared.cleared).toBe(true);
+    const afterClear = await crm.getContactDuplicates("con-1");
+    expect(afterClear.duplicates[0]?.deferred).toBeNull();
   });
 });

@@ -218,6 +218,14 @@ export interface DuplicateField {
 }
 
 /** A contact that is probably the same person as another (CRM-R23). */
+/** A recorded reviewer deferral keeping two ambiguous duplicate candidates apart (CRM-T328). */
+export interface DuplicateDeferral {
+  reason: string;
+  deferred_until: string | null;
+  deferred_by: string | null;
+  deferred_at: string;
+}
+
 export interface Duplicate {
   contact: {
     pid: string;
@@ -231,6 +239,7 @@ export interface Duplicate {
   deterministic: boolean;
   email_checked: boolean;
   fields: DuplicateField[];
+  deferred?: DuplicateDeferral | null;
 }
 
 /** Likely duplicates of one contact, best first. Advice only. */
@@ -244,6 +253,32 @@ export function getContactDuplicates(
   duplicates: Duplicate[];
 }> {
   return api(`/contacts/${pid}/duplicates`, init);
+}
+
+/** Defer an ambiguous duplicate candidate with a reason (CRM-T328). */
+export function deferDuplicate(
+  pid: string,
+  payload: {
+    candidate_pid: string;
+    reason: string;
+    deferred_until?: string | null;
+  },
+): Promise<DuplicateDeferral> {
+  return api(`/contacts/${pid}/duplicates/defer`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+/** Clear a recorded duplicate deferral (CRM-T328). */
+export function clearDuplicateDeferral(
+  pid: string,
+  candidatePid: string,
+): Promise<{ cleared: boolean }> {
+  return api(
+    `/contacts/${pid}/duplicates/defer?candidate_pid=${encodeURIComponent(candidatePid)}`,
+    { method: "DELETE" },
+  );
 }
 
 /** What a merge moves or drops, by table, and what consent becomes (CRM-R24). */

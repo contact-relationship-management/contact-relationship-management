@@ -3719,11 +3719,13 @@ complete the ordinary production privacy, access and operational checks.
       **2026-12-30, reviewer deferral (CRM-T328).** Added DDL-only migration `20261230000001_duplicate_deferrals.sql`
       (`duplicate_deferrals`, canonical pair order), `POST`/`DELETE /api/contacts/{pid}/duplicates/defer` (audited,
       record-level write on target and read on candidate), symmetric `deferred` metadata on
-      `GET /api/contacts/{pid}/duplicates` (reason masked when caller reads masked), and deletion on contact erasure
-      (`duplicate_deferrals_deleted` in `privacy.rs`). Verified with PostgreSQL request tests (`duplicates`,
-      `openapi_schemas`, `read_audit_census`, `persona_matrix`, `privacy`), `fmt`, `clippy`, `test`, and `lint`.
-      **Not done / not verified:** UI defer/clear controls on `/contacts/[pid]` and confirmation in an authoritative
-      upstream identity system remain open.
+      `GET /api/contacts/{pid}/duplicates` (reason masked when caller reads masked), deletion on contact erasure
+      (`duplicate_deferrals_deleted` in `privacy.rs`), and Defer / Clear deferral UI controls on `/contacts/[pid]`
+      (`src/routes/contacts/[pid]/+page.svelte`, `crm.ts`, `demo.ts`, 4 machine-draft keys across 21 locales).
+      Verified with PostgreSQL request tests (`duplicates`, `openapi_schemas`, `read_audit_census`, `persona_matrix`,
+      `privacy`, `inventory`), `fmt`, `clippy`, `test`, `lint`, and UI `vitest` + Prettier.
+      **Not done / not verified:** confirmation in an authoritative upstream identity system before patient-related
+      linking remains open; the 4 new non-English UI strings are machine drafts and not speaker-reviewed.
 - [ ] CRM-T329 **One end-to-end callback scenario (audit finding 4).** The first-response timestamp is set when a call or
       email activity names the assigned actor and the ticket has no earlier response: it records a staff action, not that
       anyone answered. A pending ticket pauses its SLA clock; configurable sweeps (default off) can resolve it and later

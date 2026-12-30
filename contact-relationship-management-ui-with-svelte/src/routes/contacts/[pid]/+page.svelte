@@ -11,6 +11,8 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import {
+    clearDuplicateDeferral,
+    deferDuplicate,
     editContact,
     eraseContact,
     getContact,
@@ -77,6 +79,42 @@
   // Merging a duplicate into this contact (CRM-R24): a dry run first, so the
   // confirmation shows exactly what will move.
   let merging = $state<Duplicate | null>(null);
+  let deferring = $state<Duplicate | null>(null);
+  let deferReason = $state("");
+  let deferUntil = $state("");
+  let deferBusy = $state(false);
+  let deferError = $state<string | null>(null);
+
+  async function saveDeferral() {
+    if (!deferring || deferBusy || !deferReason.trim()) return;
+    deferError = null;
+    deferBusy = true;
+    try {
+      await deferDuplicate(pid, {
+        candidate_pid: deferring.contact.pid,
+        reason: deferReason.trim(),
+        deferred_until: deferUntil.trim() || null,
+      });
+      deferring = null;
+      deferReason = "";
+      deferUntil = "";
+      await refreshDuplicates();
+    } catch (cause) {
+      deferError = errorMessage(cause);
+    } finally {
+      deferBusy = false;
+    }
+  }
+
+  async function removeDeferral(candidatePid: string) {
+    deferError = null;
+    try {
+      await clearDuplicateDeferral(pid, candidatePid);
+      await refreshDuplicates();
+    } catch (cause) {
+      deferError = errorMessage(cause);
+    }
+  }
   const mergePreview = resource(async () =>
     merging ? mergeContact(merging.contact.pid, pid, "preview", true) : null,
   );
@@ -465,6 +503,12 @@
                 {/if}
               {/each}
             {/if}
+            {#if d.deferred}
+              <p class="muted small" data-testid="duplicate-deferred">
+                {t("contact.dupDeferred")}: {d.deferred.reason}
+                {#if d.deferred.deferred_until}({d.deferred.deferred_until}){/if}
+              </p>
+            {/if}
             <div>
               <button
                 onclick={() => startMerge(d)}
@@ -473,12 +517,63 @@
               >
                 {t("contact.merge")}
               </button>
+              {#if d.deferred}
+                <button
+                  type="button"
+                  onclick={() => void removeDeferral(d.contact.pid)}
+                  data-testid="duplicate-undefer"
+                >
+                  {t("contact.dupClearDefer")}
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  onclick={() => {
+                    deferring = d;
+                    deferReason = "";
+                    deferUntil = "";
+                    deferError = null;
+                  }}
+                  data-testid="duplicate-defer"
+                >
+                  {t("contact.dupDefer")}
+                </button>
+              {/if}
             </div>
           </li>
         {/each}
       </ul>
     {:else if !duplicateSearch.truncated}
       <p data-testid="duplicates-none">{t("contact.duplicatesNone")}</p>
+    {/if}
+    {#if deferring}
+      <form
+        class="panel"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void saveDeferral();
+        }}
+        data-testid="duplicate-defer-form"
+      >
+        <h3>{t("contact.dupDefer")}: {deferring.contact.display_name}</h3>
+        <label>
+          {t("ticket.handOverReason")}
+          <input bind:value={deferReason} required disabled={deferBusy} data-testid="duplicate-defer-reason" />
+        </label>
+        <label>
+          {t("contact.dupDeferUntil")}
+          <input type="date" bind:value={deferUntil} disabled={deferBusy} data-testid="duplicate-defer-until" />
+        </label>
+        <button type="submit" disabled={deferBusy || !deferReason.trim()} data-testid="duplicate-defer-confirm">
+          {t("contact.dupDefer")}
+        </button>
+        <button type="button" disabled={deferBusy} onclick={() => (deferring = null)}>
+          {t("deal.cancel")}
+        </button>
+      </form>
+    {/if}
+    {#if deferError}
+      <p class="error" data-testid="duplicate-defer-error">{deferError}</p>
     {/if}
   {:else}
     <p role="status" data-testid="duplicates-loading">{t("common.loading")}</p>

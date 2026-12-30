@@ -1132,6 +1132,7 @@ export function resetDemo(): void {
   demoAccountTeams.clear();
   demoGroups.splice(0, demoGroups.length, ...initialDemoGroups());
   demoGroupRosters.clear();
+  demoDuplicateDeferrals.clear();
 }
 
 /** Each visitor's copy, least recently used first. */
@@ -2044,6 +2045,8 @@ function contactDuplicates(pid: string): DemoReply {
               field("organization", "agree", 1, 3.75),
               field("job_title", "partial", 0.8, 0.9),
             ],
+            deferred:
+              demoDuplicateDeferrals.get(pairKey(pid, found.pid)) ?? null,
           },
         ]
       : [],
@@ -3199,6 +3202,9 @@ export function demoHandle(
     if (seg.length === 1 && get) return ok(taggedOnly(state.contacts, query));
     if (seg.length === 2 && get) return contactDetail(id!);
     if (tail === "duplicates" && get) return contactDuplicates(id!);
+    if (seg.length === 4 && seg[2] === "duplicates" && seg[3] === "defer") {
+      return demoDuplicateDefer(method, id!, query, body);
+    }
     if (tail === "consent" && post) {
       const contact = state.contacts.find((c) => c.pid === id);
       if (!contact) return problem(404, "contact not found");
@@ -3637,6 +3643,53 @@ export function demoHandle(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+const demoDuplicateDeferrals = new Map<
+  string,
+  {
+    reason: string;
+    deferred_until: string | null;
+    deferred_by: string | null;
+    deferred_at: string;
+  }
+>();
+
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function demoDuplicateDefer(
+  method: string,
+  pid: string,
+  query: URLSearchParams,
+  body: unknown,
+): DemoReply {
+  if (method === "POST") {
+    const input = bodyOf(body);
+    const candidate_pid = String(input.candidate_pid ?? "").trim();
+    const reason = String(input.reason ?? "").trim();
+    if (!candidate_pid || candidate_pid === pid || !reason) {
+      return problem(422, "candidate_pid and reason are required");
+    }
+    const entry = {
+      reason,
+      deferred_until:
+        typeof input.deferred_until === "string" && input.deferred_until.trim()
+          ? input.deferred_until.trim()
+          : null,
+      deferred_by: "person:demo-reviewer",
+      deferred_at: new Date().toISOString(),
+    };
+    demoDuplicateDeferrals.set(pairKey(pid, candidate_pid), entry);
+    return ok(entry);
+  }
+  if (method === "DELETE") {
+    const candidate_pid = query.get("candidate_pid") ?? "";
+    const cleared = demoDuplicateDeferrals.delete(pairKey(pid, candidate_pid));
+    return ok({ cleared });
+  }
+  return problem(405, "method not allowed");
 }
 
 function initialDemoGroups() {
