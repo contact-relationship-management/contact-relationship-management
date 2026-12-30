@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE support_grants SET approved_at = $2, approved_by = $3, expires_at = $4 WHERE pid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "51faca6c385c7eca8c8ac383c0821db4ca2560d32c99eb077722d75194defcc6"
+}

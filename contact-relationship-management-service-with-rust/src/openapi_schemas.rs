@@ -41,8 +41,8 @@ fn generated() -> serde_json::Map<String, Value> {
         attachments, attribution, audits, board, break_glass, bridges, calendars, consent_profiles,
         custom_fields, dashboards, engagement, external_links, fx_rates, insights, kb,
         lead_imports, marketing, merge, notifications, organization, privacy, quotas,
-        record_imports, relationships, reports, sales, search, support, tags, teams, templates,
-        territories, unmerge, views, webhooks, workflows,
+        record_imports, relationships, reports, sales, search, support, support_grants, tags,
+        teams, templates, territories, unmerge, views, webhooks, workflows,
     };
     // A request is read as the service deserializes it (an optional member may be left out); a
     // response is written as it serializes (an optional member is always there, as `null`).
@@ -107,6 +107,9 @@ fn generated() -> serde_json::Map<String, Value> {
         webhooks::SubscriptionPayload,
         marketing::consent::ConsentRequestPayload,
         break_glass::ReviewPayload,
+        support_grants::RequestGrantPayload,
+        support_grants::RevokeGrantPayload,
+        support_grants::RecordApprovalPayload,
         marketing::consent::ConsentPayload,
         marketing::segment::SegmentPayload,
         marketing::nurture::SequencePayload,
@@ -147,6 +150,10 @@ fn generated() -> serde_json::Map<String, Value> {
         webhooks::DeliveryView,
         break_glass::Grants,
         break_glass::Reviewed,
+        support_grants::SupportGrantRecord,
+        support_grants::SupportGrantRecordApproval,
+        support_grants::SupportGrantsList,
+        support_grants::SupportGrantExport,
         audits::ChainVerdict,
         marketing::segment::Preview,
         marketing::nurture::NurtureSweep,
@@ -457,6 +464,9 @@ pub fn request_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/break-glass") => "GrantPayload",
         ("post", "/api/webhook-subscriptions") => "WebhookSubscriptionPayload",
         ("post", "/api/break-glass/{pid}/review") => "ReviewPayload",
+        ("post", "/api/support-grants") => "RequestGrantPayload",
+        ("post", "/api/support-grants/{pid}/revoke") => "RevokeGrantPayload",
+        ("post", "/api/support-grants/{pid}/record-approvals") => "RecordApprovalPayload",
         ("post", "/api/accounts/{pid}/partnerships") => "PartnershipPayload",
         ("put", "/api/accounts/{pid}/membership") => "MembershipPayload",
         ("post", "/api/groups") => "GroupPayload",
@@ -589,6 +599,15 @@ pub fn response_schema(method: &str, path: &str) -> Option<&'static str> {
         ("post", "/api/webhook-subscriptions/{pid}/rotate-secret") => "WebhookSecretRotated",
         ("get", "/api/break-glass") => "Grants",
         ("post", "/api/break-glass/{pid}/review") => "Reviewed",
+        (
+            "post",
+            "/api/support-grants"
+            | "/api/support-grants/{pid}/approve"
+            | "/api/support-grants/{pid}/revoke",
+        ) => "SupportGrantRecord",
+        ("get", "/api/support-grants") => "SupportGrantsList",
+        ("post", "/api/support-grants/{pid}/record-approvals") => "SupportGrantRecordApproval",
+        ("get", "/api/support-grants/{pid}/export") => "SupportGrantExport",
         ("get", "/api/audits/verify") => "ChainVerdict",
         ("get", "/api/insights/stale-deals") => "StaleDeals",
         ("get", "/api/insights/followups") => "Followups",

@@ -205,6 +205,7 @@ const NOT_READ_HERE: &[&str] = &[
     "/api/lead-imports/{pid}",
     "/api/quotas/clawbacks/{pid}",
     "/api/quotas/splits/{pid}",
+    "/api/support-grants/{pid}/export",
     "/api/tickets/{pid}/suggested-articles",
     "/api/webhook-subscriptions/{pid}/deliveries",
     "/api/workflows/{pid}",

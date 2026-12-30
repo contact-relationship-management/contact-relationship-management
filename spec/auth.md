@@ -87,6 +87,13 @@ or acknowledgements. `PUT /api/consent-purposes` likewise derives `destructive`,
 (admin or service only) and `GET /api/ticket-themes` is an ordinary `read`; `PUT /api/tickets/{pid}/theme`
 takes the caller's record-level `write` decision on the ticket, and its free-text `action` is masked
 alongside the ticket's title under a `mask` obligation (CRM-T319).
+Customer-approved supplier support grants (CRM-T280, CRM-R103) live under `/api/support-grants`:
+`POST /api/support-grants` (request, zero privilege until approved) and `POST /api/support-grants/{pid}/revoke`
+(requester or admin/service, checked in the handler) derive `read`; `GET /api/support-grants`,
+`GET /api/support-grants/{pid}/export`, `POST /api/support-grants/{pid}/approve`, and
+`POST /api/support-grants/{pid}/record-approvals` derive `destructive` (customer admin/service only).
+While an approved, unrevoked grant is live, `env.support_grant=true` is injected into the ABAC
+environment attributes alongside `env.break_glass`.
 
 Campaign consent previews use the segment preview's contact read checks. Masked readers
 cannot preview a segment filtered by tags or channels. Only visible contacts contribute to

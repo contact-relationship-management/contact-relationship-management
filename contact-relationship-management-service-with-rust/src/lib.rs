@@ -147,6 +147,7 @@ pub mod search;
 pub mod search_docs;
 pub mod settings;
 pub mod streaming;
+pub mod support_grants;
 pub mod tasks;
 pub mod tls;
 pub mod unsubscribe;

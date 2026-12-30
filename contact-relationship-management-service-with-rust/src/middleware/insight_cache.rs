@@ -94,9 +94,11 @@ pub(crate) async fn insight_cache_mw(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
     let claims = auth::request_claims(req.headers()).await.ok();
-    let glass = claims
-        .as_ref()
-        .is_some_and(|c| crate::break_glass::registry().active(&c.sub, crate::clock::now()));
+    let now = crate::clock::now();
+    let glass = claims.as_ref().is_some_and(|c| {
+        crate::break_glass::registry().active(&c.sub, now)
+            || crate::support_grants::registry().active(&c.sub, now)
+    });
     let generation: i64 = tokio::time::timeout(CACHE_WAIT, cache.get(CACHE_GEN_KEY))
         .await
         .ok()

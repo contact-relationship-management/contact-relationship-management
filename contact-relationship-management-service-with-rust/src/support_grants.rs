@@ -1,0 +1,359 @@
+//! Supervised, customer-approved, time-limited supplier support grants (CRM-T280, CRM-R103).
+//!
+//! Built alongside [`crate::break_glass`], with customer approval before activation:
+//! - A support staff member requests a grant with a ticket reference, a written reason (20 to 500
+//!   characters), a requested duration (default 240 minutes / 4 hours, max 480 minutes / 8 hours —
+//!   one working day), and an optional vetting/country claim. Requesting grants **zero** access.
+//! - A named customer administrator (never the requester) approves the grant, setting `approved_at`
+//!   and `expires_at` and activating `env.support_grant=true` for the requester.
+//! - Either side (the requester or a customer administrator) can revoke an active or pending grant
+//!   early, immediately clearing it from the live registry.
+//! - Viewing a specific record's sensitive content requires a second approval naming `(entity,
+//!   entity_pid)` on an active grant.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use crate::time::Timestamp;
+use jiff::SignedDuration;
+use uuid::Uuid;
+
+/// Shortest acceptable written reason.
+pub const MIN_REASON_CHARS: usize = 20;
+/// Longest accepted reason.
+pub const MAX_REASON_CHARS: usize = 500;
+/// Default duration in minutes (half a working day).
+pub const DEFAULT_MINUTES: i64 = 240;
+/// Longest grant duration in minutes (one 8-hour working day).
+pub const MAX_MINUTES: i64 = 480;
+/// Longest ticket reference length.
+pub const MAX_TICKET_REF_CHARS: usize = 128;
+/// Entities that may be named in a per-record second approval.
+pub const APPROVABLE_ENTITIES: &[&str] = &["account", "contact", "deal", "lead", "ticket"];
+
+/// Why a support-grant request is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RequestError {
+    /// Missing or overly long ticket reference.
+    #[error("ticket_ref must be non-empty and at most {MAX_TICKET_REF_CHARS} characters")]
+    InvalidTicketRef,
+    /// Reason shorter than [`MIN_REASON_CHARS`].
+    #[error("reason must be at least {MIN_REASON_CHARS} characters; say why the access is needed")]
+    ReasonTooShort,
+    /// Reason longer than [`MAX_REASON_CHARS`].
+    #[error("reason must be at most {MAX_REASON_CHARS} characters")]
+    ReasonTooLong,
+    /// Duration outside `1..=`[`MAX_MINUTES`].
+    #[error("minutes must be between 1 and {MAX_MINUTES}")]
+    MinutesOutOfRange,
+    /// Vetting claim exceeds limit.
+    #[error("vetting_claim must be at most {MAX_REASON_CHARS} characters")]
+    VettingTooLong,
+}
+
+impl RequestError {
+    /// The request field this error is about.
+    #[must_use]
+    pub const fn field(&self) -> &'static str {
+        match self {
+            Self::InvalidTicketRef => "ticket_ref",
+            Self::ReasonTooShort | Self::ReasonTooLong => "reason",
+            Self::MinutesOutOfRange => "minutes",
+            Self::VettingTooLong => "vetting_claim",
+        }
+    }
+}
+
+/// Why an approval or per-record approval is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ApprovalError {
+    /// The requester cannot approve their own support grant.
+    #[error("a support grant must be approved by someone other than the requester")]
+    SelfApproval,
+    /// Entity is not in [`APPROVABLE_ENTITIES`].
+    #[error("entity must be one of: account, contact, deal, lead, ticket")]
+    InvalidEntity,
+    /// Reason is too short or too long.
+    #[error("reason must be between {MIN_REASON_CHARS} and {MAX_REASON_CHARS} characters")]
+    InvalidReason,
+}
+
+/// Validated support grant request inputs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedRequest {
+    /// Trimmed ticket reference.
+    pub ticket_ref: String,
+    /// Trimmed reason.
+    pub reason: String,
+    /// Duration in minutes (`1..=MAX_MINUTES`).
+    pub minutes: i64,
+    /// Optional trimmed vetting/location claim (recorded, not verified by software).
+    pub vetting_claim: Option<String>,
+}
+
+/// Validate a support grant request.
+///
+/// # Errors
+///
+/// Returns [`RequestError`] describing the invalid field.
+pub fn validate_request(
+    ticket_ref: &str,
+    reason: &str,
+    minutes: Option<i64>,
+    vetting_claim: Option<&str>,
+) -> Result<ValidatedRequest, RequestError> {
+    let ticket_ref = ticket_ref.trim();
+    if ticket_ref.is_empty() || ticket_ref.chars().count() > MAX_TICKET_REF_CHARS {
+        return Err(RequestError::InvalidTicketRef);
+    }
+    let reason = reason.trim();
+    let len = reason.chars().count();
+    if len < MIN_REASON_CHARS {
+        return Err(RequestError::ReasonTooShort);
+    }
+    if len > MAX_REASON_CHARS {
+        return Err(RequestError::ReasonTooLong);
+    }
+    let minutes = minutes.unwrap_or(DEFAULT_MINUTES);
+    if !(1..=MAX_MINUTES).contains(&minutes) {
+        return Err(RequestError::MinutesOutOfRange);
+    }
+    let vetting_claim = vetting_claim
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if let Some(claim) = &vetting_claim
+        && claim.chars().count() > MAX_REASON_CHARS
+    {
+        return Err(RequestError::VettingTooLong);
+    }
+    Ok(ValidatedRequest {
+        ticket_ref: ticket_ref.to_string(),
+        reason: reason.to_string(),
+        minutes,
+        vetting_claim,
+    })
+}
+
+/// Validate that the approver is not the requester.
+///
+/// # Errors
+///
+/// [`ApprovalError::SelfApproval`] when `requester == approver`.
+pub fn validate_approval(requester: &str, approver: &str) -> Result<(), ApprovalError> {
+    if requester == approver {
+        return Err(ApprovalError::SelfApproval);
+    }
+    Ok(())
+}
+
+/// Validate a per-record second approval on an active support grant.
+///
+/// # Errors
+///
+/// [`ApprovalError`] on self-approval, unknown entity, or invalid reason length.
+pub fn validate_record_approval(
+    requester: &str,
+    approver: &str,
+    entity: &str,
+    reason: &str,
+) -> Result<String, ApprovalError> {
+    validate_approval(requester, approver)?;
+    if !APPROVABLE_ENTITIES.contains(&entity) {
+        return Err(ApprovalError::InvalidEntity);
+    }
+    let reason = reason.trim();
+    let len = reason.chars().count();
+    if !(MIN_REASON_CHARS..=MAX_REASON_CHARS).contains(&len) {
+        return Err(ApprovalError::InvalidReason);
+    }
+    Ok(reason.to_string())
+}
+
+/// Expiry of a grant approved at `now`.
+#[must_use]
+pub fn expiry(now: Timestamp, minutes: i64) -> Option<Timestamp> {
+    now.checked_add(SignedDuration::from_mins(minutes))
+}
+
+/// In-process cache of live, approved, unrevoked support grants and per-record approvals.
+#[derive(Debug, Default)]
+pub struct Registry {
+    /// `requester -> latest active expires_at`
+    live: Mutex<HashMap<String, Timestamp>>,
+    /// `(requester, entity, entity_pid) -> expires_at`
+    records: Mutex<HashMap<(String, String, Uuid), Timestamp>>,
+}
+
+impl Registry {
+    /// Record an approved grant for `requester` until `expires_at`.
+    pub fn approve(&self, requester: &str, expires_at: Timestamp) {
+        let mut map = self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.entry(requester.to_string())
+            .and_modify(|prev| {
+                if expires_at > *prev {
+                    *prev = expires_at;
+                }
+            })
+            .or_insert(expires_at);
+    }
+
+    /// Record a per-record second approval for `requester` until `expires_at`.
+    pub fn approve_record(
+        &self,
+        requester: &str,
+        entity: &str,
+        entity_pid: Uuid,
+        expires_at: Timestamp,
+    ) {
+        let mut map = self
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.insert(
+            (requester.to_string(), entity.to_string(), entity_pid),
+            expires_at,
+        );
+    }
+
+    /// Replace the live caches with the database's active snapshot.
+    pub fn replace(
+        &self,
+        live: HashMap<String, Timestamp>,
+        records: HashMap<(String, String, Uuid), Timestamp>,
+    ) {
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = live;
+        *self
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = records;
+    }
+
+    /// Whether `requester` holds a live, approved, unrevoked support grant at `now`.
+    #[must_use]
+    pub fn active(&self, requester: &str, now: Timestamp) -> bool {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(requester)
+            .is_some_and(|exp| *exp > now)
+    }
+
+    /// Whether `requester` has an active per-record second approval for `(entity, entity_pid)`.
+    #[must_use]
+    pub fn record_approved(
+        &self,
+        requester: &str,
+        entity: &str,
+        entity_pid: Uuid,
+        now: Timestamp,
+    ) -> bool {
+        self.records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&(requester.to_string(), entity.to_string(), entity_pid))
+            .is_some_and(|exp| *exp > now)
+    }
+}
+
+/// Process-wide live support-grant registry.
+#[must_use]
+pub fn registry() -> &'static Registry {
+    static REGISTRY: OnceLock<Registry> = OnceLock::new();
+    REGISTRY.get_or_init(Registry::default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_validation_enforces_ticket_reason_and_working_day_cap() {
+        assert_eq!(
+            validate_request("   ", "Investigating broken webhook delivery", None, None),
+            Err(RequestError::InvalidTicketRef)
+        );
+        assert_eq!(
+            validate_request("SUP-1", "too short", None, None),
+            Err(RequestError::ReasonTooShort)
+        );
+        assert_eq!(
+            validate_request(
+                "SUP-1",
+                "Investigating broken webhook delivery",
+                Some(0),
+                None
+            ),
+            Err(RequestError::MinutesOutOfRange)
+        );
+        assert_eq!(
+            validate_request(
+                "SUP-1",
+                "Investigating broken webhook delivery",
+                Some(MAX_MINUTES + 1),
+                None,
+            ),
+            Err(RequestError::MinutesOutOfRange)
+        );
+        let ok = validate_request(
+            " SUP-42 ",
+            " Investigating webhook signature mismatch with customer ",
+            None,
+            Some(" UK vetted "),
+        )
+        .expect("valid request");
+        assert_eq!(ok.ticket_ref, "SUP-42");
+        assert_eq!(ok.minutes, DEFAULT_MINUTES);
+        assert_eq!(ok.vetting_claim.as_deref(), Some("UK vetted"));
+    }
+
+    #[test]
+    fn self_approval_and_unknown_entity_are_refused() {
+        assert_eq!(
+            validate_approval("sup-1", "sup-1"),
+            Err(ApprovalError::SelfApproval)
+        );
+        assert!(validate_approval("sup-1", "cust-admin").is_ok());
+        assert_eq!(
+            validate_record_approval(
+                "sup-1",
+                "cust-admin",
+                "unknown",
+                "Customer asked us to inspect this record"
+            ),
+            Err(ApprovalError::InvalidEntity)
+        );
+        assert!(
+            validate_record_approval(
+                "sup-1",
+                "cust-admin",
+                "ticket",
+                "Customer asked us to inspect this record"
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn registry_tracks_grant_and_record_approval_expiry() {
+        let reg = Registry::default();
+        let now = crate::clock::now();
+        let later = expiry(now, 60).expect("valid expiry");
+        let past = now.checked_sub_days(1).expect("past");
+        let pid = Uuid::new_v4();
+        assert!(!reg.active("sup-1", now));
+        reg.approve("sup-1", later);
+        assert!(reg.active("sup-1", now));
+        reg.approve_record("sup-1", "ticket", pid, later);
+        assert!(reg.record_approved("sup-1", "ticket", pid, now));
+        reg.replace(HashMap::from([("sup-1".into(), past)]), HashMap::new());
+        assert!(!reg.active("sup-1", now));
+        assert!(!reg.record_approved("sup-1", "ticket", pid, now));
+    }
+}

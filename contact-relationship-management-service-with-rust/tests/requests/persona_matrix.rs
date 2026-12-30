@@ -474,6 +474,15 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             json!({ "title": "Matrix consultation", "purpose": "events", "status": "open" }),
         )
         .await);
+        let support_grant = pid(&send(
+            "POST",
+            "/api/support-grants".into(),
+            json!({
+                "ticket_ref": "SUP-MATRIX-1",
+                "reason": "Synthetic support grant seeded for persona matrix coverage"
+            }),
+        )
+        .await);
         send(
             "PUT",
             format!("/api/engagement-exercises/{exercise}/participants"),
@@ -525,6 +534,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 "audits" => vec![&contact, &deals[0], &lead, &ticket, &campaign],
                 "email-templates" => vec![&template],
                 "engagement-exercises" => vec![&exercise],
+                "support-grants" => vec![&support_grant],
                 "webhook-subscriptions" => vec![&subscription],
                 "workflows" => vec![&workflow],
                 kind => vec![imports.get(kind).unwrap_or(&contact)],

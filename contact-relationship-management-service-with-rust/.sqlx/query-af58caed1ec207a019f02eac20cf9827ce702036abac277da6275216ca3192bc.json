@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT requester, revoked_at FROM support_grants WHERE pid = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "requester",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "requester"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "revoked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "af58caed1ec207a019f02eac20cf9827ce702036abac277da6275216ca3192bc"
+}

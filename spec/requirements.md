@@ -2158,9 +2158,15 @@ reason, with what they did recorded, so that no one at the supplier reads our re
 - The customer can list every grant and everything done under it, and export them (CRM-R104).
 - Where the customer's rules require it, the supplier records that the person holding the grant is in an approved country
   and vetted; the software records the claim and the approver, and does not check it.
-- There today: break-glass access, reasoned, time-limited, audited and reviewed by another person (CRM-T44), for the
-  customer's own staff. Not built: approval before use; a support persona; a per-record second approval; a list of grants
-  for the customer.
+- There today: break-glass access for the customer's own staff (CRM-T44), plus customer-approved supplier
+  support grants (CRM-T280): `POST /api/support-grants` (request with ticket ref, reason, working-day cap and
+  optional vetting claim; zero privilege until approved), `POST /api/support-grants/{pid}/approve` (customer
+  admin/service only, self-approval refused, activates `env.support_grant=true`),
+  `POST /api/support-grants/{pid}/revoke` (early revoke by requester or customer admin),
+  `POST /api/support-grants/{pid}/record-approvals` (per-record second approval), `GET /api/support-grants`,
+  and `GET /api/support-grants/{pid}/export` (grant, record approvals, and audit rows acted during the grant).
+  Not built: UI screens for requesting/approving support grants, and automatic unmasked override in handlers
+  from per-record approvals without policy wiring.
 
 ## CRM-R104 — Every read and export of sensitive data is audited and can go to the customer's SIEM
 

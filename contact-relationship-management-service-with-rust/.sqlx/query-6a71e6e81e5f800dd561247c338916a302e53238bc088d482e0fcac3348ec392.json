@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT grant_pid, entity, entity_pid, reason, approved_at, approved_by FROM support_grant_record_approvals WHERE grant_pid = ANY($1) ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "grant_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "grant_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entity",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "entity"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "entity_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "entity_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "approved_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support_grant_record_approvals",
+            "name": "approved_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6a71e6e81e5f800dd561247c338916a302e53238bc088d482e0fcac3348ec392"
+}

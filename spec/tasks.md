@@ -2650,9 +2650,21 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       the certificate check, is not refused, as `sslmode=require` is not for the database.
       - **Left:** the other columns (of a ticket's text only the title is in the clear, as activity summaries are sealed; a sealed title cannot be searched by its index, which needs a decision), snapshots
       and the outbox, file attachments, a KMS.
-- [ ] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
-      time limit, early revoke, per-record second approval, a list and export of grants; built on break-glass (CRM-T44).
-      (M)
+- [x] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
+  time limit, early revoke, per-record second approval, a list and export of grants; built on break-glass (CRM-T44). (M)
+  - **Done (2026-12-30):** DDL-only migration `20261230000002_support_grants.sql` (`support_grants`,
+    `support_grant_record_approvals`), pure validation + live registry (`src/support_grants.rs`), routes
+    (`POST /api/support-grants`, `GET /api/support-grants`, `POST /api/support-grants/{pid}/approve`,
+    `POST /api/support-grants/{pid}/revoke`, `POST /api/support-grants/{pid}/record-approvals`,
+    `GET /api/support-grants/{pid}/export`), `env.support_grant=true` wired into ABAC (`auth/policy.rs`,
+    `auth/records.rs`) and `insight_cache.rs`, read audit wiring (`insight_audit.rs`), OpenAPI, `.sqlx/`,
+    `schema.d.ts`, personal data inventory (`evidence`), and docs (`auth.md`, `requirements.md`,
+    `shared-responsibility.md`). Verified with unit tests and PostgreSQL request/enforcement tests
+    (`support_grants`, `inventory`, `openapi_schemas`, `read_audit_census`, `persona_matrix`), `fmt`, `clippy`,
+    `test`, and `lint`.
+  - **Not done / not verified:** no UI screen for requesting/approving/exporting support grants yet; per-record
+    second approvals are recorded, audited, cached in `support_grants::registry()`, and exported, while unmasking a
+    specific record via `env.support_grant_record` in individual entity read handlers remains follow-up work.
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)

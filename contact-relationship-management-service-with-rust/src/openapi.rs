@@ -292,8 +292,9 @@ mod tests {
     ];
 
     /// `POST`/`PUT` operations that deliberately take no body.
-    const BODYLESS: [&str; 25] = [
+    const BODYLESS: [&str; 26] = [
         "post /api/bridges/ppm/deals/{}",
+        "post /api/support-grants/{}/approve",
         "post /api/bridges/wpm/teams-import",
         "post /api/bridges/wpm/employment-check",
         "post /api/tickets/{}/customer-reply",

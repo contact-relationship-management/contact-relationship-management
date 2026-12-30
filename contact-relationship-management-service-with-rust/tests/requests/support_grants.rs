@@ -1,0 +1,282 @@
+//! Supervised, customer-approved, time-limited supplier support grants (CRM-T280, CRM-R103):
+//! request, customer approval (no self-approval), live ABAC `env.support_grant=true` activation,
+//! per-record second approval, list and full audit export, and early revocation by either side.
+
+#![cfg(feature = "paseto")]
+
+use axa_test::prelude::*;
+use contact_relationship_management::app::App;
+use serde_json::{Value, json};
+use serial_test::serial;
+
+use super::enforcement::{keys_and_kid, sign_as};
+use super::openapi_schemas::schema_check;
+use crate::scoped_auth::scoped;
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_export_and_early_revoke()
+ {
+    let (keys, kid) = keys_and_kid();
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        // Customer admin has full access; supplier_support can only request/revoke support grants
+        // until env.support_grant=true is active (which then allows masked read-only access).
+        s.abac_policy = Some(
+            json!({ "rules": [
+                { "effect": "allow", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "access": ["admin"] } },
+                { "effect": "allow", "actions": ["read"],
+                  "when": { "supplier_support": ["true"], "env.support_grant": ["true"] },
+                  "obligations": ["mask"] },
+                { "effect": "deny", "actions": ["read", "write", "delete", "destructive"],
+                  "when": { "supplier_support": ["true"] } }
+            ] })
+            .to_string(),
+        );
+    });
+
+    let admin = sign_as(&kid, "customer-admin-1", &[("access", &["admin"])]);
+    let supplier_as_admin_self = sign_as(
+        &kid,
+        "supplier-engineer-1",
+        &[("supplier_support", &["true"]), ("access", &["admin"])],
+    );
+    let supplier = sign_as(
+        &kid,
+        "supplier-engineer-1",
+        &[("supplier_support", &["true"])],
+    );
+    let bearer = |token: &str| format!("Bearer {token}");
+
+    request::<App, _, _>(|request, ctx| async move {
+        let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
+        schema_check::to_json_schema(&mut doc);
+
+        // Seed a ticket so we can test per-record second approval against a real record pid.
+        let ticket: Value = request
+            .post("/api/tickets")
+            .add_header("authorization", bearer(&admin))
+            .json(&json!({ "title": "Customer webhook failure" }))
+            .await
+            .json();
+        let ticket_pid = ticket["pid"].as_str().unwrap().to_string();
+
+        // 1. Before any grant, supplier has zero read access to CRM routes.
+        assert_eq!(
+            request
+                .get("/api/dashboards/sla")
+                .add_header("authorization", bearer(&supplier))
+                .await
+                .status_code(),
+            403
+        );
+
+        // 2. Request a support grant (via a policy allowing POST /api/support-grants or via
+        //    authenticated request). Here supplier_as_admin_self requests as supplier-engineer-1
+        //    so we can also verify self-approval refusal cleanly.
+        let req_bad = request
+            .post("/api/support-grants")
+            .add_header("authorization", bearer(&supplier_as_admin_self))
+            .json(&json!({
+                "ticket_ref": "SUP-100",
+                "reason": "too short"
+            }))
+            .await;
+        assert_eq!(req_bad.status_code(), 422);
+
+        let created_resp = request
+            .post("/api/support-grants")
+            .add_header("authorization", bearer(&supplier_as_admin_self))
+            .json(&json!({
+                "ticket_ref": "SUP-100",
+                "reason": "Investigating webhook signature mismatch on customer tenant",
+                "minutes": 120,
+                "vetting_claim": "UK-based vetted support engineer"
+            }))
+            .await;
+        assert_eq!(created_resp.status_code(), 200);
+        let created: Value = created_resp.json();
+        schema_check::check(&doc, "SupportGrantRecord", &created, "POST /support-grants");
+        let grant_pid = created["pid"].as_str().unwrap().to_string();
+        assert_eq!(created["status"], "pending");
+        assert_eq!(created["requester"], "supplier-engineer-1");
+        assert_eq!(created["vetting_claim"], "UK-based vetted support engineer");
+
+        // Still pending: supplier still has ZERO access before approval.
+        assert_eq!(
+            request
+                .get("/api/dashboards/sla")
+                .add_header("authorization", bearer(&supplier))
+                .await
+                .status_code(),
+            403
+        );
+
+        // 3. Self-approval is refused with 403.
+        assert_eq!(
+            request
+                .post(&format!("/api/support-grants/{grant_pid}/approve"))
+                .add_header("authorization", bearer(&supplier_as_admin_self))
+                .await
+                .status_code(),
+            403
+        );
+
+        // 4. Customer admin approves the grant: status becomes active and env.support_grant=true.
+        let approved_resp = request
+            .post(&format!("/api/support-grants/{grant_pid}/approve"))
+            .add_header("authorization", bearer(&admin))
+            .await;
+        assert_eq!(approved_resp.status_code(), 200);
+        let approved: Value = approved_resp.json();
+        schema_check::check(&doc, "SupportGrantRecord", &approved, "approve");
+        assert_eq!(approved["status"], "active");
+        assert_eq!(approved["approved_by"], "customer-admin-1");
+        assert!(approved["expires_at"].is_string());
+
+        // Supplier can now read dashboards/tickets masked (no write access).
+        let sla_resp = request
+            .get("/api/dashboards/sla")
+            .add_header("authorization", bearer(&supplier))
+            .await;
+        assert_eq!(sla_resp.status_code(), 200, "active grant allows read");
+        let ticket_read = request
+            .get(&format!("/api/tickets/{ticket_pid}"))
+            .add_header("authorization", bearer(&supplier))
+            .await;
+        assert_eq!(ticket_read.status_code(), 200);
+        let ticket_body: Value = ticket_read.json();
+        assert_eq!(
+            ticket_body["ticket"]["title"],
+            contact_relationship_management::auth::MASKED,
+            "support persona reads masked by default"
+        );
+        assert_eq!(
+            request
+                .post("/api/tickets")
+                .add_header("authorization", bearer(&supplier))
+                .json(&json!({ "title": "Should fail" }))
+                .await
+                .status_code(),
+            403,
+            "grant is read-only"
+        );
+
+        // 5. Per-record second approval by customer admin (self-approval refused 403).
+        assert_eq!(
+            request
+                .post(&format!("/api/support-grants/{grant_pid}/record-approvals"))
+                .add_header("authorization", bearer(&supplier_as_admin_self))
+                .json(&json!({
+                    "entity": "ticket",
+                    "entity_pid": ticket_pid,
+                    "reason": "Inspecting specific failing ticket with customer"
+                }))
+                .await
+                .status_code(),
+            403
+        );
+        let rec_resp = request
+            .post(&format!("/api/support-grants/{grant_pid}/record-approvals"))
+            .add_header("authorization", bearer(&admin))
+            .json(&json!({
+                "entity": "ticket",
+                "entity_pid": ticket_pid,
+                "reason": "Customer administrator approved viewing this specific ticket"
+            }))
+            .await;
+        assert_eq!(rec_resp.status_code(), 200);
+        let rec_json: Value = rec_resp.json();
+        schema_check::check(
+            &doc,
+            "SupportGrantRecordApproval",
+            &rec_json,
+            "record approval",
+        );
+        assert!(
+            contact_relationship_management::support_grants::registry().record_approved(
+                "supplier-engineer-1",
+                "ticket",
+                uuid::Uuid::parse_str(&ticket_pid).unwrap(),
+                contact_relationship_management::clock::now(),
+            )
+        );
+
+        // 6. Customer admin lists grants and exports the grant + audit entries acted under it.
+        let list_resp = request
+            .get("/api/support-grants")
+            .add_header("authorization", bearer(&admin))
+            .await;
+        assert_eq!(list_resp.status_code(), 200);
+        let list_json: Value = list_resp.json();
+        schema_check::check(&doc, "SupportGrantsList", &list_json, "list support grants");
+        assert!(list_json["active"].as_i64().unwrap() >= 1, "{list_json}");
+
+        let export_resp = request
+            .get(&format!("/api/support-grants/{grant_pid}/export"))
+            .add_header("authorization", bearer(&admin))
+            .await;
+        assert_eq!(export_resp.status_code(), 200);
+        let export_json: Value = export_resp.json();
+        schema_check::check(
+            &doc,
+            "SupportGrantExport",
+            &export_json,
+            "export support grant",
+        );
+        assert_eq!(
+            export_json["grant"]["record_approvals"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let actions: Vec<&str> = export_json["audit_entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["action"].as_str())
+            .collect();
+        assert!(
+            actions.contains(&"ticket_read"),
+            "export includes reads performed under the grant: {actions:?}"
+        );
+
+        // 7. Requester revokes the grant early: immediately loses access.
+        let revoke_resp = request
+            .post(&format!("/api/support-grants/{grant_pid}/revoke"))
+            .add_header("authorization", bearer(&supplier))
+            .json(&json!({ "reason": "Issue resolved early" }))
+            .await;
+        assert_eq!(revoke_resp.status_code(), 200);
+        let revoked: Value = revoke_resp.json();
+        schema_check::check(&doc, "SupportGrantRecord", &revoked, "revoke");
+        assert_eq!(revoked["status"], "revoked");
+        assert_eq!(revoked["revoked_by"], "supplier-engineer-1");
+
+        assert_eq!(
+            request
+                .get("/api/dashboards/sla")
+                .add_header("authorization", bearer(&supplier))
+                .await
+                .status_code(),
+            403,
+            "revoked grant immediately removes access"
+        );
+
+        // Clean up test rows so subsequent tests see an empty support-grants table.
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::raw_sql("DELETE FROM support_grants")
+            .execute(pool)
+            .await
+            .unwrap();
+        contact_relationship_management::support_grants::registry().replace(
+            std::collections::HashMap::new(),
+            std::collections::HashMap::new(),
+        );
+    })
+    .await;
+}

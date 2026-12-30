@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE support_grants SET revoked_at = $2, revoked_by = $3, revoke_reason = $4 WHERE pid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21f654bfa11d6b88f8c5302e0dee7d397c35ced3e0be9b24b40617251fe136c6"
+}

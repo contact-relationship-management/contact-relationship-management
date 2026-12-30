@@ -59,6 +59,7 @@ mod search;
 mod sqlx_move;
 mod streaming;
 mod support;
+mod support_grants;
 mod tags;
 mod ticket_pauses;
 mod unmerge;

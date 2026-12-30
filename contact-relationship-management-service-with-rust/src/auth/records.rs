@@ -383,8 +383,12 @@ pub fn authorize_record(
         .claims()
         .ok_or((StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
     let mut env = request_env_attrs();
-    if crate::break_glass::registry().active(&claims.sub, crate::clock::now()) {
+    let now = crate::clock::now();
+    if crate::break_glass::registry().active(&claims.sub, now) {
         env.insert("break_glass".to_string(), vec!["true".to_string()]);
+    }
+    if crate::support_grants::registry().active(&claims.sub, now) {
+        env.insert("support_grant".to_string(), vec!["true".to_string()]);
     }
     let decision = policy()
         .current()
@@ -405,8 +409,12 @@ pub fn may_read(claims: &Claims, resource: &BTreeMap<String, Vec<String>>) -> bo
         return true;
     }
     let mut env = request_env_attrs();
-    if crate::break_glass::registry().active(&claims.sub, crate::clock::now()) {
+    let now = crate::clock::now();
+    if crate::break_glass::registry().active(&claims.sub, now) {
         env.insert("break_glass".to_string(), vec!["true".to_string()]);
+    }
+    if crate::support_grants::registry().active(&claims.sub, now) {
+        env.insert("support_grant".to_string(), vec!["true".to_string()]);
     }
     policy()
         .current()

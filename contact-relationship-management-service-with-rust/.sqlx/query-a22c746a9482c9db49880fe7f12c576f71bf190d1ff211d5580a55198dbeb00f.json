@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO support_grant_record_approvals (grant_pid, entity, entity_pid, reason, approved_at, approved_by) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (grant_pid, entity, entity_pid) DO UPDATE SET reason = EXCLUDED.reason, approved_at = EXCLUDED.approved_at, approved_by = EXCLUDED.approved_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a22c746a9482c9db49880fe7f12c576f71bf190d1ff211d5580a55198dbeb00f"
+}

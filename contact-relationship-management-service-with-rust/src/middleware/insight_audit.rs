@@ -21,6 +21,11 @@ const COLLECTIONS: &[(&str, &str, &str)] = &[
     ("/api/audits/recent", "audit", "audit_trail_read"),
     ("/api/break-glass", "break_glass", "break_glass_list_read"),
     (
+        "/api/support-grants",
+        "support_grant",
+        "support_grants_list_read",
+    ),
+    (
         "/api/contact-imports",
         "record_import",
         "contact_import_list_read",
@@ -265,6 +270,7 @@ mod tests {
         "/api/deals/{pid}/external-links",
         "/api/deals/{pid}/tags",
         "/api/engagement-exercises/{pid}",
+        "/api/support-grants/{pid}/export",
         "/api/groups/{pid}",
         "/api/leads/{pid}",
         "/api/leads/{pid}/attachments",

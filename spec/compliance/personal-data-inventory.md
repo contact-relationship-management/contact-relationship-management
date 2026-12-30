@@ -126,6 +126,8 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `saved_views` | Owner reference, name, filters | Reps | `manual` | Not applicable |
 | `segments` | None (a filter definition) | — | `swept` | Not applicable |
 | `sla_policies` | None | — | `swept` | Not applicable |
+| `support_grant_record_approvals` | Grant pid, entity kind, record pid, reason, customer approver and time (CRM-T280, CRM-R103) | Administrators, support staff | `evidence` | Kept as audit evidence |
+| `support_grants` | Requester id, ticket ref, reason, optional vetting/location claim, customer approver, expiry and revocation details (CRM-T280, CRM-R103) | Administrators, support staff | `evidence` | Kept as audit evidence |
 | `taggings` | Tag and subject pids | Contacts, accounts | `manual` | Taggings of the contact deleted |
 | `tags` | None (tag names) | — | `manual` | Not applicable |
 | `teams` | Team name and its members' `person:` references, set by hand or by the worker service import (CRM-R73, CRM-D17, CRM-D18); a team last set by an import before CRM-T161 may still hold `worker:<WPM worker id>` members until the next import | Reps | `manual` | Not touched: erasing a contact whose `person_ref` is also an imported team's member leaves that reference in the team (a person reference only, no name); the next import rewrites the team from WPM |

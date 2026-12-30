@@ -41,6 +41,7 @@ pub mod reports;
 pub mod sales;
 pub mod search;
 pub mod support;
+pub mod support_grants;
 pub mod tags;
 pub mod teams;
 pub mod templates;

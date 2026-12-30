@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT requester, minutes, approved_at, revoked_at FROM support_grants WHERE pid = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "requester",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "requester"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "support_grants",
+            "name": "revoked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "c9996311405337a308c85b29a545dde7efe55229f1b38bc67895a8698c9a0b6d"
+}

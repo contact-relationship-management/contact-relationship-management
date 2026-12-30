@@ -38,11 +38,12 @@ pub const DESTRUCTIVE_POST_SUFFIXES: [&str; 11] = [
 /// under the shipped policies; an ordinary reader, manager, marketing or
 /// support caller does not. (The shared engine has no "privileged read"
 /// action, and `Destructive` is already the admin/service tier.)
-pub const PRIVILEGED_READ_PREFIXES: [&str; 4] = [
+pub const PRIVILEGED_READ_PREFIXES: [&str; 5] = [
     "/api/audits",
     "/api/events",
     "/api/retention",
     "/api/break-glass",
+    "/api/support-grants",
 ];
 
 /// Path prefixes that only an admin or service caller may use with *any* method
@@ -158,6 +159,19 @@ pub fn derive_action(method: &Method, path: &str) -> Action {
         // Taking a break-glass grant is open to any authenticated caller
         // (CRM-T44); the grant, not the route, carries the privilege.
         Method::POST if path == "/api/break-glass" => Action::Read,
+        // Requesting a support grant grants zero privilege until approved; revoking is allowed
+        // by either the requester or an administrator (checked in the handler; CRM-R103).
+        Method::POST if path == "/api/support-grants" => Action::Read,
+        Method::POST if path.starts_with("/api/support-grants/") && path.ends_with("/revoke") => {
+            Action::Read
+        }
+        // Approving a support grant or a per-record second approval is customer admin/svc only.
+        Method::POST
+            if path.starts_with("/api/support-grants/")
+                && (path.ends_with("/approve") || path.ends_with("/record-approvals")) =>
+        {
+            Action::Destructive
+        }
         // Marking your own notifications read changes only your inbox (CRM-R32), so a reader may.
         Method::PUT if path.starts_with("/api/notifications/") && path.ends_with("/read") => {
             Action::Read
@@ -363,8 +377,12 @@ pub(super) fn decide(
     policy: &Policy,
 ) -> Result<(), (StatusCode, String)> {
     let mut env = super::request_env_attrs();
-    if crate::break_glass::registry().active(&claims.sub, crate::clock::now()) {
+    let now = crate::clock::now();
+    if crate::break_glass::registry().active(&claims.sub, now) {
         env.insert("break_glass".to_string(), vec!["true".to_string()]);
+    }
+    if crate::support_grants::registry().active(&claims.sub, now) {
+        env.insert("support_grant".to_string(), vec!["true".to_string()]);
     }
     decide_with_env(claims, method, path, policy, &env)
 }

@@ -138,6 +138,7 @@ pub fn app_routes() -> AppRoutes {
         .add_route(controllers::unmerge::routes())
         .add_route(controllers::audits::routes())
         .add_route(controllers::break_glass::routes())
+        .add_route(controllers::support_grants::routes())
         .add_route(controllers::webhooks::routes())
         .add_route(controllers::notifications::routes())
         .add_route(controllers::search::routes())
@@ -203,6 +204,12 @@ fn spawn_break_glass_refresh(ctx: &AppContext, poll: Option<redis_store::Shared>
                 match controllers::break_glass::refresh(&db).await {
                     Ok(live) => from_db = live,
                     Err(error) => tracing::warn!(%error, "break-glass refresh failed"),
+                }
+                match controllers::support_grants::refresh(&db).await {
+                    Ok((live_grants, rec_approvals)) => {
+                        crate::support_grants::registry().replace(live_grants, rec_approvals);
+                    }
+                    Err(error) => tracing::warn!(%error, "support-grant refresh failed"),
                 }
             }
             let mut live = from_db.clone();
