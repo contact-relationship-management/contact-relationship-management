@@ -15,6 +15,8 @@ names (UK GDPR Art. 28, the Welsh Information Governance Toolkit, Cyber Essentia
 | [Shared responsibility](shared-responsibility.md) | Who does what for each control area: the software, the hosting supplier, the customer |
 | [Sub-processors](sub-processors.md) | A register template for the supplier to fill |
 | [Exit and retention](exit-and-retention.md) | What the software can export and erase today, and what it cannot |
+| [Intended use and clinical safety](intended-use-and-clinical-safety.md) | Draft intended-use statement, H1–H14 clinical hazard log template, and MHRA/DCB0129 reassessment triggers (`CRM-T338`; not CSO-reviewed) |
+| [Deployment obligations](deployment-obligations.md) | Template for UK GDPR Art. 6/9, US HIPAA BAA, ADHA governance, local contacts, and deployer pilot-readiness duties (`CRM-T339`, `CRM-T340`) |
 | [Licence](licence.md) | Whether hosting is allowed, and what a hosted service must share |
 
 ## Evidence the project already has

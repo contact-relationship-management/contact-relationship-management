@@ -3893,16 +3893,34 @@ complete the ordinary production privacy, access and operational checks.
       residual-risk decision, starting from the October DTAC self-assessment and hazards H1 to H14. Reassess any later
       proposal to rank clinical urgency or recommend treatment against the intended purpose and the applicable device rules
       (MHRA intended-purpose guidance). Measure H1, H2 and H12 as in the audit. (M)
+      - **Drafted (2026-12-30, engineering template):** added
+      [compliance/supplier-assurance/intended-use-and-clinical-safety.md](compliance/supplier-assurance/intended-use-and-clinical-safety.md)
+      (linked from `supplier-assurance/index.md` and `compliance/index.md`) with the as-shipped intended-use statement,
+      DCB0129/DCB0160 & MHRA reassessment triggers, H1/H2/H12 verification rules, and an H1–H14 hazard log template
+      referencing automated test evidence.
+      - **Not done / blocked on external review:** Clinical Safety Officer (CSO) appointment, risk scoring, residual-risk
+      acceptability decisions, buyer DCB0129/DCB0160 determination, and clinical/patient review remain uncompleted.
 - [ ] CRM-T339 **Obligations by deployment, in the supplier pack.** For UK health data the controller names an Article 6
       lawful basis and an Article 9 condition. For a US deployment under HIPAA, establish covered-entity and
       business-associate roles and the written agreements, including subcontractors. The Australian Digital Health Agency
       clinical governance framework is a model for involving patients and clinicians. Record local decisions, hosting
       parties, incident contacts and evidence in the supplier pack and shared-responsibility matrix. (S)
+      - **Drafted (2026-12-30, supplier-pack template):** added
+      [compliance/supplier-assurance/deployment-obligations.md](compliance/supplier-assurance/deployment-obligations.md)
+      covering UK GDPR Art. 6/9, US HIPAA covered-entity/BA & subcontractor BAA checklist, ADHA clinical governance
+      reference, and the local governance/contact/evidence register.
+      - **Not done / blocked on deployer & legal review:** legal counsel, controller DPO, and hosting supplier must fill
+      and sign the deployment-specific entries before go-live.
 - [ ] CRM-T340 **Patient pilot readiness (the care organisation's, not the software's).** Name the person who can stop the
       pilot, rehearse returning all outstanding work to the established service, and review wrong-recipient near misses,
       missed handovers, overdue work and accessibility failures. Thresholds and staffing are agreed locally before launch.
       Coverage percentage, a delivered email or an empty queue cannot show that the right person got the promised follow-up.
       Record in the supplier pack that this is a deployer duty. (S)
+      - **Recorded in supplier pack (2026-12-30):** section 3 of
+      [compliance/supplier-assurance/deployment-obligations.md](compliance/supplier-assurance/deployment-obligations.md)
+      explicitly records that pilot stop-authority, rehearsed fallback, and safety/accessibility reviews are deployer
+      duties rather than software guarantees. Remains open (`[ ]`) because pilot readiness itself is executed by the
+      care organisation prior to launch.
       - **Not done / not verified:** the whole group CRM-T325 to CRM-T340 comes from one external review of the source and
       documents. No clinician, patient or deployer was asked; apart from the part of CRM-T325 marked done, nothing is
       built and no test was run. Reference links the audit used: UK ICO special-category guidance, US SAFER Guides, US HHS
