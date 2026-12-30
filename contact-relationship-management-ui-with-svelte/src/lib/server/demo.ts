@@ -1133,6 +1133,11 @@ export function resetDemo(): void {
   demoGroups.splice(0, demoGroups.length, ...initialDemoGroups());
   demoGroupRosters.clear();
   demoDuplicateDeferrals.clear();
+  demoSupportGrants.splice(
+    0,
+    demoSupportGrants.length,
+    ...initialDemoSupportGrants(),
+  );
 }
 
 /** Each visitor's copy, least recently used first. */
@@ -3639,10 +3644,125 @@ export function demoHandle(
   if (head === "groups") {
     return demoWorkingGroups(method, seg, body);
   }
+  if (head === "support-grants") {
+    return demoSupportGrantsHandler(method, seg, body);
+  }
   return problem(
     404,
     "This endpoint is not part of the guided tour's sample data.",
   );
+}
+
+function initialDemoSupportGrants() {
+  return [
+    {
+      pid: "sg-1",
+      requester: "supplier-engineer-demo",
+      ticket_ref: "SUP-2026-01",
+      reason: "Investigating webhook delivery retry delay with customer admin",
+      minutes: 120,
+      vetting_claim: "UK-vetted support engineer" as string | null,
+      requested_at: "2026-03-10T09:00:00Z",
+      approved_at: null as string | null,
+      approved_by: null as string | null,
+      expires_at: null as string | null,
+      revoked_at: null as string | null,
+      revoked_by: null as string | null,
+      revoke_reason: null as string | null,
+      status: "pending",
+      record_approvals: [] as Array<{
+        grant_pid: string;
+        entity: string;
+        entity_pid: string;
+        reason: string;
+        approved_at: string;
+        approved_by: string;
+      }>,
+    },
+  ];
+}
+
+const demoSupportGrants = initialDemoSupportGrants();
+
+function demoSupportGrantsHandler(
+  method: string,
+  seg: string[],
+  body: unknown,
+): DemoReply {
+  const id = seg[1];
+  const sub = seg[2];
+  if (method === "GET" && !id) {
+    return ok({
+      pending: demoSupportGrants.filter((g) => g.status === "pending").length,
+      active: demoSupportGrants.filter((g) => g.status === "active").length,
+      grants: demoSupportGrants,
+    });
+  }
+  if (method === "POST" && !id) {
+    const input = bodyOf(body);
+    const ticket_ref = String(input.ticket_ref ?? "").trim();
+    const reason = String(input.reason ?? "").trim();
+    if (!ticket_ref || reason.length < 20) {
+      return problem(422, "ticket_ref and 20+ character reason required");
+    }
+    const created = {
+      pid: `sg-${demoSupportGrants.length + 1}`,
+      requester: "supplier-engineer-demo",
+      ticket_ref,
+      reason,
+      minutes: Number(input.minutes ?? 240),
+      vetting_claim:
+        typeof input.vetting_claim === "string" && input.vetting_claim.trim()
+          ? input.vetting_claim.trim()
+          : null,
+      requested_at: new Date().toISOString(),
+      approved_at: null,
+      approved_by: null,
+      expires_at: null,
+      revoked_at: null,
+      revoked_by: null,
+      revoke_reason: null,
+      status: "pending",
+      record_approvals: [],
+    };
+    demoSupportGrants.unshift(created);
+    return ok(created);
+  }
+  if (!id) return problem(405, "method not allowed");
+  const grant =
+    demoSupportGrants.find((g) => g.pid === id) ??
+    (id === "x" ? demoSupportGrants[0] : undefined);
+  if (!grant) return problem(404, "support grant not found");
+  if (method === "POST" && sub === "approve") {
+    if (grant.status !== "pending")
+      return problem(422, "only pending grants can be approved");
+    const now = new Date();
+    grant.approved_at = now.toISOString();
+    grant.approved_by = "person:demo-admin";
+    grant.expires_at = new Date(
+      now.getTime() + grant.minutes * 60_000,
+    ).toISOString();
+    grant.status = "active";
+    return ok(grant);
+  }
+  if (method === "POST" && sub === "revoke") {
+    const input = bodyOf(body);
+    grant.revoked_at = new Date().toISOString();
+    grant.revoked_by = "person:demo-admin";
+    grant.revoke_reason =
+      typeof input.reason === "string" && input.reason.trim()
+        ? input.reason.trim()
+        : null;
+    grant.status = "revoked";
+    return ok(grant);
+  }
+  if (method === "GET" && sub === "export") {
+    return ok({
+      grant,
+      audit_entries: [],
+    });
+  }
+  return problem(405, "method not allowed");
 }
 
 const demoDuplicateDeferrals = new Map<

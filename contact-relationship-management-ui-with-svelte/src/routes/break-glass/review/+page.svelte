@@ -1,8 +1,19 @@
 <script lang="ts">
   import { errorMessage } from "#lib/errors.js";
   import DataTable from "#lib/components/DataTable.svelte";
-  import { listBreakGlass, reviewBreakGlass } from "#lib/api/crm.js";
-  import type { BreakGlassGrant } from "#lib/api/crm.js";
+  import {
+    approveSupportGrant,
+    exportSupportGrant,
+    listBreakGlass,
+    listSupportGrants,
+    revokeSupportGrant,
+    reviewBreakGlass,
+  } from "#lib/api/crm.js";
+  import type {
+    BreakGlassGrant,
+    SupportGrantExport,
+    SupportGrantRecord,
+  } from "#lib/api/crm.js";
   import { t } from "#lib/i18n.svelte.js";
   import { formatDateTime } from "#lib/locale-format.js";
   import { createIntents } from "#lib/intent.js";
@@ -11,6 +22,12 @@
 
   let grants = $state<BreakGlassGrant[] | null>(null);
   let unreviewed = $state(0);
+  let supportGrants = $state<SupportGrantRecord[] | null>(null);
+  let supportPending = $state(0);
+  let supportActive = $state(0);
+  let selectedSupportPid = $state<string | null>(null);
+  let exportedGrant = $state<SupportGrantExport | null>(null);
+  let supportError = $state<string | null>(null);
   let error = $state<string | null>(null);
   let actionError = $state<string | null>(null);
   let notes = $state<Record<string, string>>({});
@@ -23,10 +40,16 @@
     const seq = ++loadSeq;
     error = null;
     try {
-      const data = await listBreakGlass();
+      const [data, sup] = await Promise.all([
+        listBreakGlass(),
+        listSupportGrants(),
+      ]);
       if (seq !== loadSeq) return;
       grants = data.grants;
       unreviewed = data.unreviewed;
+      supportGrants = sup.grants;
+      supportPending = sup.pending;
+      supportActive = sup.active;
     } catch (cause) {
       if (seq === loadSeq) error = errorMessage(cause);
     }
@@ -57,6 +80,54 @@
   const selected = $derived(
     (grants ?? []).find((g) => g.pid === selectedPid) ?? null,
   );
+  const selectedSupport = $derived(
+    (supportGrants ?? []).find((g) => g.pid === selectedSupportPid) ?? null,
+  );
+
+  const supportColumns = $derived([
+    { id: "requester", header: t("breakGlass.subject") },
+    { id: "ticket", header: t("col.ticket") },
+    { id: "status", kind: "chip", header: t("common.status") },
+    { id: "reason", header: t("breakGlass.reason") },
+  ]);
+  const supportRows = $derived(
+    (supportGrants ?? []).map((g) => ({
+      id: g.pid,
+      requester: g.requester,
+      ticket: g.ticket_ref,
+      status: g.status,
+      reason: g.reason,
+    })),
+  );
+
+  async function doApproveSupport(pid: string) {
+    supportError = null;
+    try {
+      await approveSupportGrant(pid);
+      await load();
+    } catch (cause) {
+      supportError = errorMessage(cause);
+    }
+  }
+
+  async function doRevokeSupport(pid: string) {
+    supportError = null;
+    try {
+      await revokeSupportGrant(pid);
+      await load();
+    } catch (cause) {
+      supportError = errorMessage(cause);
+    }
+  }
+
+  async function doExportSupport(pid: string) {
+    supportError = null;
+    try {
+      exportedGrant = await exportSupportGrant(pid);
+    } catch (cause) {
+      supportError = errorMessage(cause);
+    }
+  }
 
   const columns = $derived([
     { id: "subject", header: t("breakGlass.subject") },
@@ -113,6 +184,48 @@
       >
         {t("breakGlass.recordReview")}
       </button>
+    </div>
+  {/if}
+
+  <h2>{t("supportGrants.heading")}</h2>
+  <p data-testid="support-grants-counts">
+    {t("supportGrants.pending")}: <strong>{supportPending}</strong> ·
+    {t("supportGrants.active")}: <strong>{supportActive}</strong>
+  </p>
+  {#if supportError}
+    <p class="error" role="alert" data-testid="support-grants-error">{supportError}</p>
+  {/if}
+  <DataTable
+    label={t("supportGrants.heading")}
+    columns={supportColumns}
+    rows={supportRows}
+    onselect={(pid) => {
+      selectedSupportPid = pid;
+      exportedGrant = null;
+    }}
+    testid="support-grants"
+  />
+  {#if selectedSupport}
+    <div class="panel" data-testid="support-grant-actions">
+      <strong>{selectedSupport.requester}</strong> ({selectedSupport.ticket_ref})
+      {#if selectedSupport.status === "pending"}
+        <button type="button" onclick={() => void doApproveSupport(selectedSupport.pid)}>
+          {t("supportGrants.approve")}
+        </button>
+      {/if}
+      {#if selectedSupport.status === "pending" || selectedSupport.status === "active"}
+        <button type="button" onclick={() => void doRevokeSupport(selectedSupport.pid)}>
+          {t("supportGrants.revoke")}
+        </button>
+      {/if}
+      <button type="button" onclick={() => void doExportSupport(selectedSupport.pid)}>
+        {t("supportGrants.export")}
+      </button>
+      {#if exportedGrant && exportedGrant.grant.pid === selectedSupport.pid}
+        <p class="muted small" data-testid="support-grant-export-summary">
+          {t("rpt.measure.count")}: {exportedGrant.audit_entries.length}
+        </p>
+      {/if}
     </div>
   {/if}
 {/if}

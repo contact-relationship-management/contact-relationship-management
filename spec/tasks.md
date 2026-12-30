@@ -2662,9 +2662,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     `shared-responsibility.md`). Verified with unit tests and PostgreSQL request/enforcement tests
     (`support_grants`, `inventory`, `openapi_schemas`, `read_audit_census`, `persona_matrix`), `fmt`, `clippy`,
     `test`, and `lint`.
-  - **Not done / not verified:** no UI screen for requesting/approving/exporting support grants yet; per-record
-    second approvals are recorded, audited, cached in `support_grants::registry()`, and exported, while unmasking a
-    specific record via `env.support_grant_record` in individual entity read handlers remains follow-up work.
+  - **Done (2026-12-30, UI — `/break-glass/review`):** added typed wrappers (`crm.ts`), schema checks
+    (`schema-check.ts`), tour demo handlers (`demo.ts`), and the Supplier Support Grants list/approve/revoke/export
+    section on `/break-glass/review` (`src/routes/break-glass/review/+page.svelte`) with 6 machine-draft keys across
+    all 21 locales.
+  - **Not done / not verified:** per-record second approvals are recorded, audited, cached in
+    `support_grants::registry()`, and exported, while unmasking a specific record via `env.support_grant_record` in
+    individual entity read handlers remains follow-up work; the 6 new non-English UI strings are machine drafts and
+    not speaker-reviewed.
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
       retention of the trail by the customer's schedule. (L)

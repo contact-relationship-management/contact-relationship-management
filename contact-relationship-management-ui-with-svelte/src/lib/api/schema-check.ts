@@ -154,4 +154,7 @@ export type Checks = [
   Serves<ui.WorkingGroup, Sent["WorkingGroup"]>,
   Serves<ui.GroupRosterMember, Sent["GroupRosterMember"]>,
   Serves<ui.GroupDetail, Sent["GroupDetail"]>,
+  Serves<ui.SupportGrantRecord, Sent["SupportGrantRecord"]>,
+  Serves<ui.SupportGrantsList, Sent["SupportGrantsList"]>,
+  Serves<ui.SupportGrantExport, Sent["SupportGrantExport"]>,
 ];

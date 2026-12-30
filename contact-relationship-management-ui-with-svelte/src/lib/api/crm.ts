@@ -3314,3 +3314,93 @@ export function upsertGroupMember(
 ): Promise<{ group_pid: string; contact_pid: string }> {
   return api(`/groups/${pid}/members`, { method: "PUT", body: payload });
 }
+
+/** One per-record second approval on a customer-approved support grant (CRM-T280, CRM-R103). */
+export interface SupportGrantRecordApproval {
+  grant_pid: string;
+  entity: string;
+  entity_pid: string;
+  reason: string;
+  approved_at: string;
+  approved_by: string;
+}
+
+/** One customer-approved supplier support grant (CRM-T280, CRM-R103). */
+export interface SupportGrantRecord {
+  pid: string;
+  requester: string;
+  ticket_ref: string;
+  reason: string;
+  minutes: number;
+  vetting_claim: string | null;
+  requested_at: string;
+  approved_at: string | null;
+  approved_by: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  status: string;
+  record_approvals: SupportGrantRecordApproval[];
+}
+
+/** `GET /api/support-grants` response. */
+export interface SupportGrantsList {
+  pending: number;
+  active: number;
+  grants: SupportGrantRecord[];
+}
+
+/** `GET /api/support-grants/{pid}/export` response. */
+export interface SupportGrantExport {
+  grant: SupportGrantRecord;
+  audit_entries: Array<{
+    id: number;
+    entity: string;
+    entity_pid: string;
+    action: string;
+    actor: string | null;
+    created_at: string;
+  }>;
+}
+
+/** List supplier support grants (admin/service tier; CRM-T280). */
+export function listSupportGrants(
+  init?: FetchLike,
+): Promise<SupportGrantsList> {
+  return api("/support-grants", init);
+}
+
+/** Request a supervised, time-limited supplier support grant (CRM-T280). */
+export function requestSupportGrant(payload: {
+  ticket_ref: string;
+  reason: string;
+  minutes?: number;
+  vetting_claim?: string | null;
+}): Promise<SupportGrantRecord> {
+  return api("/support-grants", { method: "POST", body: payload });
+}
+
+/** Approve a pending supplier support grant (customer admin; CRM-T280). */
+export function approveSupportGrant(pid: string): Promise<SupportGrantRecord> {
+  return api(`/support-grants/${pid}/approve`, { method: "POST" });
+}
+
+/** Revoke a pending or active supplier support grant early (CRM-T280). */
+export function revokeSupportGrant(
+  pid: string,
+  reason?: string | null,
+): Promise<SupportGrantRecord> {
+  return api(`/support-grants/${pid}/revoke`, {
+    method: "POST",
+    body: { reason: reason ?? null },
+  });
+}
+
+/** Export a support grant and the audit trail of actions performed under it (CRM-T280). */
+export function exportSupportGrant(
+  pid: string,
+  init?: FetchLike,
+): Promise<SupportGrantExport> {
+  return api(`/support-grants/${pid}/export`, init);
+}

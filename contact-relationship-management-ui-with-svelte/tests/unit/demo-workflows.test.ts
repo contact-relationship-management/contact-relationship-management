@@ -1257,5 +1257,14 @@ describe("the typed API can drive the complete demo", () => {
     expect(cleared.cleared).toBe(true);
     const afterClear = await crm.getContactDuplicates("con-1");
     expect(afterClear.duplicates[0]?.deferred).toBeNull();
+
+    const sgList = await crm.listSupportGrants();
+    expect(sgList.pending).toBe(1);
+    const sgApproved = await crm.approveSupportGrant("sg-1");
+    expect(sgApproved.status).toBe("active");
+    const sgExport = await crm.exportSupportGrant("sg-1");
+    expect(sgExport.grant.pid).toBe("sg-1");
+    const sgRevoked = await crm.revokeSupportGrant("sg-1", "Done early");
+    expect(sgRevoked.status).toBe("revoked");
   });
 });
