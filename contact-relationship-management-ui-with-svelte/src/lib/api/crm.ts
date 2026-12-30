@@ -157,6 +157,8 @@ export interface Ticket {
   live_resolution_breached?: boolean;
   /** Who holds the ticket, a `person:` URN, or none. */
   assignee_ref?: string | null;
+  /** Owning team identifier for team-scoped ABAC policies (CRM-T326). */
+  team?: string | null;
 }
 
 /** One KB article. */
@@ -1030,15 +1032,18 @@ export async function ticketMovements(
   return detail.movements;
 }
 
-/** Hand the ticket to another person, or to no one (`null`), with a reason (CRM-T317). */
+/** Hand the ticket to another person and/or team, with a reason (CRM-T317, CRM-T326). */
 export function assignTicket(
   pid: string,
   assigneeRef: string | null,
   reason: string,
+  team?: string | null,
 ): Promise<{ pid: string }> {
+  const body: Record<string, unknown> = { assignee_ref: assigneeRef, reason };
+  if (team !== undefined) body.team = team;
   return api(`/tickets/${pid}/assign`, {
     method: "POST",
-    body: { assignee_ref: assigneeRef, reason },
+    body,
   });
 }
 

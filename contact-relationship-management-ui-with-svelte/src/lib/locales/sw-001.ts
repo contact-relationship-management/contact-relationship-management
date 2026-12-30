@@ -1105,6 +1105,8 @@ export default {
   "exec.oldestOpen": "Za zamani zaidi wazi",
   "exec.themesReturned": "Mada zinazojirudia",
   "exec.ageDays": "Umri / idadi",
+  "ticket.team": "Timu husika",
+  "ticket.themeManage": "Ongeza au sasisha mada (ufunguo)",
   "dpo.contacts": "waasiliani",
   "dpo.consentState": "idhini: {state}",
   "dpo.withdrawals": "uondoaji (siku {days})",

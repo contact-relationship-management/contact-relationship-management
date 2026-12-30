@@ -1082,6 +1082,8 @@ export default {
   "exec.oldestOpen": "सबसे पुराने खुले",
   "exec.themesReturned": "दोहराए गए विषय",
   "exec.ageDays": "आयु / संख्या",
+  "ticket.team": "ज़िम्मेदार टीम",
+  "ticket.themeManage": "विषय जोड़ें या अपडेट करें (कुंजी)",
   "dpo.contacts": "संपर्क",
   "dpo.consentState": "सहमति: {state}",
   "dpo.withdrawals": "वापसी ({days} दिन)",

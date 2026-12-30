@@ -1094,6 +1094,8 @@ export default {
   "exec.oldestOpen": "Oldest open",
   "exec.themesReturned": "Returning themes",
   "exec.ageDays": "Age / count",
+  "ticket.team": "Owning team",
+  "ticket.themeManage": "Add or update theme (key)",
   "dpo.contacts": "contacts",
   "dpo.consentState": "consent: {state}",
   "dpo.withdrawals": "withdrawals ({days}d)",

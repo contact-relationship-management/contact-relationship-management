@@ -1123,6 +1123,8 @@ export default {
   "exec.oldestOpen": "Mais antigos abertos",
   "exec.themesReturned": "Temas recorrentes",
   "exec.ageDays": "Idade / contagem",
+  "ticket.team": "Equipe responsável",
+  "ticket.themeManage": "Adicionar ou atualizar tema (chave)",
   "dpo.contacts": "contatos",
   "dpo.consentState": "consentimento: {state}",
   "dpo.withdrawals": "retiradas ({days} d)",

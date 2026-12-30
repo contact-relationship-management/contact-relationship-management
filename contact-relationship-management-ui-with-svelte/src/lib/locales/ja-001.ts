@@ -1089,6 +1089,8 @@ export default {
   "exec.oldestOpen": "最も古い未解決",
   "exec.themesReturned": "再発テーマ",
   "exec.ageDays": "経過日数 / 件数",
+  "ticket.team": "担当チーム",
+  "ticket.themeManage": "テーマを追加・更新（キー）",
   "dpo.contacts": "連絡先",
   "dpo.consentState": "同意: {state}",
   "dpo.withdrawals": "撤回({days}日)",

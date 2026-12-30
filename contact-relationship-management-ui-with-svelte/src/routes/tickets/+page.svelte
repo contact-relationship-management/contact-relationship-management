@@ -15,6 +15,7 @@
     ticketSuggestions,
     ticketThemeRecurrence,
     ticketThemes,
+    upsertTicketTheme,
     stuckTickets,
   } from "#lib/api/crm.js";
   import { breachedCount, slaBreached } from "#lib/format.js";
@@ -41,7 +42,7 @@
 
   const history = resource(() => (selectedPid ? ticketMovements(selectedPid) : Promise.resolve([])));
   const movements = $derived(history.value ?? []);
-  type HandoverDraft = { pid: string; to: string; reason: string; busy: boolean };
+  type HandoverDraft = { pid: string; to: string; team: string; reason: string; busy: boolean };
   let handover = $state<HandoverDraft | null>(null);
 
   function cancelHandover() {
@@ -55,6 +56,30 @@
   let themeAction = $state("");
   let themeBusy = $state(false);
   let themeError = $state<string | null>(null);
+  let newThemeKey = $state("");
+  let newThemeLabel = $state("");
+  let newThemeBusy = $state(false);
+  let newThemeError = $state<string | null>(null);
+
+  async function saveNewTheme() {
+    if (newThemeBusy || !newThemeKey.trim() || !newThemeLabel.trim()) return;
+    newThemeError = null;
+    newThemeBusy = true;
+    try {
+      await upsertTicketTheme({
+        key: newThemeKey.trim(),
+        label: newThemeLabel.trim(),
+        active: true,
+      });
+      newThemeKey = "";
+      newThemeLabel = "";
+      await Promise.all([themesList.reload(), recurrence.reload()]);
+    } catch (cause) {
+      newThemeError = errorMessage(cause);
+    } finally {
+      newThemeBusy = false;
+    }
+  }
 
   const themeColumns = $derived([
     { id: "label", header: t("common.name") },
@@ -161,13 +186,19 @@
     }
   }
 
-  /** A blank assignee leaves the ticket unassigned (CRM-T317). */
+  /** A blank assignee leaves the ticket unassigned (CRM-T317, CRM-T326). */
   async function handOver(draft: HandoverDraft) {
     if (draft.busy || !draft.reason.trim()) return;
     actionError = null;
     draft.busy = true;
     try {
-      await assignTicket(draft.pid, draft.to.trim() || null, draft.reason.trim());
+      const nextTeam = draft.team.trim();
+      await assignTicket(
+        draft.pid,
+        draft.to.trim() || null,
+        draft.reason.trim(),
+        nextTeam ? nextTeam : undefined,
+      );
       if (handover === draft) handover = null;
       await Promise.all([list.reload(), selectedPid === draft.pid ? history.reload() : undefined]);
     } catch (cause) {
@@ -222,6 +253,7 @@
       </p>
       <p class="small" data-testid="ticket-assignee">
         {t("ticket.assignee")}: {selected.assignee_ref ?? t("kanban.unassigned")}
+        {#if selected.team}· {t("ticket.team")}: <code>{selected.team}</code>{/if}
       </p>
       {#if handover && handover.pid === selected.pid && selected.status !== "closed"}
         <form
@@ -236,6 +268,10 @@
             <input bind:value={handover.to} disabled={handover.busy} data-testid="ticket-handover-to" />
           </label>
           <label>
+            {t("ticket.team")}
+            <input bind:value={handover.team} disabled={handover.busy} data-testid="ticket-handover-team" />
+          </label>
+          <label>
             {t("ticket.handOverReason")}
             <input bind:value={handover.reason} required disabled={handover.busy} data-testid="ticket-handover-reason" />
           </label>
@@ -246,7 +282,7 @@
         </form>
       {:else if selected.status !== "closed"}
         <button
-          onclick={() => (handover = { pid: selected.pid, to: "", reason: "", busy: false })}
+          onclick={() => (handover = { pid: selected.pid, to: "", team: selected.team ?? "", reason: "", busy: false })}
           data-testid="ticket-handover"
         >
           {t("ticket.handOver")}
@@ -359,6 +395,28 @@
     testid="ticket-themes-recurrence"
     empty={t("ticket.themeNoTheme")}
   />
+  <form
+    onsubmit={(event) => {
+      event.preventDefault();
+      void saveNewTheme();
+    }}
+    data-testid="ticket-theme-manage-form"
+  >
+    <label>
+      {t("ticket.themeManage")}
+      <input bind:value={newThemeKey} placeholder="key" required disabled={newThemeBusy} />
+    </label>
+    <label>
+      {t("common.name")}
+      <input bind:value={newThemeLabel} required disabled={newThemeBusy} />
+    </label>
+    <button type="submit" disabled={newThemeBusy || !newThemeKey.trim() || !newThemeLabel.trim()}>
+      {t("ticket.themeSet")}
+    </button>
+  </form>
+  {#if newThemeError}
+    <p class="error" data-testid="ticket-theme-manage-error">{newThemeError}</p>
+  {/if}
 {/if}
 
 

@@ -1099,6 +1099,8 @@ export default {
   "exec.oldestOpen": "سب سے پرانی کھلی",
   "exec.themesReturned": "بار بار آنے والے موضوعات",
   "exec.ageDays": "مدت / تعداد",
+  "ticket.team": "ذمہ دار ٹیم",
+  "ticket.themeManage": "موضوع شامل یا اپ ڈیٹ کریں (کلید)",
   "dpo.contacts": "رابطے",
   "dpo.consentState": "رضامندی: {state}",
   "dpo.withdrawals": "واپسیاں ({days} دن)",

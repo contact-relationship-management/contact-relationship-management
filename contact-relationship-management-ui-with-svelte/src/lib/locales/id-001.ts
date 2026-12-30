@@ -1105,6 +1105,8 @@ export default {
   "exec.oldestOpen": "Terlama terbuka",
   "exec.themesReturned": "Tema berulang",
   "exec.ageDays": "Usia / jumlah",
+  "ticket.team": "Tim penanggung jawab",
+  "ticket.themeManage": "Tambah atau perbarui tema (kunci)",
   "dpo.contacts": "kontak",
   "dpo.consentState": "persetujuan: {state}",
   "dpo.withdrawals": "penarikan ({days} hr)",

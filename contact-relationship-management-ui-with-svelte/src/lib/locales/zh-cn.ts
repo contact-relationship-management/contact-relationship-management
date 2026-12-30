@@ -1034,6 +1034,8 @@ export default {
   "exec.oldestOpen": "最早未关闭",
   "exec.themesReturned": "重复主题",
   "exec.ageDays": "天数 / 次数",
+  "ticket.team": "负责团队",
+  "ticket.themeManage": "添加或更新主题（键）",
   "dpo.contacts": "联系人",
   "dpo.consentState": "同意：{state}",
   "dpo.withdrawals": "撤回（{days} 天）",

@@ -1152,6 +1152,8 @@ export default {
   "exec.oldestOpen": "Hynaf ar agor",
   "exec.themesReturned": "Themâu sy'n dychwelyd",
   "exec.ageDays": "Oedran / cyfrif",
+  "ticket.team": "Tîm perchnogol",
+  "ticket.themeManage": "Ychwanegu neu ddiweddaru thema (allwedd)",
   "dpo.contacts": "cysylltiadau",
   "dpo.consentState": "caniatâd: {state}",
   "dpo.withdrawals": "tynnu'n ôl ({days} diwrnod)",

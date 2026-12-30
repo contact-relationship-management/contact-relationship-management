@@ -3429,12 +3429,12 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       `GET /api/insights/ticket-themes?from=&to=` (record-level read access, explicit `no_theme` count, and CRM-R78
       small-group suppression via `min_cell_size`). Verified with PostgreSQL request tests (`support`, `openapi_schemas`,
       `read_audit_census`, `persona_matrix`), `fmt`, `clippy`, and `lint`.
-      - **Done (2026-12-29, UI — `/tickets`):** added `setTicketTheme` to `crm.ts`, tour demo handlers in `demo.ts`,
-      theme assignment form on selected tickets and Ticket Themes recurrence table on `/tickets`
-      (`src/routes/tickets/+page.svelte`) with 5 machine-draft keys across all 21 locales.
-      - **Not done / not verified:** no admin UI editor for creating/retiring themes yet (API `PUT /api/ticket-themes`
-      only); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279); the new non-English
-      UI strings are machine drafts and not speaker-reviewed.
+      - **Done (2026-12-29/30, UI — `/tickets`):** added `setTicketTheme` to `crm.ts`, tour demo handlers in `demo.ts`,
+      theme assignment form on selected tickets, Ticket Themes recurrence table, and theme create/update form on
+      `/tickets` (`src/routes/tickets/+page.svelte`) with machine-draft keys across all 21 locales.
+      - **Not done / not verified:** retiring an existing theme via UI is not wired yet (`PUT /api/ticket-themes`
+      supports `active: false`); `theme_action` is masked and scrubbed on erasure but not field-encrypted (CRM-T279);
+      the new non-English UI strings are machine drafts and not speaker-reviewed.
 - [~] CRM-T320 **Leadership pack outcomes (idea 6).** Breached, reopened, stuck, resolved and not told, oldest open,
   commitments moved, themes returned, each with its list, on the first page. No combined health figure. After
   CRM-T315, T317, T318 and T319. (S)
@@ -3688,9 +3688,11 @@ complete the ordinary production privacy, access and operational checks.
     assigned-team work, zero leakage for the other team across detail, writes, lists, search, activities, SLA dashboard,
     executive pack, leadership outcomes, and reports, immediate access transfer on reassignment, read-only break-glass
     exceptional access, and audit records. Updated `spec/auth.md`.
-  - **Not done / not verified:** UI team field/picker on `/tickets` and mobile clients are not added yet; rejecting
-    `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE` in a prospective health deployment's infrastructure policy is an
-    operational deployment control.
+  - **Done (2026-12-30, UI — `/tickets`):** exposed `Ticket.team` and optional `team` handover in `crm.ts`, `demo.ts`,
+    and `/tickets` (`src/routes/tickets/+page.svelte`) with machine-draft keys across all 21 locales.
+  - **Not done / not verified:** mobile clients do not expose ticket `team` yet; the new non-English UI strings are
+    machine drafts and not speaker-reviewed; rejecting `CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE` in a
+    prospective health deployment's infrastructure policy is an operational deployment control.
 - [ ] CRM-T327 **Contact boundary: reference only (audit finding 2).** The root rule says store the `person:<uuid>`
       reference and never a copy of a name. Contact creation requires a display name and writes it with optional given and
       family names, and search indexes the display name. The personal-data inventory describes these fields accurately; the

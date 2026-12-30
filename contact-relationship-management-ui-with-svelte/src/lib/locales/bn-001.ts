@@ -1094,6 +1094,8 @@ export default {
   "exec.oldestOpen": "সবচেয়ে পুরনো খোলা",
   "exec.themesReturned": "পুনরাবৃত্ত বিষয়",
   "exec.ageDays": "বয়স / সংখ্যা",
+  "ticket.team": "দায়িত্বপ্রাপ্ত দল",
+  "ticket.themeManage": "বিষয় যোগ বা হালনাগাদ করুন (কী)",
   "dpo.contacts": "পরিচিতি",
   "dpo.consentState": "সম্মতি: {state}",
   "dpo.withdrawals": "প্রত্যাহার ({days} দিন)",

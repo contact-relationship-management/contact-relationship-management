@@ -1115,6 +1115,8 @@ export default {
   "exec.oldestOpen": "Oudste openstaande",
   "exec.themesReturned": "Terugkerende thema's",
   "exec.ageDays": "Leeftijd / aantal",
+  "ticket.team": "Verantwoordelijk team",
+  "ticket.themeManage": "Thema toevoegen of bijwerken (sleutel)",
   "dpo.contacts": "contactpersonen",
   "dpo.consentState": "toestemming: {state}",
   "dpo.withdrawals": "intrekkingen ({days} d)",

@@ -2421,19 +2421,36 @@ function transition<T extends { status: string }>(
 function assignTicket(pid: string, body: unknown): DemoReply {
   const t = state.tickets.find((x) => x.pid === pid);
   if (!t) return problem(404, "ticket not found");
-  const input = bodyOf(body) as { assignee_ref?: unknown; reason?: unknown };
+  const input = bodyOf(body) as {
+    assignee_ref?: unknown;
+    team?: unknown;
+    reason?: unknown;
+  };
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (!reason) return problem(422, "reason is required");
+  const hasAssignee = Object.prototype.hasOwnProperty.call(
+    input,
+    "assignee_ref",
+  );
   const raw =
     typeof input.assignee_ref === "string" ? input.assignee_ref.trim() : "";
   if (raw && !/^person:\S+$/.test(raw))
     return problem(422, "assignee_ref must be a person: reference");
-  const to = raw || null;
+  const to = hasAssignee ? raw || null : (t.assignee_ref ?? null);
+  const hasTeam = Object.prototype.hasOwnProperty.call(input, "team");
+  const nextTeam = hasTeam
+    ? typeof input.team === "string" && input.team.trim()
+      ? input.team.trim()
+      : null
+    : (t.team ?? null);
   if (t.status === "closed")
     return problem(422, "a closed ticket is not handed over");
   const from = t.assignee_ref ?? null;
-  if (from === to) return problem(422, "the ticket is already there");
+  const fromTeam = t.team ?? null;
+  if (from === to && fromTeam === nextTeam)
+    return problem(422, "the ticket is already there");
   t.assignee_ref = to;
+  t.team = nextTeam;
   (state.ticketMovements[pid] ??= []).push({
     from_ref: from,
     to_ref: to,

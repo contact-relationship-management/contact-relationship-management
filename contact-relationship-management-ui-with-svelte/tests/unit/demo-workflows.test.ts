@@ -1205,6 +1205,13 @@ describe("the typed API can drive the complete demo", () => {
     });
     expect(assigned.theme_key).toBe("billing");
     expect(assigned.action).toBe("Issued credit");
+    const defined = await crm.upsertTicketTheme({
+      key: "access",
+      label: "Access issue",
+      active: true,
+    });
+    expect(defined.key).toBe("access");
+    await crm.assignTicket("tkt-1", null, "Transfer to beta queue", "beta");
     const rec = await crm.ticketThemeRecurrence();
     expect(rec.total).toBeGreaterThan(0);
 

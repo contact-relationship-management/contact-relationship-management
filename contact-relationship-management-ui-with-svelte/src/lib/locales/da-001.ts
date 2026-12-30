@@ -1102,6 +1102,8 @@ export default {
   "exec.oldestOpen": "Ældste åbne",
   "exec.themesReturned": "Tilbagevendende temaer",
   "exec.ageDays": "Alder / antal",
+  "ticket.team": "Ansvarligt team",
+  "ticket.themeManage": "Tilføj eller opdater tema (nøgle)",
   "dpo.contacts": "kontakter",
   "dpo.consentState": "samtykke: {state}",
   "dpo.withdrawals": "tilbagetrækninger ({days} d.)",

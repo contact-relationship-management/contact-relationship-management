@@ -1091,6 +1091,8 @@ export default {
   "exec.oldestOpen": "Mở lâu nhất",
   "exec.themesReturned": "Chủ đề lặp lại",
   "exec.ageDays": "Số ngày / số lần",
+  "ticket.team": "Nhóm phụ trách",
+  "ticket.themeManage": "Thêm hoặc cập nhật chủ đề (khóa)",
   "dpo.contacts": "liên hệ",
   "dpo.consentState": "sự đồng ý: {state}",
   "dpo.withdrawals": "lượt rút lại ({days} ngày)",

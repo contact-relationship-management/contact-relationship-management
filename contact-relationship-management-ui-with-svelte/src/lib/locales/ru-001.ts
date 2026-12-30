@@ -1130,6 +1130,8 @@ export default {
   "exec.oldestOpen": "Самые старые открытые",
   "exec.themesReturned": "Повторяющиеся темы",
   "exec.ageDays": "Возраст / число",
+  "ticket.team": "Ответственная команда",
+  "ticket.themeManage": "Добавить или обновить тему (ключ)",
   "dpo.contacts": "контактов",
   "dpo.consentState": "согласие: {state}",
   "dpo.withdrawals": "отзывы ({days} дн.)",

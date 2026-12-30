@@ -1129,6 +1129,8 @@ export default {
   "exec.oldestOpen": "الأقدم مفتوحة",
   "exec.themesReturned": "الموضوعات المتكررة",
   "exec.ageDays": "العمر / العدد",
+  "ticket.team": "الفريق المسؤول",
+  "ticket.themeManage": "إضافة أو تحديث موضوع (مفتاح)",
   "dpo.contacts": "جهات الاتصال",
   "dpo.consentState": "الموافقة: {state}",
   "dpo.withdrawals": "حالات السحب ({days} يوم)",

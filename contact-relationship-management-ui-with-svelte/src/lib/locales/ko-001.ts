@@ -1086,6 +1086,8 @@ export default {
   "exec.oldestOpen": "가장 오래된 미결",
   "exec.themesReturned": "반복 주제",
   "exec.ageDays": "경과일 / 횟수",
+  "ticket.team": "담당 팀",
+  "ticket.themeManage": "주제 추가 또는 수정(키)",
   "dpo.contacts": "연락처",
   "dpo.consentState": "동의: {state}",
   "dpo.withdrawals": "철회({days}일)",
