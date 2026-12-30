@@ -92,29 +92,23 @@ const SHOWS_NOTHING_PLANTED: &[&str] =
 /// Writes that no persona with a masked read may make (`403`), so their answers are not tested.
 const WRITES_REFUSED: &[&str] = &[
     "POST /api/contacts/{pid}/merge",
+    "DELETE /api/contacts/{pid}/duplicates/defer",
+    "DELETE /api/accounts/{pid}/team",
     "PUT /api/quotas/splits/{pid}",
 ];
 
 /// Documented writes on these records that the test does not ask: **not tested here**. A new one
 /// fails the test until it is asked or listed.
 const WRITES_NOT_ASKED: &[&str] = &[
-    "POST /api/accounts",
     "POST /api/accounts/{pid}/attachments",
-    "DELETE /api/accounts/{pid}/team",
-    "POST /api/campaigns",
     "POST /api/campaigns/{pid}/run",
-    "POST /api/contacts",
     "POST /api/contacts/{pid}/attachments",
     "POST /api/contacts/{pid}/consent/request",
-    "DELETE /api/contacts/{pid}/duplicates/defer",
     "DELETE /api/contacts/{pid}/email-suppression",
     "POST /api/contacts/{pid}/erase",
     "POST /api/contacts/{pid}/preferences-link",
     "POST /api/contacts/{pid}/unmerge",
-    "POST /api/deals",
     "POST /api/deals/{pid}/attachments",
-    "POST /api/deals/{pid}/reopen",
-    "POST /api/leads",
     "POST /api/leads/{pid}/attachments",
     "PUT /api/quotas",
     "PUT /api/quotas/clawbacks/{pid}",
@@ -125,7 +119,6 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "PUT /api/quotas/territories",
     "DELETE /api/quotas/territories/{pid}",
     "DELETE /api/quotas/{pid}",
-    "POST /api/tickets",
 ];
 
 #[tokio::test]
@@ -845,59 +838,78 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         // value the persona could not know but where a title or summary is sent back as it was.
         let link = json!({ "system": "other", "url": "https://example.org/2", "label": "Seen" });
         let first = &pipeline["stage_pids"][0];
-        let writes = [
-            ("PUT /api/contacts/{pid}", &contact, json!({ "job_title": "Buyer" })),
-            ("PUT /api/contacts/{pid}/custom-fields", &contact, json!({ "values": { "business": "Plain" } })),
-            ("PUT /api/contacts/{pid}/stakeholder", &contact, json!({ "influence": null })),
-            ("PUT /api/contacts/{pid}/tags", &contact, json!({ "tags": [] })),
-            ("POST /api/contacts/{pid}/external-links", &contact, link.clone()),
-            ("POST /api/contacts/{pid}/consent", &contact, json!({ "action": "withdrawn", "source": "phone" })),
-            ("POST /api/contacts/{pid}/repoint", &contact,
-             json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Moved" })),
-            ("POST /api/contacts/{pid}/merge", &contact,
+        let team_member = format!("person:{}", uuid::Uuid::new_v4());
+        let team_query = format!("?person_ref={team_member}");
+        let defer_query = format!("?candidate_pid={other}");
+        let writes: [(&str, &str, &str, Value); 52] = [
+            ("POST /api/accounts", "", "",
+             json!({ "organization_ref": "organization:$fresh", "display_name": "Matrix Created Account" })),
+            ("POST /api/contacts", "", "",
+             json!({ "person_ref": "person:$fresh", "display_name": "Matrix Created Contact" })),
+            ("POST /api/deals", "", "",
+             json!({ "name": "Matrix Created Deal", "pipeline_pid": pipeline["pid"], "amount_minor": 100, "currency": "GBP" })),
+            ("POST /api/leads", "", "",
+             json!({ "display_name": "Matrix Created Lead", "source": "web" })),
+            ("POST /api/tickets", "", "",
+             json!({ "title": "Matrix Created Ticket" })),
+            ("POST /api/campaigns", "", "",
+             json!({ "name": "Matrix Created Campaign $fresh", "currency": "GBP", "cost_minor": 100,
+                     "segment_pid": segment, "subject": "Hi", "body": "Hi" })),
+            ("PUT /api/contacts/{pid}", &contact, "", json!({ "job_title": "Buyer" })),
+            ("PUT /api/contacts/{pid}/custom-fields", &contact, "", json!({ "values": { "business": "Plain" } })),
+            ("PUT /api/contacts/{pid}/stakeholder", &contact, "", json!({ "influence": null })),
+            ("PUT /api/contacts/{pid}/tags", &contact, "", json!({ "tags": [] })),
+            ("POST /api/contacts/{pid}/external-links", &contact, "", link.clone()),
+            ("POST /api/contacts/{pid}/consent", &contact, "", json!({ "action": "withdrawn", "source": "phone" })),
+            ("POST /api/contacts/{pid}/repoint", &contact, "",
+             json!({ "person_ref": "person:$fresh", "reason": "Moved" })),
+            ("POST /api/contacts/{pid}/merge", &contact, "",
              json!({ "into_pid": other, "reason": "Same person", "dry_run": true })),
-            ("POST /api/contacts/{pid}/duplicates/defer", &contact,
+            ("POST /api/contacts/{pid}/duplicates/defer", &contact, "",
              json!({ "candidate_pid": other, "reason": "Matrix review deferral" })),
-            ("PUT /api/accounts/{pid}", &account, json!({ "industry": "Toys" })),
-            ("PUT /api/accounts/{pid}/custom-fields", &account, json!({ "values": { "business": "Plain" } })),
-            ("POST /api/accounts/{pid}/external-links", &account, link.clone()),
-            ("PUT /api/accounts/{pid}/membership", &account,
+            ("DELETE /api/contacts/{pid}/duplicates/defer", &contact, &defer_query, Value::Null),
+            ("PUT /api/accounts/{pid}", &account, "", json!({ "industry": "Toys" })),
+            ("PUT /api/accounts/{pid}/custom-fields", &account, "", json!({ "values": { "business": "Plain" } })),
+            ("POST /api/accounts/{pid}/external-links", &account, "", link.clone()),
+            ("PUT /api/accounts/{pid}/membership", &account, "",
              json!({ "joined_on": "2026-01-01", "status": "active" })),
-            ("POST /api/accounts/{pid}/partnerships", &account,
+            ("POST /api/accounts/{pid}/partnerships", &account, "",
              json!({ "kind": "vendor", "summary": "Matrix partnership" })),
-            ("PUT /api/accounts/{pid}/stakeholder", &account, json!({ "role": null })),
-            ("PUT /api/accounts/{pid}/tags", &account, json!({ "tags": [] })),
-            ("PUT /api/accounts/{pid}/team", &account,
-             json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()), "role": "sponsor" })),
-            ("PUT /api/deals/{pid}", &deals[0], json!({ "expected_close_on": "2030-01-01" })),
-            ("PUT /api/deals/{pid}/custom-fields", &deals[0], json!({ "values": { "business": "Plain" } })),
-            ("PUT /api/deals/{pid}/position", &deals[0], json!({ "position": 0 })),
-            ("POST /api/deals/{pid}/stage", &deals[0], json!({ "stage_pid": first })),
-            ("PUT /api/deals/{pid}/tags", &deals[0], json!({ "tags": [] })),
-            ("POST /api/deals/{pid}/external-links", &deals[0], link.clone()),
-            ("PUT /api/leads/{pid}", &lead, json!({ "display_name": "Matrix Dunmallow" })),
-            ("PUT /api/leads/{pid}/custom-fields", &lead, json!({ "values": { "business": "Plain" } })),
-            ("PUT /api/leads/{pid}/position", &lead, json!({ "position": 0 })),
-            ("POST /api/leads/{pid}/status", &lead, json!({ "to": "contacted" })),
-            ("PUT /api/leads/{pid}/tags", &lead, json!({ "tags": [] })),
-            ("POST /api/leads/{pid}/external-links", &lead, link),
-            ("PUT /api/tickets/{pid}", &ticket, json!({ "title": "Matrix Brackenridge" })),
-            ("PUT /api/tickets/{pid}/position", &ticket, json!({ "position": 0 })),
-            ("PUT /api/tickets/{pid}/priority", &ticket, json!({ "priority": "high", "reason": "Urgent" })),
-            ("PUT /api/tickets/{pid}/theme", &ticket, json!({ "theme_key": null })),
-            ("POST /api/tickets/{pid}/assign", &ticket,
-             json!({ "assignee_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Theirs" })),
+            ("PUT /api/accounts/{pid}/stakeholder", &account, "", json!({ "role": null })),
+            ("PUT /api/accounts/{pid}/tags", &account, "", json!({ "tags": [] })),
+            ("PUT /api/accounts/{pid}/team", &account, "",
+             json!({ "person_ref": team_member, "role": "sponsor" })),
+            ("DELETE /api/accounts/{pid}/team", &account, &team_query, Value::Null),
+            ("PUT /api/deals/{pid}", &deals[0], "", json!({ "expected_close_on": "2030-01-01" })),
+            ("PUT /api/deals/{pid}/custom-fields", &deals[0], "", json!({ "values": { "business": "Plain" } })),
+            ("PUT /api/deals/{pid}/position", &deals[0], "", json!({ "position": 0 })),
+            ("POST /api/deals/{pid}/stage", &deals[0], "", json!({ "stage_pid": first })),
+            ("POST /api/deals/{pid}/reopen", &deals[1], "", json!({ "reason": "Matrix reopen check" })),
+            ("PUT /api/deals/{pid}/tags", &deals[0], "", json!({ "tags": [] })),
+            ("POST /api/deals/{pid}/external-links", &deals[0], "", link.clone()),
+            ("PUT /api/leads/{pid}", &lead, "", json!({ "display_name": "Matrix Dunmallow" })),
+            ("PUT /api/leads/{pid}/custom-fields", &lead, "", json!({ "values": { "business": "Plain" } })),
+            ("PUT /api/leads/{pid}/position", &lead, "", json!({ "position": 0 })),
+            ("POST /api/leads/{pid}/status", &lead, "", json!({ "to": "contacted" })),
+            ("PUT /api/leads/{pid}/tags", &lead, "", json!({ "tags": [] })),
+            ("POST /api/leads/{pid}/external-links", &lead, "", link),
+            ("PUT /api/tickets/{pid}", &ticket, "", json!({ "title": "Matrix Brackenridge" })),
+            ("PUT /api/tickets/{pid}/position", &ticket, "", json!({ "position": 0 })),
+            ("PUT /api/tickets/{pid}/priority", &ticket, "", json!({ "priority": "high", "reason": "Urgent" })),
+            ("PUT /api/tickets/{pid}/theme", &ticket, "", json!({ "theme_key": null })),
+            ("POST /api/tickets/{pid}/assign", &ticket, "",
+             json!({ "assignee_ref": "person:$fresh", "reason": "Theirs" })),
             // And back: whose ticket it is decides who may read it.
-            ("POST /api/tickets/{pid}/assign", &ticket, json!({ "assignee_ref": owner, "reason": "Back" })),
-            ("POST /api/tickets/{pid}/status", &ticket, json!({ "to": "pending" })),
-            ("POST /api/tickets/{pid}/customer-reply", &ticket, json!({})),
-            ("PUT /api/activities/{pid}", &activities[0], json!({ "summary": "Wexcombe" })),
-            ("PUT /api/activities/{pid}/done", &task, json!({})),
-            ("POST /api/activities", &contact,
+            ("POST /api/tickets/{pid}/assign", &ticket, "", json!({ "assignee_ref": owner, "reason": "Back" })),
+            ("POST /api/tickets/{pid}/status", &ticket, "", json!({ "to": "pending" })),
+            ("POST /api/tickets/{pid}/customer-reply", &ticket, "", json!({})),
+            ("PUT /api/activities/{pid}", &activities[0], "", json!({ "summary": "Wexcombe" })),
+            ("PUT /api/activities/{pid}/done", &task, "", json!({})),
+            ("POST /api/activities", &contact, "",
              json!({ "subject_kind": "contact", "subject_pid": contact, "kind": "note", "summary": "Rang" })),
-            ("PUT /api/campaigns/{pid}/unknown-outcome", &campaign, json!({ "unknown_outcome": "do_not_resend" })),
-            ("POST /api/campaigns/{pid}/status", &campaign, json!({ "to": "scheduled" })),
-            ("PUT /api/quotas/splits/{pid}", &deals[0],
+            ("PUT /api/campaigns/{pid}/unknown-outcome", &campaign, "", json!({ "unknown_outcome": "do_not_resend" })),
+            ("POST /api/campaigns/{pid}/status", &campaign, "", json!({ "to": "scheduled" })),
+            ("PUT /api/quotas/splits/{pid}", &deals[0], "",
              json!({ "shares": [{ "owner_ref": owner, "share_bps": 10_000 }] })),
         ];
         let families = ["accounts", "activities", "campaigns", "contacts", "deals", "leads", "quotas", "tickets"];
@@ -908,7 +920,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             }
             for method in ["post", "put", "delete"].into_iter().filter(|m| item.get(m).is_some()) {
                 let label = format!("{} {path}", method.to_uppercase());
-                if !writes.iter().any(|(asked, _, _)| *asked == label) {
+                if !writes.iter().any(|(asked, _, _, _)| *asked == label) {
                     not_asked.push(label);
                 }
             }
@@ -919,9 +931,21 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             let outsider = *persona == "outsider";
             let unapproved_supplier = *persona == "supplier support (no grant)";
             let active_supplier = *persona == "supplier support (active grant)";
-            for (label, record, body) in &writes {
+            for (label, record, query, body) in &writes {
                 let (method, path) = label.split_once(' ').unwrap();
-                let call = (method, path.replace("{pid}", record), body.clone());
+                let resolved_body = if body.is_null() {
+                    Value::Null
+                } else {
+                    let s = body.to_string();
+                    if s.contains("$fresh") {
+                        serde_json::from_str(&s.replace("$fresh", &uuid::Uuid::new_v4().to_string()))
+                            .unwrap()
+                    } else {
+                        body.clone()
+                    }
+                };
+                let full_path = format!("{}{query}", path.replace("{pid}", record));
+                let call = (method, full_path, resolved_body);
                 let (status, body) = ask(&call, token).await;
                 if (unapproved_supplier || active_supplier) && status == 200 {
                     shown.insert(format!("{persona}: {label} unexpectedly succeeded with 200"));
