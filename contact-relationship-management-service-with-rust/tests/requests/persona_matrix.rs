@@ -112,6 +112,8 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "POST /api/contacts",
     "POST /api/contacts/{pid}/attachments",
     "POST /api/contacts/{pid}/consent/request",
+    "POST /api/contacts/{pid}/duplicates/defer",
+    "DELETE /api/contacts/{pid}/duplicates/defer",
     "DELETE /api/contacts/{pid}/email-suppression",
     "POST /api/contacts/{pid}/erase",
     "POST /api/contacts/{pid}/preferences-link",

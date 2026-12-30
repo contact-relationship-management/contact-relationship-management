@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT contact_a_pid, contact_b_pid, reason, deferred_until, deferred_by, deferred_at AS \"deferred_at!: DateTimeWithTimeZone\" FROM duplicate_deferrals WHERE contact_a_pid = $1 OR contact_b_pid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_a_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "contact_a_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "contact_b_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "contact_b_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "deferred_until",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "deferred_until"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "deferred_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "deferred_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "deferred_at!: DateTimeWithTimeZone",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "duplicate_deferrals",
+            "name": "deferred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "91e285242444209c3ca16793961ff2440d4ac0930d070e2298b1a11795f962a3"
+}

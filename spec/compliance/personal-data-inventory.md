@@ -72,6 +72,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `break_glass_grants` | Subject (a rep) and the reason, reviewer | Reps | `evidence` | Never altered |
 | `business_calendars` | None (working hours, holidays) | — | `manual` | Not applicable |
 | `campaigns` | Subject and body text; counts only, no recipients named | — | `swept` | Not applicable |
+| `account_team_members` | Account pid, member `person:` reference, role, who added it, when (CRM-T324) | Reps | `manual` | Not applicable: a rep on an account, not a contact |
 | `commission_plans` | None (tiers) | — | `manual` | Not applicable |
 | `consent_events` | Contact pid, purpose, channel, action, source, time: the consent history | Contacts | `evidence` | Kept as evidence, keyed to a pid that no longer identifies anyone |
 | `consent_jurisdictions` | None (the jurisdiction codes the organization keeps, each with a layer, a parent and a name, and who set it; CRM-T166) | Administrators | `manual` | Not applicable |
@@ -90,11 +91,14 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `deals` | Name (may name a customer), amount, owner reference, primary contact pid, lost reason (free text) | Contacts, reps | `swept` | Kept: revenue records, keyed to a pid that no longer identifies anyone |
 | `deployment` | None: the deployment's name (`CONTACT_RELATIONSHIP_MANAGEMENT_DEPLOYMENT_ID`) and when it was first written (CRM-R105) | — | `evidence` | Not applicable; the row cannot be changed or deleted, only a database owner's `TRUNCATE` removes it |
 | `do_not_contact_fingerprints` | A keyed one-way fingerprint of an erased person's reference, and the day (CRM-T379). Empty unless `CONTACT_RELATIONSHIP_MANAGEMENT_DO_NOT_CONTACT_KEY` is set. Whoever holds the key can test a reference against it, so treat it as personal data | People erased after withdrawing marketing consent or complaining | `manual` | Written by the erasure; removed when a user lifts it |
+| `duplicate_deferrals` | Canonical pair of contact pids, reviewer reason (free text), optional review date, who deferred it, when (CRM-T328) | Contacts, reviewers | `manual` | Rows involving the contact or its merged duplicates deleted (`duplicate_deferrals_deleted`) |
 | `email_deliveries` | Contact pid, message id and those of earlier copies, provider id, send state and error text, the basis the message was sent on (CRM-T166) | Contacts | `aged` | Kept |
 | `email_events` | Message id and the provider event (delivered, bounced, opened, clicked) | Contacts, through the message id | `aged` | Kept |
 | `email_suppressions` | Contact pid and the reason a mailbox is suppressed | Contacts | `manual` | Rows of the contact deleted. That the person had asked not to be contacted is kept only in `do_not_contact_fingerprints`, and only with a key set (CRM-T379) |
 | `email_templates` | None (template text) | — | `manual` | Not applicable |
 | `employment_last_events` | Person reference, employer's organization reference, whether the last event was a hire or a leave, when WPM recorded it, the day it took effect, the WPM event id (CRM-R93) | Contacts who are or were employees | `aged` | Rows of the contact's person references deleted |
+| `engagement_exercise_participants` | Exercise pid, contact pid, participation outcome, invited/responded dates (CRM-T324) | Contacts | `manual` | Rows of the contact and its merged duplicates deleted (`engagement_exercise_participants_deleted`) |
+| `engagement_exercises` | None about contacts (exercise title, consent purpose key, status, dates, summary; CRM-T324) | — | `manual` | Not applicable |
 | `event_outbox` | Event payloads: record pids, actor, a label (a contact's or lead's display name, a deal, campaign or article name; none for tickets), field values the event carries | Contacts, reps | `aged` | Labels of events about the contact, its merged duplicates and its leads scrubbed (`event_labels_scrubbed`); rows kept |
 | `external_links` | URL, external id, label, who created it, by subject | Contacts, accounts, deals | `manual` | Links of the contact deleted |
 | `forecast_snapshots` | None (totals per day) | — | `swept` | Not applicable |
@@ -127,14 +131,16 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `teams` | Team name and its members' `person:` references, set by hand or by the worker service import (CRM-R73, CRM-D17, CRM-D18); a team last set by an import before CRM-T161 may still hold `worker:<WPM worker id>` members until the next import | Reps | `manual` | Not touched: erasing a contact whose `person_ref` is also an imported team's member leaves that reference in the team (a person reference only, no name); the next import rewrites the team from WPM |
 | `territories` | Name, owner reference | Reps | `manual` | Not applicable |
 | `territory_accounts` | Organization reference | Organizations | `manual` | Not applicable |
-| `tickets` | Title (free text), contact pid, assignee reference, times | Contacts, reps | `swept` | Kept: keyed to a pid that no longer identifies anyone |
+| `tickets` | Title (free text), contact pid, assignee reference, owning team, times | Contacts, reps | `swept` | Title scrubbed (`ticket_titles_scrubbed`); row kept keyed to a pid that no longer identifies anyone |
 | `ticket_reopenings` | Each resolution a reopen undid: when it was resolved, when reopened, who reopened it (CRM-T317); append-only | Reps | `manual` | No free text; the rows go with their ticket, which the sweep hard-deletes |
 | `ticket_movements` | Each handover of a ticket: the assignee before and after, the reason (free text), who moved it, when (CRM-T317); append-only | Reps; the contact, through a reason | `manual` | Reasons scrubbed; the rows go with their ticket, which the sweep hard-deletes |
+| `ticket_theme_assignments` | Ticket pid, human-chosen theme key, optional free-text action, closed-on date, who assigned it (CRM-T319) | Contacts (through action text), reps | `manual` | Free-text action scrubbed to `[erased]` (`ticket_theme_actions_scrubbed`); row goes with its ticket |
+| `ticket_themes` | None (deployment-defined theme keys, labels and active flags; CRM-T319) | Administrators | `manual` | Not applicable |
 | `webhook_deliveries` | Event id and record pid, send state and the receiver's error text | Contacts, through the record | `aged` | Pending ones cancelled; rows kept |
 | `webhook_subscriptions` | Receiver URL, signing secrets, who created it | Reps | `manual` | Not applicable |
 | `workflow_runs` | Workflow name, the record it ran on, the outcome and steps | Contacts, through the record | `manual` | Kept |
 | `workflows` | None (rules) | — | `manual` | Not applicable |
-| `working_group_members` | Group and contact pid | Contacts | `manual` | Rows of the contact deleted |
+| `working_group_members` | Group and contact pid, optional role, joined-on and left-on dates (CRM-T324) | Contacts | `manual` | Rows of the contact deleted |
 | `working_groups` | None (group name and purpose) | — | `swept` | Not applicable |
 | `wpm_events` | None: the worker service's event id, kind and what was done (CRM-R92) | — | `aged` | Not applicable |
 

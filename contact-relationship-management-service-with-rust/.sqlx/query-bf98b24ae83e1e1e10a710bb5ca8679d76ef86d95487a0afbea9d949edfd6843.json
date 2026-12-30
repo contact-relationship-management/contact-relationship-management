@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM duplicate_deferrals WHERE contact_a_pid = $1 AND contact_b_pid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf98b24ae83e1e1e10a710bb5ca8679d76ef86d95487a0afbea9d949edfd6843"
+}

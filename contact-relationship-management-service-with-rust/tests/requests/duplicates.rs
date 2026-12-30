@@ -439,3 +439,116 @@ async fn addresses_are_asked_for_together_and_a_silent_person_service_costs_one_
     })
     .await;
 }
+
+/// CRM-T328: a reviewer can defer an ambiguous duplicate pair with a reason and optional review
+/// date (symmetric across both contacts), clear the deferral, and contact erasure removes it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn reviewer_can_defer_and_clear_ambiguous_duplicate_pairs_and_erasure_removes_them() {
+    request::<App, _, _>(|request, ctx| async move {
+        let mut doc: Value = request.get("/api-docs/openapi.json").await.json();
+        to_json_schema(&mut doc);
+
+        let acme = account(&request, "Shared Clinic").await;
+        let a = contact(&request, &a_person(), "Samira Patel", None, Some(&acme)).await;
+        let b = contact(&request, &a_person(), "Samira Patel", None, Some(&acme)).await;
+
+        // Self-deferral and blank reason are refused.
+        request
+            .post(&format!("/api/contacts/{a}/duplicates/defer"))
+            .json(&json!({ "candidate_pid": a, "reason": "self" }))
+            .await
+            .assert_status_unprocessable_entity();
+        request
+            .post(&format!("/api/contacts/{a}/duplicates/defer"))
+            .json(&json!({ "candidate_pid": b, "reason": "   " }))
+            .await
+            .assert_status_unprocessable_entity();
+
+        // Defer the ambiguous pair with a reason and review date.
+        let deferred: Value = request
+            .post(&format!("/api/contacts/{a}/duplicates/defer"))
+            .json(&json!({
+                "candidate_pid": b,
+                "reason": "Shared household mailbox; awaiting upstream identity confirmation",
+                "deferred_until": "2027-01-31"
+            }))
+            .await
+            .json();
+        check(&doc, "DuplicateDeferral", &deferred, "defer");
+        assert_eq!(
+            deferred["reason"],
+            "Shared household mailbox; awaiting upstream identity confirmation"
+        );
+        assert_eq!(deferred["deferred_until"], "2027-01-31");
+
+        // Both sides see the deferral symmetrically without merging.
+        for (viewer, other) in [(&a, &b), (&b, &a)] {
+            let body: Value = request
+                .get(&format!("/api/contacts/{viewer}/duplicates"))
+                .await
+                .json();
+            check(&doc, "ContactDuplicates", &body, "duplicates deferred");
+            let entry = body["duplicates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["contact"]["pid"] == other.as_str())
+                .expect("candidate still listed as ambiguous");
+            assert_eq!(
+                entry["deferred"]["reason"],
+                "Shared household mailbox; awaiting upstream identity confirmation"
+            );
+            assert_eq!(entry["deferred"]["deferred_until"], "2027-01-31");
+        }
+
+        // Clearing removes the deferral symmetrically.
+        let cleared: Value = request
+            .delete(&format!(
+                "/api/contacts/{b}/duplicates/defer?candidate_pid={a}"
+            ))
+            .await
+            .json();
+        check(&doc, "DuplicateDeferralCleared", &cleared, "clear deferral");
+        assert_eq!(cleared["cleared"], true);
+
+        let after_clear: Value = request
+            .get(&format!("/api/contacts/{a}/duplicates"))
+            .await
+            .json();
+        let entry = after_clear["duplicates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["contact"]["pid"] == b.as_str())
+            .unwrap();
+        assert!(entry["deferred"].is_null(), "{entry}");
+
+        // Re-defer and erase contact `a`: erasure deletes the deferral row and counts it.
+        request
+            .post(&format!("/api/contacts/{a}/duplicates/defer"))
+            .json(&json!({
+                "candidate_pid": b,
+                "reason": "Hold pending identity check"
+            }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/contacts/{a}/erase"))
+            .json(&json!({ "reason": "subject request" }))
+            .await
+            .assert_status_ok();
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let remaining: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM duplicate_deferrals \
+             WHERE contact_a_pid = $1::uuid OR contact_b_pid = $1::uuid",
+        )
+        .bind(&a)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(remaining, 0, "erasure deletes duplicate_deferrals");
+    })
+    .await;
+}

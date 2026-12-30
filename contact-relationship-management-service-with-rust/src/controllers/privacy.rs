@@ -397,7 +397,7 @@ async fn erase_attached(txn: &mut PgConnection, contact: Uuid) -> Result<(Vec<Uu
 }
 
 /// The places [`scrub_linked`] scrubs, one statement each.
-const SCRUBBED_PLACES: usize = 20;
+const SCRUBBED_PLACES: usize = 21;
 
 /// Scrub what is keyed to the erased contact `cpid` and to the duplicates merged into it, one
 /// statement each, in the order of the audit row's counts. Returns the rows each one changed.
@@ -671,6 +671,19 @@ async fn scrub_linked(txn: &mut PgConnection, cpid: Uuid) -> Result<[u64; SCRUBB
         .await?
         .rows_affected(),
     );
+    affected.push(
+        sqlx::query!(
+            "DELETE FROM duplicate_deferrals WHERE contact_a_pid = $1 OR contact_b_pid = $1 \
+             OR contact_a_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+               /* deleted_at set or not: a merged duplicate is deleted */) \
+             OR contact_b_pid IN (SELECT pid FROM contacts WHERE merged_into_pid = $1 \
+               /* deleted_at set or not: a merged duplicate is deleted */)",
+            cpid,
+        )
+        .execute(&mut *txn)
+        .await?
+        .rows_affected(),
+    );
     // One count for each statement above; a different number is a mistake in this function, and no
     // count is invented for a place that is missing.
     <[u64; SCRUBBED_PLACES]>::try_from(affected)
@@ -739,6 +752,65 @@ async fn every_person_ref(
 /// the number of merges: the audit snapshot of what was changed, and the attachment files to remove
 /// once the transaction has committed.
 ///
+/// Format the erasure audit counts from [`scrub_linked`]'s array and the out-of-band counters.
+fn erasure_counts_json(
+    affected: [u64; SCRUBBED_PLACES],
+    employment_events_deleted: u64,
+    opt_outs_kept: usize,
+    attachments_deleted: usize,
+    taggings_deleted: u64,
+) -> serde_json::Value {
+    let [
+        activities,
+        leads,
+        memberships,
+        notifications,
+        submissions,
+        links,
+        webhooks,
+        merged,
+        _,
+        purposes,
+        tokens,
+        employments,
+        custom_field_values,
+        ticket_titles,
+        movement_reasons,
+        ticket_theme_actions,
+        event_labels,
+        suppressions,
+        workflow_runs,
+        exercise_participants,
+        duplicate_deferrals,
+    ] = affected;
+    serde_json::json!({
+        "activity_summaries_scrubbed": activities,
+        "leads_scrubbed": leads,
+        "working_group_memberships_deleted": memberships,
+        "notifications_deleted": notifications,
+        "form_submissions_deleted": submissions,
+        "external_links_deleted": links,
+        "webhook_deliveries_cancelled": webhooks,
+        "merged_duplicates_scrubbed": merged,
+        "purposes_withdrawn": purposes,
+        "link_tokens_deleted": tokens,
+        "employments_deleted": employments,
+        "employment_last_events_deleted": employment_events_deleted,
+        "custom_field_values_deleted": custom_field_values,
+        "ticket_titles_scrubbed": ticket_titles,
+        "ticket_movement_reasons_scrubbed": movement_reasons,
+        "ticket_theme_actions_scrubbed": ticket_theme_actions,
+        "event_labels_scrubbed": event_labels,
+        "email_suppressions_deleted": suppressions,
+        "do_not_contact_fingerprints_kept": opt_outs_kept,
+        "workflow_runs_deleted": workflow_runs,
+        "engagement_exercise_participants_deleted": exercise_participants,
+        "duplicate_deferrals_deleted": duplicate_deferrals,
+        "attachments_deleted": attachments_deleted,
+        "taggings_deleted": taggings_deleted,
+    })
+}
+
 /// `keep_opt_out` is for an erasure asked for now. A repair of an earlier one finds the contact
 /// recorded as withdrawn whatever the person had chosen, so it keeps nothing.
 async fn scrub_person(
@@ -802,55 +874,15 @@ async fn scrub_person(
     .execute(&mut *txn)
     .await?;
     let affected = scrub_linked(txn, cpid).await?;
-    let [
-        activities,
-        leads,
-        memberships,
-        notifications,
-        submissions,
-        links,
-        webhooks,
-        merged,
-        _,
-        purposes,
-        tokens,
-        employments,
-        custom_field_values,
-        ticket_titles,
-        movement_reasons,
-        ticket_theme_actions,
-        event_labels,
-        suppressions,
-        workflow_runs,
-        exercise_participants,
-    ] = affected;
     // The rows go in the transaction; the files go once it has committed.
     let (files, tags_removed) = erase_attached(txn, cpid).await?;
-    let counts = serde_json::json!({
-        "activity_summaries_scrubbed": activities,
-        "leads_scrubbed": leads,
-        "working_group_memberships_deleted": memberships,
-        "notifications_deleted": notifications,
-        "form_submissions_deleted": submissions,
-        "external_links_deleted": links,
-        "webhook_deliveries_cancelled": webhooks,
-        "merged_duplicates_scrubbed": merged,
-        "purposes_withdrawn": purposes,
-        "link_tokens_deleted": tokens,
-        "employments_deleted": employments,
-        "employment_last_events_deleted": employment_events_deleted,
-        "custom_field_values_deleted": custom_field_values,
-        "ticket_titles_scrubbed": ticket_titles,
-        "ticket_movement_reasons_scrubbed": movement_reasons,
-        "ticket_theme_actions_scrubbed": ticket_theme_actions,
-        "event_labels_scrubbed": event_labels,
-        "email_suppressions_deleted": suppressions,
-        "do_not_contact_fingerprints_kept": opt_outs_kept,
-        "workflow_runs_deleted": workflow_runs,
-        "engagement_exercise_participants_deleted": exercise_participants,
-        "attachments_deleted": files.len(),
-        "taggings_deleted": tags_removed,
-    });
+    let counts = erasure_counts_json(
+        affected,
+        employment_events_deleted,
+        opt_outs_kept,
+        files.len(),
+        tags_removed,
+    );
     Ok((counts, files, opt_outs_kept > 0))
 }
 

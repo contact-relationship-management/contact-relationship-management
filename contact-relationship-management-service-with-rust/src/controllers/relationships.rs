@@ -660,6 +660,43 @@ pub(crate) struct DuplicateField {
     weight: f64,
 }
 
+/// A recorded reviewer deferral keeping two ambiguous duplicate candidates apart (CRM-T328).
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct DuplicateDeferral {
+    reason: String,
+    deferred_until: Option<crate::time::Date>,
+    deferred_by: Option<String>,
+    #[schemars(with = "crate::time::Timestamp")]
+    deferred_at: DateTimeWithTimeZone,
+}
+
+/// `POST /api/contacts/{pid}/duplicates/defer` body (CRM-T328).
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DeferDuplicatePayload {
+    candidate_pid: Uuid,
+    reason: String,
+    #[serde(default)]
+    deferred_until: Option<crate::time::Date>,
+}
+
+/// `DELETE /api/contacts/{pid}/duplicates/defer` query (CRM-T328).
+#[derive(Debug, Deserialize)]
+struct DeferDeleteQuery {
+    candidate_pid: Uuid,
+}
+
+/// `DELETE /api/contacts/{pid}/duplicates/defer` response (CRM-T328).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct DuplicateDeferralCleared {
+    cleared: bool,
+}
+
+/// Canonical pair order for symmetric duplicate-pair rows.
+fn canonical_pair(a: Uuid, b: Uuid) -> (Uuid, Uuid) {
+    if a < b { (a, b) } else { (b, a) }
+}
+
 /// One likely duplicate.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ContactDuplicate")]
@@ -672,6 +709,7 @@ pub(crate) struct DuplicateEntry {
     email_checked: bool,
     #[schemars(with = "Vec<DuplicateField>")]
     fields: Vec<contact_relationship_management_matcher::FieldScore>,
+    deferred: Option<DuplicateDeferral>,
 }
 
 /// `GET /api/contacts/{pid}/duplicates`: advice only.
@@ -912,6 +950,79 @@ fn sort_ranked(ranked: &mut [Ranked]) {
     });
 }
 
+/// Load all duplicate deferrals involving `target_pid`, masking the reason when `masked` is true.
+async fn load_duplicate_deferrals(
+    pool: &sqlx::PgPool,
+    target_pid: Uuid,
+    masked: bool,
+) -> Result<std::collections::HashMap<Uuid, DuplicateDeferral>> {
+    let rows = sqlx::query!(
+        "SELECT contact_a_pid, contact_b_pid, reason, deferred_until, deferred_by, \
+           deferred_at AS \"deferred_at!: DateTimeWithTimeZone\" \
+         FROM duplicate_deferrals \
+         WHERE contact_a_pid = $1 OR contact_b_pid = $1",
+        target_pid,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|d| {
+            let other = if d.contact_a_pid == target_pid {
+                d.contact_b_pid
+            } else {
+                d.contact_a_pid
+            };
+            (
+                other,
+                DuplicateDeferral {
+                    reason: if masked {
+                        auth::MASKED.to_string()
+                    } else {
+                        d.reason
+                    },
+                    deferred_until: d.deferred_until,
+                    deferred_by: d.deferred_by,
+                    deferred_at: d.deferred_at,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Build the top `limit` non-`NonMatch` duplicate entries with any recorded reviewer deferrals.
+fn build_duplicate_entries(
+    ranked: &[Ranked],
+    rows: &[contacts::Model],
+    emailed: &std::collections::HashSet<usize>,
+    deferrals: &std::collections::HashMap<Uuid, DuplicateDeferral>,
+    limit: usize,
+) -> Vec<DuplicateEntry> {
+    ranked
+        .iter()
+        .filter(|entry| entry.result.verdict != Verdict::NonMatch)
+        .take(limit)
+        .filter_map(|entry| {
+            let row = rows.get(entry.index)?;
+            Some(DuplicateEntry {
+                contact: DuplicateContact {
+                    pid: row.pid,
+                    display_name: row.display_name.clone(),
+                    account_pid: row.account_pid,
+                    job_title: row.job_title.clone(),
+                    status: row.status.clone(),
+                },
+                probability: entry.result.probability,
+                verdict: entry.result.verdict,
+                deterministic: entry.result.deterministic,
+                email_checked: emailed.contains(&entry.index),
+                fields: entry.result.fields.clone(),
+                deferred: deferrals.get(&row.pid).cloned(),
+            })
+        })
+        .collect()
+}
+
 /// `GET /api/contacts/{pid}/duplicates` — other contacts that are probably
 /// the same person (CRM-R23).
 ///
@@ -939,12 +1050,13 @@ async fn contact_duplicates(
 ) -> Result<Response> {
     let pool = db::pool(&ctx);
     let target = find_contact(pool, pid).await?;
-    auth::authorize_record(
+    let obligations = auth::authorize_record(
         &caller,
         authentication_verifier::Action::Read,
         &auth::contact_resource_attrs(&target),
     )
     .map_err(record_rejection)?;
+    let masked = obligations.iter().any(|o| o == "mask");
     let limit = match params.limit {
         None => 20,
         Some(n) => crate::rules::bounds::within(n, 1..=100)
@@ -999,29 +1111,8 @@ async fn contact_duplicates(
     sort_ranked(&mut ranked);
 
     let emailed = recheck_with_email(&target, &rows, &query, &candidates, &mut ranked).await;
-
-    let duplicates: Vec<DuplicateEntry> = ranked
-        .iter()
-        .filter(|entry| entry.result.verdict != Verdict::NonMatch)
-        .take(limit)
-        .filter_map(|entry| {
-            let row = rows.get(entry.index)?;
-            Some(DuplicateEntry {
-                contact: DuplicateContact {
-                    pid: row.pid,
-                    display_name: row.display_name.clone(),
-                    account_pid: row.account_pid,
-                    job_title: row.job_title.clone(),
-                    status: row.status.clone(),
-                },
-                probability: entry.result.probability,
-                verdict: entry.result.verdict,
-                deterministic: entry.result.deterministic,
-                email_checked: emailed.contains(&entry.index),
-                fields: entry.result.fields.clone(),
-            })
-        })
-        .collect();
+    let deferrals = load_duplicate_deferrals(pool, target.pid, masked).await?;
+    let duplicates = build_duplicate_entries(&ranked, &rows, &emailed, &deferrals, limit);
     Audit::record_read_on(
         pool,
         "contact",
@@ -1040,6 +1131,128 @@ async fn contact_duplicates(
         compared: candidates.len(),
         truncated,
         duplicates,
+    })
+}
+
+/// `POST /api/contacts/{pid}/duplicates/defer` — record a reviewer deferral keeping an ambiguous
+/// duplicate pair apart without merging (CRM-T328).
+#[debug_handler]
+async fn defer_duplicate(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Json(payload): Json<DeferDuplicatePayload>,
+) -> Result<Response> {
+    let mut problems = Problems::new();
+    if payload.candidate_pid == pid {
+        problems.push_field("candidate_pid", "must differ from the contact");
+    }
+    problems.require_text("reason", &payload.reason);
+    problems.not_masked("reason", &payload.reason);
+    problems.finish()?;
+
+    let pool = db::pool(&ctx);
+    let target = find_contact(pool, pid).await?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &auth::contact_resource_attrs(&target),
+    )
+    .map_err(record_rejection)?;
+    let candidate = find_contact(pool, payload.candidate_pid).await?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Read,
+        &auth::contact_resource_attrs(&candidate),
+    )
+    .map_err(record_rejection)?;
+
+    let (a, b) = canonical_pair(target.pid, candidate.pid);
+    let reason = payload.reason.trim().to_string();
+    let now = crate::clock::now();
+    let actor = caller.actor().map(str::to_string);
+    let mut txn = pool.begin().await?;
+    sqlx::query!(
+        "INSERT INTO duplicate_deferrals \
+           (contact_a_pid, contact_b_pid, reason, deferred_until, deferred_by, deferred_at) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (contact_a_pid, contact_b_pid) DO UPDATE SET \
+           reason = EXCLUDED.reason, \
+           deferred_until = EXCLUDED.deferred_until, \
+           deferred_by = EXCLUDED.deferred_by, \
+           deferred_at = EXCLUDED.deferred_at",
+        a,
+        b,
+        reason,
+        payload.deferred_until,
+        actor,
+        now,
+    )
+    .execute(&mut *txn)
+    .await?;
+    Audit::record_on(
+        &mut txn,
+        "contact",
+        target.pid,
+        "duplicate_deferred",
+        caller.actor(),
+        Some(serde_json::json!({
+            "candidate_pid": candidate.pid,
+            "deferred_until": payload.deferred_until,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(DuplicateDeferral {
+        reason,
+        deferred_until: payload.deferred_until,
+        deferred_by: actor,
+        deferred_at: now,
+    })
+}
+
+/// `DELETE /api/contacts/{pid}/duplicates/defer?candidate_pid=` — clear a duplicate deferral
+/// (CRM-T328).
+#[debug_handler]
+async fn clear_duplicate_deferral(
+    State(ctx): State<AppContext>,
+    caller: MaybeAuthUser,
+    PidPath(pid): PidPath,
+    Query(query): Query<DeferDeleteQuery>,
+) -> Result<Response> {
+    let pool = db::pool(&ctx);
+    let target = find_contact(pool, pid).await?;
+    auth::authorize_record(
+        &caller,
+        authentication_verifier::Action::Write,
+        &auth::contact_resource_attrs(&target),
+    )
+    .map_err(record_rejection)?;
+    let (a, b) = canonical_pair(target.pid, query.candidate_pid);
+    let mut txn = pool.begin().await?;
+    let deleted = sqlx::query!(
+        "DELETE FROM duplicate_deferrals WHERE contact_a_pid = $1 AND contact_b_pid = $2",
+        a,
+        b,
+    )
+    .execute(&mut *txn)
+    .await?
+    .rows_affected();
+    Audit::record_on(
+        &mut txn,
+        "contact",
+        target.pid,
+        "duplicate_deferral_cleared",
+        caller.actor(),
+        Some(serde_json::json!({
+            "candidate_pid": query.candidate_pid,
+            "cleared": deleted > 0,
+        })),
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(DuplicateDeferralCleared {
+        cleared: deleted > 0,
     })
 }
 
@@ -1605,6 +1818,11 @@ pub fn routes() -> Routes {
         .add("/contacts/{pid}", get(get_contact))
         .add("/contacts/{pid}", put(update_contact))
         .add("/contacts/{pid}/duplicates", get(contact_duplicates))
+        .add("/contacts/{pid}/duplicates/defer", post(defer_duplicate))
+        .add(
+            "/contacts/{pid}/duplicates/defer",
+            delete(clear_duplicate_deferral),
+        )
         .add("/contacts/{pid}/repoint", post(repoint_contact))
         .add("/accounts", post(create_account))
         .add("/accounts", get(list_accounts))

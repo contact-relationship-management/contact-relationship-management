@@ -1247,7 +1247,21 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
         "get",
         "/api/contacts/{pid}/duplicates",
         "relationships",
-        "Other contacts that are probably the same person (?limit=; probability and per-field breakdown; advice only)",
+        "Other contacts that are probably the same person (?limit=; probability, per-field breakdown, and any recorded reviewer deferral; advice only)",
+        Kind::Ok,
+    ),
+    (
+        "post",
+        "/api/contacts/{pid}/duplicates/defer",
+        "relationships",
+        "Record a reviewer deferral keeping an ambiguous duplicate pair apart without merging (CRM-T328; audited)",
+        Kind::Ok,
+    ),
+    (
+        "delete",
+        "/api/contacts/{pid}/duplicates/defer",
+        "relationships",
+        "Clear a recorded reviewer deferral for a duplicate pair (?candidate_pid=; CRM-T328; audited)",
         Kind::Ok,
     ),
     (
