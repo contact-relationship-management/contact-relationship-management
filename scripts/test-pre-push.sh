@@ -4,9 +4,10 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-# Run from inside a hook, git's variables would point these fixtures at the real repository.
+# Run from inside a hook, git's variables and caller CI overrides would leak into the fixtures.
 # shellcheck disable=SC2046 # one variable name per word
 unset $(git rev-parse --local-env-vars)
+unset CRM_CI_ALLOW_SKIP CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_NO_CACHE CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH
 
 base="$(mktemp -d)"
 trap 'rm -rf "${base}"' EXIT

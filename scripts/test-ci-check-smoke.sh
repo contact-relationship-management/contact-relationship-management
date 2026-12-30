@@ -5,6 +5,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC2046 # one variable name per word
 unset $(git rev-parse --local-env-vars) 2>/dev/null || true
+unset CRM_CI_ALLOW_SKIP CRM_CI_ONLY CONTACT_RELATIONSHIP_MANAGEMENT_KEEP_CACHE
 
 base="$(mktemp -d)"
 trap 'rm -rf "${base}"' EXIT
