@@ -42,7 +42,11 @@
     try {
       const [data, sup] = await Promise.all([
         listBreakGlass(),
-        listSupportGrants(),
+        listSupportGrants().catch(() => ({
+          pending: 0,
+          active: 0,
+          grants: [],
+        })),
       ]);
       if (seq !== loadSeq) return;
       grants = data.grants;

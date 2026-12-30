@@ -4037,6 +4037,22 @@ function demoEngagementExercises(
     if (!ex) return problem(404, "not found");
     return ok({ exercise: ex, participants: [] });
   }
+  if (method === "PUT" && id && seg[2] === "participants") {
+    const input = bodyOf(body);
+    const contact_pid = String(input.contact_pid ?? "").trim();
+    if (!contact_pid) return problem(422, "contact_pid required");
+    return ok({
+      contact_pid,
+      display_name:
+        state.contacts.find((c) => c.pid === contact_pid)?.display_name ??
+        contact_pid,
+      outcome: String(input.outcome ?? "invited"),
+      invited_on:
+        typeof input.invited_on === "string" ? input.invited_on : null,
+      responded_on:
+        typeof input.responded_on === "string" ? input.responded_on : null,
+    });
+  }
   return problem(404, "not found");
 }
 

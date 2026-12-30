@@ -31,7 +31,7 @@
       stakeholdersView(),
       partnershipsRegister(),
       membershipsView(),
-      workingGroups(),
+      workingGroups().catch(() => []),
     ]);
     return { stakeholders, partnerships, memberships, groups };
   });

@@ -411,8 +411,9 @@ async fn exit_export(
         .fetch_optional(pool)
         .await?;
     let exported_at = crate::clock::now();
-    Audit::record_read_on(
-        pool,
+    let mut txn = pool.begin().await?;
+    Audit::record_on(
+        &mut txn,
         "deployment",
         uuid::Uuid::nil(),
         "exit_exported",
@@ -425,6 +426,7 @@ async fn exit_export(
         })),
     )
     .await?;
+    txn.commit().await?;
     format::json(ExitExportResponse {
         exported_at,
         deployment_id,

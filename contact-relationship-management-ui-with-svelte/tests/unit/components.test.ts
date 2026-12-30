@@ -243,6 +243,28 @@ describe("Board", () => {
     await waitFor(() => expect(onPosition).toHaveBeenCalledWith("b1", 3));
   });
 
+  it("skips positioning when canPosition declines the column and filters cards by search", async () => {
+    const onPosition = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(Board, {
+      label: "Deals",
+      columns,
+      onPosition,
+      canPosition: () => false,
+      cards: [
+        { id: "c1", title: "First", subtitle: "Alpha", columnId: "new" },
+        { id: "c2", title: "Second", subtitle: "Beta", columnId: "new" },
+      ],
+    });
+    const searchInput = screen.getByRole("searchbox");
+    await fireEvent.input(searchInput, { target: { value: "Alpha" } });
+    const first = container.querySelector<HTMLElement>(
+      '[data-row="0"][data-col="0"]',
+    )!;
+    first.focus();
+    await fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
+    expect(onPosition).not.toHaveBeenCalled();
+  });
+
   it("renders lanes and editable fields, reorders cards, blocks disallowed moves, and exports CSV", async () => {
     const onEdit = vi
       .fn()

@@ -1266,5 +1266,183 @@ describe("the typed API can drive the complete demo", () => {
     expect(sgExport.grant.pid).toBe("sg-1");
     const sgRevoked = await crm.revokeSupportGrant("sg-1", "Done early");
     expect(sgRevoked.status).toBe("revoked");
+    const sgRequested = await crm.requestSupportGrant({
+      ticket_ref: "SUP-99",
+      reason: "Investigating webhook signature mismatch for customer",
+      minutes: 90,
+      vetting_claim: "UK vetted",
+    });
+    expect(sgRequested.status).toBe("pending");
+
+    // Consent profiles, jurisdictions, rows, acknowledgements, and purposes.
+    const profiles = await crm.consentProfiles();
+    expect(profiles.jurisdictions.length).toBeGreaterThan(0);
+    await crm.upsertConsentJurisdiction({
+      code: "XC",
+      layer: "national",
+      parent: null,
+    });
+    await crm.upsertConsentJurisdiction({
+      code: "XC",
+      layer: "national",
+      parent: "XA",
+    });
+    const addedRow = await crm.addConsentProfileRow({
+      code: "XC",
+      key: "consent.regime.email",
+      value: "opt_in",
+      effective_from: "2026-01-01",
+      effective_to: "2027-01-01",
+      source: "Synthetic unit test profile",
+      status: "example",
+      checked_on: "2026-01-01",
+    });
+    await crm.acknowledgeConsentProfile({
+      code: "XC",
+      through_id: addedRow.id,
+    });
+    const purposes = await crm.consentPurposes();
+    expect(purposes.length).toBeGreaterThan(0);
+    await crm.upsertConsentPurpose({
+      key: "events",
+      names: { en: "Events" },
+      descriptions: { en: "Event invitations" },
+      active: true,
+      soft_opt_in_eligible: false,
+    });
+    await crm.upsertConsentPurpose({
+      key: "custom_alerts",
+      names: { en: "Alerts" },
+      active: true,
+    });
+
+    // Contact load, engagement exercises, ticket themes, leadership outcomes, campaign helpers.
+    const loadDefault = await crm.contactLoad();
+    expect(loadDefault.window_days).toBeGreaterThan(0);
+    const loadCustom = await crm.contactLoad({ days: 14, threshold: 2 });
+    expect(loadCustom.threshold).toBeGreaterThan(0);
+    const exercises = await crm.engagementExercises();
+    expect(exercises.length).toBeGreaterThan(0);
+    const createdEx = await crm.createEngagementExercise({
+      title: "Autumn Partner Review",
+      purpose: "events",
+      status: "open",
+      opens_on: "2026-09-01",
+      closes_on: "2026-10-01",
+      summary: "Synthetic review",
+    });
+    const exDetail = await crm.engagementExercise(createdEx.pid);
+    expect(exDetail.exercise.pid).toBe(createdEx.pid);
+    const part = await crm.upsertExerciseParticipant(createdEx.pid, {
+      contact_pid: "con-1",
+      outcome: "responded",
+      invited_on: "2026-09-02",
+      responded_on: "2026-09-05",
+    });
+    expect(part.outcome).toBe("responded");
+    expect((await crm.ticketThemes()).length).toBeGreaterThan(0);
+    await crm.upsertTicketTheme({
+      key: "access",
+      label: "Access updated",
+      active: true,
+    });
+    await crm.ticketThemeRecurrence({
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    const outcomesDefault = await crm.leadershipOutcomes();
+    expect(outcomesDefault.stuck_days).toBeGreaterThan(0);
+    const outcomesCustom = await crm.leadershipOutcomes({
+      from: "2026-01-01",
+      to: "2026-12-31",
+      stuck_days: 5,
+      limit: 10,
+    });
+    expect(outcomesCustom.limit).toBeGreaterThan(0);
+    await crm.upsertAccountTeamMember("acc-1", {
+      person_ref: "person:demo-lead",
+      role: "executive_sponsor",
+    });
+    await crm.upsertGroupMember(createdGroup.pid, {
+      contact_pid: "con-1",
+      role: "member",
+    });
+    await crm.upsertGroupMember(createdGroup.pid, {
+      contact_pid: "con-2",
+      role: "observer",
+    });
+    const camps = await crm.listCampaigns();
+    const draftCamp = camps.find((c) => c.status === "draft");
+    if (draftCamp) {
+      await crm.campaignPreview(draftCamp.pid);
+      await crm.setUnknownOutcome(draftCamp.pid, "do_not_resend");
+      await crm.campaignStatus(draftCamp.pid, "scheduled");
+    }
+    await crm.attribution({
+      model: "last",
+      windowDays: 30,
+      convertTo: "EUR",
+      rateBasis: "close_day",
+    });
+    await crm.attribution({
+      model: "last",
+      windowDays: 30,
+      convertTo: "EUR",
+      rateDate: "2026-06-01",
+    });
+
+    // Error & 404/405 guards on the new demo handlers.
+    fails("POST", "support-grants", { ticket_ref: "", reason: "short" }, 422);
+    fails("DELETE", "support-grants", null, 405);
+    fails("POST", "support-grants/missing/approve", null, 404);
+    fails("POST", "support-grants/sg-1/approve", null, 422);
+    fails("DELETE", "support-grants/sg-1/export", null, 405);
+    fails(
+      "POST",
+      "contacts/con-1/duplicates/defer",
+      { candidate_pid: "con-1", reason: "self" },
+      422,
+    );
+    fails("PUT", "contacts/con-1/duplicates/defer", null, 405);
+    fails("POST", "groups", { name: "" }, 422);
+    fails("DELETE", "groups", null, 405);
+    fails("GET", "groups/missing", null, 404);
+    fails(
+      "PUT",
+      `groups/${createdGroup.pid}/members`,
+      { contact_pid: "" },
+      422,
+    );
+    fails("DELETE", `groups/${createdGroup.pid}`, null, 405);
+    fails(
+      "PUT",
+      "accounts/acc-1/team",
+      { person_ref: "bad", role: "lead" },
+      422,
+    );
+    fails("POST", "accounts/acc-1/team", null, 405);
+    fails("POST", "engagement-exercises", { title: "", purpose: "" }, 422);
+    fails("GET", "engagement-exercises/missing", null, 404);
+    fails(
+      "PUT",
+      `engagement-exercises/${createdEx.pid}/participants`,
+      { contact_pid: "" },
+      422,
+    );
+    fails("DELETE", "engagement-exercises", null, 404);
+    fails("PUT", "ticket-themes", { key: "", label: "" }, 422);
+    fails("DELETE", "ticket-themes", null, 404);
+    fails("PUT", "consent-profiles/jurisdictions", { code: "" }, 422);
+    fails("POST", "consent-profiles/rows", { code: "" }, 422);
+    fails("POST", "consent-profiles/acknowledgements", { code: "" }, 422);
+    fails("DELETE", "consent-profiles/unknown", null, 404);
+    fails("PUT", "consent-purposes", { key: "" }, 422);
+    fails(
+      "PUT",
+      "consent-purposes",
+      { key: "marketing", names: { en: "Marketing" }, active: false },
+      422,
+    );
+    fails("DELETE", "consent-purposes", null, 404);
   });
 });
