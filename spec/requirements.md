@@ -2113,10 +2113,13 @@ control.*
   password. A test fails if a migration, seed or image creates a principal outside the demo.
 - Roles come from the customer's directory (group or role claims mapped to the CRM's personas), so the customer assigns
   them.
-- There today: OIDC through Keycloak behind a feature; production refuses to start without authentication. Not built: an
-  MFA check on the claim (the verified `Claims` carries no `amr` or `acr`, so it needs the verifier crate to expose them);
-  turning magic links off (this service has no magic link: sign-in is the family authentication service or Keycloak, so the
-  setting belongs to the one that issues tokens); mapping directory groups to personas. Built (CRM-T277, first part):
+- There today: OIDC through Keycloak behind a feature; production refuses to start without authentication;
+  `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables magic-link sign-in (`/signin` POST returns `403`, `/verify`
+  returns `404`, demo hint hidden, SSO-only UI) and `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` maps verified
+  directory `groups` claims to ABAC persona attributes in the Rust service (rejecting reserved keys `groups`, `svc`,
+  `env.*`, `resource.*`; CRM-T277). Not built: an MFA check on the claim (the verified `Claims` carries no `amr` or `acr`,
+  so it needs the verifier crate to expose them); disabling magic-link issuance inside the separate family
+  authentication service itself (that setting belongs to the token issuer). Built (CRM-T277, first part):
   `tests/no_built_in_principal.rs` fails if a migration inserts a row or names a password, if the image sets an account or
   secret, or if a second seeded password appears beside the development mail server's.
 

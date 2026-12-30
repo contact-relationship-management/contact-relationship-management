@@ -2596,9 +2596,16 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T277 **Federated sign-in only, with MFA (CRM-R100).** A setting that turns magic links off and makes
       production refuse to start without federation; an MFA check on `amr`/`acr`; directory groups mapped to personas; a
       test that no migration, seed or image creates a principal outside the demo. OIDC only: SAML 2.0 waits for a customer who needs it (CRM-D27). (L)
-      *First part done 2026-11-22: the no-principal test (`tests/no_built_in_principal.rs`). **Not done:** the MFA check
-      (the verified `Claims` has no `amr`/`acr`; needs the verifier crate to carry them), federation-only (this service has no
-      magic link to turn off), group-to-persona mapping. Not run: the full CI stages.*
+      *First part done 2026-11-22: the no-principal test (`tests/no_built_in_principal.rs`).*
+      *Second part done 2026-12-30: `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` in `src/settings.rs` and
+      `auth::apply_group_persona_map` in `src/auth/extract.rs` map verified `claims.attrs["groups"]` entries to ABAC
+      persona attributes (rejecting malformed JSON or reserved keys `groups`, `svc`, `env.*`, `resource.*` at start-up;
+      pinned by unit tests and `directory_group_persona_map_controls_reference_policy_access` in
+      `tests/requests/enforcement.rs`), and `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link form,
+      hides the demo tour, refuses `POST /signin` with `403`, and refuses `/verify` load/action with `404` (pinned in
+      `tests/unit/signin-sso.test.ts` and `tests/unit/verify.test.ts`). **Not done:** the MFA check (the verified
+      `Claims` has no `amr`/`acr`; needs `authentication-verifier` to carry them) and disabling magic-link issuance
+      inside the external family authentication service itself.*
 - [ ] CRM-T278 **The persona matrix over every route (CRM-R101).** Expected answers per persona and sensitive field,
       checked through reads, lists, search, exports, reports and the timeline; masking of ticket and activity text; a
       support persona with no sensitive fields. (L)

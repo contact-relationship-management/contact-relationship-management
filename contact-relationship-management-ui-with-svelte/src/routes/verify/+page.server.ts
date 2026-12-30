@@ -8,7 +8,8 @@
 // JS, localStorage, or a URL fragment.
 
 import type { Actions, PageServerLoad } from "./$types";
-import { redirect } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
+import { PUBLIC_FEDERATION_ONLY } from "$app/env/public";
 import {
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
@@ -22,6 +23,9 @@ import { verifyMagicLink } from "#lib/server/auth.js";
 const TITLE = "Sign-in link — Contact Relationship Management";
 
 export const load: PageServerLoad = ({ url }) => {
+  if (PUBLIC_FEDERATION_ONLY === "true") {
+    error(404, "Magic-link sign-in is disabled for this deployment.");
+  }
   const token = url.searchParams.get("token");
   return token
     ? { token, error: null, title: TITLE }
@@ -30,6 +34,9 @@ export const load: PageServerLoad = ({ url }) => {
 
 export const actions: Actions = {
   default: async ({ request, cookies }) => {
+    if (PUBLIC_FEDERATION_ONLY === "true") {
+      error(404, "Magic-link sign-in is disabled for this deployment.");
+    }
     const token = String((await request.formData()).get("token") ?? "");
     if (!token) return { error: "missingToken" as const };
     // A network-level failure (the authentication service unreachable,

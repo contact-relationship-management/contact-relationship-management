@@ -15,6 +15,7 @@
 //! - the per-service base URLs (`CONTACT_RELATIONSHIP_MANAGEMENT_PERSON_SERVICE_URL` and its siblings),
 //!   whose variable name depends on the kind of record asked about.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::clients::Mode;
@@ -95,6 +96,9 @@ pub struct Settings {
     pub abac_policy: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE`: the policy file (watched for changes).
     pub abac_policy_file: Option<String>,
+    /// `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP`: JSON mapping directory group names
+    /// (matched against `claims.attrs["groups"]`) to ABAC persona attributes (CRM-T277, CRM-R100).
+    pub group_persona_map: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS`: field-encryption keys.
     pub field_keys: Option<String>,
     /// `CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS_FILE`: a file holding them.
@@ -216,6 +220,73 @@ impl Default for Settings {
     fn default() -> Self {
         Self::from_lookup(&|_| None)
     }
+}
+
+/// Parse `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` JSON into a validated
+/// `group -> (attr_key -> values)` map (CRM-T277, CRM-R100).
+///
+/// Rejects empty group names, empty attribute sets, reserved attribute prefixes (`env.`,
+/// `resource.`, `groups`, `svc`), and blank or control-character values.
+///
+/// # Errors
+///
+/// Returns an error description if the JSON is malformed or contains a disallowed key or value.
+pub fn parse_group_persona_map(
+    raw: &str,
+) -> Result<BTreeMap<String, BTreeMap<String, Vec<String>>>, String> {
+    let parsed: BTreeMap<String, BTreeMap<String, Vec<String>>> =
+        serde_json::from_str(raw).map_err(|e| format!("invalid JSON: {e}"))?;
+    let mut out = BTreeMap::new();
+    for (group, attrs) in parsed {
+        let g = group.trim();
+        if g.is_empty() || g.chars().any(char::is_control) {
+            return Err("group name must be non-empty without control characters".into());
+        }
+        if attrs.is_empty() {
+            return Err(format!("group {g:?} maps to no attributes"));
+        }
+        let mut clean_attrs = BTreeMap::new();
+        for (key, values) in attrs {
+            let k = key.trim();
+            if k.is_empty()
+                || k.chars().any(char::is_control)
+                || k == "groups"
+                || k == "svc"
+                || k.starts_with("env.")
+                || k.starts_with("resource.")
+            {
+                return Err(format!("disallowed attribute key {k:?} for group {g:?}"));
+            }
+            if values.is_empty() {
+                return Err(format!("attribute {k:?} for group {g:?} has no values"));
+            }
+            let mut clean_values = Vec::with_capacity(values.len());
+            for v in values {
+                let tv = v.trim();
+                if tv.is_empty() || tv.chars().any(char::is_control) {
+                    return Err(format!("blank or control value in {k:?} for group {g:?}"));
+                }
+                clean_values.push(tv.to_string());
+            }
+            clean_attrs.insert(k.to_string(), clean_values);
+        }
+        out.insert(g.to_string(), clean_attrs);
+    }
+    Ok(out)
+}
+
+fn group_persona_map(
+    get: &dyn Fn(&str) -> Option<String>,
+    unusable: &mut Vec<&'static str>,
+) -> BTreeMap<String, BTreeMap<String, Vec<String>>> {
+    const NAME: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP";
+    let Some(raw) = get(NAME).filter(|v| !v.trim().is_empty()) else {
+        return BTreeMap::new();
+    };
+    parse_group_persona_map(&raw).unwrap_or_else(|_| {
+        unusable.push(NAME);
+        BTreeMap::new()
+    })
 }
 
 /// Lenient boolean: `1`, `true`, `yes` or `on` (any case, trimmed) is true;
@@ -463,6 +534,7 @@ impl Settings {
             abac_policy: text("CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY"),
             abac_policy_file: text("CONTACT_RELATIONSHIP_MANAGEMENT_ABAC_POLICY_FILE")
                 .map(|v| v.trim().to_string()),
+            group_persona_map: group_persona_map(get, &mut unusable),
             field_keys: text("CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS"),
             field_keys_file: get("CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS_FILE"),
             do_not_contact_key: secret(
@@ -1049,6 +1121,50 @@ mod tests {
                 ..base.clone()
             };
             assert!(!f.valid(), "url {bad_url:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn group_persona_map_parses_valid_entries_and_rejects_reserved_or_malformed() {
+        let valid = r#"{
+            "entra-crm-managers": { "manager": ["true"] },
+            "entra-crm-support": { "support": ["true"], "team": ["alpha"] }
+        }"#;
+        let s = Settings::from_lookup(&lookup(&[(
+            "CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP",
+            valid,
+        )]));
+        assert!(s.unusable.is_empty(), "{:?}", s.unusable);
+        assert_eq!(
+            s.group_persona_map["entra-crm-managers"]["manager"],
+            vec!["true"]
+        );
+        assert_eq!(
+            s.group_persona_map["entra-crm-support"]["team"],
+            vec!["alpha"]
+        );
+
+        for bad in [
+            "not-json",
+            r#"{"": {"manager": ["true"]}}"#,
+            r#"{"empty-attrs": {}}"#,
+            r#"{"forged-bg": {"env.break_glass": ["true"]}}"#,
+            r#"{"forged-owner": {"resource.owner": ["u1"]}}"#,
+            r#"{"forged-svc": {"svc": ["true"]}}"#,
+            r#"{"forged-groups": {"groups": ["admins"]}}"#,
+            r#"{"blank-val": {"manager": ["  "]}}"#,
+            r#"{"empty-vals": {"manager": []}}"#,
+        ] {
+            let broken = Settings::from_lookup(&lookup(&[(
+                "CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP",
+                bad,
+            )]));
+            assert!(broken.group_persona_map.is_empty(), "{bad}");
+            assert_eq!(
+                broken.unusable,
+                ["CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP"],
+                "{bad}"
+            );
         }
     }
 }

@@ -1424,6 +1424,61 @@ fn reference_policy_supplier_support_and_self_service_routes() {
 }
 
 #[test]
+fn directory_group_persona_map_maps_idp_groups_to_reference_policy_personas() {
+    let map = crate::settings::parse_group_persona_map(
+        r#"{
+            "idp-crm-managers": {"manager": ["true"]},
+            "idp-crm-admins": {"access": ["admin"]},
+            "idp-crm-supplier": {"supplier_support": ["true"]}
+        }"#,
+    )
+    .unwrap();
+    let policy = Policy::from_json(include_str!("../../config/abac-policy.reference.json"))
+        .expect("the reference policy parses");
+    let none = BTreeMap::new();
+
+    // Unmapped group gets plain masked reader only.
+    let mut unmapped = claims_with_attrs(&[("groups", &["idp-unrelated"])]);
+    apply_group_persona_map(&mut unmapped, &map);
+    let d_unmapped = policy.evaluate_with_context(&unmapped, Action::Read, ENTITY, &none, &none);
+    assert!(d_unmapped.allowed && d_unmapped.obligations.iter().any(|o| o == "mask"));
+    assert!(
+        !policy
+            .evaluate_with_context(&unmapped, Action::Write, ENTITY, &none, &none)
+            .allowed
+    );
+
+    // Mapped manager group gets unmasked reads and writes without admin destructive rights.
+    let mut mgr = claims_with_attrs(&[("groups", &["idp-crm-managers"])]);
+    apply_group_persona_map(&mut mgr, &map);
+    let d_mgr = policy.evaluate_with_context(&mgr, Action::Read, ENTITY, &none, &none);
+    assert!(d_mgr.allowed && d_mgr.obligations.is_empty());
+    assert!(
+        policy
+            .evaluate_with_context(&mgr, Action::Write, ENTITY, &none, &none)
+            .allowed
+    );
+    assert!(
+        !policy
+            .evaluate_with_context(&mgr, Action::Destructive, ENTITY, &none, &none)
+            .allowed
+    );
+
+    // Mapped supplier_support group is denied by default without an approved support grant.
+    let mut sup = claims_with_attrs(&[("groups", &["idp-crm-supplier"])]);
+    apply_group_persona_map(&mut sup, &map);
+    assert!(
+        !policy
+            .evaluate_with_context(&sup, Action::Read, ENTITY, &none, &none)
+            .allowed
+    );
+
+    // Applying twice never duplicates attribute values.
+    apply_group_persona_map(&mut mgr, &map);
+    assert_eq!(mgr.attrs["manager"], vec!["true"]);
+}
+
+#[test]
 fn workflows_and_bulk_imports_require_destructive_action() {
     for (method, path) in [
         (Method::GET, "/api/workflows"),

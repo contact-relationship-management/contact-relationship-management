@@ -4706,3 +4706,107 @@ async fn two_team_restricted_ticket_access_reassignment_and_break_glass_audit() 
     })
     .await;
 }
+
+/// Directory groups mapped to reference-policy personas (CRM-T277, CRM-R100):
+/// a federated token carrying only `groups` claims receives the configured persona
+/// attributes on verification, while unmapped groups receive no extra privileges.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test --test main enforcement -- --ignored`"]
+async fn directory_group_persona_map_controls_reference_policy_access() {
+    let (keys, kid) = keys_and_kid();
+    let policy = include_str!("../../config/abac-policy.reference.json").to_string();
+    let group_map = contact_relationship_management::settings::parse_group_persona_map(
+        r#"{
+            "entra-crm-managers": { "manager": ["true"] },
+            "entra-crm-support": { "support": ["true"] }
+        }"#,
+    )
+    .expect("valid group map");
+
+    let _scope = scoped(|s| {
+        s.require_auth = true;
+        s.paseto_keys = Some(keys.to_string());
+        s.abac_policy = Some(policy);
+        s.group_persona_map = group_map;
+    });
+
+    let service = sign_as(&kid, "t277-svc", &[("svc", &["true"])]);
+    let mgr_by_group = sign_as(&kid, "t277-mgr", &[("groups", &["entra-crm-managers"])]);
+    let support_by_group = sign_as(&kid, "t277-sup", &[("groups", &["entra-crm-support"])]);
+    let unmapped_group = sign_as(&kid, "t277-other", &[("groups", &["entra-unknown"])]);
+
+    request::<App, _, _>(|request, _ctx| async move {
+        let bearer = |t: &str| format!("Bearer {t}");
+
+        let created_resp = request
+            .post("/api/contacts")
+            .add_header("authorization", bearer(&service))
+            .json(&json!({
+                "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                "display_name": "Group Map Test Contact",
+                "preferred_channel": "phone",
+                "owner_ref": format!("person:{}", uuid::Uuid::new_v4())
+            }))
+            .await;
+        assert_eq!(created_resp.status_code(), 200, "{}", created_resp.text());
+        let created: Value = created_resp.json();
+        let pid = created["pid"].as_str().unwrap().to_string();
+
+        // Manager via directory group: reads unmasked preferred_channel.
+        let mgr_read: Value = request
+            .get(&format!("/api/contacts/{pid}"))
+            .add_header("authorization", bearer(&mgr_by_group))
+            .await
+            .json();
+        assert_eq!(
+            mgr_read["contact"]["preferred_channel"], "phone",
+            "{mgr_read}"
+        );
+
+        // Support via directory group: reads masked preferred_channel, can update contact.
+        let sup_read: Value = request
+            .get(&format!("/api/contacts/{pid}"))
+            .add_header("authorization", bearer(&support_by_group))
+            .await
+            .json();
+        assert_ne!(
+            sup_read["contact"]["preferred_channel"], "phone",
+            "{sup_read}"
+        );
+        assert_eq!(
+            request
+                .put(&format!("/api/contacts/{pid}"))
+                .add_header("authorization", bearer(&support_by_group))
+                .json(&json!({ "job_title": "Updated By Support Group" }))
+                .await
+                .status_code(),
+            200
+        );
+
+        // Unmapped group: falls through to masked read-only fallback, refused on writes.
+        let other_read = request
+            .get(&format!("/api/contacts/{pid}"))
+            .add_header("authorization", bearer(&unmapped_group))
+            .await;
+        assert_eq!(other_read.status_code(), 200);
+        let other_json: Value = other_read.json();
+        assert_ne!(
+            other_json["contact"]["preferred_channel"], "phone",
+            "{other_json}"
+        );
+        assert_eq!(
+            request
+                .post("/api/contacts")
+                .add_header("authorization", bearer(&unmapped_group))
+                .json(&json!({
+                    "person_ref": format!("person:{}", uuid::Uuid::new_v4()),
+                    "display_name": "Should Fail"
+                }))
+                .await
+                .status_code(),
+            403
+        );
+    })
+    .await;
+}

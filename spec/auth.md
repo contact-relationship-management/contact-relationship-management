@@ -16,7 +16,16 @@ exchange the session for a token (on every proxied API call), and sign out. They
 A service on axa 0.13 refuses a write whose `Origin` is not its own host when there is no `Sec-Fetch-Site`, so that
 header would turn the token exchange and sign-out into `403`s (CRM-T240; the same fault in the API proxy is CRM-T237).
 
-## Signing in by link, and signing out when idle
+## Signing in by link, federation-only mode, and signing out when idle
+
+Setting `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link form, hides the demo tour hint, returns
+`403` on `POST /signin`, and returns `404` on `/verify` (load and POST) so only federated OIDC sign-in (`/signin/sso`,
+enabled with `PUBLIC_OIDC_SIGNIN_ENABLED=true`) is offered (CRM-T277, CRM-R100).
+
+In the Rust service, `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` accepts a JSON object mapping exact directory
+group names (matched against `claims.attrs["groups"]`) to ABAC persona attributes (for example
+`{"entra-crm-managers":{"manager":["true"]}}`). Reserved attribute keys (`groups`, `svc`, `env.*`, `resource.*`) and
+malformed JSON are rejected at start-up; unmapped groups grant nothing (CRM-T277, CRM-R100).
 
 Opening the e-mailed link (`/verify?token=…`) shows a page with a **Sign in** button and does nothing else. Pressing it
 posts the token to the UI's server, which exchanges it and sets the session cookie. If the authentication service could

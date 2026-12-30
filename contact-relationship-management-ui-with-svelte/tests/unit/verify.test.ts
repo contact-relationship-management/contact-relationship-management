@@ -5,6 +5,15 @@
 // stub-auth-server harness. See `+page.server.ts`'s own comments.
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mockEnv: { PUBLIC_FEDERATION_ONLY?: string } = {};
+
+vi.mock("$app/env/public", () => ({
+  get PUBLIC_FEDERATION_ONLY() {
+    return mockEnv.PUBLIC_FEDERATION_ONLY;
+  },
+}));
+
 import { actions, load } from "../../src/routes/verify/+page.server";
 import Verify from "../../src/routes/verify/+page.svelte";
 
@@ -32,6 +41,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   cookies.set.mockClear();
+  delete mockEnv.PUBLIC_FEDERATION_ONLY;
 });
 
 describe("verify load", () => {
@@ -57,6 +67,13 @@ describe("verify load", () => {
     });
     expect(upstream).not.toHaveBeenCalled();
     expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("404s when PUBLIC_FEDERATION_ONLY is true (CRM-T277)", () => {
+    mockEnv.PUBLIC_FEDERATION_ONLY = "true";
+    expect(() => open("?token=abc")).toThrowError(
+      expect.objectContaining({ status: 404 }),
+    );
   });
 });
 
@@ -114,6 +131,14 @@ describe("verify action", () => {
       "opaque",
       expect.objectContaining({ httpOnly: true, secure: true, path: "/" }),
     );
+  });
+
+  it("404s without calling upstream when PUBLIC_FEDERATION_ONLY is true (CRM-T277)", async () => {
+    mockEnv.PUBLIC_FEDERATION_ONLY = "true";
+    const upstream = vi.fn();
+    vi.stubGlobal("fetch", upstream);
+    await expect(press("abc")).rejects.toMatchObject({ status: 404 });
+    expect(upstream).not.toHaveBeenCalled();
   });
 });
 

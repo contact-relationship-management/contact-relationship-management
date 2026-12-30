@@ -2,7 +2,7 @@
 
 #[cfg(feature = "keycloak")]
 use super::keycloak_verifier;
-use super::{AUTHORIZATION, Claims, FromRequestParts, HeaderMap, Parts, StatusCode};
+use super::{AUTHORIZATION, BTreeMap, Claims, FromRequestParts, HeaderMap, Parts, StatusCode};
 #[cfg(feature = "paseto")]
 use super::{Verifier, verifier};
 
@@ -48,6 +48,34 @@ pub(super) fn bearer_token(headers: &HeaderMap) -> Result<&str, (StatusCode, Str
         ))
 }
 
+/// Merge configured directory-group persona attributes (CRM-T277, CRM-R100) into `claims.attrs`
+/// based on exact matches in `claims.attrs["groups"]`. Unmapped groups grant nothing; existing
+/// attribute values are preserved without duplicates.
+pub fn apply_group_persona_map(
+    claims: &mut Claims,
+    map: &BTreeMap<String, BTreeMap<String, Vec<String>>>,
+) {
+    if map.is_empty() {
+        return;
+    }
+    let Some(groups) = claims.attrs.get("groups").cloned() else {
+        return;
+    };
+    for group in groups {
+        let Some(mapped) = map.get(&group) else {
+            continue;
+        };
+        for (key, values) in mapped {
+            let entry = claims.attrs.entry(key.clone()).or_default();
+            for value in values {
+                if !entry.contains(value) {
+                    entry.push(value.clone());
+                }
+            }
+        }
+    }
+}
+
 /// Authenticate a request through every credential type this build
 /// accepts, against the process-wide verifiers. A token beginning `v4.` is
 /// a PASETO; anything else is offered to Keycloak when configured. Each
@@ -64,17 +92,21 @@ pub async fn request_claims(headers: &HeaderMap) -> Result<Claims, (StatusCode, 
     if !token.starts_with("v4.")
         && let Some(keycloak) = keycloak_verifier()
     {
-        return keycloak
+        let mut claims = keycloak
             .verify(token)
             .await
-            .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()));
+            .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()))?;
+        apply_group_persona_map(&mut claims, &crate::settings::current().group_persona_map);
+        return Ok(claims);
     }
     #[cfg(feature = "paseto")]
     {
-        verifier()
+        let mut claims = verifier()
             .current()
             .verify(token)
-            .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()))
+            .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()))?;
+        apply_group_persona_map(&mut claims, &crate::settings::current().group_persona_map);
+        Ok(claims)
     }
     #[cfg(not(feature = "paseto"))]
     {
