@@ -1555,3 +1555,33 @@ fn blanket_guard_evaluates_env_after_hours_rules() {
     let during = env_attrs_at(10);
     assert!(decide_with_env(&claims, &Method::POST, "/api/leads", &policy, &during).is_ok());
 }
+
+#[test]
+fn apply_group_persona_map_handles_empty_missing_and_deduplicated_attrs() {
+    let map = crate::settings::parse_group_persona_map(
+        r#"{
+            "g-alpha": {"team": ["alpha"], "support": ["true"]},
+            "g-beta": {"team": ["alpha", "beta"]}
+        }"#,
+    )
+    .unwrap();
+
+    // Empty map leaves claims untouched.
+    let mut c1 = claims_with_attrs(&[("groups", &["g-alpha"])]);
+    apply_group_persona_map(&mut c1, &BTreeMap::new());
+    assert!(!c1.attrs.contains_key("team"));
+
+    // Claims without `groups` are untouched.
+    let mut c2 = claims_with_attrs(&[("rep", &["true"])]);
+    apply_group_persona_map(&mut c2, &map);
+    assert!(!c2.attrs.contains_key("team"));
+
+    // Multiple groups merge without duplicating existing attribute values.
+    let mut c3 = claims_with_attrs(&[
+        ("groups", &["g-alpha", "g-beta", "g-unknown"]),
+        ("team", &["alpha"]),
+    ]);
+    apply_group_persona_map(&mut c3, &map);
+    assert_eq!(c3.attrs["team"], vec!["alpha", "beta"]);
+    assert_eq!(c3.attrs["support"], vec!["true"]);
+}

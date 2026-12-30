@@ -3042,6 +3042,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       nested `unseal_json_value` passthrough + corrupt-ciphertext error), and `rules/privacy.rs` (`parse_table_overrides`
       exact floor, empty object, negative value, and non-object JSON shapes). **Not re-measured:** full merged
       `cargo llvm-cov` census was not run locally because `llvm-tools-preview` is not installed on the pinned toolchain.
+      - **Round 21 (2026-12-30):** closed unit-level behavioural gaps in the newly added binary sealing,
+      attachment rotation, and directory-group mapping code: `src/crypto.rs` (`seal_bytes` / `open_bytes` process
+      keyring round-trip, unconfigured keyring refusal, unknown future binary version refusal, and seven malformed
+      envelope shapes covering length/kid/UTF-8/nonce/empty-ciphertext branches), `src/attachments.rs` (`rotate_file`
+      on legacy plaintext, idempotency, key rotation to a new active key, and missing-file error), `src/auth/extract.rs`
+      (`apply_group_persona_map` empty map, absent `groups`, and multi-group deduplication), and `src/settings.rs`
+      (control-character rejection in group names, attribute keys, and values).
       - **Not yet:** a gap left on purpose, such as code that only runs against a real outside service, is to be
       named here with its reason rather than counted as covered.
 - [x] CRM-T293 **The site's locale counts follow the five new locales.** `5039bb0` added `zh-th`, `hi-np`, `cy-ar`,

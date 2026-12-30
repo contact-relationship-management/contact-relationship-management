@@ -570,10 +570,20 @@ mod tests {
         let sealed = seal("sensitive@example.org").unwrap();
         assert!(sealed.starts_with(PREFIX));
         assert_eq!(open(&sealed).unwrap(), "sensitive@example.org");
+        let sealed_bin = seal_bytes(b"binary-secret").unwrap();
+        assert!(sealed_bin.starts_with(BYTES_MAGIC));
+        assert_eq!(open_bytes(&sealed_bin).unwrap(), b"binary-secret");
         install(None);
         assert_eq!(seal("plain").unwrap(), "plain");
         assert_eq!(open("plain").unwrap(), "plain");
         assert!(matches!(open(&sealed), Err(CryptoError::UnknownKey(_))));
+        assert_eq!(seal_bytes(b"plain").unwrap(), b"plain");
+        assert_eq!(open_bytes(b"plain").unwrap(), b"plain");
+        assert!(matches!(
+            open_bytes(&sealed_bin),
+            Err(CryptoError::UnknownKey(_))
+        ));
+        assert_eq!(open_bytes(b"CRMENC2\0payload"), Err(CryptoError::Malformed));
         if let Some(arc) = prev {
             install(Some((*arc).clone()));
         }
@@ -628,5 +638,30 @@ mod tests {
             retired.open_bytes(&sealed),
             Err(CryptoError::UnknownKey("k1".into()))
         );
+    }
+
+    #[test]
+    fn malformed_binary_envelopes_fail_closed_and_flag_rotation() {
+        let k1 = ring(&[("k1", 11)]);
+        let mut cases: Vec<Vec<u8>> = vec![
+            // Truncated length field
+            BYTES_MAGIC.to_vec(),
+            [BYTES_MAGIC.as_slice(), &[0]].concat(),
+            // Zero-length key id
+            [BYTES_MAGIC.as_slice(), &[0, 0]].concat(),
+            // Truncated key id
+            [BYTES_MAGIC.as_slice(), &[0, 5, b'k', b'1']].concat(),
+            // Non-UTF-8 key id
+            [BYTES_MAGIC.as_slice(), &[0, 2, 0xFF, 0xFE], &[0_u8; 20]].concat(),
+            // Truncated nonce
+            [BYTES_MAGIC.as_slice(), &[0, 2, b'k', b'1'], &[0_u8; 5]].concat(),
+            // Empty ciphertext after 12-byte nonce
+            [BYTES_MAGIC.as_slice(), &[0, 2, b'k', b'1'], &[0_u8; 12]].concat(),
+        ];
+        for bad in cases.drain(..) {
+            assert_eq!(k1.open_bytes(&bad), Err(CryptoError::Malformed), "{bad:?}");
+        }
+        assert!(k1.bytes_need_rotation(BYTES_MAGIC));
+        assert!(k1.bytes_need_rotation(&[BYTES_MAGIC.as_slice(), &[0, 5, b'k']].concat()));
     }
 }

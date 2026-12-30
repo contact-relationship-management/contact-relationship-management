@@ -1154,6 +1154,9 @@ mod tests {
             r#"{"forged-groups": {"groups": ["admins"]}}"#,
             r#"{"blank-val": {"manager": ["  "]}}"#,
             r#"{"empty-vals": {"manager": []}}"#,
+            "{\"bad\\ngroup\": {\"manager\": [\"true\"]}}",
+            "{\"g\": {\"bad\\tkey\": [\"true\"]}}",
+            "{\"g\": {\"manager\": [\"bad\\rval\"]}}",
         ] {
             let broken = Settings::from_lookup(&lookup(&[(
                 "CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP",

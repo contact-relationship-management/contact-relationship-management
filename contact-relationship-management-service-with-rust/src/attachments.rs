@@ -376,4 +376,50 @@ mod tests {
             Err(StoreError::Infected | StoreError::ScanFailed(_))
         ));
     }
+
+    #[tokio::test]
+    async fn rotate_file_reseals_legacy_plaintext_rotates_keys_and_errors_on_missing() {
+        use crate::crypto::{BYTES_MAGIC, Keyring};
+        use base64::Engine as _;
+
+        let dir = std::env::temp_dir().join(format!("crm-attach-rot-{}", Uuid::new_v4()));
+        let key = Uuid::new_v4();
+        let target = place(&dir, key);
+        tokio::fs::create_dir_all(target.parent().unwrap())
+            .await
+            .unwrap();
+        let plain = b"%PDF-1.7\nunit-rotation-payload\n%%EOF\n";
+        tokio::fs::write(&target, plain).await.unwrap();
+
+        let k1_spec = format!(
+            "k1:{}",
+            base64::engine::general_purpose::STANDARD.encode([0x31_u8; 32])
+        );
+        let k2_k1_spec = format!(
+            "k2:{},{}",
+            base64::engine::general_purpose::STANDARD.encode([0x32_u8; 32]),
+            k1_spec
+        );
+        let k1 = Keyring::from_spec(&k1_spec).unwrap();
+        let k2 = Keyring::from_spec(&k2_k1_spec).unwrap();
+
+        // First rotation seals legacy plaintext under k1.
+        assert!(rotate_file(&dir, key, &k1).await.unwrap());
+        let on_disk = tokio::fs::read(&target).await.unwrap();
+        assert!(on_disk.starts_with(BYTES_MAGIC));
+        assert_eq!(k1.open_bytes(&on_disk).unwrap(), plain);
+
+        // Re-running with k1 is a no-op.
+        assert!(!rotate_file(&dir, key, &k1).await.unwrap());
+
+        // Rotating to k2 re-seals under k2 and stays idempotent afterwards.
+        assert!(rotate_file(&dir, key, &k2).await.unwrap());
+        let on_disk_k2 = tokio::fs::read(&target).await.unwrap();
+        assert_eq!(k2.open_bytes(&on_disk_k2).unwrap(), plain);
+        assert!(!rotate_file(&dir, key, &k2).await.unwrap());
+
+        // Missing attachment file returns an explicit error.
+        assert!(rotate_file(&dir, Uuid::new_v4(), &k2).await.is_err());
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
 }
