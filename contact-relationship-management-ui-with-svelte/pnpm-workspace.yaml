@@ -5,3 +5,16 @@ minimumReleaseAgeExclude:
   - '@sveltejs/kit@3.0.0'
   # The owner exempted the whole scope from the cooldown on 2026-12-18 (CRM-D30).
   - '@lilydesignsystem/*'
+  # Owner approved adopting axa-sveltekit-bff@0.1.0 on 2026-12-30.
+  - axa-sveltekit-bff@0.1.0
+  - '@typescript-eslint/eslint-plugin@8.79.0'
+  - '@typescript-eslint/parser@8.79.0'
+  - '@typescript-eslint/project-service@8.79.0'
+  - '@typescript-eslint/scope-manager@8.79.0'
+  - '@typescript-eslint/tsconfig-utils@8.79.0'
+  - '@typescript-eslint/type-utils@8.79.0'
+  - '@typescript-eslint/types@8.79.0'
+  - '@typescript-eslint/typescript-estree@8.79.0'
+  - '@typescript-eslint/utils@8.79.0'
+  - '@typescript-eslint/visitor-keys@8.79.0'
+  - typescript-eslint@8.79.0

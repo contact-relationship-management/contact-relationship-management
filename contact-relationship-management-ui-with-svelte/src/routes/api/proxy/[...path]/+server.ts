@@ -8,6 +8,7 @@
 // unauthenticated forward is sufficient and the exchange is skipped.
 
 import type { RequestHandler } from "./$types";
+import { crossSiteRefusal, forwardedRequestHeaders } from "axa-sveltekit-bff";
 import { CONTACT_RELATIONSHIP_MANAGEMENT_API_URL } from "#lib/server/config.js";
 import { safeUpstreamUrl } from "#lib/server/api-url.js";
 import { exchangeToken } from "#lib/server/auth.js";
@@ -15,25 +16,11 @@ import { DEMO_TOUR_ENABLED } from "#lib/server/config.js";
 import { demoHandleFor, isDemoSession } from "#lib/server/demo.js";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-function crossSiteMutation(request: Request, url: URL): boolean {
-  if (SAFE_METHODS.has(request.method.toUpperCase())) return false;
-  const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    return true;
-  }
-  const origin = request.headers.get("origin");
-  if (origin && origin !== url.origin) {
-    return true;
-  }
-  return false;
-}
 
 const proxy: RequestHandler = async ({ request, params, url, locals }) => {
   // Defense-in-depth CSRF check on mutating proxy requests before stripping `Origin`
   // and injecting the server-side Bearer token.
-  if (crossSiteMutation(request, url)) {
+  if (crossSiteRefusal(request.method, request.headers, url.origin) !== null) {
     return new Response(JSON.stringify({ error: "forbidden" }), {
       status: 403,
       headers: { "content-type": "application/json", ...NO_STORE },
@@ -103,24 +90,10 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
     });
   }
 
-  // Copy request headers, but drop hop-by-hop, origin-specific, and client-forged auth or
-  // forwarding headers, and never forward the browser's cookie to the entity service.
-  const headers = new Headers(request.headers);
-  headers.delete("cookie");
-  headers.delete("host");
-  headers.delete("connection");
-  headers.delete("content-length");
-  headers.delete("authorization");
-  headers.delete("forwarded");
-  headers.delete("x-forwarded-for");
-  headers.delete("x-forwarded-host");
-  headers.delete("x-forwarded-proto");
-  headers.delete("x-real-ip");
-  // The browser's `Origin` names this UI, not the service, so the service's cross-site write
-  // guard (axa 0.13) would refuse it as a mismatch whenever there is no `Sec-Fetch-Site`, as
-  // in a request the UI's own server makes. `Sec-Fetch-Site` is kept: a write another site
-  // sends through here is still refused (CRM-T237).
-  headers.delete("origin");
+  // Copy request headers via `axa-sveltekit-bff`, dropping hop-by-hop, origin-specific, and
+  // client-forged auth or forwarding headers, and never forwarding the browser's cookie to the
+  // entity service (CRM-T237).
+  const headers = forwardedRequestHeaders(request.headers);
   headers.set("accepts-version", "1.0");
 
   // Session → short-lived PASETO, server-side only (PF-T18).

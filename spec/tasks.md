@@ -5439,9 +5439,14 @@ finding was checked again before it was changed.
       cleanup (CRM-D28, CRM-D30, CRM-R111).** Follow-ups left open after `v0.7.4`. (S)
       - Updated Cargo, Actions and the Lily pin in CRM-T477. The Pages workflow now grants deployment
       permissions only to the deploy job. Its offline zizmor check passed.
-      - Retry the shared TypeScript 7 upgrade when `typescript-eslint` supports it. Both projects passed
-      Svelte checks with TypeScript 7.1.2 and `@sveltejs/ts-content-mapper` in temporary copies, but
-      the UI linter refused TypeScript 7. Keep both projects aligned at 6.0.3 until then.
+      - **2026-12-30 (TypeScript 7.1.2 + `axa-sveltekit-bff@0.1.0`):** upgraded both the UI and the
+      site to TypeScript `7.1.2` with `@sveltejs/ts-content-mapper@^0.2.2` and `tsconfig.json`
+      `contentMappers`, removed `openapi-typescript`, and integrated `axa-sveltekit-bff@0.1.0` into
+      the UI BFF (`session.ts`, `auth.ts`, `headers.ts`, `signin/sso/+server.ts`,
+      `api/proxy/[...path]/+server.ts`). Both UI and site pass `syncpack lint`, `svelte-check`
+      (0 errors, 0 warnings), and `vite build`, and the UI BFF unit tests (35/35) and Prettier pass.
+      **Not working / blocked:** `typescript-eslint@8.79.0` refuses TypeScript 7 (`tests/unit/lint.test.ts`
+      ESLint fails), and `scripts/ci-check.sh api-types` requires a replacement for `openapi-typescript`.
       - Remove `committedAmounts` in `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte`
       once `@lilydesignsystem/svelte-kanban-board` passes `card.values` to `field.parse`.
 
