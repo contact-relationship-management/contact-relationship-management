@@ -119,3 +119,142 @@ async fn the_trail_is_sent_in_order_and_again_until_it_is_accepted() {
     })
     .await;
 }
+
+/// A receiver that signals when it has entered `post` (while `send_batch` holds `SELECT ... FOR
+/// UPDATE` on `audit_stream`) and pauses until `release` is notified (no fixed sleep).
+#[derive(Clone)]
+struct BlockingReceiver {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+    bodies: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl Sender for BlockingReceiver {
+    async fn post(&self, _url: &str, _headers: &[(&'static str, String)], body: String) -> Outcome {
+        self.bodies.lock().unwrap().push(body);
+        self.entered.notify_one();
+        self.release.notified().await;
+        Outcome::Status(200)
+    }
+}
+
+/// Two concurrent `stream_audit` runs take turns under the PostgreSQL `FOR UPDATE` row lock on
+/// `audit_stream`: the second waits for the first to commit its cursor and sends zero duplicates
+/// (CRM-T281, CRM-R104).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn two_concurrent_runs_take_turns_under_the_row_lock_without_duplicates() {
+    request::<App, _, _>(|_request, ctx| async move {
+        let pool = db::pool(&ctx).clone();
+        // Separate 2-connection pool so Run 2 and the `pg_stat_activity` observer never starve on
+        // the test harness's pool limit while Run 1 holds its transaction open.
+        let extra = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with((*pool.connect_options()).clone())
+            .await
+            .unwrap();
+        let target = Target::new("https://siem.example/in", Some("receiver-token".into())).unwrap();
+        run(&pool, &Receiver::answering(204), &target)
+            .await
+            .unwrap();
+
+        let mut expected_ids = Vec::new();
+        let mut txn = pool.begin().await.unwrap();
+        for _ in 0..3 {
+            let row = Audit::record_on(
+                &mut txn,
+                "contact",
+                Uuid::new_v4(),
+                "contact_updated",
+                Some("person-concurrent"),
+                None,
+            )
+            .await
+            .unwrap();
+            expected_ids.push(row.id);
+        }
+        txn.commit().await.unwrap();
+
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let first_receiver = BlockingReceiver {
+            entered: Arc::clone(&entered),
+            release: Arc::clone(&release),
+            bodies: Arc::default(),
+        };
+        let second_receiver = Receiver::answering(200);
+
+        let pool1 = pool.clone();
+        let receiver1 = first_receiver.clone();
+        let run1 = tokio::spawn(async move {
+            let target =
+                Target::new("https://siem.example/in", Some("receiver-token".into())).unwrap();
+            run(&pool1, &receiver1, &target).await
+        });
+
+        // Wait until Run 1 is inside `post()` holding `SELECT last_id FROM audit_stream FOR UPDATE`.
+        entered.notified().await;
+
+        let pool2 = extra.clone();
+        let receiver2 = second_receiver.clone();
+        let run2 = tokio::spawn(async move {
+            let target =
+                Target::new("https://siem.example/in", Some("receiver-token".into())).unwrap();
+            run(&pool2, &receiver2, &target).await
+        });
+
+        // Confirm Run 2 is genuinely blocked waiting on PostgreSQL's row lock before releasing Run 1.
+        let mut observed_lock_wait = false;
+        for _ in 0..2_000 {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM pg_stat_activity \
+                   WHERE datname = current_database() \
+                     AND state = 'active' \
+                     AND wait_event_type = 'Lock' \
+                     AND query LIKE '%audit_stream%' \
+                 )",
+            )
+            .fetch_one(&extra)
+            .await
+            .unwrap();
+            if waiting {
+                observed_lock_wait = true;
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            observed_lock_wait,
+            "second concurrent run should block on audit_stream FOR UPDATE lock"
+        );
+
+        release.notify_one();
+
+        let count1 = run1.await.unwrap().unwrap();
+        let count2 = run2.await.unwrap().unwrap();
+        assert_eq!(count1, 3, "first run sends all 3 rows");
+        assert_eq!(
+            count2, 0,
+            "second run sees advanced cursor after lock release and sends zero duplicates"
+        );
+        assert!(second_receiver.bodies.lock().unwrap().is_empty());
+
+        let sent_ids: Vec<i64> = first_receiver
+            .bodies
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|b| b.lines())
+            .map(|line| {
+                serde_json::from_str::<Value>(line).unwrap()["id"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(sent_ids, expected_ids);
+    })
+    .await;
+}

@@ -2685,10 +2685,13 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       - **Done 2026-12-18 (the stream, over HTTPS):** the task `stream_audit` sends the trail as JSON lines with a
       stored cursor; schema and settings in [audit.md](audit.md#stream-to-a-siem). A request test with a recording receiver: 501
       rows, the first batch refused with `503` and sent again unchanged, then both batches accepted in order, nothing
-      sent on the next run, and no snapshot text in what left. **Not done / not verified:** syslog; a schedule (the operator
-      runs the task); no real SIEM and no TLS connection was tried; a run holds one database connection while the
-      receiver answers (at most 30 seconds a request); nothing alerts when the stream falls behind; two runs at once
-      are kept apart by a row lock that no test exercises.
+      sent on the next run, and no snapshot text in what left. **Done 2026-12-30 (concurrent row lock):**
+      `tests/requests/audit_stream.rs::two_concurrent_runs_take_turns_under_the_row_lock_without_duplicates` pauses one
+      run inside `post()` via `Notify`, confirms in `pg_stat_activity` that a second concurrent run blocks on
+      PostgreSQL's `FOR UPDATE` row lock, releases the first, and verifies all rows are delivered once with zero
+      duplicates. **Not done / not verified:** syslog; a schedule (the operator runs the task); no real SIEM and no TLS
+      connection was tried; a run holds one database connection while the receiver answers (at most 30 seconds a
+      request); nothing alerts when the stream falls behind.
       - **Done 2026-12-11 (seven reads):** a record's file list, custom-field values, tags, outside links, a contact's
       merge history, a working group's roster and a segment preview each write an audit row, and are refused if it cannot be written.
       One request test reads each and finds its row; the attachment, custom-field, tag, link, merge and engagement
@@ -3490,6 +3493,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
 - [ ] CRM-T321 **Record-level access on tickets.** The ticket handlers have no record-level check: anyone through the general
       read gate reads any ticket. Add it; the first step before any restricted or confidential concern channel, and raised in
       priority by the public-engagement decision. Also say on the web form where sensitive concerns go. (M)
+      - **Done 2026-12-30 (web-form sensitive-concerns notice):** added optional `sensitive_concerns_notice` and
+      `sensitive_concerns_url` (validated at start-up in `WebForm::valid`) plus public `GET /forms/{slug}` returning
+      the configured or default notice stating where sensitive, clinical, or confidential concerns belong before
+      visitors submit (`src/controllers/forms.rs`, `tests/requests/web_forms.rs`, `spec/requirements.md` CRM-R31).
       - **Done 2026-12-19 (totals of deals; owner's decision):** account CLV, attribution, the campaign funnel, the sales
       dashboard with its win rate, the live forecast and the executive pack leave out a deal the caller may not read, in
       the money and in the count of deals beside it; so does territory revenue, which had the same gap. The persona matrix

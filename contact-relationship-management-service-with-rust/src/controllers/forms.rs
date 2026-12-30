@@ -41,9 +41,16 @@ static PER_CLIENT: Settable = Settable::new(NonZeroU32::new(600).unwrap());
 /// Submissions per form, over an hour.
 static PER_FORM: Settable = Settable::new(NonZeroU32::new(3600).unwrap());
 
+/// Default notice stating that sensitive, clinical, or confidential concerns do not belong on
+/// a public lead sign-up form (CRM-T321). Deployers can override this per form with
+/// `sensitive_concerns_notice` and `sensitive_concerns_url` in
+/// `CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS`.
+pub const DEFAULT_SENSITIVE_CONCERNS_NOTICE: &str = "Do not submit sensitive, clinical, or confidential concerns through this general sign-up form; use the organisation's dedicated confidential or clinical channel instead.";
+
 /// The routes, outside `/api`.
 pub fn routes() -> Routes {
     Routes::new()
+        .add("/forms/{slug}", get(notice))
         .add("/forms/{slug}", post(submit))
         .add("/forms/{slug}", axum::routing::options(preflight))
 }
@@ -133,6 +140,42 @@ fn with_cors(mut response: Response, origin: &str) -> Response {
         headers.append(header::VARY, HeaderValue::from_static("Origin"));
     }
     response
+}
+
+/// `GET /forms/{slug}` — public metadata and sensitive-concerns notice for a configured web
+/// form, so embedding pages can show visitors where sensitive, clinical, or confidential concerns
+/// belong before they submit (CRM-T321, CRM-R31).
+#[debug_handler]
+async fn notice(Path(slug): Path<String>, headers: HeaderMap) -> Response {
+    let forms = settings::current().web_forms.clone();
+    let Some(form) = forms.iter().find(|f| f.slug == slug) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let origin = header_text(&headers, "origin").map(|o| o.trim().to_string());
+    if let Some(ref origin) = origin
+        && !form.allows(origin)
+    {
+        let text = super::accept_language(&headers)
+            .and_then(|accept| {
+                public_text::negotiate(None, accept).map_err(|why| super::unprocessable(&why))
+            })
+            .unwrap_or_else(|_| public_text::english());
+        return refusal(StatusCode::FORBIDDEN, "forbidden", text.form_refused, text);
+    }
+    let body = serde_json::json!({
+        "slug": form.slug,
+        "purpose": form.purpose,
+        "sensitive_concerns_notice": form
+            .sensitive_concerns_notice
+            .as_deref()
+            .unwrap_or(DEFAULT_SENSITIVE_CONCERNS_NOTICE),
+        "sensitive_concerns_url": form.sensitive_concerns_url,
+    });
+    let response = (StatusCode::OK, axum::Json(body)).into_response();
+    match origin {
+        Some(ref origin) => with_cors(response, origin),
+        None => response,
+    }
 }
 
 /// `OPTIONS /forms/{slug}` — the browser's preflight, answered for allowed origins only.

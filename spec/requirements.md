@@ -984,6 +984,14 @@ address, and that bots and strangers cannot fill the CRM or use it to spam someo
   the field in its creation audit. Leave existing contacts unchanged even when their
   code is unset. Ignore any code in the public request and never infer one. The default
   grants no consent and leaves the confirmation requirement in place.
+- **`GET /forms/{slug}` — sensitive-concerns notice (CRM-T321).** Each configured form
+  accepts optional `sensitive_concerns_notice` (plain text, up to 500 characters, no control
+  characters) and `sensitive_concerns_url` (`https://` URL with host and no credentials,
+  validated at start-up). `GET /forms/{slug}` returns the form's `slug`, `purpose`,
+  `sensitive_concerns_notice` (falling back to a default warning that sensitive, clinical, or
+  confidential concerns do not belong on the general sign-up form), and
+  `sensitive_concerns_url`, with the same origin check when `Origin` is present and `404` for
+  unconfigured slugs.
 - **`POST /forms/{slug}`** (outside `/api`, public by design, like the unsubscribe pages)
   takes `{ "name", "email" }`, a honeypot field `website` and an optional `language` (the
   BCP 47 tag of the page the form is on, CRM-T180). It answers `202` with the

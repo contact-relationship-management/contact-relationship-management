@@ -156,6 +156,14 @@ pub struct WebForm {
     pub sequence: Option<uuid::Uuid>,
     /// The deployer's registered code for contacts created through this form.
     pub consent_jurisdiction: Option<String>,
+    /// Plain-text notice shown before submission stating where sensitive, clinical, or
+    /// confidential concerns go instead of this general sign-up form (CRM-T321).
+    #[serde(default)]
+    pub sensitive_concerns_notice: Option<String>,
+    /// Optional `https://` URL for the organisation's dedicated sensitive/confidential concerns
+    /// channel (CRM-T321).
+    #[serde(default)]
+    pub sensitive_concerns_url: Option<String>,
 }
 
 fn default_purpose() -> String {
@@ -177,6 +185,19 @@ impl WebForm {
                 .consent_jurisdiction
                 .as_deref()
                 .is_none_or(crate::rules::consent_regime::valid_code)
+            && self.sensitive_concerns_notice.as_deref().is_none_or(|n| {
+                let t = n.trim();
+                !t.is_empty() && t.len() <= 500 && !t.chars().any(char::is_control)
+            })
+            && self.sensitive_concerns_url.as_deref().is_none_or(|raw| {
+                raw.len() <= 500
+                    && url::Url::parse(raw).is_ok_and(|u| {
+                        u.scheme() == "https"
+                            && u.host_str().is_some()
+                            && u.username().is_empty()
+                            && u.password().is_none()
+                    })
+            })
             && !self.origins.is_empty()
     }
 
@@ -987,5 +1008,47 @@ mod tests {
         );
         assert!(unusable("  ").is_empty());
         assert!(unusable(good).is_empty());
+    }
+
+    #[test]
+    fn web_form_sensitive_concerns_notice_and_url_are_validated() {
+        let base = WebForm {
+            slug: "contact".into(),
+            origins: vec!["https://www.example.org".into()],
+            purpose: "marketing".into(),
+            sequence: None,
+            consent_jurisdiction: None,
+            sensitive_concerns_notice: None,
+            sensitive_concerns_url: None,
+        };
+        assert!(base.valid());
+
+        let with_valid = WebForm {
+            sensitive_concerns_notice: Some(
+                "Send confidential concerns to our safeguarding desk.".into(),
+            ),
+            sensitive_concerns_url: Some("https://support.example.org/confidential".into()),
+            ..base.clone()
+        };
+        assert!(with_valid.valid());
+
+        for bad_notice in ["   ", "line1\nline2", &"x".repeat(501)] {
+            let f = WebForm {
+                sensitive_concerns_notice: Some(bad_notice.into()),
+                ..base.clone()
+            };
+            assert!(!f.valid(), "notice {bad_notice:?} should be rejected");
+        }
+        for bad_url in [
+            "http://insecure.example.org/help",
+            "https://user:pass@example.org/help",
+            "not-a-url",
+        ] {
+            let f = WebForm {
+                sensitive_concerns_url: Some(bad_url.into()),
+                ..base.clone()
+            };
+            assert!(!f.valid(), "url {bad_url:?} should be rejected");
+        }
     }
 }

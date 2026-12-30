@@ -63,6 +63,8 @@ fn form(slug: &str, purpose: &str, sequence: Option<uuid::Uuid>) -> WebForm {
         purpose: purpose.to_string(),
         sequence,
         consent_jurisdiction: None,
+        sensitive_concerns_notice: None,
+        sensitive_concerns_url: None,
     }
 }
 
@@ -1223,6 +1225,81 @@ async fn a_form_leaves_a_withdrawal_in_force_until_the_person_confirms() {
             .await
             .assert_status_ok();
         assert_eq!(state().await, "granted");
+    })
+    .await;
+}
+
+/// `GET /forms/{slug}` returns the form's sensitive-concerns notice (custom or default) and
+/// optional `https://` channel URL, enforces allowed origins when `Origin` is sent, and answers
+/// `404` for an unknown slug (CRM-T321, CRM-R31).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_web_form_publishes_where_sensitive_concerns_go() {
+    let _boot = forms_before_boot(&["general", "custom-notice"]);
+    request::<App, _, _>(|request, _ctx| async move {
+        let (_recorder, _restore) = arrange(vec![
+            form("general", "marketing", None),
+            WebForm {
+                sensitive_concerns_notice: Some(
+                    "Do not share clinical or confidential concerns here; use our dedicated desk."
+                        .into(),
+                ),
+                sensitive_concerns_url: Some("https://care.example.org/confidential".into()),
+                ..form("custom-notice", "newsletter", None)
+            },
+        ]);
+
+        // Default notice when none is configured.
+        let default_resp = request
+            .get("/forms/general")
+            .add_header("origin", ORIGIN)
+            .await;
+        assert_eq!(default_resp.status_code(), StatusCode::OK);
+        assert_eq!(
+            default_resp
+                .header("access-control-allow-origin")
+                .to_str()
+                .unwrap(),
+            ORIGIN
+        );
+        let default_json: Value = default_resp.json();
+        assert_eq!(default_json["slug"], "general");
+        assert_eq!(default_json["purpose"], "marketing");
+        assert!(
+            default_json["sensitive_concerns_notice"]
+                .as_str()
+                .unwrap()
+                .contains("sensitive, clinical, or confidential")
+        );
+        assert!(default_json["sensitive_concerns_url"].is_null());
+
+        // Custom deployer notice and HTTPS channel URL.
+        let custom_resp = request.get("/forms/custom-notice").await;
+        assert_eq!(custom_resp.status_code(), StatusCode::OK);
+        let custom_json: Value = custom_resp.json();
+        assert_eq!(
+            custom_json["sensitive_concerns_notice"],
+            "Do not share clinical or confidential concerns here; use our dedicated desk."
+        );
+        assert_eq!(
+            custom_json["sensitive_concerns_url"],
+            "https://care.example.org/confidential"
+        );
+
+        // Disallowed origin gets 403; unknown slug gets 404.
+        assert_eq!(
+            request
+                .get("/forms/general")
+                .add_header("origin", "https://evil.example")
+                .await
+                .status_code(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            request.get("/forms/unknown").await.status_code(),
+            StatusCode::NOT_FOUND
+        );
     })
     .await;
 }

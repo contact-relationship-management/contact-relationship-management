@@ -744,6 +744,8 @@ mod tests {
                 purpose: "marketing".to_string(),
                 sequence: None,
                 consent_jurisdiction: None,
+                sensitive_concerns_notice: None,
+                sensitive_concerns_url: None,
             })
             .collect();
         assert_eq!(
