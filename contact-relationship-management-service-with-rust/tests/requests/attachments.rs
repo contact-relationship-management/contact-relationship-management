@@ -510,3 +510,145 @@ async fn keyed_upload_and_escaped_import_reach_their_domain_limits() {
     })
     .await;
 }
+
+/// CRM-T279 / CRM-R102: attachments are sealed on disk with AES-256-GCM when a field-encryption
+/// keyring is active, decrypt cleanly on download, reject tampering or missing keys, and re-seal
+/// on `rotate_field_keys` (including legacy plaintext files written before encryption was enabled).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn attachments_are_sealed_at_rest_and_rotated_with_field_keys() {
+    use base64::Engine as _;
+    use contact_relationship_management::crypto::{BYTES_MAGIC, Keyring, current, install};
+
+    let k1_spec = format!(
+        "k1:{}",
+        base64::engine::general_purpose::STANDARD.encode([0x11_u8; 32])
+    );
+    let k2_k1_spec = format!(
+        "k2:{},{}",
+        base64::engine::general_purpose::STANDARD.encode([0x22_u8; 32]),
+        k1_spec
+    );
+    let k2_only_spec = format!(
+        "k2:{}",
+        base64::engine::general_purpose::STANDARD.encode([0x22_u8; 32])
+    );
+
+    let dir = Dir::new();
+    let dir_str = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| {
+        s.attachment_dir = Some(dir_str);
+        s.attachment_max_bytes = 10_000;
+    });
+    let prev_ring = current();
+
+    // Ensure keyring is restored even on panic.
+    struct Restore(Option<std::sync::Arc<Keyring>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            install(self.0.as_ref().map(|arc| (**arc).clone()));
+        }
+    }
+    let _restore = Restore(prev_ring);
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let contact = seed_contact!(&request, "Encrypted File Holder").await;
+
+        // 1. Legacy plaintext upload before encryption is enabled.
+        install(None);
+        let legacy_body = b"%PDF-1.7\nlegacy-unsealed-marker-991\n%%EOF\n";
+        let legacy_resp = upload!(&request, contact, "legacy.pdf", legacy_body.to_vec());
+        legacy_resp.assert_status_ok();
+        let legacy_pid = legacy_resp.json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let legacy_path = dir.0.join(&legacy_pid[..2]).join(&legacy_pid);
+        assert_eq!(std::fs::read(&legacy_path).unwrap(), legacy_body);
+
+        // 2. Enable key k1 and upload a new file: bytes on disk must be ciphertext, not plaintext.
+        install(Some(Keyring::from_spec(&k1_spec).unwrap()));
+        let secret_body = b"%PDF-1.7\nsecret-sealed-marker-442\n%%EOF\n";
+        let sealed_resp = upload!(&request, contact, "secret.pdf", secret_body.to_vec());
+        sealed_resp.assert_status_ok();
+        let sealed_pid = sealed_resp.json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let sealed_path = dir.0.join(&sealed_pid[..2]).join(&sealed_pid);
+        let raw_on_disk = std::fs::read(&sealed_path).unwrap();
+        assert!(raw_on_disk.starts_with(BYTES_MAGIC));
+        assert!(
+            !raw_on_disk
+                .windows(b"secret-sealed-marker-442".len())
+                .any(|w| w == b"secret-sealed-marker-442"),
+            "plaintext leaked to disk"
+        );
+
+        // Both the legacy file and the sealed file download cleanly with original bytes.
+        let dl_legacy = request
+            .get(&format!("/api/attachments/{legacy_pid}/content"))
+            .await;
+        dl_legacy.assert_status_ok();
+        assert_eq!(dl_legacy.as_bytes().as_ref(), legacy_body);
+
+        let dl_sealed = request
+            .get(&format!("/api/attachments/{sealed_pid}/content"))
+            .await;
+        dl_sealed.assert_status_ok();
+        assert_eq!(dl_sealed.as_bytes().as_ref(), secret_body);
+
+        // Without any keyring configured, the sealed attachment fails closed (503).
+        install(None);
+        request
+            .get(&format!("/api/attachments/{sealed_pid}/content"))
+            .await
+            .assert_status(axum::http::StatusCode::SERVICE_UNAVAILABLE);
+
+        // 3. Rotate to k2 (keeping k1 for decryption): both legacy and k1 files are re-sealed under k2.
+        install(Some(Keyring::from_spec(&k2_k1_spec).unwrap()));
+        let report = contact_relationship_management::tasks::rotate_field_keys::rotate(pool)
+            .await
+            .unwrap();
+        let file_count = report
+            .iter()
+            .find(|(col, _)| col == "attachments (files)")
+            .map(|(_, n)| *n)
+            .unwrap_or(0);
+        assert!(file_count >= 2, "expected both files rotated: {report:?}");
+
+        // After retiring k1, both files still decrypt under k2 alone, and legacy is now ciphertext on disk.
+        install(Some(Keyring::from_spec(&k2_only_spec).unwrap()));
+        let legacy_after = std::fs::read(&legacy_path).unwrap();
+        assert!(legacy_after.starts_with(BYTES_MAGIC));
+        assert!(
+            !legacy_after
+                .windows(b"legacy-unsealed-marker-991".len())
+                .any(|w| w == b"legacy-unsealed-marker-991")
+        );
+        let dl_legacy2 = request
+            .get(&format!("/api/attachments/{legacy_pid}/content"))
+            .await;
+        dl_legacy2.assert_status_ok();
+        assert_eq!(dl_legacy2.as_bytes().as_ref(), legacy_body);
+        let dl_sealed2 = request
+            .get(&format!("/api/attachments/{sealed_pid}/content"))
+            .await;
+        dl_sealed2.assert_status_ok();
+        assert_eq!(dl_sealed2.as_bytes().as_ref(), secret_body);
+
+        // Second rotation is idempotent (0 files rewritten).
+        let report2 = contact_relationship_management::tasks::rotate_field_keys::rotate(pool)
+            .await
+            .unwrap();
+        let file_count2 = report2
+            .iter()
+            .find(|(col, _)| col == "attachments (files)")
+            .map(|(_, n)| *n)
+            .unwrap_or(99);
+        assert_eq!(file_count2, 0, "{report2:?}");
+    })
+    .await;
+}

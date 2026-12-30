@@ -65,7 +65,8 @@ async fn scan(command: &str, path: &Path) -> Result<(), StoreError> {
     }
 }
 
-/// Store `bytes` under `key`, scanning first when `scanner` is set.
+/// Store `bytes` under `key`, scanning first when `scanner` is set, then sealing at rest with the
+/// active field-encryption keyring when one is configured (CRM-T279, CRM-R102).
 ///
 /// # Errors
 ///
@@ -86,6 +87,19 @@ pub async fn put(
         let _ = tokio::fs::remove_file(&staged).await;
         return Err(error);
     }
+    if let Some(ring) = crate::crypto::current() {
+        let sealed = match ring.seal_bytes(bytes) {
+            Ok(data) => data,
+            Err(error) => {
+                let _ = tokio::fs::remove_file(&staged).await;
+                return Err(StoreError::Io(std::io::Error::other(error)));
+            }
+        };
+        if let Err(error) = tokio::fs::write(&staged, &sealed).await {
+            let _ = tokio::fs::remove_file(&staged).await;
+            return Err(error.into());
+        }
+    }
     let target = place(dir, key);
     if let Some(parent) = target.parent() {
         tokio::fs::create_dir_all(parent).await?;
@@ -97,13 +111,54 @@ pub async fn put(
     Ok(())
 }
 
-/// Read a stored file.
+/// Read a stored file, opening its envelope when sealed at rest (CRM-T279, CRM-R102).
 ///
 /// # Errors
 ///
-/// When the file is missing or unreadable.
+/// When the file is missing, unreadable, sealed under an unavailable key, or tampered with.
 pub async fn get(dir: &Path, key: Uuid) -> std::io::Result<Vec<u8>> {
-    tokio::fs::read(place(dir, key)).await
+    let raw = tokio::fs::read(place(dir, key)).await?;
+    crate::crypto::open_bytes(&raw)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+/// Re-seal a stored file under `ring`'s active key if it is legacy plaintext or under an older key.
+/// Returns `Ok(true)` if the file was rewritten, `Ok(false)` if it was already under the active key.
+///
+/// # Errors
+///
+/// When the file cannot be read, opened, sealed, or replaced atomically.
+pub async fn rotate_file(
+    dir: &Path,
+    key: Uuid,
+    ring: &crate::crypto::Keyring,
+) -> Result<bool, String> {
+    let target = place(dir, key);
+    let raw = tokio::fs::read(&target)
+        .await
+        .map_err(|e| format!("attachment {key}: {e}"))?;
+    if !ring.bytes_need_rotation(&raw) {
+        return Ok(false);
+    }
+    let plain = ring
+        .open_bytes(&raw)
+        .map_err(|e| format!("attachment {key}: {e}"))?;
+    let sealed = ring
+        .seal_bytes(&plain)
+        .map_err(|e| format!("attachment {key}: {e}"))?;
+    let incoming = dir.join("incoming");
+    tokio::fs::create_dir_all(&incoming)
+        .await
+        .map_err(|e| format!("attachment {key}: {e}"))?;
+    let staged = incoming.join(Uuid::new_v4().to_string());
+    tokio::fs::write(&staged, &sealed)
+        .await
+        .map_err(|e| format!("attachment {key}: {e}"))?;
+    if let Err(error) = tokio::fs::rename(&staged, &target).await {
+        let _ = tokio::fs::remove_file(&staged).await;
+        return Err(format!("attachment {key}: {error}"));
+    }
+    Ok(true)
 }
 
 /// Delete a stored file; a file already gone is not an error.

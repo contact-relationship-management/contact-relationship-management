@@ -2664,8 +2664,15 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       comes from `rustls`, which has nothing below 1.2; a test now holds that, with a server answering 1.1 and 1.0
       refused and 1.2 taken. **Not done / not verified:** no real TLS Redis was connected to; `rediss://…#insecure`, which skips
       the certificate check, is not refused, as `sslmode=require` is not for the database.
-      - **Left:** the other columns (of a ticket's text only the title is in the clear, as activity summaries are sealed; a sealed title cannot be searched by its index, which needs a decision), snapshots
-      and the outbox, file attachments, a KMS.
+      - **Done 2026-12-30 (file attachments at rest):** `Keyring::seal_bytes` / `open_bytes` / `bytes_need_rotation`
+      (`CRMENC1\0` AES-256-GCM envelope with key-id AAD) in `src/crypto.rs`, wired into `src/attachments.rs` (`put` seals
+      after the malware scan; `get` decrypts transparently and fails closed if tampered or keys are missing; legacy
+      plaintext files still read), and `rotate_field_keys` re-seals attachment files on disk when
+      `CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR` is set. Pinned by unit tests in `src/crypto.rs` and PostgreSQL
+      round-trip/rotation test `attachments_are_sealed_at_rest_and_rotated_with_field_keys` in
+      `tests/requests/attachments.rs`.
+      - **Left:** the other columns (of a ticket's text only the title is in the clear, as activity summaries are sealed;
+      a sealed title cannot be searched by its index, which needs a decision), snapshots and the outbox, a KMS.
 - [x] CRM-T280 **Support grants approved by the customer (CRM-R103).** Request, approval by a named customer person,
   time limit, early revoke, per-record second approval, a list and export of grants; built on break-glass (CRM-T44). (M)
   - **Done (2026-12-30):** DDL-only migration `20261230000002_support_grants.sql` (`support_grants`,

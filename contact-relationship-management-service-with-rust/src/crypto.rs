@@ -26,6 +26,8 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 
 /// Prefix of every sealed value.
 pub const PREFIX: &str = "enc:v1:";
+/// Magic header of every sealed binary attachment (`CRMENC1\0`, CRM-T279).
+pub const BYTES_MAGIC: &[u8; 8] = b"CRMENC1\0";
 const NONCE_LEN: usize = 12;
 
 /// Why a value could not be opened.
@@ -64,6 +66,13 @@ fn is_other_format(stored: &str) -> bool {
             .is_some_and(|(version, _)| {
                 !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
             })
+}
+
+/// Whether `stored` is marked as sealed (`CRMENC<digit>\0`) in a binary format other than [`BYTES_MAGIC`].
+fn is_other_bytes_format(stored: &[u8]) -> bool {
+    !stored.starts_with(BYTES_MAGIC)
+        && stored.starts_with(b"CRMENC")
+        && matches!(stored.get(6..8), Some([digit, 0]) if digit.is_ascii_digit())
 }
 
 /// A set of named keys, one of them active for new writes.
@@ -132,6 +141,10 @@ impl Keyring {
 
     fn aad(kid: &str) -> Vec<u8> {
         format!("crm-field-v1|{kid}").into_bytes()
+    }
+
+    fn bytes_aad(kid: &str) -> Vec<u8> {
+        format!("crm-blob-v1|{kid}").into_bytes()
     }
 
     /// Seal `plain` under the active key.
@@ -210,6 +223,102 @@ impl Keyring {
                 .is_none_or(|(kid, _)| kid != self.active),
         }
     }
+
+    /// Seal raw `plain` bytes under the active key (CRM-T279, CRM-R102).
+    ///
+    /// Wire layout: `BYTES_MAGIC` (`8` bytes) || `u16` big-endian key-id length || UTF-8 key id ||
+    /// `12`-byte nonce || AES-256-GCM ciphertext + tag.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::Seal`] when the active key is missing, its id exceeds `u16::MAX` bytes, or
+    /// the cipher refuses the payload.
+    pub fn seal_bytes(&self, plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        let key = self.keys.get(&self.active).ok_or(CryptoError::Seal)?;
+        let kid_bytes = self.active.as_bytes();
+        let kid_len = u16::try_from(kid_bytes.len()).map_err(|_| CryptoError::Seal)?;
+        let cipher = Aes256Gcm::new(key);
+        let nonce = Nonce::generate();
+        let sealed = cipher
+            .encrypt(
+                &nonce,
+                Payload {
+                    msg: plain,
+                    aad: &Self::bytes_aad(&self.active),
+                },
+            )
+            .map_err(|_| CryptoError::Seal)?;
+        let mut out = Vec::new();
+        out.extend_from_slice(BYTES_MAGIC);
+        out.extend_from_slice(&kid_len.to_be_bytes());
+        out.extend_from_slice(kid_bytes);
+        out.extend_from_slice(nonce.as_slice());
+        out.extend_from_slice(&sealed);
+        Ok(out)
+    }
+
+    /// Open a stored binary payload; legacy plaintext (without [`BYTES_MAGIC`]) is returned as is.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError`] when the payload is malformed, uses an unknown binary format version, names
+    /// an unknown key, or fails authentication.
+    pub fn open_bytes(&self, stored: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        let Some(rest) = stored.strip_prefix(BYTES_MAGIC) else {
+            if is_other_bytes_format(stored) {
+                return Err(CryptoError::Malformed);
+            }
+            return Ok(stored.to_vec());
+        };
+        let (len_bytes, rest) = rest.split_at_checked(2).ok_or(CryptoError::Malformed)?;
+        let len_arr: [u8; 2] = len_bytes.try_into().map_err(|_| CryptoError::Malformed)?;
+        let kid_len = usize::from(u16::from_be_bytes(len_arr));
+        if kid_len == 0 {
+            return Err(CryptoError::Malformed);
+        }
+        let (kid_bytes, rest) = rest
+            .split_at_checked(kid_len)
+            .ok_or(CryptoError::Malformed)?;
+        let kid = std::str::from_utf8(kid_bytes).map_err(|_| CryptoError::Malformed)?;
+        let (nonce_bytes, ciphertext) = rest
+            .split_at_checked(NONCE_LEN)
+            .ok_or(CryptoError::Malformed)?;
+        if ciphertext.is_empty() {
+            return Err(CryptoError::Malformed);
+        }
+        let key = self
+            .keys
+            .get(kid)
+            .ok_or_else(|| CryptoError::UnknownKey(kid.to_string()))?;
+        Aes256Gcm::new(key)
+            .decrypt(
+                &Nonce::try_from(nonce_bytes).map_err(|_| CryptoError::Malformed)?,
+                Payload {
+                    msg: ciphertext,
+                    aad: &Self::bytes_aad(kid),
+                },
+            )
+            .map_err(|_| CryptoError::Authentication)
+    }
+
+    /// Whether a stored binary payload should be re-sealed: legacy plaintext or sealed under an old key.
+    #[must_use]
+    pub fn bytes_need_rotation(&self, stored: &[u8]) -> bool {
+        let Some(rest) = stored.strip_prefix(BYTES_MAGIC) else {
+            return true;
+        };
+        let Some((len_bytes, rest)) = rest.split_at_checked(2) else {
+            return true;
+        };
+        let Ok(len_arr) = <[u8; 2]>::try_from(len_bytes) else {
+            return true;
+        };
+        let kid_len = usize::from(u16::from_be_bytes(len_arr));
+        let Some((kid_bytes, _)) = rest.split_at_checked(kid_len) else {
+            return true;
+        };
+        std::str::from_utf8(kid_bytes).is_ok_and(|kid| kid != self.active)
+    }
 }
 
 fn slot() -> &'static RwLock<Option<Arc<Keyring>>> {
@@ -273,6 +382,32 @@ pub fn open(stored: &str) -> Result<String, CryptoError> {
         }
         None if is_other_format(stored) => Err(CryptoError::Malformed),
         None => Ok(stored.to_string()),
+    }
+}
+
+/// Seal raw bytes with the process keyring; plaintext when none is configured (CRM-T279).
+///
+/// # Errors
+///
+/// As [`Keyring::seal_bytes`].
+pub fn seal_bytes(plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    current().map_or_else(|| Ok(plain.to_vec()), |ring| ring.seal_bytes(plain))
+}
+
+/// Open raw bytes with the process keyring. A sealed blob with no keyring configured fails closed.
+///
+/// # Errors
+///
+/// [`CryptoError`] as for [`Keyring::open_bytes`]; sealed bytes with no keyring return
+/// [`CryptoError::UnknownKey`].
+pub fn open_bytes(stored: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    match current() {
+        Some(ring) => ring.open_bytes(stored),
+        None if stored.starts_with(BYTES_MAGIC) => {
+            Err(CryptoError::UnknownKey("(none configured)".into()))
+        }
+        None if is_other_bytes_format(stored) => Err(CryptoError::Malformed),
+        None => Ok(stored.to_vec()),
     }
 }
 
@@ -442,5 +577,56 @@ mod tests {
         if let Some(arc) = prev {
             install(Some((*arc).clone()));
         }
+    }
+
+    #[test]
+    fn binary_seal_open_rotation_and_tamper_detection() {
+        let k1 = ring(&[("k1", 11)]);
+        let plain = b"%PDF-1.7\nconfidential-attachment-body\n%%EOF\n";
+        let sealed = k1.seal_bytes(plain).unwrap();
+        assert!(sealed.starts_with(BYTES_MAGIC));
+        assert!(
+            !sealed
+                .windows(b"confidential".len())
+                .any(|w| w == b"confidential")
+        );
+        assert_eq!(k1.open_bytes(&sealed).unwrap(), plain);
+        assert!(!k1.bytes_need_rotation(&sealed));
+        assert!(k1.bytes_need_rotation(plain));
+        assert_eq!(k1.open_bytes(plain).unwrap(), plain);
+
+        // Tampered ciphertext fails authentication.
+        let mut tampered = sealed.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0xFF;
+        assert_eq!(k1.open_bytes(&tampered), Err(CryptoError::Authentication));
+
+        // Relabeling key id under identical key bytes fails authentication (AAD check).
+        let same_bytes = ring(&[("a", 4), ("b", 4)]);
+        let sealed_a = same_bytes.seal_bytes(plain).unwrap();
+        let mut relabeled = sealed_a.clone();
+        relabeled[10] = b'b';
+        assert_eq!(
+            same_bytes.open_bytes(&relabeled),
+            Err(CryptoError::Authentication)
+        );
+
+        // Unknown future binary version fails closed.
+        assert_eq!(
+            k1.open_bytes(b"CRMENC2\0payload"),
+            Err(CryptoError::Malformed)
+        );
+
+        // Key rotation opens old blobs and flags them for re-sealing.
+        let rotated = ring(&[("k2", 22), ("k1", 11)]);
+        assert_eq!(rotated.open_bytes(&sealed).unwrap(), plain);
+        assert!(rotated.bytes_need_rotation(&sealed));
+        let resealed = rotated.seal_bytes(plain).unwrap();
+        assert!(!rotated.bytes_need_rotation(&resealed));
+        let retired = ring(&[("k2", 22)]);
+        assert_eq!(
+            retired.open_bytes(&sealed),
+            Err(CryptoError::UnknownKey("k1".into()))
+        );
     }
 }

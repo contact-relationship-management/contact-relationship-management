@@ -120,7 +120,32 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
         "idempotency_keys.body".to_string(),
         rotate_idempotent_answers(pool, &ring).await?,
     ));
+    if let Some(dir) = crate::settings::current().attachment_dir.as_deref() {
+        report.push((
+            "attachments (files)".to_string(),
+            rotate_attachments(pool, std::path::Path::new(dir), &ring).await?,
+        ));
+    }
     Ok(report)
+}
+
+/// Re-seal every stored attachment file on disk under the active key (CRM-T279, CRM-R102).
+async fn rotate_attachments(
+    pool: &PgPool,
+    dir: &std::path::Path,
+    ring: &crypto::Keyring,
+) -> std::result::Result<u64, String> {
+    let keys: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT pid FROM attachments ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut changed = 0_u64;
+    for key in keys {
+        if crate::attachments::rotate_file(dir, key, ring).await? {
+            changed = changed.tally(1);
+        }
+    }
+    Ok(changed)
 }
 
 /// Re-seal the answers kept for `Idempotency-Key` retries (CRM-T427). An answer past its 24 hours is

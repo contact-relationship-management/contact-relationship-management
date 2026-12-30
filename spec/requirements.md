@@ -2154,10 +2154,13 @@ fields, inside the database, with keys we can hold.*
   employment marks) sealed with AES-256-GCM; audit snapshots and the event outbox no longer hold them in plain.
 - Keys can be held in the customer's or the cloud's key management service, so that destroying a key erases what it
   sealed (CRM-R109).
-- There today: two sealed columns with local keys and rotation (CRM-T41), `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION`; the Redis
-  check (`CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is the way out) and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built:
-  the other columns; snapshots and outbox; file attachments; a KMS. A stored idempotent answer is sealed under the same keys
-  (CRM-T427); one stored before that is in clear until it expires, 24 hours at most.
+- There today: two sealed columns plus sensitive custom fields and webhook secrets with local keys and rotation (CRM-T41),
+  `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION`; file attachments sealed at rest with AES-256-GCM
+  (`CRMENC1\0` envelope in `src/crypto.rs`, sealed after malware scanning in `src/attachments.rs` and re-sealed by
+  `rotate_field_keys`, CRM-T279); the Redis check (`CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE` is the way out)
+  and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built: the remaining columns (ticket titles,
+  employment marks), snapshots and outbox; a KMS. A stored idempotent answer is sealed under the same keys (CRM-T427);
+  one stored before that is in clear until it expires, 24 hours at most.
 
 ## CRM-R103 — Supervised, time-limited support access
 
