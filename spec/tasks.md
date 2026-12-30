@@ -3705,11 +3705,17 @@ complete the ordinary production privacy, access and operational checks.
       file, a named file, a queued one, a young one and a name that is not a key) and a command-line test (the
       listing, and the refusal for a directory it does not recognise) passed. Not run on a real volume; the hourly loop
       does not look for orphans, as it would read the whole directory every hour.
+      - **Done 2026-12-30 (synthetic marker end-to-end test):** added
+      `synthetic_markers_traced_through_subject_access_search_events_and_erasure` in `tests/requests/privacy.rs`
+      planting four distinct synthetic markers (contact display name, closed ticket title, ticket activity summary, and
+      uploaded attachment bytes + filename), confirming visibility in subject access, search, download, and
+      `event_outbox` before erasure (with ticket titles absent from `event_outbox`), and asserting zero markers survive
+      after erasure across search, ticket detail, attachment download, disk, `attachment_removals`, `contacts`,
+      `tickets`, `activities`, `attachments`, `event_outbox`, and `audit_logs` snapshots.
       - **Not done:** whether contact and lead events should carry a name at all (CRM-T327, the owner's decision); a
       deal name that names a customer is kept, as the deal is; legally required records under a documented hold with
-      restricted access (the owner's). Follow distinct synthetic markers (contact, closed ticket title, ticket
-      activity, attachment) through subject access, search, events, erasure and a backup restore, and record which
-      copies are removed, retained under an approved schedule or awaiting action. CRM-T279 and CRM-T285 cover parts.
+      restricted access (the owner's); exercising a real database/volume backup restore and recording backup-copy
+      disposition (operational). CRM-T279 and CRM-T285 cover parts.
 - [x] CRM-T341 **The executive pack's window: one clock, and no silent default.** `GET /api/insights/executive` ended its
       default window on the service's clock while the closes, leads, tickets and audit rows it counts are stamped by the
       database, so a deal closed a moment before could fall after the end (the CRM-T248 class);

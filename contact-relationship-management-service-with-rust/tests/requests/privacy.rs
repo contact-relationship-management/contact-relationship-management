@@ -1268,3 +1268,259 @@ async fn an_erasure_that_missed_a_swept_duplicate_is_repaired() {
     })
     .await;
 }
+
+/// CRM-T325: trace four distinct synthetic markers (contact display name, closed ticket title,
+/// ticket activity summary, and uploaded attachment bytes) through subject access, search,
+/// `event_outbox`, attachment download, and contact erasure, verifying zero markers survive.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn synthetic_markers_traced_through_subject_access_search_events_and_erasure() {
+    use axum::body::Bytes;
+    use contact_relationship_management::streaming::EventTransport;
+
+    const M_CONTACT: &str = "ZqxSynthContact917";
+    const M_TICKET: &str = "ZqxSynthTicketTitle826";
+    const M_ACTIVITY: &str = "ZqxSynthTicketAct735";
+    const M_ATTACH: &str = "ZqxSynthAttachBody644";
+    const ATTACH_NAME: &str = "zqx-attach-644.pdf";
+
+    let dir = std::env::temp_dir().join(format!("crm-t325-markers-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(dir.clone());
+
+    let dir_str = dir.to_string_lossy().to_string();
+    let _scope = crate::scoped_auth::scoped(|s| {
+        s.attachment_dir = Some(dir_str);
+        s.attachment_max_bytes = 100_000;
+        s.event_transport = EventTransport::Outbox;
+    });
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+
+        // 1. Plant all four distinct synthetic markers.
+        let contact_pid = seed_contact!(&request, M_CONTACT).await;
+
+        let ticket: Value = request
+            .post("/api/tickets")
+            .json(&json!({
+                "contact_pid": contact_pid,
+                "title": M_TICKET,
+                "priority": "normal",
+                "channel": "email"
+            }))
+            .await
+            .json();
+        let ticket_pid = ticket["pid"].as_str().unwrap().to_string();
+
+        request
+            .post("/api/activities")
+            .json(&json!({
+                "subject_kind": "ticket",
+                "subject_pid": ticket_pid,
+                "kind": "note",
+                "summary": M_ACTIVITY
+            }))
+            .await
+            .assert_status_ok();
+
+        let pdf_bytes = format!("%PDF-1.7\n{M_ATTACH}\n%%EOF\n").into_bytes();
+        let uploaded = request
+            .post(&format!(
+                "/api/contacts/{contact_pid}/attachments?name={ATTACH_NAME}"
+            ))
+            .content_type("application/octet-stream")
+            .bytes(Bytes::from(pdf_bytes.clone()))
+            .await;
+        uploaded.assert_status_ok();
+        let att_pid = uploaded.json::<Value>()["pid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Close the ticket so erasure is permitted.
+        for to in ["resolved", "closed"] {
+            request
+                .post(&format!("/api/tickets/{ticket_pid}/status"))
+                .json(&json!({ "to": to }))
+                .await
+                .assert_status_ok();
+        }
+
+        // 2. Before erasure: verify visibility in subject access, search, download, and outbox.
+        let export_text = request
+            .get(&format!("/api/contacts/{contact_pid}/subject-access"))
+            .await
+            .text();
+        assert!(export_text.contains(M_CONTACT), "{export_text}");
+        assert!(export_text.contains(M_TICKET), "{export_text}");
+        assert!(export_text.contains(M_ACTIVITY), "{export_text}");
+        assert!(export_text.contains(ATTACH_NAME), "{export_text}");
+
+        let search_contact = request
+            .get(&format!("/api/search?q={M_CONTACT}"))
+            .await
+            .text();
+        assert!(search_contact.contains(M_CONTACT), "{search_contact}");
+
+        let search_ticket = request
+            .get(&format!("/api/search?q={M_TICKET}"))
+            .await
+            .text();
+        assert!(search_ticket.contains(M_TICKET), "{search_ticket}");
+
+        let downloaded = request
+            .get(&format!("/api/attachments/{att_pid}/content"))
+            .await;
+        downloaded.assert_status_ok();
+        assert_eq!(downloaded.as_bytes().as_ref(), pdf_bytes.as_slice());
+
+        let outbox_before: Vec<String> = sqlx::query_scalar(
+            "SELECT payload::text FROM event_outbox WHERE payload::text LIKE $1",
+        )
+        .bind(format!("%{M_CONTACT}%"))
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert!(
+            !outbox_before.is_empty(),
+            "contact_created event should carry display name in outbox before erasure"
+        );
+        let outbox_ticket_leaks: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM event_outbox WHERE payload::text LIKE $1")
+                .bind(format!("%{M_TICKET}%"))
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            outbox_ticket_leaks, 0,
+            "ticket title must never enter event_outbox"
+        );
+
+        // 3. Erase the contact.
+        let erased: Value = request
+            .post(&format!("/api/contacts/{contact_pid}/erase"))
+            .await
+            .json();
+        assert_eq!(erased["files_not_removed"], 0, "{erased}");
+
+        let audit_snap: Value = sqlx::query_scalar(
+            "SELECT snapshot FROM audit_logs \
+             WHERE entity = 'contact' AND entity_pid = $1::uuid AND action = 'erased' \
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&contact_pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(
+            audit_snap["ticket_titles_scrubbed"].as_u64().unwrap_or(0) >= 1,
+            "{audit_snap}"
+        );
+        assert!(
+            audit_snap["activity_summaries_scrubbed"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1,
+            "{audit_snap}"
+        );
+        assert!(
+            audit_snap["event_labels_scrubbed"].as_u64().unwrap_or(0) >= 1,
+            "{audit_snap}"
+        );
+
+        // 4. After erasure: zero markers survive in search, ticket detail, attachments, disk, or tables.
+        let search_contact_after = request
+            .get(&format!("/api/search?q={M_CONTACT}"))
+            .await
+            .text();
+        assert!(
+            !search_contact_after.contains(M_CONTACT),
+            "contact marker survived search: {search_contact_after}"
+        );
+        let search_ticket_after = request
+            .get(&format!("/api/search?q={M_TICKET}"))
+            .await
+            .text();
+        assert!(
+            !search_ticket_after.contains(M_TICKET),
+            "ticket marker survived search: {search_ticket_after}"
+        );
+
+        let ticket_after = request
+            .get(&format!("/api/tickets/{ticket_pid}"))
+            .await
+            .text();
+        assert!(
+            !ticket_after.contains(M_TICKET),
+            "ticket title survived detail: {ticket_after}"
+        );
+        assert!(
+            !ticket_after.contains(M_ACTIVITY),
+            "ticket activity survived detail: {ticket_after}"
+        );
+
+        request
+            .get(&format!("/api/attachments/{att_pid}/content"))
+            .await
+            .assert_status(axum::http::StatusCode::NOT_FOUND);
+
+        // Attachment file removed from disk and queue cleared.
+        let att_path = dir.join(&att_pid[..2]).join(&att_pid);
+        assert!(
+            !att_path.exists(),
+            "attachment file survived erasure on disk"
+        );
+        let queued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachment_removals")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(queued, 0, "attachment removal queue should be drained");
+
+        // Direct SQL sweep across live tables and audit snapshots confirms no marker text survives.
+        for marker in [M_CONTACT, M_TICKET, M_ACTIVITY, M_ATTACH, ATTACH_NAME] {
+            let pat = format!("%{marker}%");
+            for (table, sql) in [
+                (
+                    "contacts",
+                    "SELECT COUNT(*) FROM contacts WHERE display_name LIKE $1",
+                ),
+                (
+                    "tickets",
+                    "SELECT COUNT(*) FROM tickets WHERE title LIKE $1",
+                ),
+                (
+                    "activities",
+                    "SELECT COUNT(*) FROM activities WHERE summary LIKE $1",
+                ),
+                (
+                    "attachments",
+                    "SELECT COUNT(*) FROM attachments WHERE name LIKE $1",
+                ),
+                (
+                    "event_outbox",
+                    "SELECT COUNT(*) FROM event_outbox WHERE payload::text LIKE $1",
+                ),
+                (
+                    "audit_logs",
+                    "SELECT COUNT(*) FROM audit_logs WHERE COALESCE(snapshot::text, '') LIKE $1",
+                ),
+            ] {
+                let count: i64 = sqlx::query_scalar(sql)
+                    .bind(&pat)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap();
+                assert_eq!(count, 0, "marker {marker} survived in {table}");
+            }
+        }
+    })
+    .await;
+}
