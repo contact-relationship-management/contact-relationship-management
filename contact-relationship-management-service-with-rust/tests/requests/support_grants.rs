@@ -272,6 +272,36 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
             "export includes reads performed under the grant: {actions:?}"
         );
 
+        // Even if the service host clock was ahead of PostgreSQL's `audit_logs.created_at`
+        // when `approved_at` was stored, anchoring the export to `support_grant_approved`
+        // in `audit_logs` still captures every read performed under the grant.
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query(
+            "UPDATE support_grants \
+             SET approved_at = approved_at + interval '2 hours', \
+                 expires_at = expires_at + interval '2 hours' \
+             WHERE pid = $1",
+        )
+        .bind(uuid::Uuid::parse_str(&grant_pid).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+        let skewed_export: Value = request
+            .get(&format!("/api/support-grants/{grant_pid}/export"))
+            .add_header("authorization", bearer(&admin))
+            .await
+            .json();
+        let skewed_actions: Vec<&str> = skewed_export["audit_entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["action"].as_str())
+            .collect();
+        assert!(
+            skewed_actions.contains(&"ticket_read"),
+            "export resists app-vs-database clock skew: {skewed_actions:?}"
+        );
+
         // 7. Requester revokes the grant early: immediately loses access.
         let revoke_resp = request
             .post(&format!("/api/support-grants/{grant_pid}/revoke"))
@@ -284,6 +314,28 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
         assert_eq!(revoked["status"], "revoked");
         assert_eq!(revoked["revoked_by"], "supplier-engineer-1");
 
+        // Post-revocation export still includes reads made before revocation and excludes
+        // the revocation event itself.
+        let post_revoke_export: Value = request
+            .get(&format!("/api/support-grants/{grant_pid}/export"))
+            .add_header("authorization", bearer(&admin))
+            .await
+            .json();
+        let post_revoke_actions: Vec<&str> = post_revoke_export["audit_entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["action"].as_str())
+            .collect();
+        assert!(
+            post_revoke_actions.contains(&"ticket_read"),
+            "post-revocation export keeps reads from before revoke: {post_revoke_actions:?}"
+        );
+        assert!(
+            !post_revoke_actions.contains(&"support_grant_revoked"),
+            "post-revocation export stops before the revoke entry: {post_revoke_actions:?}"
+        );
+
         assert_eq!(
             request
                 .get("/api/dashboards/sla")
@@ -295,7 +347,6 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
         );
 
         // Clean up test rows so subsequent tests see an empty support-grants table.
-        let pool = contact_relationship_management::db::pool(&ctx);
         sqlx::raw_sql("DELETE FROM support_grants")
             .execute(pool)
             .await

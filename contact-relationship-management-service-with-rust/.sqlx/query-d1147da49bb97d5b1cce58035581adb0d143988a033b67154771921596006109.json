@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT requester, max(expires_at) AS \"expires_at!\" FROM support_grants WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > now() GROUP BY requester",
+  "query": "SELECT requester, max(expires_at) AS \"expires_at!\" FROM support_grants WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > $1 GROUP BY requester",
   "describe": {
     "columns": [
       {
@@ -22,12 +22,14 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Timestamptz"
+      ]
     },
     "nullable": [
       false,
       null
     ]
   },
-  "hash": "e966d0603bb1accd6634abcfb4aef619014d606f446b8920c944d634f91eeabf"
+  "hash": "d1147da49bb97d5b1cce58035581adb0d143988a033b67154771921596006109"
 }

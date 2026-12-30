@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.requester, r.entity, r.entity_pid, g.expires_at AS \"expires_at!\" FROM support_grant_record_approvals r JOIN support_grants g ON g.pid = r.grant_pid WHERE g.approved_at IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > now()",
+  "query": "SELECT g.requester, r.entity, r.entity_pid, g.expires_at AS \"expires_at!\" FROM support_grant_record_approvals r JOIN support_grants g ON g.pid = r.grant_pid WHERE g.approved_at IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > $1",
   "describe": {
     "columns": [
       {
@@ -49,7 +49,9 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Timestamptz"
+      ]
     },
     "nullable": [
       false,
@@ -58,5 +60,5 @@
       true
     ]
   },
-  "hash": "acc6e755b94b3f789e034c742bc495e080cbecf99b143a3fa7d3d85e981a3411"
+  "hash": "8cb84691d0cec016d5787d1b4d0b1d9b7eb30e05092f201b516c72b1a86437b8"
 }

@@ -145,10 +145,12 @@ pub async fn refresh(
     ),
     sqlx::Error,
 > {
+    let now = crate::clock::now();
     let grants = sqlx::query!(
         "SELECT requester, max(expires_at) AS \"expires_at!\" FROM support_grants \
-         WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > now() \
-         GROUP BY requester"
+         WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > $1 \
+         GROUP BY requester",
+        now,
     )
     .fetch_all(pool)
     .await?;
@@ -160,7 +162,8 @@ pub async fn refresh(
         "SELECT g.requester, r.entity, r.entity_pid, g.expires_at AS \"expires_at!\" \
          FROM support_grant_record_approvals r \
          JOIN support_grants g ON g.pid = r.grant_pid \
-         WHERE g.approved_at IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > now()"
+         WHERE g.approved_at IS NOT NULL AND g.revoked_at IS NULL AND g.expires_at > $1",
+        now,
     )
     .fetch_all(pool)
     .await?;
@@ -278,8 +281,9 @@ async fn list_grants(State(ctx): State<AppContext>) -> Result<Response> {
            revoked_at, revoked_by, revoke_reason \
          FROM support_grants \
          ORDER BY (approved_at IS NULL AND revoked_at IS NULL) DESC, \
-                  (approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > now()) DESC, \
-                  id DESC LIMIT 200"
+                  (approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > $1) DESC, \
+                  id DESC LIMIT 200",
+        now,
     )
     .fetch_all(pool)
     .await?;
@@ -304,7 +308,8 @@ async fn list_grants(State(ctx): State<AppContext>) -> Result<Response> {
     .await?;
     let active = sqlx::query_scalar!(
         "SELECT count(*) AS \"n!\" FROM support_grants \
-         WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > now()"
+         WHERE approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at > $1",
+        now,
     )
     .fetch_one(pool)
     .await?;
@@ -558,18 +563,62 @@ async fn export_grant(
     let audit_entries = if let (Some(start), Some(end)) =
         (grant.approved_at, grant.revoked_at.or(grant.expires_at))
     {
-        sqlx::query_as!(
-            SupportGrantAuditEntry,
-            "SELECT id, entity, entity_pid, action, actor, created_at \
-             FROM audit_logs \
-             WHERE actor = $1 AND created_at >= $2 AND created_at <= $3 \
-             ORDER BY id",
-            grant.requester,
-            start,
-            end,
+        // Anchor the export window to the grant's own `support_grant_approved` /
+        // `support_grant_revoked` rows in `audit_logs` so clock skew between the
+        // service host and PostgreSQL cannot drop entries acted under the grant.
+        let approved_audit = sqlx::query!(
+            "SELECT id, created_at FROM audit_logs \
+             WHERE entity = 'support_grant' AND entity_pid = $1 \
+               AND action = 'support_grant_approved' \
+             ORDER BY id ASC LIMIT 1",
+            pid,
         )
-        .fetch_all(pool)
-        .await?
+        .fetch_optional(pool)
+        .await?;
+        if let Some(approved_row) = approved_audit {
+            let revoked_audit_id = if grant.revoked_at.is_some() {
+                sqlx::query_scalar!(
+                    "SELECT id FROM audit_logs \
+                     WHERE entity = 'support_grant' AND entity_pid = $1 \
+                       AND action = 'support_grant_revoked' \
+                     ORDER BY id ASC LIMIT 1",
+                    pid,
+                )
+                .fetch_optional(pool)
+                .await?
+            } else {
+                None
+            };
+            let db_expires_at =
+                rules::expiry(approved_row.created_at, grant.minutes).unwrap_or(end);
+            sqlx::query_as!(
+                SupportGrantAuditEntry,
+                "SELECT id, entity, entity_pid, action, actor, created_at \
+                 FROM audit_logs \
+                 WHERE actor = $1 AND id > $2 AND ($3::bigint IS NULL OR id < $3) \
+                   AND created_at <= $4 \
+                 ORDER BY id",
+                grant.requester,
+                approved_row.id,
+                revoked_audit_id,
+                db_expires_at,
+            )
+            .fetch_all(pool)
+            .await?
+        } else {
+            sqlx::query_as!(
+                SupportGrantAuditEntry,
+                "SELECT id, entity, entity_pid, action, actor, created_at \
+                 FROM audit_logs \
+                 WHERE actor = $1 AND created_at >= $2 AND created_at <= $3 \
+                 ORDER BY id",
+                grant.requester,
+                start,
+                end,
+            )
+            .fetch_all(pool)
+            .await?
+        }
     } else {
         Vec::new()
     };

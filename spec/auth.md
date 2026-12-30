@@ -106,6 +106,10 @@ environment attributes alongside `env.break_glass`; when the target record (`con
 `account`, or `ticket`) also carries a live per-record second approval for that requester,
 `env.support_grant_record=true` is injected so the reference policy lifts the `mask` obligation for
 reads of that specific record while keeping all other records masked and all writes refused.
+`GET /api/support-grants/{pid}/export` anchors its `audit_logs` window to the grant's
+`support_grant_approved` and (when revoked) `support_grant_revoked` entries on the database's own
+sequence and clock, so clock skew between the service host and PostgreSQL cannot drop entries acted
+under the grant.
 
 Campaign consent previews use the segment preview's contact read checks. Masked readers
 cannot preview a segment filtered by tags or channels. Only visible contacts contribute to

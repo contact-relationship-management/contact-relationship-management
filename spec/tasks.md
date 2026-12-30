@@ -2701,7 +2701,10 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
     caller holds a live per-record approval in `support_grants::registry()`, and `config/abac-policy.reference.json`
     lifts the `mask` obligation on read-only access for that specific record while keeping sibling records masked and
     writes refused (verified in `auth::tests::reference_policy_supplier_support_and_self_service_routes` and
-    `tests/requests/support_grants.rs`).
+    `tests/requests/support_grants.rs`). `GET /api/support-grants/{pid}/export` anchors its audit window to the
+    grant's `support_grant_approved` / `support_grant_revoked` entries in `audit_logs`, and `refresh`/`list_grants`
+    compare `expires_at` against `clock::now()`, so service-vs-PostgreSQL clock skew cannot drop reads from a grant
+    export (verified in `tests/requests/support_grants.rs`).
   - **Not done / not verified:** the 6 new non-English UI strings are machine drafts and not speaker-reviewed.
 - [ ] CRM-T281 **Read audit everywhere, and streaming to a SIEM (CRM-R104).** Read audit of deals, accounts, insights,
       reports and exports with source address; a stated JSON-lines schema over syslog/TLS or HTTPS with a cursor;
