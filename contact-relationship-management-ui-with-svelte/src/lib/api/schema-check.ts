@@ -138,11 +138,14 @@ export type Checks = [
     Omit<ui.AttainmentDeadline, "measure" | "outcome">,
     Omit<Sent["SlaAttainmentDeadline"], "measure" | "outcome">
   >,
-  Serves<ui.ConsentParameterInfo, Sent["ParameterInfo"]>,
-  Serves<ui.ConsentJurisdictionRecord, Sent["JurisdictionRecord"]>,
-  Serves<ui.ConsentProfileRowRecord, Sent["ProfileRowRecord"]>,
-  Serves<ui.ConsentAcknowledgementRecord, Sent["AcknowledgementRecord"]>,
-  Serves<ui.ConsentProfilesResponse, Sent["ConsentProfilesResponse"]>,
+  Serves<ui.ConsentParameterInfo, Sent["ConsentRegistryParameter"]>,
+  Serves<ui.ConsentJurisdictionRecord, Sent["ConsentJurisdiction"]>,
+  Serves<ui.ConsentProfileRowRecord, Sent["ConsentProfileRow"]>,
+  Serves<
+    ui.ConsentAcknowledgementRecord,
+    Sent["ConsentProfileAcknowledgement"]
+  >,
+  Serves<ui.ConsentProfilesResponse, Sent["ConsentProfilesView"]>,
   Serves<ui.ConsentPurposeDefinition, Sent["ConsentPurposeDefinition"]>,
   Serves<ui.ContactLoadView, Sent["ContactLoadView"]>,
   Serves<ui.EngagementExercise, Sent["EngagementExercise"]>,
@@ -153,7 +156,7 @@ export type Checks = [
   Serves<ui.LeadershipOutcomes, Sent["LeadershipOutcomes"]>,
   Serves<ui.WorkingGroup, Sent["WorkingGroup"]>,
   Serves<ui.GroupRosterMember, Sent["GroupRosterMember"]>,
-  Serves<ui.GroupDetail, Sent["GroupDetail"]>,
+  Serves<ui.GroupDetail, Sent["Group"]>,
   Serves<ui.SupportGrantRecord, Sent["SupportGrantRecord"]>,
   Serves<ui.SupportGrantsList, Sent["SupportGrantsList"]>,
   Serves<ui.SupportGrantExport, Sent["SupportGrantExport"]>,

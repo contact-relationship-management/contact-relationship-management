@@ -4082,8 +4082,8 @@ const demoProfileRows = [
     source: "synthetic example profile (CRM-D21)",
     status: "example",
     checked_on: null as string | null,
-    set_at: "2020-01-01T00:00:00Z",
-    set_by: "person:demo-admin" as string | null,
+    recorded_at: "2020-01-01T00:00:00Z",
+    recorded_by: "person:demo-admin" as string | null,
   },
   {
     id: 2,
@@ -4095,8 +4095,8 @@ const demoProfileRows = [
     source: "synthetic example profile (CRM-D21)",
     status: "example",
     checked_on: null as string | null,
-    set_at: "2020-01-01T00:00:00Z",
-    set_by: "person:demo-admin" as string | null,
+    recorded_at: "2020-01-01T00:00:00Z",
+    recorded_by: "person:demo-admin" as string | null,
   },
   {
     id: 3,
@@ -4108,8 +4108,8 @@ const demoProfileRows = [
     source: "synthetic example profile (CRM-D21)",
     status: "example",
     checked_on: null as string | null,
-    set_at: "2020-01-01T00:00:00Z",
-    set_by: "person:demo-admin" as string | null,
+    recorded_at: "2020-01-01T00:00:00Z",
+    recorded_by: "person:demo-admin" as string | null,
   },
 ];
 const demoProfileAcks: Array<{
@@ -4118,7 +4118,6 @@ const demoProfileAcks: Array<{
   through_id: number;
   acknowledged_at: string;
   acknowledged_by: string | null;
-  note: string | null;
 }> = [];
 const demoPurposes = [
   {
@@ -4259,8 +4258,8 @@ function demoConsentProfiles(
         typeof input.checked_on === "string" && input.checked_on.trim()
           ? input.checked_on.trim()
           : null,
-      set_at: new Date().toISOString(),
-      set_by: "person:demo-admin",
+      recorded_at: new Date().toISOString(),
+      recorded_by: "person:demo-admin",
     };
     demoProfileRows.push(row);
     return ok(row);
@@ -4277,10 +4276,6 @@ function demoConsentProfiles(
       through_id,
       acknowledged_at: new Date().toISOString(),
       acknowledged_by: "person:demo-admin",
-      note:
-        typeof input.note === "string" && input.note.trim()
-          ? input.note.trim()
-          : null,
     };
     demoProfileAcks.push(ack);
     return ok(ack);

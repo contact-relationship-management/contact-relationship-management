@@ -2865,8 +2865,8 @@ export interface ConsentProfileRowRecord {
   source: string;
   status: string;
   checked_on: string | null;
-  set_at: string;
-  set_by: string | null;
+  recorded_at: string;
+  recorded_by: string | null;
 }
 
 /** One append-only consent profile acknowledgement. */
@@ -2876,7 +2876,6 @@ export interface ConsentAcknowledgementRecord {
   through_id: number;
   acknowledged_at: string;
   acknowledged_by: string | null;
-  note: string | null;
 }
 
 /** The administrator view of all consent jurisdiction profiles. */
