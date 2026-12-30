@@ -2406,3 +2406,45 @@ test("a contact marketing is stopped for says why, and the stop outlasts a new c
   await expect(page.getByTestId("stop-lifted")).toBeVisible();
   await expect(panel).toHaveCount(0);
 });
+
+test("ticket themes can be retired and reactivated on /tickets (CRM-T319)", async ({
+  page,
+}) => {
+  await startTour(page);
+  await page.goto("/tickets");
+  const list = page.getByTestId("ticket-themes-list");
+  await expect(list).toBeVisible();
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-testid="ticket-themes-list"]')
+    .analyze();
+  expect(violations).toEqual([]);
+
+  const toggle = page.getByTestId("ticket-theme-toggle-billing");
+  await expect(toggle).toHaveText("no");
+  await toggle.click();
+  await expect(toggle).toHaveText("yes");
+  await toggle.click();
+  await expect(toggle).toHaveText("no");
+});
+
+test("supplier support grants can be approved, exported, and revoked on /break-glass/review (CRM-T280)", async ({
+  page,
+}) => {
+  await startTour(page);
+  await page.goto("/break-glass/review");
+  await expect(page.getByTestId("support-grants-counts")).toBeVisible();
+  const table = page.getByTestId("support-grants");
+  await expect(table).toBeVisible();
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-testid="support-grants"]')
+    .analyze();
+  expect(violations).toEqual([]);
+
+  await table.getByText("SUP-2026-01").click();
+  const actions = page.getByTestId("support-grant-actions");
+  await expect(actions).toBeVisible();
+  await actions.getByRole("button", { name: "Approve grant" }).click();
+  await actions.getByRole("button", { name: "Export audit log" }).click();
+  await expect(page.getByTestId("support-grant-export-summary")).toBeVisible();
+  await actions.getByRole("button", { name: "Revoke grant" }).click();
+});

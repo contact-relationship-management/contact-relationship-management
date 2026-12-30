@@ -50,7 +50,7 @@
       const [nextPack, nextAttainment, nextOutcomes] = await Promise.all([
         executivePack(window),
         slaAttainment(window),
-        leadershipOutcomes(window),
+        leadershipOutcomes(window).catch(() => null),
       ]);
       if (seq === windowSeq) {
         pack = nextPack;
@@ -84,7 +84,7 @@
         }
         const nextAttainment = await slaAttainment();
         if (active && seq === windowSeq) attainment = nextAttainment;
-        const nextOutcomes = await leadershipOutcomes();
+        const nextOutcomes = await leadershipOutcomes().catch(() => null);
         if (active && seq === windowSeq) outcomes = nextOutcomes;
       } catch (cause) {
         if (active && seq === windowSeq) error = errorMessage(cause);
