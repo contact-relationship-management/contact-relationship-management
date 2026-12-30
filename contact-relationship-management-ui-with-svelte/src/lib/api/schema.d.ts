@@ -21180,7 +21180,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Public web form metadata and sensitive-concerns notice (CRM-T321, CRM-R31): returns the configured or default notice stating where sensitive, clinical, or confidential concerns belong and an optional HTTPS channel URL; 403 disallowed Origin when Origin header is sent, 404 no such form */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Web form notice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            purpose: string;
+                            sensitive_concerns_notice: string;
+                            sensitive_concerns_url?: string | null;
+                            slug: string;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         /** Public web form (CRM-R31, CONTACT_RELATIONSHIP_MANAGEMENT_WEB_FORMS): creates a contact and a source=web lead for the person the person service returns and asks for the form's consent purpose by double opt-in. Only the form configuration can set a consent jurisdiction on a new contact. The request's Origin must be on the form's list. Answers 202 with the same body whether or not anything was created. 403 origin not allowed, 404 no such form, 422 name or email unusable, 429 over the rate limit (Retry-After), 503 person service or configured consent jurisdiction unavailable. Every answer, these refusals too, is in the request's language (the body's language, else Accept-Language, else English; Content-Language): the problem document's title, detail and field details are translated, its error code is not (CRM-T182) */
         post: {
