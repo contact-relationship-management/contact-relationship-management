@@ -2631,8 +2631,14 @@ hosting an open-source application for NHS Wales). None is started. Sizes are es
       documented read, MCP read tool, and refused on writes), plus positive unmasked visibility checks for `manager`
       and the record `owner` (`sub == hidden`) across contacts, custom fields, deals, leads, tickets, activities, and
       campaigns.
+      - **Done 2026-12-30 (expanded planted-record write coverage):** added 10 additional planted-record writes to
+      `tests/requests/persona_matrix.rs` (`PUT /api/accounts/{pid}/custom-fields`, `POST /api/accounts/{pid}/external-links`,
+      `PUT /api/accounts/{pid}/membership`, `POST /api/accounts/{pid}/partnerships`, `PUT /api/accounts/{pid}/tags`,
+      `PUT /api/accounts/{pid}/team`, `POST /api/contacts/{pid}/duplicates/defer`, `PUT /api/deals/{pid}/custom-fields`,
+      `PUT /api/leads/{pid}/custom-fields`, `PUT /api/tickets/{pid}/theme`), bringing checked writes to 43 calls across
+      42 routes and reducing `WRITES_NOT_ASKED` from 38 to 28.
       - **Not done / not verified:** a read that answers with an empty list for want of a record passes without
-      testing anything; client UIs (Svelte, Swift, Kotlin) are not in the matrix; 38 documented writes listed in
+      testing anything; client UIs (Svelte, Swift, Kotlin) are not in the matrix; 28 documented writes listed in
       `WRITES_NOT_ASKED` (creates, uploads, deletes, erasure, quota mutations) and writes on other records or MCP write
       tools are not asked.
       - **Done 2026-12-18 (MCP and `POST` reads):** the matrix also calls every tool an agent may read with, and four reads

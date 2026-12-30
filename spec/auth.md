@@ -203,9 +203,9 @@ CRM-T24, CRM-T32 and CRM-T321):
 - **The persona matrix covers reads and planted-record writes** (CRM-T278): every documented `GET`, MCP read tool, and
   four `POST` reads are asked across every masked persona of the reference policy, an unapproved and an active-grant
   `supplier_support` persona, an outsider denied one owner's records, plus positive unmasked visibility checks for
-  `manager` and the record's own `owner`. Thirty-three writes on the planted records are checked for masked leaks;
-  remaining creates/uploads/deletes listed in `WRITES_NOT_ASKED`, client UIs, and a deployment's own custom policy are
-  not in it.
+  `manager` and the record's own `owner`. Forty-three calls across 42 writes on the planted records are checked for
+  masked leaks; remaining creates/uploads/deletes listed in `WRITES_NOT_ASKED`, client UIs, and a deployment's own
+  custom policy are not in it.
 
 ## Production start-up check (CRM-T30)
 

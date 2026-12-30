@@ -100,19 +100,12 @@ const WRITES_REFUSED: &[&str] = &[
 const WRITES_NOT_ASKED: &[&str] = &[
     "POST /api/accounts",
     "POST /api/accounts/{pid}/attachments",
-    "PUT /api/accounts/{pid}/custom-fields",
-    "POST /api/accounts/{pid}/external-links",
-    "PUT /api/accounts/{pid}/membership",
-    "POST /api/accounts/{pid}/partnerships",
-    "PUT /api/accounts/{pid}/tags",
-    "PUT /api/accounts/{pid}/team",
     "DELETE /api/accounts/{pid}/team",
     "POST /api/campaigns",
     "POST /api/campaigns/{pid}/run",
     "POST /api/contacts",
     "POST /api/contacts/{pid}/attachments",
     "POST /api/contacts/{pid}/consent/request",
-    "POST /api/contacts/{pid}/duplicates/defer",
     "DELETE /api/contacts/{pid}/duplicates/defer",
     "DELETE /api/contacts/{pid}/email-suppression",
     "POST /api/contacts/{pid}/erase",
@@ -120,11 +113,9 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "POST /api/contacts/{pid}/unmerge",
     "POST /api/deals",
     "POST /api/deals/{pid}/attachments",
-    "PUT /api/deals/{pid}/custom-fields",
     "POST /api/deals/{pid}/reopen",
     "POST /api/leads",
     "POST /api/leads/{pid}/attachments",
-    "PUT /api/leads/{pid}/custom-fields",
     "PUT /api/quotas",
     "PUT /api/quotas/clawbacks/{pid}",
     "DELETE /api/quotas/clawbacks/{pid}",
@@ -135,7 +126,6 @@ const WRITES_NOT_ASKED: &[&str] = &[
     "DELETE /api/quotas/territories/{pid}",
     "DELETE /api/quotas/{pid}",
     "POST /api/tickets",
-    "PUT /api/tickets/{pid}/theme",
 ];
 
 #[tokio::test]
@@ -262,6 +252,15 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 "/api/custom-fields".into(),
                 json!({ "entity": "contact", "key": sensitivity, "label": sensitivity,
                         "kind": "text", "sensitivity": sensitivity }),
+            )
+            .await;
+        }
+        for entity in ["account", "deal", "lead"] {
+            send(
+                "POST",
+                "/api/custom-fields".into(),
+                json!({ "entity": entity, "key": "business", "label": "business",
+                        "kind": "text", "sensitivity": "business" }),
             )
             .await;
         }
@@ -857,14 +856,27 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
              json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Moved" })),
             ("POST /api/contacts/{pid}/merge", &contact,
              json!({ "into_pid": other, "reason": "Same person", "dry_run": true })),
+            ("POST /api/contacts/{pid}/duplicates/defer", &contact,
+             json!({ "candidate_pid": other, "reason": "Matrix review deferral" })),
             ("PUT /api/accounts/{pid}", &account, json!({ "industry": "Toys" })),
+            ("PUT /api/accounts/{pid}/custom-fields", &account, json!({ "values": { "business": "Plain" } })),
+            ("POST /api/accounts/{pid}/external-links", &account, link.clone()),
+            ("PUT /api/accounts/{pid}/membership", &account,
+             json!({ "joined_on": "2026-01-01", "status": "active" })),
+            ("POST /api/accounts/{pid}/partnerships", &account,
+             json!({ "kind": "vendor", "summary": "Matrix partnership" })),
             ("PUT /api/accounts/{pid}/stakeholder", &account, json!({ "role": null })),
+            ("PUT /api/accounts/{pid}/tags", &account, json!({ "tags": [] })),
+            ("PUT /api/accounts/{pid}/team", &account,
+             json!({ "person_ref": format!("person:{}", uuid::Uuid::new_v4()), "role": "sponsor" })),
             ("PUT /api/deals/{pid}", &deals[0], json!({ "expected_close_on": "2030-01-01" })),
+            ("PUT /api/deals/{pid}/custom-fields", &deals[0], json!({ "values": { "business": "Plain" } })),
             ("PUT /api/deals/{pid}/position", &deals[0], json!({ "position": 0 })),
             ("POST /api/deals/{pid}/stage", &deals[0], json!({ "stage_pid": first })),
             ("PUT /api/deals/{pid}/tags", &deals[0], json!({ "tags": [] })),
             ("POST /api/deals/{pid}/external-links", &deals[0], link.clone()),
             ("PUT /api/leads/{pid}", &lead, json!({ "display_name": "Matrix Dunmallow" })),
+            ("PUT /api/leads/{pid}/custom-fields", &lead, json!({ "values": { "business": "Plain" } })),
             ("PUT /api/leads/{pid}/position", &lead, json!({ "position": 0 })),
             ("POST /api/leads/{pid}/status", &lead, json!({ "to": "contacted" })),
             ("PUT /api/leads/{pid}/tags", &lead, json!({ "tags": [] })),
@@ -872,6 +884,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             ("PUT /api/tickets/{pid}", &ticket, json!({ "title": "Matrix Brackenridge" })),
             ("PUT /api/tickets/{pid}/position", &ticket, json!({ "position": 0 })),
             ("PUT /api/tickets/{pid}/priority", &ticket, json!({ "priority": "high", "reason": "Urgent" })),
+            ("PUT /api/tickets/{pid}/theme", &ticket, json!({ "theme_key": null })),
             ("POST /api/tickets/{pid}/assign", &ticket,
              json!({ "assignee_ref": format!("person:{}", uuid::Uuid::new_v4()), "reason": "Theirs" })),
             // And back: whose ticket it is decides who may read it.
