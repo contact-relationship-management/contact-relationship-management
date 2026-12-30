@@ -506,7 +506,7 @@
             {#if d.deferred}
               <p class="muted small" data-testid="duplicate-deferred">
                 {t("contact.dupDeferred")}: {d.deferred.reason}
-                {#if d.deferred.deferred_until}({d.deferred.deferred_until}){/if}
+                {#if d.deferred.deferred_until}({formatDate(d.deferred.deferred_until)}){/if}
               </p>
             {/if}
             <div>
