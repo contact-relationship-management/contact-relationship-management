@@ -27,6 +27,12 @@ group names (matched against `claims.attrs["groups"]`) to ABAC persona attribute
 `{"entra-crm-managers":{"manager":["true"]}}`). Reserved attribute keys (`groups`, `svc`, `env.*`, `resource.*`) and
 malformed JSON are rejected at start-up; unmapped groups grant nothing (CRM-T277, CRM-R100).
 
+The service's on/off settings (`CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH`, `PROTECT_OPERATIONAL`,
+`ALLOW_INSECURE`, `REQUIRE_FIELD_ENCRYPTION`, `REDIS_ALLOW_INSECURE`, `MCP_WRITES`, `PUBLIC_KB`,
+`SMTP_ACCEPT_INVALID_CERTS` and `MAIL_ALLOW_PRODUCTION`, all with that prefix) take `1`, `true`, `yes` or `on`, or
+`0`, `false`, `no` or `off`, in any case; unset and blank are off. `WRITE_AUDIT` takes `strict` or nothing. Any
+other value stops start-up with the setting's name, so that a mistyped switch is not read as off.
+
 Opening the e-mailed link (`/verify?token=…`) shows a page with a **Sign in** button and does nothing else. Pressing it
 posts the token to the UI's server, which exchanges it and sets the session cookie. If the authentication service could
 not be reached the button stays, because the link has not been used (CRM-T424).
