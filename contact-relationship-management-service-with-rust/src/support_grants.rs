@@ -12,8 +12,9 @@
 //!   entity_pid)` on an active grant.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use crate::arith::Tally;
 use crate::time::Timestamp;
 use jiff::SignedDuration;
 use uuid::Uuid;
@@ -179,20 +180,32 @@ pub fn expiry(now: Timestamp, minutes: i64) -> Option<Timestamp> {
 /// In-process cache of live, approved, unrevoked support grants and per-record approvals.
 #[derive(Debug, Default)]
 pub struct Registry {
+    live: Mutex<Live>,
+}
+
+#[derive(Debug, Default)]
+struct Live {
     /// `requester -> latest active expires_at`
-    live: Mutex<HashMap<String, Timestamp>>,
+    grants: HashMap<String, Timestamp>,
     /// `(requester, entity, entity_pid) -> expires_at`
-    records: Mutex<HashMap<(String, String, Uuid), Timestamp>>,
+    records: HashMap<(String, String, Uuid), Timestamp>,
+    /// How many revocations this process has seen, so that what was read before one is not put
+    /// back after it.
+    revocations: u64,
 }
 
 impl Registry {
+    fn lock(&self) -> MutexGuard<'_, Live> {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Record an approved grant for `requester` until `expires_at`.
     pub fn approve(&self, requester: &str, expires_at: Timestamp) {
-        let mut map = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.entry(requester.to_string())
+        self.lock()
+            .grants
+            .entry(requester.to_string())
             .and_modify(|prev| {
                 if expires_at > *prev {
                     *prev = expires_at;
@@ -209,11 +222,7 @@ impl Registry {
         entity_pid: Uuid,
         expires_at: Timestamp,
     ) {
-        let mut map = self
-            .records
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.insert(
+        self.lock().records.insert(
             (requester.to_string(), entity.to_string(), entity_pid),
             expires_at,
         );
@@ -222,25 +231,48 @@ impl Registry {
     /// Replace the live caches with the database's active snapshot.
     pub fn replace(
         &self,
-        live: HashMap<String, Timestamp>,
+        grants: HashMap<String, Timestamp>,
         records: HashMap<(String, String, Uuid), Timestamp>,
     ) {
-        *self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = live;
-        *self
-            .records
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = records;
+        let mut live = self.lock();
+        live.grants = grants;
+        live.records = records;
+    }
+
+    /// Forget everything `requester` was granted, at once.
+    pub fn revoke(&self, requester: &str) {
+        let mut live = self.lock();
+        live.revocations = live.revocations.tally(1);
+        live.grants.remove(requester);
+        live.records.retain(|(who, _, _), _| who != requester);
+    }
+
+    /// The revocations seen so far: taken before the database is read, for [`Self::replace_after`].
+    #[must_use]
+    pub fn revocations(&self) -> u64 {
+        self.lock().revocations
+    }
+
+    /// [`Self::replace`] with a snapshot read when `revocations` had been seen. A revocation since
+    /// makes the snapshot too old, and nothing changes.
+    pub fn replace_after(
+        &self,
+        revocations: u64,
+        grants: HashMap<String, Timestamp>,
+        records: HashMap<(String, String, Uuid), Timestamp>,
+    ) {
+        let mut live = self.lock();
+        if live.revocations == revocations {
+            live.grants = grants;
+            live.records = records;
+        }
     }
 
     /// Whether `requester` holds a live, approved, unrevoked support grant at `now`.
     #[must_use]
     pub fn active(&self, requester: &str, now: Timestamp) -> bool {
-        self.live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.lock()
+            .grants
             .get(requester)
             .is_some_and(|exp| *exp > now)
     }
@@ -254,9 +286,8 @@ impl Registry {
         entity_pid: Uuid,
         now: Timestamp,
     ) -> bool {
-        self.records
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.lock()
+            .records
             .get(&(requester.to_string(), entity.to_string(), entity_pid))
             .is_some_and(|exp| *exp > now)
     }
@@ -433,5 +464,26 @@ mod tests {
         reg.replace(HashMap::from([("sup-1".into(), past)]), HashMap::new());
         assert!(!reg.active("sup-1", now));
         assert!(!reg.record_approved("sup-1", "ticket", pid, now));
+    }
+
+    #[test]
+    fn a_revocation_drops_everything_at_once_and_an_older_snapshot_cannot_put_it_back() {
+        let reg = Registry::default();
+        let now = crate::clock::now();
+        let later = expiry(now, 30).expect("later expiry");
+        let pid = Uuid::new_v4();
+        let snapshot = || HashMap::from([("sup-1".to_string(), later)]);
+        reg.approve("sup-1", later);
+        reg.approve_record("sup-1", "ticket", pid, later);
+        reg.approve("sup-2", later);
+        let seen = reg.revocations();
+        reg.revoke("sup-1");
+        assert!(!reg.active("sup-1", now));
+        assert!(!reg.record_approved("sup-1", "ticket", pid, now));
+        assert!(reg.active("sup-2", now));
+        reg.replace_after(seen, snapshot(), HashMap::new());
+        assert!(!reg.active("sup-1", now));
+        reg.replace_after(reg.revocations(), snapshot(), HashMap::new());
+        assert!(reg.active("sup-1", now));
     }
 }

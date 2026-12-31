@@ -2177,6 +2177,8 @@ reason, with what they did recorded, so that no one at the supplier reads our re
   needs the customer's administrator to share the screen or a second approval naming the record. No other route lifts
   that: break-glass (CRM-T44) is for the customer's own staff and is refused to the support persona, and revoking a
   grant ends what it opened.
+- A revocation holds at once on the instance that takes it, and on every other within 10 seconds. An instance that cannot
+  read the grants honours none until it can.
 - The customer can list every grant and everything done under it, and export them (CRM-R104).
 - Where the customer's rules require it, the supplier records that the person holding the grant is in an approved country
   and vetted; the software records the claim and the approver, and does not check it.
