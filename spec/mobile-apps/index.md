@@ -74,6 +74,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   the contact to read its activities (CRM-T459). A missing ID is an unreadable response.
   While saving, keep the draft fixed. A completion belongs only to the submitting session, contact
   and draft. Reselecting a kind or setting the same text keeps the retry key (CRM-T463).
+  The form also stays on screen until the reply arrives, so a success or a failure reaches the person who sent it,
+  and a retry keeps its key: iOS refuses to dismiss the sheet, and on Android Back and the tabs do nothing
+  (CRM-T560). A sign-out, or a change of the managed configuration, still leaves it.
   When the service refuses the repeat with `409` and the code `idempotency` (the first request is still running, or it
   made its change and its answer was lost), the app says the activity may already be saved and to check the
   contact's activities before sending again; it does not show `HTTP 409` or the service's words.
