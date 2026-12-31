@@ -407,6 +407,8 @@ tickets.*
   derivations per [analytics-reporting.md](analytics-reporting.md),
   ETag-conditional, stamped `as_of`, per-currency, ratios with
   numerator/denominator and `null` on zero denominators.
+- A figure the reader may not see is shown as hidden, never as "no data": the dashboard's
+  forecast tile says so when the service answers `totals_minor: null` (CRM-T548).
 
 ## CRM-R14 — Activity analytics
 
@@ -1780,6 +1782,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - A failed call becomes a **fixed, translated message chosen by the kind of failure**: not accepted (`400`, `422`), sign in again (`401`), no permission (`403`), not found (`404`), conflicts with what is there (`409`), too many requests (`429`), service unreachable or unavailable (`5xx` and a failed `fetch`), and a generic one for anything else. The same message is shown for the same kind of failure in all 21 locales.
 - A `409` whose `error` is `idempotency` (the service refused a repeat of a request it already holds, CRM-T343) says instead that **this may already have been done: check before trying again**, and says it even where the page has a message of its own. It is chosen by that fixed code, never by the description.
 - The service's `description`, a problem's `title` and `detail`, and an error's own `message` are **never shown**. `fieldErrors` still names which members were not accepted (so a page can mark them) but says only "Not accepted" for each, never the service's `detail`.
+- The kind of failure is the status. An answer that is not JSON (a proxy's HTML error page) keeps its status, so a `502` still reads as the service being unavailable; a success that is not JSON is an error (CRM-T548).
 - A page that has a more specific message of its own passes it as the fallback, or throws a `PageError`, whose text is already the page's own and in the reader's language.
 - **A load that fails is shown as a failure, never as none** (CRM-T546). Each part of a page that is loaded on its own says, where its content would have been, that it failed to load: it shows no empty list, "none", zero or "no findings" for it, and one failed part does not empty the others. Only a refusal (`403`) may be read as "not shown to you". A unit test runs the pages with each of these loads failing and refused, and another requires every loaded resource's failure to be read by the component that loads it (the header's unread badge excepted: it is absent, not zero).
 - Enforced three ways: `errorMessage` and `fieldErrors` in `src/lib/errors.ts` are the only code that reads an error; an ESLint rule (`no-restricted-properties` on `message`, `no-restricted-syntax` on `String(error)`) fails lint in the routes and components; and a unit test scans them for the same patterns and checks every kind of failure in every locale.

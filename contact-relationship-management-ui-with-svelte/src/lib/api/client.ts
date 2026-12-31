@@ -17,6 +17,21 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The body of an answer, as JSON. A failure whose body is something else (a proxy's HTML page) has
+ * no body to read and keeps its status; a success that is not JSON is an error (CRM-T548).
+ */
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    if (response.ok) throw cause;
+    return null;
+  }
+}
+
 /** A conditional GET's outcome: `body` is `null` on `304 Not Modified`. */
 export interface Conditional<T> {
   status: number;
@@ -42,8 +57,7 @@ export async function apiConditional<T>(
   if (response.status === 304) {
     return { status: 304, etag: nextEtag ?? etag, body: null };
   }
-  const text = await response.text();
-  const parsed: unknown = text ? JSON.parse(text) : null;
+  const parsed = await readBody(response);
   if (!response.ok) throw new ApiError(response.status, parsed);
   return { status: response.status, etag: nextEtag, body: parsed as T };
 }
@@ -80,8 +94,7 @@ export async function apiAll<T>(
       });
     }
     const response: Response = await doFetch(url);
-    const text = await response.text();
-    const parsed: unknown = text ? JSON.parse(text) : null;
+    const parsed = await readBody(response);
     if (!response.ok) throw new ApiError(response.status, parsed);
     rows.push(...(parsed as T[]));
     url = nextLink(response.headers.get("link"));
@@ -167,8 +180,7 @@ async function send<T>(
     headers,
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
-  const text = await response.text();
-  const parsed: unknown = text ? JSON.parse(text) : null;
+  const parsed = await readBody(response);
   if (!response.ok) throw new ApiError(response.status, parsed);
   return parsed as T;
 }
@@ -191,8 +203,7 @@ export async function apiUpload<T>(
     },
     body: file,
   });
-  const text = await response.text();
-  const parsed: unknown = text ? JSON.parse(text) : null;
+  const parsed = await readBody(response);
   if (!response.ok) throw new ApiError(response.status, parsed);
   return parsed as T;
 }
