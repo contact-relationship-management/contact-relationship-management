@@ -1,27 +1,22 @@
 <!--
   Tags — the tags on one record (CRM-R47). Each change is sent with the set it was made from, so the
   service keeps what someone else changed meanwhile. A masked reader is refused by the service, and
-  the panel then says nothing.
+  the panel then says nothing; any other failed read says so.
 
   Props
     - kind  contacts | accounts | deals | leads
     - pid   the record
 -->
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, unlessRefused } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { resource } from "#lib/resource.svelte.js";
   import { getRecordTags, setRecordTags, type LinkKind } from "#lib/api/crm.js";
   import { t } from "#lib/i18n.svelte.js";
 
   let { kind, pid }: { kind: LinkKind; pid: string } = $props();
 
-  const held = resource(async () => {
-    try {
-      return await getRecordTags(kind, pid);
-    } catch {
-      return null;
-    }
-  });
+  const held = resource(() => unlessRefused(getRecordTags(kind, pid)));
   const names = $derived<string[] | null>(held.value);
 
   let draft = $state("");
@@ -45,7 +40,12 @@
   }
 </script>
 
-{#if names !== null}
+{#if held.error}
+  <div class="panel">
+    <h2>{t("tag.title")}</h2>
+    <LoadError error={held.error} testid="tags-load-error" />
+  </div>
+{:else if names}
   <div class="panel" data-testid="tags">
     <h2>{t("tag.title")}</h2>
     {#if names.length === 0}

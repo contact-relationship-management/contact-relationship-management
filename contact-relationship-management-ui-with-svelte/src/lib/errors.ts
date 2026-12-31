@@ -34,6 +34,39 @@ export function hidesDeals(cause: unknown): boolean {
   return (body as { error?: unknown } | null)?.error === "hidden_deals";
 }
 
+/** Whether the service refused to show something to this reader: not a failure to report. */
+export function isRefusal(cause: unknown): boolean {
+  return statusOf(cause) === 403;
+}
+
+/** The loaded value, or `null` when the reader is refused. Any other failure is thrown, so
+ *  that it is shown: a failed load must not read as "there is none" (CRM-T546). */
+export async function unlessRefused<T>(load: Promise<T>): Promise<T | null> {
+  try {
+    return await load;
+  } catch (cause) {
+    if (isRefusal(cause)) return null;
+    throw cause;
+  }
+}
+
+/** One part of a page loaded beside others: its value, or a refusal, or what to say failed. */
+export type Section<T> =
+  | { value: T; error: null; refused: false }
+  | { value: null; error: null; refused: true }
+  | { value: null; error: string; refused: false };
+
+/** Load one part of a page without letting its failure take the other parts with it. */
+export async function section<T>(load: Promise<T>): Promise<Section<T>> {
+  try {
+    return { value: await load, error: null, refused: false };
+  } catch (cause) {
+    return isRefusal(cause)
+      ? { value: null, error: null, refused: true }
+      : { value: null, error: errorMessage(cause), refused: false };
+  }
+}
+
 /**
  * The text a page shows for a failed call: **never the service's own words**. What the service
  * says in `description` or in a problem's `detail` is written for a developer, in English, and can

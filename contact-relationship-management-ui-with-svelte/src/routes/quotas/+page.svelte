@@ -36,6 +36,7 @@
     type CommissionTier,
   } from "#lib/api/crm.js";
   import { formMinor, money } from "#lib/money.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import {
     arrow,
@@ -372,6 +373,7 @@
 {/if}
 
 <h2>{t("quota.split")}</h2>
+<LoadError error={wonDeals.error} label={t("quota.splitDeal")} testid="won-deals-error" />
 <form
   class="panel"
   data-testid="split-form"

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, unlessRefused } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import DataTable from "#lib/components/DataTable.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import CustomFields from "#lib/components/CustomFields.svelte";
@@ -150,11 +151,7 @@
   }
   const mergeLog = resource(async () => {
     if (!pid) return [];
-    try {
-      return (await getContactMerges(pid)).merges;
-    } catch {
-      return [];
-    }
+    return (await unlessRefused(getContactMerges(pid)))?.merges ?? [];
   });
   const merges = $derived<MergeEntry[]>(mergeLog.value ?? []);
   // Why the contact is sent no marketing whatever their consent (CRM-R20): a bounce, a complaint, or
@@ -272,11 +269,17 @@
     nurture_enrollments: "contact.mergeTable.nurture_enrollments",
     working_group_members: "contact.mergeTable.working_group_members",
     external_links: "contact.mergeTable.external_links",
+    email_suppressions: "contact.mergeTable.email_suppressions",
   } as const;
+  // Everything the service counts is shown: a table with no name here shows its key (CRM-T547).
+  const tableName = (key: string) =>
+    Object.hasOwn(TABLE_LABELS, key)
+      ? t(TABLE_LABELS[key as keyof typeof TABLE_LABELS])
+      : key;
   const counted = (counts: Record<string, number>) =>
     Object.entries(counts)
-      .filter(([key, n]) => n > 0 && key in TABLE_LABELS)
-      .map(([key, n]) => `${t(TABLE_LABELS[key as keyof typeof TABLE_LABELS])}: ${n}`)
+      .filter(([, n]) => n > 0)
+      .map(([key, n]) => `${tableName(key)}: ${n}`)
       .join(", ");
 
   function startMerge(d: Duplicate) {
@@ -615,6 +618,10 @@
     </section>
   {/if}
 
+  {#if mergeLog.error}
+    <h2>{t("contact.merges")}</h2>
+    <LoadError error={mergeLog.error} testid="merges-error" />
+  {/if}
   {#if merges.length > 0 || undoneName}
     <h2>{t("contact.merges")}</h2>
     <p class="muted">{t("contact.mergesHint")}</p>

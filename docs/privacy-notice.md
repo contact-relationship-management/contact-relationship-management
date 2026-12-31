@@ -40,6 +40,7 @@ The site's language and locale are part of the page address, such as `/de-de/`, 
 | `crm-grid-<table>` | `localStorage` | One table's column widths, hidden columns and sort order | Until you clear it |
 | `crm-grid-order-<table>` | `localStorage` | One table's column order | Until you clear it |
 | `__Host-mxi_session` | Cookie | A random identifier for your signed-in session | Until you sign out or the session ends |
+| `__Host-mxi_csrf` | Cookie | A random value tied to that session, used to protect it | Until you sign out or the session ends |
 
 The CRM's server reads the `crm-theme` cookie, so that it can send each page in your theme and the page does not
 first appear in another one. The CRM never reads it for any other purpose.

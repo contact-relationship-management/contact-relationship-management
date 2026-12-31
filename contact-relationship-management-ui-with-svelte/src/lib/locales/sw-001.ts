@@ -253,6 +253,7 @@ export default {
   "contact.linkOpens": "inafunguka kwenye kichupo kipya",
   "contact.linkSystemOther": "Nyingine",
   "contact.mergeTable.external_links": "Viungo vya mifumo mingine",
+  "contact.mergeTable.email_suppressions": "Vizuizi vya uuzaji",
   "contact.merges": "Zilizounganishwa hivi karibuni",
   "contact.mergesHint":
     "Waasiliani walioungwanishwa na huyu. Kutengua kunarudisha kile ambacho uunganishaji ulihamisha na kurejesha; kazi iliyofanywa kwa mwasiliani huyu tangu hapo inabaki hapa, na idhini haifanywi kuwa nyepesi zaidi kamwe.",

@@ -252,6 +252,7 @@ export default {
   "contact.linkOpens": "öppnas i en ny flik",
   "contact.linkSystemOther": "Annat",
   "contact.mergeTable.external_links": "Länkar till andra system",
+  "contact.mergeTable.email_suppressions": "Marknadsföringsstopp",
   "contact.merges": "Nyligen sammanslagna",
   "contact.mergesHint":
     "Kontakter som slagits samman med den här. Ångra återställer det som sammanslagningen flyttade och återställde; arbete som gjorts på den här kontakten sedan dess stannar kvar, och samtycket görs aldrig mer tillåtande.",

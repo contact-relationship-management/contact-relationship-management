@@ -287,6 +287,7 @@ export default {
   "contact.linkOpens": "يفتح في علامة تبويب جديدة",
   "contact.linkSystemOther": "أخرى",
   "contact.mergeTable.external_links": "روابط إلى أنظمة أخرى",
+  "contact.mergeTable.email_suppressions": "إيقافات التسويق",
   "contact.merges": "دُمجت مؤخراً",
   "contact.mergesHint":
     "جهات اتصال دُمجت في هذه الجهة. التراجع يعيد ما نُقل وما استُعيد؛ ما أُنجز على هذه الجهة منذ ذلك الحين يبقى هنا، ولا تصبح الموافقة أكثر تساهلاً أبداً.",

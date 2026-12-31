@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import ViewBar from "#lib/components/ViewBar.svelte";
   import { applyFilter, applyShape } from "#lib/views.js";
   import type { SavedView } from "#lib/api/crm.js";
@@ -9,9 +10,10 @@
     listTickets,
     setTicketTheme,
     ticketCustomerReply,
+    ticketDetail,
     ticketReference,
     ticketStatus,
-    ticketMovements,
+    MASKED,
     ticketSuggestions,
     ticketThemeRecurrence,
     ticketThemes,
@@ -20,6 +22,7 @@
   } from "#lib/api/crm.js";
   import { breachedCount, slaBreached } from "#lib/format.js";
   import DataTable from "#lib/components/DataTable.svelte";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
   import { arrow, formatDateTime } from "#lib/locale-format.js";
 
@@ -40,8 +43,11 @@
   const suggestions = resource(() => (selectedPid ? ticketSuggestions(selectedPid) : Promise.resolve([])));
   const suggested = $derived(suggestions.value ?? []);
 
-  const history = resource(() => (selectedPid ? ticketMovements(selectedPid) : Promise.resolve([])));
-  const movements = $derived(history.value ?? []);
+  const detail = resource(async () => {
+    const pid = selectedPid;
+    return pid ? { pid, ...(await ticketDetail(pid)) } : null;
+  });
+  const movements = $derived(detail.value?.movements ?? []);
   type HandoverDraft = { pid: string; to: string; team: string; reason: string; busy: boolean };
   let handover = $state<HandoverDraft | null>(null);
 
@@ -52,8 +58,29 @@
 
   const themesList = resource(ticketThemes);
   const recurrence = resource(() => ticketThemeRecurrence());
-  let themeKey = $state("");
-  let themeAction = $state("");
+  // The theme form holds what is stored: the service overwrites all three fields together, so
+  // there is no form until the ticket has been read (CRM-T545).
+  type ThemeForm = {
+    pid: string;
+    stored: string;
+    key: string;
+    action: string;
+    closedOn: string | null;
+    hidden: boolean;
+  };
+  let themeForm = $state<ThemeForm | null>(null);
+  $effect(() => {
+    const read = detail.value;
+    if (!read || read.pid !== selectedPid || untrack(() => themeForm?.pid) === read.pid) return;
+    themeForm = {
+      pid: read.pid,
+      stored: read.theme?.theme_key ?? "",
+      key: read.theme?.theme_key ?? "",
+      action: read.theme?.action ?? "",
+      closedOn: read.theme?.closed_on ?? null,
+      hidden: read.theme?.action === MASKED,
+    };
+  });
   let themeBusy = $state(false);
   let themeError = $state<string | null>(null);
   let newThemeKey = $state("");
@@ -115,16 +142,18 @@
     })),
   );
 
-  async function saveTheme(pid: string) {
-    if (themeBusy) return;
+  async function saveTheme(form: ThemeForm) {
+    if (themeBusy || form.hidden) return;
     themeError = null;
     themeBusy = true;
     try {
-      await setTicketTheme(pid, {
-        theme_key: themeKey || null,
-        action: themeAction.trim() || null,
+      await setTicketTheme(form.pid, {
+        theme_key: form.key || null,
+        action: form.action.trim() || null,
+        closed_on: form.key ? form.closedOn : null,
       });
-      themeAction = "";
+      form.stored = form.key;
+      if (!form.key) form.closedOn = null;
       await recurrence.reload();
     } catch (cause) {
       themeError = errorMessage(cause);
@@ -136,8 +165,7 @@
   function selectTicket(pid: string) {
     if (selectedPid === pid) return;
     selectedPid = pid;
-    themeKey = "";
-    themeAction = "";
+    themeForm = null;
     themeError = null;
     cancelHandover();
   }
@@ -218,7 +246,7 @@
         nextTeam ? nextTeam : undefined,
       );
       if (handover === draft) handover = null;
-      await Promise.all([list.reload(), selectedPid === draft.pid ? history.reload() : undefined]);
+      await Promise.all([list.reload(), selectedPid === draft.pid ? detail.reload() : undefined]);
     } catch (cause) {
       if (handover === draft) actionError = errorMessage(cause);
     } finally {
@@ -306,33 +334,50 @@
           {t("ticket.handOver")}
         </button>
       {/if}
-      {#if (themesList.value ?? []).length > 0 && selected.status !== "closed"}
-        <form
-          onsubmit={(event) => {
-            event.preventDefault();
-            void saveTheme(selected.pid);
-          }}
-          data-testid="ticket-theme-form"
-        >
-          <label>
-            {t("ticket.themes")}
-            <select bind:value={themeKey} disabled={themeBusy} data-testid="ticket-theme-select">
-              <option value="">{t("ticket.themeNoTheme")}</option>
-              {#each (themesList.value ?? []).filter((th) => th.active) as th (th.key)}
-                <option value={th.key}>{th.label}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            {t("ticket.themeAction")}
-            <input bind:value={themeAction} disabled={themeBusy} data-testid="ticket-theme-action" />
-          </label>
-          <button type="submit" disabled={themeBusy} data-testid="ticket-theme-save">
-            {t("ticket.themeSet")}
-          </button>
-        </form>
-        {#if themeError}
-          <p class="error" data-testid="ticket-theme-error">{themeError}</p>
+      {#if detail.error}
+        <p class="error" data-testid="ticket-detail-error">{t("common.error")}: {detail.error}</p>
+      {/if}
+      {#if themeForm?.pid === selected.pid && (themesList.value ?? []).length > 0 && selected.status !== "closed"}
+        {const form = $derived(themeForm)}
+        {#if form.hidden}
+          <p class="small" data-testid="ticket-theme-masked">
+            {t("ticket.themeAction")}: {t("common.masked")}
+          </p>
+        {:else}
+          <form
+            onsubmit={(event) => {
+              event.preventDefault();
+              void saveTheme(form);
+            }}
+            data-testid="ticket-theme-form"
+          >
+            <label>
+              {t("ticket.themes")}
+              <select
+                bind:value={form.key}
+                onchange={(event) => {
+                  if (!event.currentTarget.value) form.action = "";
+                }}
+                disabled={themeBusy}
+                data-testid="ticket-theme-select"
+              >
+                <option value="">{t("ticket.themeNoTheme")}</option>
+                {#each (themesList.value ?? []).filter((th) => th.active || th.key === form.stored) as th (th.key)}
+                  <option value={th.key}>{th.label}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              {t("ticket.themeAction")}
+              <input bind:value={form.action} disabled={themeBusy} data-testid="ticket-theme-action" />
+            </label>
+            <button type="submit" disabled={themeBusy} data-testid="ticket-theme-save">
+              {t("ticket.themeSet")}
+            </button>
+          </form>
+          {#if themeError}
+            <p class="error" data-testid="ticket-theme-error">{themeError}</p>
+          {/if}
         {/if}
       {/if}
       {#if actionError}
@@ -350,6 +395,7 @@
           {/each}
         </ol>
       {/if}
+      <LoadError error={suggestions.error} label={t("ticket.suggested")} testid="ticket-suggestions-error" />
       {#if suggested.length > 0}
         <h2>{t("ticket.suggested")}</h2>
         <ul data-testid="ticket-suggestions">
@@ -397,6 +443,7 @@
 {/if}
 
 <h2>{t("ticket.themes")}</h2>
+<LoadError error={themesList.error} testid="ticket-themes-list-error" />
 {#if recurrence.error}
   <p class="error">{t("common.error")}: {recurrence.error}</p>
 {:else if recurrence.value}

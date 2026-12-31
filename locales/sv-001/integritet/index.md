@@ -40,6 +40,7 @@ Webbplatsens språk och region ingår i sidadressen, till exempel `/de-de/`, så
 | `crm-grid-<table>` | `localStorage` | En tabells kolumnbredder, dolda kolumner och sorteringsordning | Tills du rensar den |
 | `crm-grid-order-<table>` | `localStorage` | En tabells kolumnordning | Tills du rensar den |
 | `__Host-mxi_session` | Kaka | En slumpmässig identifierare för din inloggade session | Tills du loggar ut eller sessionen upphör |
+| `__Host-mxi_csrf` | Kaka | Ett slumpmässigt värde som hör till sessionen och används för att skydda den | Tills du loggar ut eller sessionen upphör |
 
 CRM-servern läser kakan `crm-theme`, så att den kan skicka varje sida i ditt tema och sidan inte först visas i ett annat.
 CRM-systemet läser den aldrig för något annat ändamål.

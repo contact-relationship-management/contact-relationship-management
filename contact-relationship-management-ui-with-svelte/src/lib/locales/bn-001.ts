@@ -251,6 +251,7 @@ export default {
   "contact.linkOpens": "নতুন ট্যাবে খোলে",
   "contact.linkSystemOther": "অন্যান্য",
   "contact.mergeTable.external_links": "অন্য সিস্টেমের লিংক",
+  "contact.mergeTable.email_suppressions": "বিপণন বন্ধ",
   "contact.merges": "সম্প্রতি মার্জ হয়েছে",
   "contact.mergesHint":
     "যেসব পরিচিতি এটির সঙ্গে মার্জ হয়েছে। বাতিল করলে মার্জ যা সরিয়েছিল ও পুনরুদ্ধার করেছিল তা ফিরে আসে; তারপর এই পরিচিতিতে যে কাজ হয়েছে তা এখানেই থাকে, আর সম্মতি কখনোই আগের চেয়ে শিথিল হয় না।",

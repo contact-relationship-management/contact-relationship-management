@@ -3,16 +3,17 @@
 // Opening the link changes nothing: the page shows a Sign in button, and
 // pressing it posts the token to the action here (CRM-T424). The action
 // exchanges the single-use token at the authentication service and
-// re-hosts the resulting opaque session id as an httpOnly cookie on THIS
-// origin, then redirects home. No access token is ever exposed to client
+// re-hosts the resulting opaque session id, and the session's synchroniser
+// token, as httpOnly cookies on THIS origin, then redirects home. No access token is ever exposed to client
 // JS, localStorage, or a URL fragment.
 
 import type { Actions, PageServerLoad } from "./$types";
-import { error, redirect } from "@sveltejs/kit";
-import { PUBLIC_FEDERATION_ONLY } from "$app/env/public";
+import { redirect } from "@sveltejs/kit";
 import {
+  CSRF_COOKIE,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
+  csrfFromResponse,
   sessionIdFromResponse,
 } from "#lib/server/session.js";
 import { verifyMagicLink } from "#lib/server/auth.js";
@@ -22,10 +23,10 @@ import { verifyMagicLink } from "#lib/server/auth.js";
 // without reading the DOM.
 const TITLE = "Sign-in link — Contact Relationship Management";
 
+// Open in federation-only mode too: the authentication service ends single sign-on by sending the
+// browser here with a single-use token (CRM-T542). That mode's "no e-mailed links" is the
+// authentication service's to enforce (`AUTH_MAGIC_LINK_ENABLED=false`).
 export const load: PageServerLoad = ({ url }) => {
-  if (PUBLIC_FEDERATION_ONLY === "true") {
-    error(404, "Magic-link sign-in is disabled for this deployment.");
-  }
   const token = url.searchParams.get("token");
   return token
     ? { token, error: null, title: TITLE }
@@ -34,9 +35,6 @@ export const load: PageServerLoad = ({ url }) => {
 
 export const actions: Actions = {
   default: async ({ request, cookies }) => {
-    if (PUBLIC_FEDERATION_ONLY === "true") {
-      error(404, "Magic-link sign-in is disabled for this deployment.");
-    }
     const token = String((await request.formData()).get("token") ?? "");
     if (!token) return { error: "missingToken" as const };
     // A network-level failure (the authentication service unreachable,
@@ -58,6 +56,10 @@ export const actions: Actions = {
     const sid = sessionIdFromResponse(upstream);
     if (!sid) return { error: "noSession" as const };
     cookies.set(SESSION_COOKIE, sid, SESSION_COOKIE_OPTIONS);
+    // The session's synchroniser token is kept with it; one left from an earlier session is not.
+    const csrf = csrfFromResponse(upstream);
+    if (csrf) cookies.set(CSRF_COOKIE, csrf, SESSION_COOKIE_OPTIONS);
+    else cookies.delete(CSRF_COOKIE, SESSION_COOKIE_OPTIONS);
     redirect(303, "/");
   },
 };

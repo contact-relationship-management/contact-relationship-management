@@ -9,7 +9,7 @@
     - pid   the record
 -->
 <script lang="ts">
-  import { errorMessage, fieldErrors } from "#lib/errors.js";
+  import { errorMessage, fieldErrors, unlessRefused } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import {
     getCustomFieldValues,
@@ -17,11 +17,12 @@
     type CustomFieldValue,
     type LinkKind,
   } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
 
   let { kind, pid }: { kind: LinkKind; pid: string } = $props();
 
-  const fields = resource(() => getCustomFieldValues(kind, pid));
+  const fields = resource(() => unlessRefused(getCustomFieldValues(kind, pid)));
   const rows = $derived<CustomFieldValue[]>(fields.value ?? []);
 
   // What the person has typed, by key; a key absent here is unchanged.
@@ -83,7 +84,12 @@
   }
 </script>
 
-{#if rows.length > 0}
+{#if fields.error}
+  <div class="panel">
+    <h2>{t("cf.title")}</h2>
+    <LoadError error={fields.error} testid="cf-load-error" />
+  </div>
+{:else if rows.length > 0}
   <form
     class="panel"
     data-testid="custom-fields"

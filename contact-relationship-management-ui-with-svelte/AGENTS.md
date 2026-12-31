@@ -67,6 +67,13 @@ every page round-trips through the API.
    records, links and duplicates against a running service on :5160
    and reads each change back from it.
 
+## Two TypeScripts
+
+The project and `svelte-check` are on TypeScript 7. ESLint (typescript-eslint) and the API type
+generator (openapi-typescript) need the compiler API of TypeScript 6, which 7 does not offer, so
+[`.pnpmfile.mjs`](.pnpmfile.mjs) gives those packages their own copy. Remove it once both support 7.
+Anything that installs this project from its lock file needs that file (the Containerfile copies it).
+
 ## Running
 
 ```bash

@@ -40,6 +40,7 @@ Webstedets sprog og landestandard er en del af sideadressen, f.eks. `/de-de/`, s
 | `crm-grid-<table>` | `localStorage` | Én tabels kolonnebredder, skjulte kolonner og sortering | Indtil du rydder det |
 | `crm-grid-order-<table>` | `localStorage` | Én tabels kolonnerækkefølge | Indtil du rydder det |
 | `__Host-mxi_session` | Cookie | En tilfældig identifikator for din indloggede session | Indtil du logger ud, eller sessionen udløber |
+| `__Host-mxi_csrf` | Cookie | En tilfældig værdi, der hører til sessionen og bruges til at beskytte den | Indtil du logger ud, eller sessionen udløber |
 
 CRM-serveren læser cookien `crm-theme`, så den kan sende hver side i dit tema, og siden ikke først vises i et andet.
 CRM-systemet læser den aldrig til noget andet formål.

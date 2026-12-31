@@ -4,8 +4,9 @@
   run shows what a rule would do to the current data, and the run log says why each run happened.
 -->
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, section, type Section } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import {
     deleteWorkflow,
     dryRunWorkflow,
@@ -96,7 +97,7 @@
   let adding = $state<WorkflowAction["type"]>("create_task");
   let error = $state<string | null>(null);
   let dry = $state<WorkflowDryRun | null>(null);
-  let runs = $state<WorkflowRun[]>([]);
+  let runs = $state<Section<WorkflowRun[]> | null>(null);
 
   const open = $derived(creating || editing !== null);
 
@@ -121,18 +122,14 @@
     actions = structuredClone($state.snapshot(workflow?.actions ?? []));
     error = null;
     dry = null;
-    runs = [];
+    runs = null;
     if (workflow) void loadRuns(workflow.pid);
   }
 
   async function loadRuns(pid: string) {
     const current = selection;
-    try {
-      const history = await workflowRuns(pid);
-      if (current === selection) runs = history;
-    } catch {
-      if (current === selection) runs = [];
-    }
+    const history = await section(workflowRuns(pid));
+    if (current === selection) runs = history;
   }
 
   function toggle(
@@ -381,11 +378,15 @@
 
   {#if editing}
     <h2>{t("wf.runs")}</h2>
-    {#if runs.length === 0}
+    {#if runs?.error}
+      <LoadError error={runs.error} testid="workflow-runs-error" />
+    {:else if runs?.refused}
+      <p class="muted">{t("common.masked")}</p>
+    {:else if runs?.value?.length === 0 || creating}
       <p class="muted" data-testid="workflow-no-runs">{t("wf.noRuns")}</p>
-    {:else}
+    {:else if runs?.value}
       <ul data-testid="workflow-runs">
-        {#each runs as run (run.pid)}
+        {#each runs.value as run (run.pid)}
           <li>
             <span class="chip">{run.outcome}</span>
             {run.reason}

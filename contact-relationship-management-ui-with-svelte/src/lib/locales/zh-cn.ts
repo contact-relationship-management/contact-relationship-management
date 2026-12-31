@@ -236,6 +236,7 @@ export default {
   "contact.linkOpens": "在新标签页中打开",
   "contact.linkSystemOther": "其他",
   "contact.mergeTable.external_links": "指向其他系统的链接",
+  "contact.mergeTable.email_suppressions": "营销停发",
   "contact.merges": "最近合并",
   "contact.mergesHint":
     "合并到此联系人的联系人。撤销会归还合并时移动和恢复的内容；此后在该联系人上完成的工作留在这里，同意状态绝不会变得更宽松。",

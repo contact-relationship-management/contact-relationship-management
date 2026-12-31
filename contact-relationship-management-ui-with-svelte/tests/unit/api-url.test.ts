@@ -8,6 +8,7 @@ import {
   DEFAULT_CONTACT_RELATIONSHIP_MANAGEMENT_API_URL,
   crmApiBase,
   safeUpstreamUrl,
+  upstreamTarget,
   upstreamUrl,
 } from "../../src/lib/server/api-url";
 
@@ -37,6 +38,19 @@ describe("crmApiBase", () => {
 
   it("adds no /api of its own", () => {
     expect(crmApiBase("http://crm:1241")).toBe("http://crm:1241");
+  });
+});
+
+describe("upstreamTarget", () => {
+  it("serves only the help centre from the service's root", () => {
+    const base = "https://crm.example/behind/api";
+    expect(upstreamTarget(base, "kb/articles", "?q=a")).toBe(
+      "https://crm.example/behind/kb/articles?q=a",
+    );
+    for (const path of ["kb/articlesx", "kb", "metrics.prom", "webhooks/email"])
+      expect(upstreamTarget(base, path, "")).toBe(`${base}/${path}`);
+    expect(upstreamTarget(base, "kb/articles/../../x", "")).toBeNull();
+    expect(upstreamTarget(base, "kb/articles/%2e%2e", "")).toBeNull();
   });
 });
 

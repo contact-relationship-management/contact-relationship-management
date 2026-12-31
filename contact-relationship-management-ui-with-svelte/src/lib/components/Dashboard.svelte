@@ -21,14 +21,15 @@
     return {
       sales,
       sla,
-      totals: forecastData.totals_minor ?? {},
+      // `null` is a reader who may not see amounts, which is not "no forecast".
+      totals: forecastData.totals_minor,
       overdue: followupData.overdue.length,
       asOf: forecastData.as_of ?? followupData.as_of ?? null,
     };
   });
   const sales = $derived(data.value?.sales ?? null);
   const sla = $derived(data.value?.sla ?? null);
-  const totals = $derived<Record<string, number>>(data.value?.totals ?? {});
+  const totals = $derived<Record<string, number> | null>(data.value ? data.value.totals : {});
   const overdue = $derived(data.value?.overdue ?? 0);
   const asOf = $derived(data.value?.asOf ?? null);
   const error = $derived(data.error);
@@ -75,11 +76,15 @@
     </a>
     <div class="tile" data-testid="tile-forecast">
       <strong>
-        {#each Object.entries(totals) as [currency, minor] (currency)}
-          <div>{money(minor, currency, i18n.locale)}</div>
+        {#if totals === null}
+          <div>{t("common.masked")}</div>
         {:else}
-          <div>{t("dash.noData")}</div>
-        {/each}
+          {#each Object.entries(totals) as [currency, minor] (currency)}
+            <div>{money(minor, currency, i18n.locale)}</div>
+          {:else}
+            <div>{t("dash.noData")}</div>
+          {/each}
+        {/if}
       </strong>
       <span>{t("dash.forecast")}</span>
     </div>

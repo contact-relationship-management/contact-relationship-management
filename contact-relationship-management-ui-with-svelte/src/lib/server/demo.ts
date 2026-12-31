@@ -60,6 +60,7 @@ import type {
   Stage,
   Ticket,
   TicketMovement,
+  TicketThemeAssignment,
 } from "#lib/api/crm.js";
 
 /** The only address the tour accepts. */
@@ -206,6 +207,8 @@ interface State {
   tickets: Ticket[];
   /** Each ticket's handovers, oldest first (CRM-T317). */
   ticketMovements: Record<string, TicketMovement[]>;
+  /** Each ticket's chosen theme, action and closed-on date (CRM-T319). */
+  ticketThemes: Record<string, TicketThemeAssignment>;
   articles: Article[];
   /** The tour's commission plans and quotas (CRM-R59). */
   plans: CommissionPlan[];
@@ -1076,6 +1079,7 @@ function build(): State {
     teams: [],
     clawbacks: {},
     ticketMovements: {},
+    ticketThemes: {},
     territories: [],
     quotas: [
       {
@@ -3539,7 +3543,11 @@ export function demoHandle(
     if (seg.length === 2 && get) {
       const t = state.tickets.find((x) => x.pid === id);
       if (!t) return problem(404, "ticket not found");
-      return ok({ ticket: t, movements: state.ticketMovements[t.pid] ?? [] });
+      return ok({
+        ticket: t,
+        movements: state.ticketMovements[t.pid] ?? [],
+        theme: state.ticketThemes[t.pid] ?? null,
+      });
     }
     if (method === "PUT" && tail === "theme") {
       const t = state.tickets.find((x) => x.pid === id);
@@ -3557,7 +3565,24 @@ export function demoHandle(
         typeof input.closed_on === "string" && input.closed_on.trim()
           ? input.closed_on.trim()
           : null;
-      return ok({ theme_key, action, closed_on });
+      // As the service does: the three are stored together, or cleared together.
+      if (!theme_key) {
+        if (action || closed_on)
+          return problem(
+            422,
+            "theme_key is required when action or closed_on is set",
+          );
+        delete state.ticketThemes[t.pid];
+        return ok({ theme: null });
+      }
+      const theme = demoThemes.find((x) => x.key === theme_key);
+      if (!theme)
+        return problem(422, "theme_key must be a defined ticket theme");
+      if (!theme.active && state.ticketThemes[t.pid]?.theme_key !== theme_key)
+        return problem(422, "cannot assign a retired ticket theme");
+      const stored = { theme_key, theme_label: theme.label, action, closed_on };
+      state.ticketThemes[t.pid] = stored;
+      return ok({ theme: stored });
     }
     if (tail === "assign" && post) return assignTicket(id!, body);
     if (tail === "suggested-articles" && get) {

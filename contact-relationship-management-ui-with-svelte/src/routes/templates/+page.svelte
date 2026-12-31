@@ -17,6 +17,7 @@
     type EmailTemplate,
     type TemplatePreview,
   } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { i18n, t } from "#lib/i18n.svelte.js";
 
   const list = resource(listTemplates);
@@ -140,6 +141,7 @@
       {t("tpl.body")}
       <textarea data-testid="template-body" rows="8" bind:value={body}></textarea>
     </label>
+    <LoadError error={tokens.error} label={t("tpl.insert")} testid="tpl-tokens-error" />
     <p>
       {t("tpl.insert")}:
       {#each tokens.value ?? [] as token (token.name)}

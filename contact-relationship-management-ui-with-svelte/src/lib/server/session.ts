@@ -13,6 +13,9 @@ import {
   parseCookie,
 } from "axa-sveltekit-bff";
 
+/** The session's synchroniser token, beside the session cookie (`__Host-mxi_csrf`). The
+ *  authentication service sets it at sign-in and requires it back in `X-CSRF-Token` on the token
+ *  exchange. Only this server reads it, so it is re-hosted `HttpOnly` like the session. */
 export { CSRF_COOKIE };
 
 /** The httpOnly session cookie name (host-locked via the `__Host-` prefix). */
@@ -29,6 +32,11 @@ export const SESSION_COOKIE_OPTIONS = {
 /** Extract `__Host-mxi_session` from a single `Set-Cookie` header line. */
 export function parseSessionId(setCookie: string): string | null {
   return parseCookie(setCookie, SESSION_COOKIE);
+}
+
+/** The synchroniser token a sign-in response set beside the session, if it set one. */
+export function csrfFromResponse(response: Response): string | null {
+  return cookieFromResponse(response, CSRF_COOKIE);
 }
 
 /** Find the session id across all `Set-Cookie` lines of an upstream

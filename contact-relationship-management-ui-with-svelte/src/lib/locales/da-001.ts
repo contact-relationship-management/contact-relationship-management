@@ -253,6 +253,7 @@ export default {
   "contact.linkOpens": "åbner i en ny fane",
   "contact.linkSystemOther": "Andet",
   "contact.mergeTable.external_links": "Links til andre systemer",
+  "contact.mergeTable.email_suppressions": "Markedsføringsstop",
   "contact.merges": "Nyligt flettet",
   "contact.mergesHint":
     "Kontakter, der er flettet ind i denne. Fortryd giver det tilbage, som fletningen flyttede og gendannede; arbejde udført på denne kontakt siden da bliver her, og samtykket bliver aldrig mere tilladende.",

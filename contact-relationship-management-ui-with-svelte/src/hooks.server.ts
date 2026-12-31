@@ -6,7 +6,7 @@ import type { Handle } from "@sveltejs/kit/hooks";
 // and only the server talks to the services (PF-T18, per
 // `agents/share/authentication-sessions.md`).
 import { SECURITY_HEADERS } from "#lib/server/headers.js";
-import { SESSION_COOKIE } from "#lib/server/session.js";
+import { CSRF_COOKIE, SESSION_COOKIE } from "#lib/server/session.js";
 import { readThemeCookie } from "@lilydesignsystem/svelte-theme-picker";
 import {
   CHOICES,
@@ -18,6 +18,7 @@ import {
 
 export const handle: Handle = async ({ event, resolve }) => {
   event.locals.sessionId = event.cookies.get(SESSION_COOKIE) ?? null;
+  event.locals.csrf = event.cookies.get(CSRF_COOKIE) ?? null;
   // The theme the person chose (CRM-R96), kept by the picker in a cookie, so the page arrives in
   // it rather than switching once the script runs. A missing or unknown value is "system".
   const theme =

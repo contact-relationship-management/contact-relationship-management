@@ -253,6 +253,7 @@ export default {
   "contact.linkOpens": "نئے ٹیب میں کھلتا ہے",
   "contact.linkSystemOther": "دیگر",
   "contact.mergeTable.external_links": "دیگر نظاموں کے لنک",
+  "contact.mergeTable.email_suppressions": "مارکیٹنگ کی روک",
   "contact.merges": "حال ہی میں ضم کیے گئے",
   "contact.mergesHint":
     "اس میں ضم کیے گئے رابطے۔ کالعدم کرنے سے وہ سب واپس آ جاتا ہے جو انضمام نے منتقل اور بحال کیا تھا؛ اس کے بعد اس رابطے پر ہوا کام یہیں رہتا ہے، اور رضامندی کبھی زیادہ نرم نہیں کی جاتی۔",

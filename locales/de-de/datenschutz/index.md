@@ -41,6 +41,7 @@ Sprache und Region der Website sind Teil der Seitenadresse, etwa `/de-de/`; daf�
 | `crm-grid-<table>` | `localStorage` | Spaltenbreiten, ausgeblendete Spalten und Sortierung einer Tabelle | Bis Sie sie löschen |
 | `crm-grid-order-<table>` | `localStorage` | Spaltenreihenfolge einer Tabelle | Bis Sie sie löschen |
 | `__Host-mxi_session` | Cookie | Eine zufällige Kennung Ihrer angemeldeten Sitzung | Bis Sie sich abmelden oder die Sitzung endet |
+| `__Host-mxi_csrf` | Cookie | Ein zufälliger Wert, der zu dieser Sitzung gehört und zu ihrem Schutz dient | Bis Sie sich abmelden oder die Sitzung endet |
 
 Der Server des CRM liest das Cookie `crm-theme`, damit er jede Seite in Ihrem Farbschema senden kann und die Seite nicht
 zuerst in einem anderen erscheint. Das CRM liest es für keinen anderen Zweck.

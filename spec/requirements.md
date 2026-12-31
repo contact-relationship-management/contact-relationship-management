@@ -367,7 +367,8 @@ themselves.*
   chars, masked alongside the ticket title and scrubbed on contact erasure), and optional
   `closed_on` date via `PUT /api/tickets/{pid}/theme` (`CRM-D13`: never inferred automatically);
   sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
-  `theme` assignment. `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
+  `theme` assignment. Because the three are stored together, the UI's form shows what is stored before it
+  can be saved, sends all three, and offers no form for a reader who sees the action masked (CRM-T545). `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
   in the window by theme, counts unthemed tickets (`no_theme`) explicitly, and applies the
   small-group suppression threshold (`min_cell_size`, CRM-R78).
 
@@ -406,6 +407,8 @@ tickets.*
   derivations per [analytics-reporting.md](analytics-reporting.md),
   ETag-conditional, stamped `as_of`, per-currency, ratios with
   numerator/denominator and `null` on zero denominators.
+- A figure the reader may not see is shown as hidden, never as "no data": the dashboard's
+  forecast tile says so when the service answers `totals_minor: null` (CRM-T548).
 
 ## CRM-R14 — Activity analytics
 
@@ -715,7 +718,9 @@ than either record was, and that the merge is recorded.*
   merge records the opaque ids of the rows it moved in a merge ledger (ids are
   not personal data); an unmerge is its own later task.
 - The contact page offers Merge on a duplicate, behind a confirmation that
-  lists what moves and says consent follows the stricter side. Merge and undo confirmations belong
+  lists what moves and says consent follows the stricter side. The list is everything the service
+  counts, marketing stops included: a table the page has no name for is shown by the service's key,
+  never left out (CRM-T547). Merge and undo confirmations belong
   to the contact being viewed and the selected candidate. Opening another contact or cancelling
   discards the preview and its reason, including a preview response still in flight.
 
@@ -1572,7 +1577,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Feedback.** `POST /kb/articles/{pid}/feedback` takes `{"helpful": true|false}` and nothing else (an unknown member is `422`); it answers `202`. It is anonymous: nothing identifies who voted.
 - **What is kept.** Only counts, per day and per article (and for the portal as a whole): views, "this helped" and "this did not" votes, searches with words in them, and of those the searches that found nothing. **No address, no visitor and no text a visitor typed is stored**, because people type their own names and problems into a search box. The cost is that a search that finds nothing cannot say what was wanted; the count says only that the content has gaps.
 - **Report.** `GET /api/insights/kb-deflection?days=` (1 to 365, default 30; anything else `422` naming `/days`; a read, audited as `kb_deflection_read`) answers: the period, views, searches, searches without a result, helpful and not-helpful votes, the tickets opened in the period, the ten most viewed articles with their votes, and `deflection` = `helpful_yes ÷ (helpful_yes + tickets_opened)` as a ratio with its numerator and denominator (`null` value when both are zero). **It is an estimate, not a measure**: a visitor is not identified, so a vote is a visitor's own word, a ticket is not tied to a visit, and a vote can be given by anyone (the rate limit slows that, it does not stop it). The answer says so.
-- The UI has `/help` and `/help/{pid}`, open to a signed-out visitor and linked from the footer, and a "Public help centre" panel on the Articles page with the counts.
+- The UI has `/help` and `/help/{pid}`, open to a signed-out visitor and linked from the footer, and a "Public help centre" panel on the Articles page with the counts. Its server forwards those three routes to the service's root, not under `/api`, and without a bearer; a test holds every path the client asks for to the service's OpenAPI document (CRM-T544). The server does not pass a reader's address on, so the per-client limit counts all of a UI's readers together.
 - Not built: a vote or a count per language; a search that suggests articles as a ticket is typed; counting a ticket as deflected when it was opened after a visit; showing the portal under a customer's own domain or theme; per-article feedback comments; a limit on all clients together (the limit is per client, so many clients can add up); rate-limit state shared between service instances (it is kept in each instance's memory, as for the web forms).
 
 ## CRM-R58 — Opens and clicks as attribution touches
@@ -1779,7 +1784,9 @@ recipient would get before anything is sent, and be certain every message carrie
 - A failed call becomes a **fixed, translated message chosen by the kind of failure**: not accepted (`400`, `422`), sign in again (`401`), no permission (`403`), not found (`404`), conflicts with what is there (`409`), too many requests (`429`), service unreachable or unavailable (`5xx` and a failed `fetch`), and a generic one for anything else. The same message is shown for the same kind of failure in all 21 locales.
 - A `409` whose `error` is `idempotency` (the service refused a repeat of a request it already holds, CRM-T343) says instead that **this may already have been done: check before trying again**, and says it even where the page has a message of its own. It is chosen by that fixed code, never by the description.
 - The service's `description`, a problem's `title` and `detail`, and an error's own `message` are **never shown**. `fieldErrors` still names which members were not accepted (so a page can mark them) but says only "Not accepted" for each, never the service's `detail`.
+- The kind of failure is the status. An answer that is not JSON (a proxy's HTML error page) keeps its status, so a `502` still reads as the service being unavailable; a success that is not JSON is an error (CRM-T548).
 - A page that has a more specific message of its own passes it as the fallback, or throws a `PageError`, whose text is already the page's own and in the reader's language.
+- **A load that fails is shown as a failure, never as none** (CRM-T546). Each part of a page that is loaded on its own says, where its content would have been, that it failed to load: it shows no empty list, "none", zero or "no findings" for it, and one failed part does not empty the others. Only a refusal (`403`) may be read as "not shown to you". A unit test runs the pages with each of these loads failing and refused, and another requires every loaded resource's failure to be read by the component that loads it (the header's unread badge excepted: it is absent, not zero).
 - Enforced three ways: `errorMessage` and `fieldErrors` in `src/lib/errors.ts` are the only code that reads an error; an ESLint rule (`no-restricted-properties` on `message`, `no-restricted-syntax` on `String(error)`) fails lint in the routes and components; and a unit test scans them for the same patterns and checks every kind of failure in every locale.
 - This does not touch what the service *returns as data* (a workflow step's detail, a search hit's detail, an audit finding): that is content, not an error.
 - Not built: showing a request id so a person can quote it to support; a different message per endpoint.
@@ -2116,12 +2123,13 @@ control.*
 - Roles come from the customer's directory (group or role claims mapped to the CRM's personas), so the customer assigns
   them.
 - There today: OIDC through Keycloak behind a feature; production refuses to start without authentication;
-  `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables magic-link sign-in (`/signin` POST returns `403`, `/verify`
-  returns `404`, demo hint hidden, SSO-only UI) and `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` maps verified
+  `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI offers no magic-link sign-in (`/signin` POST returns `403`, demo hint
+  hidden, SSO-only UI; `/verify` stays open for the federated callback, CRM-T542),
+  `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service stops it issuing e-mailed links, and `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` maps verified
   directory `groups` claims to ABAC persona attributes in the Rust service (rejecting reserved keys `groups`, `svc`,
   `env.*`, `resource.*`; CRM-T277). Not built: an MFA check on the claim (the verified `Claims` carries no `amr` or `acr`,
-  so it needs the verifier crate to expose them); disabling magic-link issuance inside the separate family
-  authentication service itself (that setting belongs to the token issuer). Built (CRM-T277, first part):
+  so it needs the verifier crate to expose them); any check by the UI or the service that the authentication
+  service has e-mailed links off (that setting belongs to the token issuer). Built (CRM-T277, first part):
   `tests/no_built_in_principal.rs` fails if a migration inserts a row or names a password, if the image sets an account or
   secret, or if a second seeded password appears beside the development mail server's.
 

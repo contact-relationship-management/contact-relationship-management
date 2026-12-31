@@ -12,6 +12,7 @@
     listCustomFields,
     type CustomField,
   } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
 
   const list = resource(listCustomFields);
@@ -131,7 +132,9 @@
   <button type="submit" data-testid="cf-add">{t("cf.add")}</button>
 </form>
 
-{#if fields.length === 0}
+{#if list.error}
+  <LoadError error={list.error} testid="cf-list-error" />
+{:else if list.value && fields.length === 0}
   <p class="muted">{t("cf.none")}</p>
 {:else}
   <ul data-testid="cf-list">

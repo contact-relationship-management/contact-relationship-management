@@ -273,6 +273,7 @@ export default {
   "contact.linkOpens": "откроется в новой вкладке",
   "contact.linkSystemOther": "Другая",
   "contact.mergeTable.external_links": "Ссылки на другие системы",
+  "contact.mergeTable.email_suppressions": "Запреты рассылки",
   "contact.merges": "Недавно объединённые",
   "contact.mergesHint":
     "Контакты, объединённые с этим. Отмена возвращает то, что объединение перенесло и восстановило; работа, проделанная с этим контактом после объединения, остаётся здесь, а согласие никогда не становится шире.",

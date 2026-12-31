@@ -9,9 +9,11 @@ declare global {
     }
     // BFF: the server holds the opaque session id from the httpOnly
     // `__Host-mxi_session` cookie (set in `hooks.server.ts`); the
-    // browser never reads it.
+    // browser never reads it. `csrf` is that session's synchroniser token,
+    // from `__Host-mxi_csrf`, which the server sends on the token exchange.
     interface Locals {
       sessionId: string | null;
+      csrf: string | null;
     }
     // `page.data.title` convention (see `routes/+layout.svelte`): every
     // route's load function returns a `title` mirroring its own

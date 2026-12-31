@@ -292,6 +292,7 @@ export default {
   "contact.linkOpens": "yn agor mewn tab newydd",
   "contact.linkSystemOther": "Arall",
   "contact.mergeTable.external_links": "Dolenni i systemau eraill",
+  "contact.mergeTable.email_suppressions": "Ataliadau marchnata",
   "contact.merges": "Unwyd yn ddiweddar",
   "contact.mergesHint":
     "Cysylltiadau a unwyd â'r un hwn. Mae dadwneud yn rhoi'n ôl yr hyn a symudwyd ac a adferwyd; erys gwaith a wnaed ar y cyswllt hwn ers hynny yma, ac ni wneir caniatâd byth yn fwy hael.",

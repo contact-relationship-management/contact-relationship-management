@@ -178,6 +178,30 @@ describe("BFF proxy security and forwarding", () => {
     expect(badUpstream.status).toBe(502);
   });
 
+  // CRM-T544: the public help centre is served outside `/api`, and needs no session.
+  it("sends the public help centre to the service's root, with no token exchange", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        asked.push(String(url));
+        expect(new Headers(init?.headers).has("authorization")).toBe(false);
+        return new Response("[]");
+      }),
+    );
+    await GET(
+      makeEvent("GET", "kb/articles", {
+        search: "?q=reset",
+        sessionId: "real-session-4",
+      }),
+    );
+    await GET(makeEvent("GET", "kb/articles/a1"));
+    expect(asked).toEqual([
+      "http://localhost:1241/kb/articles?q=reset",
+      "http://localhost:1241/kb/articles/a1",
+    ]);
+  });
+
   // CRM-T359: a token as long as one signed with ML-DSA-65 would be.
   it("forwards a long token whole", async () => {
     const token = `v4.public.${"a".repeat(8_000)}`;

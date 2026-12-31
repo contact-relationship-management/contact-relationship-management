@@ -243,6 +243,7 @@ export default {
   "contact.linkOpens": "新しいタブで開きます",
   "contact.linkSystemOther": "その他",
   "contact.mergeTable.external_links": "ほかのシステムへのリンク",
+  "contact.mergeTable.email_suppressions": "配信停止",
   "contact.merges": "最近の統合",
   "contact.mergesHint":
     "この連絡先に統合された連絡先です。取り消すと、統合で移動・復元されたものが元に戻ります。その後この連絡先で行った作業はそのまま残り、同意がより緩やかになることはありません。",

@@ -7,6 +7,7 @@
   import { errorMessage } from "#lib/errors.js";
   import { resource } from "#lib/resource.svelte.js";
   import { deleteFxRate, listFxRates, setFxRate } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
   import { todayIso } from "#lib/reader-calendar.js";
   import { formatDate, formatDecimalText } from "#lib/locale-format.js";
@@ -93,7 +94,9 @@
 
 {#if error}<p class="error" role="alert" data-testid="fx-error">{error}</p>{/if}
 
-{#if list.length === 0}
+{#if rates.error}
+  <LoadError error={rates.error} testid="fx-load-error" />
+{:else if rates.value && list.length === 0}
   <p class="muted" data-testid="fx-none">{t("fx.none")}</p>
 {:else}
   <div class="table-scroll">

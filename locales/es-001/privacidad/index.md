@@ -41,6 +41,7 @@ no se guarda nada para ellos.
 | `crm-grid-<table>` | `localStorage` | Anchos de columna, columnas ocultas y orden de una tabla | Hasta que lo borre |
 | `crm-grid-order-<table>` | `localStorage` | El orden de las columnas de una tabla | Hasta que lo borre |
 | `__Host-mxi_session` | Cookie | Un identificador aleatorio de su sesión iniciada | Hasta que cierre sesión o termine la sesión |
+| `__Host-mxi_csrf` | Cookie | Un valor aleatorio vinculado a esa sesión, que se usa para protegerla | Hasta que cierre sesión o termine la sesión |
 
 El servidor del CRM lee la cookie `crm-theme` para enviar cada página con su tema y que la página no aparezca primero
 con otro. El CRM nunca la lee para ningún otro fin.

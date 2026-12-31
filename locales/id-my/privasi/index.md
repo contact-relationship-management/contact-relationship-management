@@ -42,6 +42,7 @@ keduanya.
 | `crm-grid-<table>` | `localStorage` | Lebar kolom, kolom tersembunyi, dan urutan penyortiran satu tabel | Sampai Anda menghapusnya |
 | `crm-grid-order-<table>` | `localStorage` | Urutan kolom satu tabel | Sampai Anda menghapusnya |
 | `__Host-mxi_session` | Cookie | Pengenal acak untuk sesi masuk Anda | Sampai Anda keluar atau sesi berakhir |
+| `__Host-mxi_csrf` | Cookie | Nilai acak yang terikat pada sesi itu, dipakai untuk melindunginya | Sampai Anda keluar atau sesi berakhir |
 
 Server CRM membaca cookie `crm-theme`, agar dapat mengirim setiap halaman dalam tema Anda dan halaman tidak tampil
 lebih dulu dalam tema lain. CRM tidak pernah membacanya untuk tujuan lain.
