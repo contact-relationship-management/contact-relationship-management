@@ -307,3 +307,37 @@ async fn erasing_the_survivor_scrubs_the_merged_duplicate_and_the_ledger() {
     })
     .await;
 }
+
+/// CRM-T504: a mailbox stopped while two contacts were one is stopped for both after the undo.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_suppression_recorded_since_the_merge_stays_on_both_after_an_unmerge() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let survivor = contact(&request, "Ana Ruiz", None).await;
+        let merged = contact(&request, "A. Ruiz", None).await;
+        assert_eq!(merge(&request, &merged, &survivor).await, 200);
+        // As an outcome received since the merge writes it: on the live contact.
+        sqlx::query(
+            "INSERT INTO email_suppressions (contact_pid, reason) VALUES ($1::uuid, 'bounce_hard')",
+        )
+        .bind(&survivor)
+        .execute(pool)
+        .await
+        .unwrap();
+        let (status, body) = unmerge(&request, &merged, false).await;
+        assert_eq!(status, 200, "{body}");
+        let stopped: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM email_suppressions \
+             WHERE contact_pid IN ($1::uuid, $2::uuid) AND reason = 'bounce_hard'",
+        )
+        .bind(&survivor)
+        .bind(&merged)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(stopped, 2);
+    })
+    .await;
+}

@@ -268,6 +268,8 @@ pub async fn purpose_of_message<'e>(
 pub struct PurposeOutcome {
     /// The purpose.
     pub purpose: String,
+    /// `email`, `sms`, `phone` or `post`.
+    pub channel: String,
     /// The receiving contact's state before.
     pub before: String,
     /// The other contact's state.
@@ -276,10 +278,12 @@ pub struct PurposeOutcome {
     pub result: String,
 }
 
-/// Make `target` at least as strict as `other` on every non-default purpose (CRM-R24,
-/// CRM-R26: consent never widens). Where that changes `target`, the state is written, a
-/// consent event records it with `source`, and a withdrawal exits the matching enrolments.
-/// Returns every purpose either contact holds something for.
+/// Make `target` at least as strict as `other` on every purpose and channel (CRM-R24,
+/// CRM-R26: consent never widens), but for `marketing` on `email`, which is on the contact and
+/// combined by the caller. Where that changes `target`, the state is written and a consent event
+/// records it with `source`. A purpose withdrawn on `email` exits its enrolments whether or not
+/// `target`'s state changed, since the other contact's may have just moved to it. Returns every
+/// purpose and channel either contact holds something for.
 ///
 /// # Errors
 ///
@@ -290,55 +294,62 @@ pub async fn tighten(
     other: Uuid,
     source: &str,
 ) -> Result<Vec<PurposeOutcome>, sqlx::Error> {
-    let mine = others(&mut *db, target).await?;
-    let theirs = others(&mut *db, other).await?;
     let now = crate::clock::now();
     let mut out = Vec::new();
-    let mut keys: Vec<String> = crate::consent_profiles::purposes(&mut *db)
+    let defined: Vec<String> = crate::consent_profiles::purposes(&mut *db)
         .await?
         .into_iter()
         .map(|p| p.key)
-        .filter(|k| k != DEFAULT_PURPOSE)
         .collect();
-    for k in mine.keys().chain(theirs.keys()) {
-        if k != DEFAULT_PURPOSE && !keys.contains(k) {
-            keys.push(k.clone());
-        }
-    }
-    for purpose in keys {
-        let held = |m: &BTreeMap<String, (String, Timestamp)>| {
-            m.get(&purpose)
-                .map_or_else(|| "never".to_string(), |(state, _)| state.clone())
-        };
-        let (before, other_state) = (held(&mine), held(&theirs));
-        if !mine.contains_key(&purpose) && !theirs.contains_key(&purpose) {
-            continue;
-        }
-        let result = crate::rules::merge::stricter_consent(&before, &other_state).to_string();
-        if result != before {
-            set_other(&mut *db, target, &purpose, &result, now).await?;
-            sqlx::query!(
-                "INSERT INTO consent_events (pid, contact_pid, action, source, purpose, \
-                 occurred_at) VALUES ($1, $2, $3, $4, $5, $6)",
-                Uuid::new_v4(),
-                target,
-                result,
-                source,
-                &purpose,
-                now,
-            )
-            .execute(&mut *db)
-            .await?;
-            if result == "withdrawn" {
-                exit_enrolments(&mut *db, target, &purpose).await?;
+    for channel in crate::rules::consent_regime::CHANNELS {
+        let email = *channel == crate::rules::consent_regime::SEND_CHANNEL;
+        let mine = others_on(&mut *db, target, channel).await?;
+        let theirs = others_on(&mut *db, other, channel).await?;
+        let mut keys = defined.clone();
+        for k in mine.keys().chain(theirs.keys()) {
+            if !keys.contains(k) {
+                keys.push(k.clone());
             }
         }
-        out.push(PurposeOutcome {
-            purpose,
-            before,
-            other: other_state,
-            result,
-        });
+        for purpose in keys {
+            if (email && purpose == DEFAULT_PURPOSE)
+                || (!mine.contains_key(&purpose) && !theirs.contains_key(&purpose))
+            {
+                continue;
+            }
+            let held = |m: &BTreeMap<String, (String, Timestamp)>| {
+                m.get(&purpose)
+                    .map_or_else(|| "never".to_string(), |(state, _)| state.clone())
+            };
+            let (before, other_state) = (held(&mine), held(&theirs));
+            let result = crate::rules::merge::stricter_consent(&before, &other_state).to_string();
+            if result != before {
+                set_on(&mut *db, target, &purpose, channel, &result, now).await?;
+                sqlx::query!(
+                    "INSERT INTO consent_events (pid, contact_pid, action, source, purpose, \
+                     channel, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                    Uuid::new_v4(),
+                    target,
+                    result,
+                    source,
+                    &purpose,
+                    channel,
+                    now,
+                )
+                .execute(&mut *db)
+                .await?;
+            }
+            if email && result == "withdrawn" {
+                exit_enrolments(&mut *db, target, &purpose).await?;
+            }
+            out.push(PurposeOutcome {
+                purpose,
+                channel: (*channel).to_string(),
+                before,
+                other: other_state,
+                result,
+            });
+        }
     }
     Ok(out)
 }

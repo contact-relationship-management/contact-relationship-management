@@ -49,7 +49,7 @@ pub(crate) struct UnmergePayload {
 }
 
 /// The fields a merge can fill, which an unmerge may clear again.
-const FILLABLE: [&str; 8] = [
+const FILLABLE: [&str; 9] = [
     "account_pid",
     "owner_ref",
     "job_title",
@@ -58,6 +58,7 @@ const FILLABLE: [&str; 8] = [
     "stakeholder_role",
     "influence",
     "interest",
+    "consent_jurisdiction",
 ];
 
 /// The ids under `key` in a ledger document, checked to be UUIDs.
@@ -357,6 +358,26 @@ fn check_unmergeable(
     })
 }
 
+/// Give the returning contact the survivor's mailbox suppression, if it has one and they have
+/// none. An outcome received while the two were one contact was recorded on the survivor, and may
+/// be for a message sent to the returning contact's mailbox (CRM-R24, CRM-T504).
+async fn keep_suppressed(
+    txn: &mut PgConnection,
+    survivor: Uuid,
+    merged: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO email_suppressions (contact_pid, reason, created_at) \
+         SELECT $1::uuid, reason, created_at FROM email_suppressions WHERE contact_pid = $2 \
+         ON CONFLICT (contact_pid) DO NOTHING",
+        merged,
+        survivor,
+    )
+    .execute(txn)
+    .await?;
+    Ok(())
+}
+
 /// Bring the merged contact back. Consent never widens: the survivor keeps
 /// what it has now, and the returning contact gets the stricter of its own
 /// state and the survivor's, so a withdrawal made since the merge applies to
@@ -487,6 +508,7 @@ async fn unmerge(
     let (restored, left_behind) = restore_moved(&mut txn, &ledger).await?;
     let dropped_restored = restore_dropped(&mut txn, &ledger, &before).await?;
     let (cleared, kept) = clear_filled(&mut txn, &ledger, &before).await?;
+    keep_suppressed(&mut txn, survivor_pid, merged_pid).await?;
     let now: DateTimeWithTimeZone = crate::clock::now();
     let (result, purposes) = bring_back(&mut txn, &merged, &survivor, now).await?;
 

@@ -531,3 +531,293 @@ async fn merging_and_unmerging_contacts_with_a_common_campaign_keeps_both_delive
     })
     .await;
 }
+
+/// A contact's consent state for `purpose` on `channel`.
+async fn state_on(
+    request: &axa_test::TestServer,
+    pid: &str,
+    channel: &str,
+    purpose: &str,
+) -> String {
+    let body: Value = request
+        .get(&format!("/api/contacts/{pid}/consents?channel={channel}"))
+        .await
+        .json();
+    body["purposes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["purpose"] == purpose)
+        .map_or_else(
+            || panic!("no {purpose} on {channel}: {body}"),
+            |p| p["state"].as_str().unwrap().to_string(),
+        )
+}
+
+async fn consent_on(
+    request: &axa_test::TestServer,
+    pid: &str,
+    channel: &str,
+    purpose: &str,
+    action: &str,
+) {
+    request
+        .post(&format!("/api/contacts/{pid}/consent"))
+        .json(
+            &json!({ "action": action, "source": "test", "purpose": purpose, "channel": channel }),
+        )
+        .await
+        .assert_status_ok();
+}
+
+/// CRM-T500: the stricter side applies to every purpose on every channel, not only to email, in a
+/// merge and in its undo.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_and_its_undo_keep_the_stricter_consent_on_every_channel() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for channel in ["phone", "sms", "post"] {
+            for purpose in ["marketing", "newsletter"] {
+                let survivor = contact(&request, "Ana Ruiz", None).await;
+                let merged = contact(&request, "A. Ruiz", None).await;
+                consent_on(&request, &merged, channel, purpose, "withdrawn").await;
+                consent_on(&request, &survivor, channel, purpose, "granted").await;
+                let (status, body) = merge(&request, &merged, &survivor, false).await;
+                assert_eq!(status, 200, "{body}");
+                assert_eq!(
+                    state_on(&request, &survivor, channel, purpose).await,
+                    "withdrawn",
+                    "{channel} {purpose} after the merge"
+                );
+
+                // A grant made since does not widen the returning contact past the survivor.
+                request
+                    .post(&format!("/api/contacts/{merged}/unmerge"))
+                    .json(&json!({ "reason": "wrong merge" }))
+                    .await
+                    .assert_status_ok();
+                assert_eq!(
+                    state_on(&request, &merged, channel, purpose).await,
+                    "withdrawn",
+                    "{channel} {purpose} after the undo"
+                );
+            }
+        }
+        // The undo also tightens what the survivor holds and the returning contact does not.
+        let survivor = contact(&request, "Bo Lind", None).await;
+        let merged = contact(&request, "B. Lind", None).await;
+        consent_on(&request, &merged, "phone", "marketing", "granted").await;
+        consent_on(&request, &survivor, "phone", "marketing", "granted").await;
+        let (status, body) = merge(&request, &merged, &survivor, false).await;
+        assert_eq!(status, 200, "{body}");
+        consent_on(&request, &survivor, "phone", "marketing", "withdrawn").await;
+        request
+            .post(&format!("/api/contacts/{merged}/unmerge"))
+            .json(&json!({ "reason": "wrong merge" }))
+            .await
+            .assert_status_ok();
+        assert_eq!(
+            state_on(&request, &merged, "phone", "marketing").await,
+            "withdrawn"
+        );
+    })
+    .await;
+}
+
+/// CRM-T501: a purpose that is withdrawn after a merge has no active enrolment, also when the
+/// survivor was the one already withdrawn.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_ends_enrolments_under_a_purpose_the_survivor_had_withdrawn() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        for purpose in ["newsletter", "events", "product_updates"] {
+            let survivor = contact(&request, "Ana Ruiz", None).await;
+            let merged = contact(&request, "A. Ruiz", None).await;
+            consent_on(&request, &survivor, "email", purpose, "withdrawn").await;
+            consent_on(&request, &merged, "email", purpose, "granted").await;
+            let sequence: Value = request
+                .post("/api/nurture-sequences")
+                .json(&json!({ "name": purpose, "purpose": purpose, "steps": [
+                    { "delay_hours": 0, "template_ref": "w1", "body": "Hello" }] }))
+                .await
+                .json();
+            let seq = sequence["pid"].as_str().unwrap().to_string();
+            request
+                .post(&format!("/api/nurture-sequences/{seq}/enrollments"))
+                .json(&json!({ "contact_pid": merged }))
+                .await
+                .assert_status_ok();
+            let (status, body) = merge(&request, &merged, &survivor, false).await;
+            assert_eq!(status, 200, "{body}");
+            let active: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM nurture_enrollments \
+                 WHERE contact_pid = $1::uuid AND status = 'active' AND deleted_at IS NULL",
+            )
+            .bind(&survivor)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(active, 0, "{purpose}");
+        }
+    })
+    .await;
+}
+
+/// CRM-T502: the survivor takes the consent jurisdiction it lacks, an undo takes it back, and two
+/// different codes stop the merge.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_keeps_the_consent_jurisdiction_or_stops_when_two_differ() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        sqlx::query(
+            "INSERT INTO consent_jurisdictions (code, layer) VALUES ('XA', 'national'), ('XB', 'national')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let code_of = async |pid: &str| -> Option<String> {
+            sqlx::query_scalar("SELECT consent_jurisdiction FROM contacts WHERE pid = $1::uuid")
+                .bind(pid)
+                .fetch_one(pool)
+                .await
+                .unwrap()
+        };
+        let set = async |pid: &str, code: &str| {
+            sqlx::query("UPDATE contacts SET consent_jurisdiction = $2 WHERE pid = $1::uuid")
+                .bind(pid)
+                .bind(code)
+                .execute(pool)
+                .await
+                .unwrap();
+        };
+
+        let survivor = contact(&request, "Ana Ruiz", None).await;
+        let merged = contact(&request, "A. Ruiz", None).await;
+        set(&merged, "XA").await;
+        let (status, body) = merge(&request, &merged, &survivor, false).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(code_of(&survivor).await.as_deref(), Some("XA"));
+        assert!(
+            body["filled"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("consent_jurisdiction")),
+            "{body}"
+        );
+        request
+            .post(&format!("/api/contacts/{merged}/unmerge"))
+            .json(&json!({ "reason": "wrong merge" }))
+            .await
+            .assert_status_ok();
+        assert_eq!(code_of(&survivor).await, None);
+        assert_eq!(code_of(&merged).await.as_deref(), Some("XA"));
+
+        set(&survivor, "XB").await;
+        for dry_run in [true, false] {
+            let (status, body) = merge(&request, &merged, &survivor, dry_run).await;
+            assert_eq!(status, 409, "{body}");
+        }
+        assert_eq!(code_of(&survivor).await.as_deref(), Some("XB"));
+        assert_eq!(code_of(&merged).await.as_deref(), Some("XA"));
+    })
+    .await;
+}
+
+/// CRM-T503: of two deliveries for one campaign, the one that keeps the send slot is the one that
+/// says a message may already have gone.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_keeps_the_delivery_that_forbids_another_copy() {
+    use contact_relationship_management::models::deliveries;
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        // (survivor's state, failure, handed off), (merged contact's), and whose slot stays.
+        let cases = [
+            (
+                ("pending", None, false),
+                ("failed", Some("unknown_final"), true),
+                "merged",
+            ),
+            (
+                ("pending", None, false),
+                ("failed", Some("unknown"), true),
+                "merged",
+            ),
+            (("pending", None, false), ("sending", None, true), "merged"),
+            (
+                ("sending", None, false),
+                ("failed", Some("unknown_final"), true),
+                "merged",
+            ),
+            (
+                ("failed", Some("transient"), false),
+                ("failed", Some("unknown_final"), true),
+                "merged",
+            ),
+            (
+                ("failed", Some("unknown_final"), true),
+                ("pending", None, false),
+                "survivor",
+            ),
+            (
+                ("failed", Some("unknown_final"), true),
+                ("sent", None, true),
+                "merged",
+            ),
+        ];
+        for (mine, theirs, keeps) in cases {
+            let survivor = contact(&request, "Ana Ruiz", None).await;
+            let merged = contact(&request, "A. Ruiz", None).await;
+            let campaign = uuid::Uuid::new_v4();
+            let mut ids = Vec::new();
+            for (pid, (state, failure, handed_off)) in [(&survivor, mine), (&merged, theirs)] {
+                let id: i32 = sqlx::query_scalar(
+                    "INSERT INTO email_deliveries \
+                     (pid, campaign_pid, contact_pid, state, failure_kind, handed_off, attempts) \
+                     VALUES (gen_random_uuid(), $1, $2::uuid, $3, $4, $5, 1) RETURNING id",
+                )
+                .bind(campaign)
+                .bind(pid)
+                .bind(state)
+                .bind(failure)
+                .bind(handed_off)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                ids.push(id);
+            }
+            let (status, body) = merge(&request, &merged, &survivor, false).await;
+            assert_eq!(status, 200, "{body}");
+            let active: i32 = sqlx::query_scalar(
+                "SELECT id FROM email_deliveries \
+                 WHERE campaign_pid = $1 AND superseded_by_merge_pid IS NULL",
+            )
+            .bind(campaign)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            let want = if keeps == "survivor" { ids[0] } else { ids[1] };
+            assert_eq!(active, want, "{mine:?} against {theirs:?}");
+            // A claim that lost the slot is not handed to the provider.
+            if mine.0 == "sending" {
+                let lost = deliveries::Claimed {
+                    id: ids[0],
+                    contact_pid: survivor.parse().unwrap(),
+                    attempt: 1,
+                };
+                assert!(
+                    !deliveries::hold(pool, &lost, "<m@example.test>")
+                        .await
+                        .unwrap()
+                );
+            }
+        }
+    })
+    .await;
+}

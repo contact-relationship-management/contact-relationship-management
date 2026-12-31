@@ -667,8 +667,9 @@ than either record was, and that the merge is recorded.*
   as they were.
 - The survivor keeps its identity, `person_ref` and fields. A field the
   survivor leaves empty (account, owner, job title, stakeholder role,
-  influence, interest) is filled from the merged contact; nothing the survivor
-  holds is overwritten.
+  influence, interest, consent jurisdiction) is filled from the merged contact; nothing the survivor
+  holds is overwritten. Two contacts with **different consent jurisdictions** cannot be
+  merged (`409`, also on a dry run): the person merging sets one of them first (CRM-T502).
 - The merged contact's activities, leads, deals (as primary contact), tickets,
   nurture enrolments, working-group memberships and email deliveries move to
   the survivor. Where the survivor already has the same enrolment or
@@ -677,12 +678,17 @@ than either record was, and that the merge is recorded.*
   step, both rows and message IDs move to the survivor while one active send
   slot is kept (preferring `sent` over `sending` over other states) so
   re-running never mails twice; unmerging restores each contact's original row
-  (CRM-T388). Signed recipient links issued for a merged contact follow
+  (CRM-T388). The send slot goes to the row that says most about a message having gone:
+  sent; then an outcome closed as unknown; then one handed to the provider with no answer;
+  then one claimed. A claim that loses its slot is not handed to the provider (CRM-T503).
+  Signed recipient links issued for a merged contact follow
   through to the live survivor (CRM-T385).
 - A mailbox suppression (a hard bounce or a complaint) on the merged contact is
   copied to the survivor, which keeps its own if it has one (CRM-T363). An
   unmerge leaves both suppressed: like consent, it is never loosened by undoing a
-  merge, and a person can lift it. `task restore_suppressions`, run
+  merge, and a person can lift it. So a suppression the survivor holds when a merge
+  is undone is copied to the returning contact too, since an outcome received while
+  they were one may be for its mailbox (CRM-T504). `task restore_suppressions`, run
   once after upgrading, copies the suppressions that merges made before this left
   behind to every contact each was merged into, except erased ones. It is a task
   because no migration inserts a row (CRM-R100) (CRM-T378).
@@ -695,6 +701,9 @@ than either record was, and that the merge is recorded.*
   is never inferred from the other record. Both consent histories are kept,
   each entry with its original source and date, and a consent event records
   the merge. The send path (CRM-D6) then applies to the survivor as it stands.
+  The same holds for every purpose on every channel (`email`, `sms`, `phone`,
+  `post`), and a purpose that ends up withdrawn on email has no active enrolment,
+  whether or not the survivor's own state changed (CRM-T500, CRM-T501).
 - Refused: the same contact twice (`422`), a missing or already-merged contact
   (`404`/`409`), an erased contact in either direction (`422`, CRM-R20), and
   any contact the caller cannot write (`403`, record-level access, CRM-T24).
@@ -881,7 +890,7 @@ was sent to it.*
 - **Unsubscribe** from a message withdraws the purpose of that message's campaign or
   sequence, and no other. A message whose purpose cannot be found withdraws `marketing`.
 - **Merge and unmerge** (CRM-R24, CRM-R26) apply the stricter-side rule to every
-  purpose separately. The order, strictest first: `withdrawn`, `never`,
+  purpose and channel separately. The order, strictest first: `withdrawn`, `never`,
   `pending`, `granted`. A pending confirmation held by the merged-away contact
   does not carry over.
 - Erasure (CRM-R20) withdraws every purpose of the contact and of contacts
