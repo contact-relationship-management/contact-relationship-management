@@ -343,3 +343,25 @@ async fn the_owner_query_filters_before_it_limits() {
     })
     .await;
 }
+
+/// `db truncate` empties the database whole, audit rows included: before, it stopped at the
+/// append-only trigger with some tables already emptied.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn truncate_empties_a_database_that_holds_audit_rows() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed_contact!(&request, "Truncate Me").await;
+        let pool = contact_relationship_management::db::pool(&ctx);
+        App::truncate(&ctx).await.expect("truncate succeeds");
+        for table in ["contacts", "audit_logs"] {
+            let left: i64 =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                    .fetch_one(pool)
+                    .await
+                    .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+    })
+    .await;
+}

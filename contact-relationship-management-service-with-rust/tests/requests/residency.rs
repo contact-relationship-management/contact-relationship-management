@@ -305,3 +305,27 @@ async fn exit_export_produces_verified_manifest_and_honours_per_table_retention_
     })
     .await;
 }
+
+/// The event receiver is an outside service like the audit receiver: it is named by the residency
+/// read, and a start is refused when its host is not declared.
+#[tokio::test]
+#[serial]
+async fn the_event_receiver_is_an_outside_service() {
+    use contact_relationship_management::mail::Sender as Mail;
+    use contact_relationship_management::residency::{check_start, configured};
+    let mut env = ScopedEnv::default();
+    env.set(
+        "CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL",
+        "https://bus.elsewhere.example/in",
+    );
+    assert!(configured(&Mail::Simulated).iter().any(|(setting, host)| {
+        *setting == "CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL"
+            && host == "bus.elsewhere.example"
+    }));
+    env.set(HOSTS, "person.declared.example");
+    let why = check_start(&Mail::Simulated).unwrap_err();
+    assert!(
+        why.contains("CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL (bus.elsewhere.example)"),
+        "{why}"
+    );
+}

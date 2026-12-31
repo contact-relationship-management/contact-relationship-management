@@ -1347,3 +1347,154 @@ async fn engagement_months_reflect_summer_and_winter_time_in_london_and_date_lin
     })
     .await;
 }
+
+/// An insight answer larger than the response cache takes is served whole, uncached: before, it
+/// was a `500`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_large_insight_answer_is_served_whole() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        request
+            .post("/api/deals")
+            .json(&json!({ "name": "Seed", "pipeline_pid": pipeline_pid,
+                            "amount_minor": 1_i64, "currency": "GBP" }))
+            .await
+            .assert_status_ok();
+        // 1,500 more deals with long names: well over 1 MiB of answer.
+        sqlx::raw_sql(
+            "INSERT INTO deals (pid, pipeline_pid, stage_pid, name, amount_minor, currency) \
+             SELECT gen_random_uuid(), pipeline_pid, stage_pid, repeat('n', 1000), amount_minor, \
+             currency FROM deals, generate_series(1, 1500) WHERE deals.deleted_at IS NULL",
+        )
+        .execute(contact_relationship_management::db::pool(&ctx))
+        .await
+        .unwrap();
+        for _ in 0..2 {
+            let answer = request.get("/api/insights/stale-deals?days=1").await;
+            answer.assert_status_ok();
+            assert!(answer.as_bytes().len() > 1024 * 1024, "the answer is large");
+            assert_eq!(answer.json::<Value>()["open_deals"], 1501);
+        }
+    })
+    .await;
+}
+
+/// The `Link: rel="next"` target of a response.
+fn next_link(link: Option<axum::http::HeaderValue>) -> Option<String> {
+    let link = link?;
+    let link = link.to_str().unwrap();
+    Some(
+        link.strip_prefix('<')
+            .unwrap()
+            .split('>')
+            .next()
+            .unwrap()
+            .to_string(),
+    )
+}
+
+/// The two insight lists that can be long are read in pages when the caller asks: `limit` and the
+/// signed `cursor` of `Link: rel="next"`. Without them the whole list comes back, as before.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn stale_deals_and_followups_can_be_read_in_pages() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        for name in ["One", "Two", "Three"] {
+            request
+                .post("/api/deals")
+                .json(&json!({ "name": name, "pipeline_pid": pipeline_pid,
+                                "amount_minor": 1_i64, "currency": "GBP" }))
+                .await
+                .assert_status_ok();
+        }
+        let contact = seed_contact!(&request, "Paged Followups").await;
+        for due in ["2000-01-01", "2000-01-02", "2000-01-03"] {
+            request
+                .post("/api/activities")
+                .json(&json!({ "subject_kind": "contact", "subject_pid": contact,
+                                "kind": "task", "summary": due, "due_on": due }))
+                .await
+                .assert_status_ok();
+        }
+
+        let whole = request.get("/api/insights/stale-deals").await;
+        assert!(next_link(whole.maybe_header(axum::http::header::LINK)).is_none());
+        assert_eq!(whole.json::<Value>()["deals"].as_array().unwrap().len(), 3);
+
+        let first = request.get("/api/insights/stale-deals?limit=2").await;
+        let body: Value = first.json();
+        assert_eq!(body["deals"].as_array().unwrap().len(), 2, "{body}");
+        assert_eq!(body["open_deals"], 3, "the counts are of the whole list");
+        let second = request
+            .get(&next_link(first.maybe_header(axum::http::header::LINK)).expect("a next page"))
+            .await;
+        assert!(next_link(second.maybe_header(axum::http::header::LINK)).is_none());
+        let rest: Value = second.json();
+        assert_eq!(rest["deals"].as_array().unwrap().len(), 1, "{rest}");
+        assert_ne!(rest["deals"][0]["pid"], body["deals"][0]["pid"]);
+        assert_ne!(rest["deals"][0]["pid"], body["deals"][1]["pid"]);
+
+        let first = request.get("/api/insights/followups?limit=2").await;
+        let body: Value = first.json();
+        assert_eq!(body["overdue"].as_array().unwrap().len(), 2, "{body}");
+        assert_eq!(body["overdue"][0]["summary"], "2000-01-01");
+        let second = request
+            .get(&next_link(first.maybe_header(axum::http::header::LINK)).expect("a next page"))
+            .await;
+        assert!(next_link(second.maybe_header(axum::http::header::LINK)).is_none());
+        let rest: Value = second.json();
+        assert_eq!(rest["overdue"].as_array().unwrap().len(), 1, "{rest}");
+        assert_eq!(rest["overdue"][0]["summary"], "2000-01-03");
+
+        for bad in [
+            "/api/insights/stale-deals?limit=0",
+            "/api/insights/stale-deals?limit=1001",
+            "/api/insights/followups?limit=0",
+            "/api/insights/followups?cursor=made-up",
+        ] {
+            request.get(bad).await.assert_status_unprocessable_entity();
+        }
+    })
+    .await;
+}
+
+/// A reopened deal's time in its stage is counted from the reopening, not from before it closed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_reopened_deal_ages_from_its_reopening() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (pipeline_pid, stages) = seed_pipeline!(&request).await;
+        let deal: Value = request
+            .post("/api/deals")
+            .json(&json!({ "name": "Back again", "pipeline_pid": pipeline_pid,
+                            "amount_minor": 1_i64, "currency": "GBP" }))
+            .await
+            .json();
+        let pid = deal["pid"].as_str().unwrap().to_string();
+        sqlx::raw_sql(
+            "UPDATE deals SET created_at = now() - interval '30 days' WHERE deleted_at IS NULL",
+        )
+        .execute(contact_relationship_management::db::pool(&ctx))
+        .await
+        .unwrap();
+        request
+            .post(&format!("/api/deals/{pid}/stage"))
+            .json(&json!({ "stage_pid": stages[2] }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/deals/{pid}/reopen"))
+            .json(&json!({ "reason": "signed by mistake" }))
+            .await
+            .assert_status_ok();
+        let view: Value = request.get("/api/insights/stale-deals?days=7").await.json();
+        assert_eq!(view["deals"][0]["days_in_stage"], 0, "{view}");
+        assert_eq!(view["stale_deals"], 0, "{view}");
+    })
+    .await;
+}

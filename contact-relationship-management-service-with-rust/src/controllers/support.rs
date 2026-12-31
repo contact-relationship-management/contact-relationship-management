@@ -637,6 +637,11 @@ async fn list_tickets(
     uri: axum::http::Uri,
 ) -> Result<Response> {
     let page = Page::new(&uri, 1000)?;
+    if let Some(status) = &params.status {
+        let mut problems = Problems::new();
+        problems.require_token("status", tokens::TICKET_STATUSES, status);
+        problems.finish()?;
+    }
     let pool = db::pool(&ctx);
     let (status, caller_ref) = (params.status.as_deref(), &caller);
     let now: DateTimeWithTimeZone = crate::clock::now();
@@ -1656,6 +1661,16 @@ async fn ticket_priority(
         Some(serde_json::json!({ "from": from, "to": payload.priority, "reason": payload.reason })),
     )
     .await?;
+    streaming::emit_in(
+        &mut txn,
+        "ticket",
+        "priority_changed",
+        &row.pid.to_string(),
+        NO_TITLE,
+        caller.actor(),
+        None,
+    )
+    .await?;
     txn.commit().await?;
     format::json(mask_ticket_if_needed(&caller, row))
 }
@@ -2045,6 +2060,7 @@ fn validate_theme_action(raw: Option<String>, problems: &mut Problems) -> Option
     if trimmed.chars().any(char::is_control) {
         problems.push_field("action", "action contains a control character");
     }
+    problems.not_masked("action", &trimmed);
     Some(trimmed)
 }
 

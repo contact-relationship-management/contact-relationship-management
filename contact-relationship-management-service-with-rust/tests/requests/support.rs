@@ -597,7 +597,7 @@ async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_e
         let _restore = super::no_suppression_restore();
         contact_relationship_management::settings::update(|s| s.min_cell_size = 5);
         let default_view: Value = request.get("/api/insights/ticket-themes").await.json();
-        assert_eq!(default_view["total"], 5, "{default_view}");
+        assert!(default_view["total"].is_null(), "{default_view}");
         assert_eq!(default_view["min_cell_size"], 5);
         assert_eq!(default_view["suppressed"], 3, "{default_view}");
         assert!(default_view["no_theme"].is_null(), "{default_view}");
@@ -620,7 +620,7 @@ async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_e
         // 5. Recurrence view with min_cell_size = 3 (CRM-R78): onboarding (1) and no_theme (1) suppressed.
         contact_relationship_management::settings::update(|s| s.min_cell_size = 3);
         let restricted: Value = request.get("/api/insights/ticket-themes").await.json();
-        assert_eq!(restricted["total"], 5, "{restricted}");
+        assert!(restricted["total"].is_null(), "{restricted}");
         assert_eq!(restricted["min_cell_size"], 3);
         assert_eq!(restricted["suppressed"], 2, "{restricted}");
         assert!(restricted["no_theme"].is_null(), "{restricted}");
@@ -929,6 +929,54 @@ async fn ticket_theme_action_is_sealed_at_rest_and_rotated_with_field_keys() {
             .map(|(_, n)| *n)
             .unwrap_or(99);
         assert_eq!(rotated_count2, 0, "{report2:?}");
+    })
+    .await;
+}
+
+/// An unknown `status` is invalid input, not an empty queue.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_unknown_ticket_status_is_refused() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for bad in ["bogus", "", "Open"] {
+            let refused = request.get(&format!("/api/tickets?status={bad}")).await;
+            refused.assert_status_unprocessable_entity();
+            assert!(refused.text().contains("status"), "{}", refused.text());
+        }
+        for good in ["open", "pending", "resolved", "closed"] {
+            request
+                .get(&format!("/api/tickets?status={good}"))
+                .await
+                .assert_status_ok();
+        }
+    })
+    .await;
+}
+
+/// The placeholder a masked read shows is not text to save back as a theme action.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_theme_action_is_not_the_mask_placeholder() {
+    request::<App, _, _>(|request, _ctx| async move {
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "masked", "label": "Masked", "active": true }))
+            .await
+            .assert_status_ok();
+        let ticket: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Keep the action" }))
+            .await
+            .json();
+        let pid = ticket["pid"].as_str().unwrap();
+        let refused = request
+            .put(&format!("/api/tickets/{pid}/theme"))
+            .json(&json!({ "theme_key": "masked", "action": " \u{2022}\u{2022}\u{2022} " }))
+            .await;
+        refused.assert_status_unprocessable_entity();
+        assert!(refused.text().contains("action"), "{}", refused.text());
     })
     .await;
 }

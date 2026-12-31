@@ -1,8 +1,8 @@
 //! Prometheus metrics for the CRM service.
 //!
 //! A process-wide [`Registry`](prometheus::Registry) with lifecycle
-//! counters plus live gauges (open deals, open tickets, active
-//! nurture enrolments), rendered at `GET /metrics.prom`.
+//! counters plus live gauges (open deals, open tickets, jobs, the audit
+//! stream), rendered at `GET /metrics.prom`.
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -30,6 +30,9 @@ pub struct Metrics {
     /// Changes that succeeded without an audit row, on a route not listed as making none
     /// (CRM-T343). Anything but zero is a defect.
     pub writes_without_audit_total: Counter,
+    /// 1 when `deals_open` and `tickets_open` were read from the database for this scrape; 0 when
+    /// the read failed, and then they say nothing.
+    pub record_counts_read: IntGauge,
     /// Live gauge: open deals.
     pub deals_open: IntGauge,
     /// Live gauge: open + pending tickets.
@@ -47,8 +50,8 @@ pub struct Metrics {
     pub jobs_oldest_ready_seconds: Gauge,
     /// Outbound TLS key exchanges completed on the process provider, by group (CRM-R112).
     pub tls_key_exchanges_total: IntCounterVec,
-    /// 1 when the SIEM audit-stream backlog gauges below were read from `audit_stream`; 0 when
-    /// streaming has never initialized a cursor or the read failed (CRM-T281).
+    /// 1 when the SIEM audit-stream backlog gauges below were read; 0 when streaming has never run
+    /// and no receiver is configured here, or the read failed (CRM-T281).
     pub audit_stream_backlog_read: IntGauge,
     /// Audit rows in `audit_logs` not yet accepted by the SIEM receiver (CRM-T281).
     pub audit_stream_backlog_rows: IntGauge,
@@ -64,6 +67,15 @@ pub struct AuditStreamBacklog {
     pub pending_rows: i64,
     /// Age in seconds of the oldest unsent row (`0.0` when none wait).
     pub oldest_pending_seconds: f64,
+}
+
+/// The open records a scrape shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordCounts {
+    /// Open deals.
+    pub deals_open: i64,
+    /// Open and pending tickets.
+    pub tickets_open: i64,
 }
 
 /// The job counts a scrape shows.
@@ -110,6 +122,11 @@ impl Metrics {
             "Changes that succeeded without an audit row on a route not listed as making none; \
              anything but zero is a defect.",
         );
+        let record_counts_read = gauge(
+            "record_counts_read",
+            "1 when deals_open and tickets_open were read from the database for this scrape; 0 \
+             when the read failed.",
+        );
         let deals_open = gauge("deals_open", "Deals currently open.");
         let tickets_open = gauge("tickets_open", "Tickets currently open or pending.");
         let job_queue_counts_read = gauge(
@@ -144,8 +161,8 @@ impl Metrics {
         let _ = tls_key_exchanges_total.with_label_values(&["X25519MLKEM768"]);
         let audit_stream_backlog_read = gauge(
             "audit_stream_backlog_read",
-            "1 when the audit_stream_* gauges were read from an initialized SIEM cursor; 0 when \
-             audit streaming has not run or the read failed.",
+            "1 when the audit_stream_* gauges were read; 0 when audit streaming has not run and \
+             has no receiver configured here, or the read failed.",
         );
         let audit_stream_backlog_rows = gauge(
             "audit_stream_backlog_rows",
@@ -156,7 +173,7 @@ impl Metrics {
             "Seconds since the oldest unsent audit row was written.",
         ))
         .expect("static gauge opts are always valid");
-        let collectors: [Box<dyn prometheus::core::Collector>; 18] = [
+        let collectors: [Box<dyn prometheus::core::Collector>; 19] = [
             Box::new(lead_captured_total.clone()),
             Box::new(lead_converted_total.clone()),
             Box::new(deal_won_total.clone()),
@@ -164,6 +181,7 @@ impl Metrics {
             Box::new(nurture_step_sent_total.clone()),
             Box::new(sla_breached_total.clone()),
             Box::new(writes_without_audit_total.clone()),
+            Box::new(record_counts_read.clone()),
             Box::new(deals_open.clone()),
             Box::new(tickets_open.clone()),
             Box::new(job_queue_counts_read.clone()),
@@ -190,6 +208,7 @@ impl Metrics {
             nurture_step_sent_total,
             sla_breached_total,
             writes_without_audit_total,
+            record_counts_read,
             deals_open,
             tickets_open,
             job_queue_counts_read,
@@ -219,6 +238,17 @@ impl Metrics {
                 counter.inc_by(delta);
             }
         }
+    }
+
+    /// Show the open records counted for this scrape, or that none were counted.
+    pub fn set_record_counts(&self, counts: Option<RecordCounts>) {
+        self.record_counts_read.set(i64::from(counts.is_some()));
+        let shown = counts.unwrap_or(RecordCounts {
+            deals_open: 0,
+            tickets_open: 0,
+        });
+        self.deals_open.set(shown.deals_open);
+        self.tickets_open.set(shown.tickets_open);
     }
 
     /// Show the job counts read for this scrape, or that none were read. With none, the job

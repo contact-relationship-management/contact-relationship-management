@@ -688,13 +688,16 @@ pub(super) async fn members(
             }
         }
     }
+    // One pass over the contacts, not one for each account.
+    let mut contacts_of: std::collections::BTreeMap<Uuid, usize> =
+        std::collections::BTreeMap::new();
+    for account_pid in contact_rows.iter().filter_map(|c| c.account_pid) {
+        let slot = contacts_of.entry(account_pid).or_default();
+        *slot = slot.tally(1);
+    }
     let mut rows: Vec<MemberAccount> = Vec::new();
     let mut silent = 0usize;
     for account in &account_rows {
-        let contacts_count = contact_rows
-            .iter()
-            .filter(|c| c.account_pid == Some(account.pid))
-            .count();
         let days = last_touch.get(&account.pid).map_or_else(
             || crate::time::whole_days(now.duration_since(account.created_at)),
             |at| crate::time::whole_days(now.duration_since(*at)),
@@ -714,7 +717,7 @@ pub(super) async fn members(
             tier: account.tier.clone(),
             stakeholder_role: account.stakeholder_role.clone(),
             membership,
-            contacts: contacts_count,
+            contacts: contacts_of.get(&account.pid).copied().unwrap_or(0),
             days_since_touch: days,
             silent: is_silent,
             open_followups: open_followups.get(&account.pid).copied().unwrap_or(0),

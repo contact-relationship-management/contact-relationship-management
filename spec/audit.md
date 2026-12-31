@@ -143,6 +143,7 @@ Delivery is at least once: the place reached (`audit_stream.last_id`) moves only
 `id`. The first run sends the whole trail. A database restored from a backup sends again what came after the backup's
 place, and rows written after the restore can carry an `id` the receiver already has with another `hash`.
 
-`GET /metrics.prom` exposes `audit_stream_backlog_read` (`1` once a cursor exists, `0` otherwise),
+`GET /metrics.prom` exposes `audit_stream_backlog_read` (`1` once the task has run, or when the server has the receiver
+set; `0` otherwise),
 `audit_stream_backlog_rows` (rows with `id > audit_stream.last_id`), and `audit_stream_lag_seconds` (age of the oldest
 unsent row), paired with example alert rule `CrmAuditStreamLagging` in `config/prometheus-alerts.example.yml`.

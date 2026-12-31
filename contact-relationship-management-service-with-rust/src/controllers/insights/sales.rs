@@ -7,6 +7,7 @@ use super::{
 };
 use crate::arith::OrOverflow;
 use crate::arith::Tally;
+use crate::controllers::paging::Page;
 use crate::db;
 use crate::models::rows;
 
@@ -165,9 +166,12 @@ pub(crate) struct ForecastTrends {
     as_of: Option<crate::time::Timestamp>,
 }
 
-/// `GET /api/insights/stale-deals?days=` — open deals by days in their
+/// The largest page of the two lists a caller may read in pages.
+const PAGE_CAP: u64 = 1000;
+
+/// `GET /api/insights/stale-deals?days=&limit=&cursor=` — open deals by days in their
 /// current stage, oldest first. Stage entry = the newest
-/// `deal_stage_changed` audit for the deal, else the deal's creation
+/// `deal_stage_changed` or `deal_reopened` audit for the deal, else the deal's creation
 /// (never moved) — the derivation is served.
 #[debug_handler]
 pub(super) async fn stale_deals(
@@ -175,15 +179,17 @@ pub(super) async fn stale_deals(
     State(ctx): State<AppContext>,
     caller: MaybeAuthUser,
     headers: HeaderMap,
+    uri: axum::http::Uri,
 ) -> Result<Response> {
     let threshold = days_or(query.days, 14)?;
+    let page = Page::if_asked(&uri, PAGE_CAP)?;
     let now = crate::clock::now();
     let open: Vec<deals::Model> = rows::open_deals(db::pool(&ctx)).await?;
     let stage_names: std::collections::BTreeMap<Uuid, String> = live!(pipeline_stages, &ctx)
         .into_iter()
         .map(|stage| (stage.pid, stage.name))
         .collect();
-    let moves = rows::deal_audits(db::pool(&ctx), &["deal_stage_changed"]).await?;
+    let moves = rows::deal_audits(db::pool(&ctx), &["deal_stage_changed", "deal_reopened"]).await?;
     let mut last_move: std::collections::BTreeMap<Uuid, crate::time::Timestamp> =
         std::collections::BTreeMap::new();
     for row in &moves {
@@ -223,19 +229,29 @@ pub(super) async fn stale_deals(
         })
         .collect();
     rows.sort_by_key(|(days, _)| std::cmp::Reverse(*days));
+    // The counts are of the whole list, whichever page of it is read.
+    let open_count = rows.len();
     let stale_count = rows.iter().filter(|(days, _)| *days > threshold).count();
-    Ok(conditional(
+    let (rows, more) = match &page {
+        Some(page) => page.cut(rows),
+        None => (rows, false),
+    };
+    let mut response = conditional(
         &headers,
         serde_json::json!(StaleDeals {
-            derivation: "stage entry = newest deal_stage_changed audit, else deal creation \
-                         (never moved); stale = days_in_stage over the threshold",
+            derivation: "stage entry = newest deal_stage_changed or deal_reopened audit, else \
+                         deal creation (never moved); stale = days_in_stage over the threshold",
             threshold_days: threshold,
-            open_deals: rows.len(),
+            open_deals: open_count,
             stale_deals: stale_count,
             deals: rows.into_iter().map(|(_, v)| v).collect(),
             as_of: None,
         }),
-    ))
+    );
+    if let Some(page) = &page {
+        page.link(&mut response, more);
+    }
+    Ok(response)
 }
 
 /// Query for the follow-ups view: optional activity-kind filter (the
@@ -246,7 +262,7 @@ pub(super) struct FollowupsQuery {
     kind: Option<String>,
 }
 
-/// `GET /api/insights/followups?kind=` — activities carrying a
+/// `GET /api/insights/followups?kind=&limit=&cursor=` — activities carrying a
 /// `due_on` and not `done`: the overdue list (oldest first, with age)
 /// and the next 30 days, plus per-recorder counts (`actor_ref` is the
 /// recorder — said, not assumed to be an assignee).
@@ -256,7 +272,10 @@ pub(super) async fn followups(
     State(ctx): State<AppContext>,
     caller: MaybeAuthUser,
     headers: HeaderMap,
+    uri: axum::http::Uri,
 ) -> Result<Response> {
+    // A page is cut from the overdue list followed by the upcoming one, both oldest first.
+    let page = Page::if_asked(&uri, PAGE_CAP)?;
     // The caller's day (CRM-T179), as attainment's.
     let today =
         crate::controllers::organization::caller_today(crate::db::pool(&ctx), &headers).await?;
@@ -304,7 +323,15 @@ pub(super) async fn followups(
             *slot = slot.tally(1);
         }
     }
-    Ok(conditional(
+    let listed: Vec<&activities::Model> = overdue.into_iter().chain(upcoming).collect();
+    let (listed, more) = match &page {
+        Some(page) => page.cut(listed),
+        None => (listed, false),
+    };
+    let (overdue, upcoming): (Vec<&activities::Model>, Vec<&activities::Model>) = listed
+        .into_iter()
+        .partition(|a| a.due_on.is_some_and(|due| due < today));
+    let mut response = conditional(
         &headers,
         serde_json::json!(Followups {
             note: "open follow-ups only (due_on set, not done); actor_ref is the \
@@ -314,7 +341,11 @@ pub(super) async fn followups(
             open_by_recorder: per_recorder,
             as_of: None,
         }),
-    ))
+    );
+    if let Some(page) = &page {
+        page.link(&mut response, more);
+    }
+    Ok(response)
 }
 
 /// `GET /api/insights/pipeline-hygiene?days=` — rule-disclosed

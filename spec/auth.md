@@ -85,7 +85,7 @@ own `tickets_open` metric does not. A total of deals leaves out the deals the ca
 2026-12-19): account CLV, attribution, the campaign funnel, the sales dashboard with its win rate, the live forecast, the executive pack,
 territory revenue and the report builder (CRM-T443). A count of leads or contacts leaves out those the caller may not read (owner's decision, 2026-12-24; CRM-T444): reports, the
 executive pack's new leads, the campaign funnel, and consent events and withdrawals wherever they are counted. Quota and team attainment are not totals to shorten: they state what a worker is paid, so they are refused (`403`, error
-`hidden_deals`) to a caller they would credit with a deal it may not read (owner's decision, 2026-12-24; CRM-T445). The service's own `deals_open` metric does not. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
+`hidden_deals`) to a caller they would credit with a deal it may not read (owner's decision, 2026-12-24; CRM-T445). The service's own `deals_open` metric does not; it is counted for each scrape. A count of activities (the activity dashboard and the executive pack) leaves out those on a record the caller may not read. An activity follows its subject: the activity feed leaves out activities whose subject the caller may not read and
 masks the summary when the subject is read masked, and logging, editing or ticking an activity asks the subject's write decision.
 
 The answer to a write on a contact, deal or lead hides what the caller's own read of it would. A caller who may write the

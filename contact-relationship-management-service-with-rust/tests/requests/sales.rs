@@ -505,3 +505,59 @@ async fn a_conversion_checks_its_deal_and_records_what_it_made() {
     })
     .await;
 }
+
+/// The open-deal and open-ticket gauges are read for each scrape, not only when someone opens a
+/// dashboard or the forecast.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_scrape_counts_the_open_deals_and_tickets() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        for name in ["A", "B", "C"] {
+            request
+                .post("/api/deals")
+                .json(&json!({ "name": name, "pipeline_pid": pipeline_pid,
+                                "amount_minor": 1_i64, "currency": "GBP" }))
+                .await
+                .assert_status_ok();
+        }
+        for title in ["x", "y"] {
+            request
+                .post("/api/tickets")
+                .json(&json!({ "title": title }))
+                .await
+                .assert_status_ok();
+        }
+        let scrape = request.get("/metrics.prom").await.text();
+        for line in ["record_counts_read 1", "deals_open 3", "tickets_open 2"] {
+            assert!(scrape.lines().any(|l| l == line), "{line}:\n{scrape}");
+        }
+    })
+    .await;
+}
+
+/// One deal of any amount the service takes never makes the forecast refuse: before, one above
+/// about 9.2e16 minor units did.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_forecast_answers_for_the_largest_amount_a_deal_holds() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        request
+            .post("/api/deals")
+            .json(&json!({ "name": "Largest", "pipeline_pid": pipeline_pid,
+                            "amount_minor": i64::MAX, "currency": "GBP" }))
+            .await
+            .assert_status_ok();
+        let forecast = request.get("/api/forecast").await;
+        forecast.assert_status_ok();
+        // The first stage is at 10%.
+        assert_eq!(
+            forecast.json::<Value>()["totals_minor"]["GBP"],
+            i64::MAX / 10
+        );
+    })
+    .await;
+}

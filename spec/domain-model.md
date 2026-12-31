@@ -216,8 +216,8 @@ whose consent has stood withdrawn since before the horizon.
 ## Event kinds
 
 `lead_captured`, `lead_scored`, `lead_converted`, `deal_opened`,
-`deal_stage_changed`, `deal_won` / `deal_lost`,
+`deal_stage_changed`, `deal_won` / `deal_lost`, `deal_reopened`,
 `campaign_started` / `campaign_completed`, `consent_granted` /
 `consent_withdrawn` / `consent_pending` (each for one purpose), `nurture_step_sent`, `ticket_opened`,
-`ticket_first_response`, `ticket_reassigned`, `ticket_resolved` / `ticket_closed`,
+`ticket_first_response`, `ticket_reassigned`, `priority_changed`, `ticket_resolved` / `ticket_closed`,
 `sla_breached`, `article_published`.

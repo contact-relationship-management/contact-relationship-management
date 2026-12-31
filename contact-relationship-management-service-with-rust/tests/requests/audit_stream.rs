@@ -317,3 +317,83 @@ async fn metrics_report_audit_stream_backlog_and_clear_it_after_run() {
     })
     .await;
 }
+
+/// A receiver that has refused every batch so far still shows a backlog: before, nothing was
+/// recorded until one batch had been accepted.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_backlog_is_reported_before_any_batch_is_accepted() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let mut txn = pool.begin().await.unwrap();
+        Audit::record_on(
+            &mut txn,
+            "contact",
+            Uuid::new_v4(),
+            "contact_updated",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        txn.commit().await.unwrap();
+        let target = Target::new("https://siem.example/in", Some("wrong".into())).unwrap();
+        run(pool, &Receiver::answering(401), &target)
+            .await
+            .unwrap_err();
+        let scrape = request.get("/metrics.prom").await.text();
+        assert!(
+            scrape.lines().any(|l| l == "audit_stream_backlog_read 1"),
+            "{scrape}"
+        );
+        assert!(
+            !scrape.lines().any(|l| l == "audit_stream_backlog_rows 0"),
+            "{scrape}"
+        );
+    })
+    .await;
+}
+
+/// With a receiver configured and the task never run, the whole trail is the backlog.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_configured_receiver_that_was_never_sent_to_has_a_backlog() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = db::pool(&ctx);
+        let mut txn = pool.begin().await.unwrap();
+        Audit::record_on(
+            &mut txn,
+            "contact",
+            Uuid::new_v4(),
+            "contact_updated",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        txn.commit().await.unwrap();
+        // With no receiver configured there is nothing to fall behind.
+        let unset = request.get("/metrics.prom").await.text();
+        assert!(
+            unset.lines().any(|l| l == "audit_stream_backlog_read 0"),
+            "{unset}"
+        );
+        let mut env = crate::scoped_env::ScopedEnv::default();
+        env.set(
+            "CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL",
+            "https://siem.example/in",
+        );
+        let set = request.get("/metrics.prom").await.text();
+        assert!(
+            set.lines().any(|l| l == "audit_stream_backlog_read 1"),
+            "{set}"
+        );
+        assert!(
+            !set.lines().any(|l| l == "audit_stream_backlog_rows 0"),
+            "{set}"
+        );
+    })
+    .await;
+}

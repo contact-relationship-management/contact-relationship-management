@@ -652,3 +652,134 @@ async fn attachments_are_sealed_at_rest_and_rotated_with_field_keys() {
     })
     .await;
 }
+
+/// Key rotation goes on past a file it cannot read, then fails naming it; and with attachments
+/// stored but no directory set it fails rather than saying nothing (CRM-R102).
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn rotation_reports_every_file_it_could_not_re_seal() {
+    use contact_relationship_management::crypto::{BYTES_MAGIC, current, install};
+    use contact_relationship_management::tasks::rotate_field_keys::rotate;
+
+    let dir = Dir::new();
+    let dir_str = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| s.attachment_dir = Some(dir_str));
+    let _restore = RestoreRing(current());
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let contact = seed_contact!(&request, "Missing File").await;
+        install(None);
+        let mut pids = Vec::new();
+        for name in ["first.pdf", "second.pdf"] {
+            let made = upload!(&request, contact, name, PDF.to_vec());
+            made.assert_status_ok();
+            pids.push(made.json::<Value>()["pid"].as_str().unwrap().to_string());
+        }
+        let path = |pid: &str| dir.0.join(&pid[..2]).join(pid);
+        std::fs::remove_file(path(&pids[0])).unwrap();
+
+        install(Some(ring(&[("k1", 0x41)])));
+        let why = rotate(pool).await.unwrap_err();
+        assert!(why.contains(&pids[0]), "{why}");
+        assert!(
+            std::fs::read(path(&pids[1]))
+                .unwrap()
+                .starts_with(BYTES_MAGIC),
+            "the file after the missing one is re-sealed"
+        );
+
+        let _unset = scoped(|s| s.attachment_dir = None);
+        let why = rotate(pool).await.unwrap_err();
+        assert!(
+            why.contains("CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR"),
+            "{why}"
+        );
+    })
+    .await;
+}
+
+/// A file being deleted while keys are rotated is not written back: rotation takes the
+/// attachment's row before it rewrites the file, so it waits for the deletion and then skips it.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn rotation_does_not_write_back_a_file_being_deleted() {
+    use contact_relationship_management::crypto::{current, install};
+    use contact_relationship_management::tasks::rotate_field_keys::rotate;
+
+    let dir = Dir::new();
+    let dir_str = dir.0.to_string_lossy().to_string();
+    let _scope = scoped(|s| s.attachment_dir = Some(dir_str));
+    let _restore = RestoreRing(current());
+
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx).clone();
+        let contact = seed_contact!(&request, "Deleted Meanwhile").await;
+        install(None);
+        let made = upload!(&request, contact, "gone.pdf", PDF.to_vec());
+        made.assert_status_ok();
+        let pid = made.json::<Value>()["pid"].as_str().unwrap().to_string();
+        let path = dir.0.join(&pid[..2]).join(&pid);
+        install(Some(ring(&[("k1", 0x42)])));
+
+        // The harness's pool holds one connection, which rotation uses here; the deletion and
+        // the observer need their own.
+        let extra = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with((*pool.connect_options()).clone())
+            .await
+            .unwrap();
+        let mut deleting = extra.begin().await.unwrap();
+        sqlx::query("DELETE FROM attachments WHERE pid = $1::uuid")
+            .bind(&pid)
+            .execute(&mut *deleting)
+            .await
+            .unwrap();
+        let other = pool.clone();
+        let rotating = tokio::spawn(async move { rotate(&other).await });
+        crate::wait::until("rotation waits for the deletion", || async {
+            assert!(!rotating.is_finished(), "rotation did not wait");
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock' AND query LIKE '%FROM attachments%FOR UPDATE%')",
+            )
+            .fetch_one(&extra)
+            .await
+            .unwrap()
+        })
+        .await;
+        deleting.commit().await.unwrap();
+        std::fs::remove_file(&path).unwrap();
+        rotating.await.unwrap().unwrap();
+        assert!(!path.exists(), "the deleted file was written back");
+    })
+    .await;
+}
+
+/// The process keyring as a test found it, put back when it ends.
+struct RestoreRing(Option<std::sync::Arc<contact_relationship_management::crypto::Keyring>>);
+
+impl Drop for RestoreRing {
+    fn drop(&mut self) {
+        contact_relationship_management::crypto::install(
+            self.0.as_ref().map(|ring| (**ring).clone()),
+        );
+    }
+}
+
+/// A keyring of `(id, key byte)`, newest first.
+fn ring(keys: &[(&str, u8)]) -> contact_relationship_management::crypto::Keyring {
+    use base64::Engine as _;
+    let spec: Vec<String> = keys
+        .iter()
+        .map(|(id, byte)| {
+            format!(
+                "{id}:{}",
+                base64::engine::general_purpose::STANDARD.encode([*byte; 32])
+            )
+        })
+        .collect();
+    contact_relationship_management::crypto::Keyring::from_spec(&spec.join(",")).unwrap()
+}

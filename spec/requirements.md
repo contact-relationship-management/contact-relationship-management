@@ -102,7 +102,8 @@ typed into it.*
 
 - Live forecast = Σ `amount × probability` over open deals, grouped
   by expected-close period and owner, **per currency** (mixed
-  currencies never sum); overflow refused.
+  currencies never sum); overflow refused. No single amount a deal can hold overflows its
+  weighting; only a total past a signed 64-bit integer is refused.
 - Month-end snapshot persists the roll-up for comparison. Its `taken_on` is the day in the
   organization's time zone (CRM-T171), not UTC's.
 - Stored snapshots count every deal, so taking one and reading the series are refused (`403`, error
@@ -372,16 +373,19 @@ themselves.*
   channel; lifecycle `open → pending → resolved → closed`, reopen
   `resolved → open` (pure core); the assignee's first outbound
   call/email activity stamps `first_responded_at`.
+- `GET /api/tickets?status=` takes one of those four; anything else is `422` naming `/status`.
 - **Ticket themes and recurrence (CRM-T319).** Deployments define named ticket themes via
   `PUT /api/ticket-themes` (admin/service `destructive` tier, audited) and list them via
   `GET /api/ticket-themes`. A person chooses a theme, optional follow-up action text (max 500
-  chars, masked alongside the ticket title and scrubbed on contact erasure), and optional
+  chars, masked alongside the ticket title and scrubbed on contact erasure; the placeholder a masked
+  read shows is refused), and optional
   `closed_on` date via `PUT /api/tickets/{pid}/theme` (`CRM-D13`: never inferred automatically);
   sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
   `theme` assignment. Because the three are stored together, the UI's form shows what is stored before it
   can be saved, sends all three, and offers no form for a reader who sees the action masked (CRM-T545). `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
   in the window by theme, counts unthemed tickets (`no_theme`) explicitly, and applies the
-  small-group suppression threshold (`min_cell_size`, CRM-R78).
+  small-group suppression threshold (`min_cell_size`, CRM-R78). `total` is `null` while any group is
+  left out.
 
 ## CRM-R11 — SLA tracking
 
@@ -473,7 +477,7 @@ tickets.*
 already recorded, instead of re-deriving it by hand.*
 
 - Seven derived views (`GET /api/insights/*`): stale-deals (aging
-  from stage-change audits), follow-ups (overdue + 30-day horizon
+  from stage-change and reopen audits), follow-ups (overdue + 30-day horizon
   over open activities' `due_on`), pipeline-hygiene (rule-disclosed
   findings), the executive period pack (won/lost, per-currency,
   never merged), forecast-trends (from the newest 200 stored
@@ -483,6 +487,11 @@ already recorded, instead of re-deriving it by hand.*
   withdrawals + duplicate-contact hygiene over shared `person_ref`).
   ETag-conditional, stamped `as_of`, same honesty rules as CRM-R13
   above.
+- Stale-deals and follow-ups answer whole, or in pages when the request names `limit` (1 to 1000)
+  or the `cursor` of `Link: rel="next"`; the counts are of the whole list. A follow-ups page is cut
+  from the overdue list followed by the upcoming one.
+- An insight answer is cached for 30 seconds when it is at most 1 MiB; a larger one is served
+  whole and not cached.
 
 ## CRM-R19 — Stakeholder engagement & confederation
 
@@ -758,8 +767,11 @@ than either record was, and that the merge is recorded.*
 *As an operator, I know what the service does when PostgreSQL or Redis stops,
 freezes or returns, and when the service itself is killed mid-write.*
 
-- The offline check uses the startup validators for CRM settings and mail configuration. It refuses
-  invalid modes without printing their values (CRM-T469).
+- The offline check makes every check a server start makes without connecting: settings, mail,
+  unsubscribe links, sign-in enforcement, the access policy, field keys, the deployment name, the
+  Redis address, declared outside hosts, the cursor key and the rate limits. It refuses what a
+  start would, without printing values (CRM-T469). What needs a connection (the database, the
+  deployment it names, Redis) is checked only by a start.
 - PostgreSQL stopped or frozen: a request fails fast as a `5xx` (never a
   success it did not make, never a hang), the process keeps running, and the
   service serves again when the database returns, without a restart.
@@ -967,13 +979,13 @@ see what it did.*
   before discovery or any tool (a tool call still carries the `401` in its result), so the
   address lockout counts it.
 - **Long lists are read in pages (CRM-T427).** The tools for contacts, accounts, leads, deals,
-  tickets, activities and knowledge-base search take the `limit` and `cursor` of the list they stand
+  tickets, activities, knowledge-base search, follow-ups and stale deals take the `limit` and `cursor` of the list they stand
   for. When there is more, the text ends with the next cursor; a `2026-07-28` result also has it in
   `_meta` as `contact-relationship-management/nextCursor`. The older versions take only an object as
   structured content, so for them a list is `{"items": […], "next_cursor": …}`, `null` on the last page.
 - **Read-only by default.** The tools are lookups: contacts, accounts, leads, deals,
   pipelines, forecast, tickets, activities, campaigns, segments (with the consent purpose to
-  gate on), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
+  gate on, any the CRM defines), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
   likely duplicates. Setting `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES=on` adds `add_activity`, which is still subject
   to the caller's write rights.
 - **Destructive operations are previews.** `preview_merge_contacts` and
@@ -2204,12 +2216,17 @@ fields, inside the database, with keys we can hold.*
   and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built: the remaining columns (ticket titles,
   employment marks), snapshots and outbox; a KMS. A stored idempotent answer is sealed under the same keys (CRM-T427);
   one stored before that is in clear until it expires, 24 hours at most.
+- Rotation goes on past an attachment file it cannot re-seal, then fails naming every one; it also
+  fails when attachments are stored and no directory is set. A file is rewritten only while its row
+  is held, so one deleted or erased meanwhile stays deleted.
 
 ## CRM-R103 — Supervised, time-limited support access
 
 *As a customer, I can let the supplier's support staff into our deployment only when we approve it, for a stated time and
 reason, with what they did recorded, so that no one at the supplier reads our records unwatched.*
 
+- A cached insight answer is kept apart by whether the caller's break-glass elevation and their
+  support grant are each in force, so one of them ending is not answered from the other's copy.
 - Support access is a grant, not an account: asked for with a reason and a ticket, **approved by a named person at the
   customer**, limited to a time (at most a working day by default), revoked early by either side, and audited from request
   to end.
@@ -2270,6 +2287,8 @@ exported which sensitive record, so that we can watch the system and investigate
   oldest first, 500 to a request, as JSON lines in the schema `crm.audit.v1` ([audit.md](audit.md#stream-to-a-siem)).
   The place reached moves only after a `2xx`, so nothing is lost while the receiver is down and a batch can arrive
   twice. A row's snapshot stays in the CRM.
+- The backlog is reported (`audit_stream_backlog_read` `1`) from the first run, whether or not a batch was accepted,
+  and, before any run, whenever the server itself has `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` set.
 
 ## CRM-R105 — One customer, one database
 
@@ -2300,7 +2319,8 @@ the service sends nothing outside it that we have not listed.*
 - Where production, backups and recovery copies are hosted is the supplier's; the runbook lists what must be in region.
 - Built 2026-11-20 (CRM-T283): `CONTACT_RELATIONSHIP_MANAGEMENT_OUTBOUND_HOSTS` (host names, or `*.` and a domain)
   and `CONTACT_RELATIONSHIP_MANAGEMENT_DATA_REGION`. With a list, a start is refused when a configured outside service
-  (the person, organization, worker and portfolio services, the token keys, Keycloak, the mail provider or SMTP server)
+  (the person, organization, worker and portfolio services, the token keys, Keycloak, the audit and event receivers, the
+  mail provider or SMTP server)
   names a host not on it; a webhook to an undeclared host is refused when registered (`422`), and one registered before
   the list is not sent: its delivery is dead and `webhook_refused_undeclared_host` is audited. Without a list nothing is
   checked and the start logs that. `GET /api/operations/residency` (admin) answers the region, the list and each

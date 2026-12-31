@@ -157,7 +157,8 @@ impl Sender for HttpsSender {
 }
 
 /// Measure unsent audit rows behind `audit_stream.last_id` for Prometheus alerting (CRM-T281).
-/// Returns `Ok(None)` when `audit_stream` has no cursor row yet (SIEM streaming not initialized).
+/// With no cursor row yet, the whole trail waits when a receiver is configured here; otherwise
+/// there is nothing to fall behind and this returns `Ok(None)`.
 ///
 /// # Errors
 ///
@@ -168,7 +169,8 @@ pub async fn backlog(
     let last_id: Option<i64> = sqlx::query_scalar("SELECT last_id FROM audit_stream WHERE id = 1")
         .fetch_optional(pool)
         .await?;
-    let Some(last_id) = last_id else {
+    let configured = std::env::var(URL_SETTING).is_ok_and(|url| !url.trim().is_empty());
+    let Some(last_id) = last_id.or_else(|| configured.then_some(0)) else {
         return Ok(None);
     };
     let (pending_rows, oldest_pending_seconds): (i64, f64) = sqlx::query_as(
@@ -214,11 +216,13 @@ async fn send_batch(
     deployment: Option<&str>,
 ) -> Result<u64, String> {
     let failed = |e: sqlx::Error| e.to_string();
-    let mut txn = pool.begin().await.map_err(failed)?;
+    // Committed before anything is sent: a first batch the receiver refuses still leaves the
+    // cursor, so the backlog behind it is reported.
     sqlx::query!("INSERT INTO audit_stream (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
-        .execute(&mut *txn)
+        .execute(pool)
         .await
         .map_err(failed)?;
+    let mut txn = pool.begin().await.map_err(failed)?;
     // Held until the receiver has answered, so a second run waits and then starts after this one.
     let after = sqlx::query_scalar!("SELECT last_id FROM audit_stream WHERE id = 1 FOR UPDATE")
         .fetch_one(&mut *txn)
