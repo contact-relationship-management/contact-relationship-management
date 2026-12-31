@@ -194,6 +194,11 @@ Signing in that way needs the family authentication service at `AUTH_API_URL`
 (the UI calls its `/api/auth/magic-link` and `/api/auth/token`). The CRM
 service does not provide those routes.
 
+To offer only single sign-on, set `PUBLIC_OIDC_SIGNIN_ENABLED=true` and
+`PUBLIC_FEDERATION_ONLY=true` on the UI, and `AUTH_MAGIC_LINK_ENABLED=false` on
+the authentication service. The UI keeps `/verify` open, because single sign-on
+ends there, so it is the authentication service that stops e-mailed links.
+
 See its [README](contact-relationship-management-ui-with-svelte/README.md).
 
 ## Whole-repo check

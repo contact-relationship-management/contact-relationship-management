@@ -57,7 +57,7 @@ other value stops the server from starting.
 | `AUTH_API_URL`                              | `http://localhost:1241`     | The authentication service (session → PASETO exchange, magic link)                                                                                                                                                                             |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR` | off                         | Set exactly `on` (case-insensitive) to offer the guided tour                                                                                                                                                                                   |
 | `PUBLIC_OIDC_SIGNIN_ENABLED`                | unset                       | Public. Set `true` to show "Sign in with SSO" (`/signin/sso`); needs OIDC configured on the auth service. Unset, `/signin/sso` is `404`                                                                                                        |
-| `PUBLIC_FEDERATION_ONLY`                    | unset                       | Public. Set `true` to offer only single sign-on. See [auth](../spec/auth.md#signing-in-by-link-federation-only-mode-and-signing-out-when-idle)                                                                                                  |
+| `PUBLIC_FEDERATION_ONLY`                    | unset                       | Public. Set `true` to offer only single sign-on, and set `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service too: `/verify` stays open for the single sign-on callback. See [auth](../spec/auth.md#signing-in-by-link-federation-only-mode-and-signing-out-when-idle) |
 
 ## Stack
 

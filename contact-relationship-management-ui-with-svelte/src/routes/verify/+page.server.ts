@@ -8,8 +8,7 @@
 // JS, localStorage, or a URL fragment.
 
 import type { Actions, PageServerLoad } from "./$types";
-import { error, redirect } from "@sveltejs/kit";
-import { PUBLIC_FEDERATION_ONLY } from "$app/env/public";
+import { redirect } from "@sveltejs/kit";
 import {
   CSRF_COOKIE,
   SESSION_COOKIE,
@@ -24,10 +23,10 @@ import { verifyMagicLink } from "#lib/server/auth.js";
 // without reading the DOM.
 const TITLE = "Sign-in link — Contact Relationship Management";
 
+// Open in federation-only mode too: the authentication service ends single sign-on by sending the
+// browser here with a single-use token (CRM-T542). That mode's "no e-mailed links" is the
+// authentication service's to enforce (`AUTH_MAGIC_LINK_ENABLED=false`).
 export const load: PageServerLoad = ({ url }) => {
-  if (PUBLIC_FEDERATION_ONLY === "true") {
-    error(404, "Magic-link sign-in is disabled for this deployment.");
-  }
   const token = url.searchParams.get("token");
   return token
     ? { token, error: null, title: TITLE }
@@ -36,9 +35,6 @@ export const load: PageServerLoad = ({ url }) => {
 
 export const actions: Actions = {
   default: async ({ request, cookies }) => {
-    if (PUBLIC_FEDERATION_ONLY === "true") {
-      error(404, "Magic-link sign-in is disabled for this deployment.");
-    }
     const token = String((await request.formData()).get("token") ?? "");
     if (!token) return { error: "missingToken" as const };
     // A network-level failure (the authentication service unreachable,

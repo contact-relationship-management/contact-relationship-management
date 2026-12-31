@@ -70,11 +70,14 @@ describe("verify load", () => {
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
-  it("404s when PUBLIC_FEDERATION_ONLY is true (CRM-T277)", () => {
+  // The authentication service ends single sign-on by sending the browser here (CRM-T542).
+  it("stays open in federation-only mode, for the single sign-on callback", async () => {
     mockEnv.PUBLIC_FEDERATION_ONLY = "true";
-    expect(() => open("?token=abc")).toThrowError(
-      expect.objectContaining({ status: 404 }),
-    );
+    expect(await open("?token=abc")).toEqual({
+      token: "abc",
+      error: null,
+      title: TITLE,
+    });
   });
 });
 
@@ -139,12 +142,25 @@ describe("verify action", () => {
     );
   });
 
-  it("404s without calling upstream when PUBLIC_FEDERATION_ONLY is true (CRM-T277)", async () => {
+  it("signs in from the single sign-on callback in federation-only mode", async () => {
     mockEnv.PUBLIC_FEDERATION_ONLY = "true";
-    const upstream = vi.fn();
-    vi.stubGlobal("fetch", upstream);
-    await expect(press("abc")).rejects.toMatchObject({ status: 404 });
-    expect(upstream).not.toHaveBeenCalled();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          headers: { "set-cookie": "__Host-mxi_session=opaque; Secure" },
+        }),
+      ),
+    );
+    await expect(press("abc")).rejects.toMatchObject({
+      status: 303,
+      location: "/",
+    });
+    expect(cookies.set).toHaveBeenCalledWith(
+      "__Host-mxi_session",
+      "opaque",
+      expect.anything(),
+    );
   });
 });
 

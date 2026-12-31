@@ -25,9 +25,15 @@ holder signs in again.
 
 ## Signing in by link, federation-only mode, and signing out when idle
 
-Setting `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link form, hides the demo tour hint, returns
-`403` on `POST /signin`, and returns `404` on `/verify` (load and POST) so only federated OIDC sign-in (`/signin/sso`,
-enabled with `PUBLIC_OIDC_SIGNIN_ENABLED=true`) is offered (CRM-T277, CRM-R100).
+Setting `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link form, hides the demo tour hint and
+returns `403` on `POST /signin`, so only federated OIDC sign-in (`/signin/sso`, enabled with
+`PUBLIC_OIDC_SIGNIN_ENABLED=true`) is offered (CRM-T277, CRM-R100). `/verify` stays open: the authentication
+service ends single sign-on by sending the browser to `/verify?token=…`, and closing it would refuse every
+federated sign-in (CRM-T542).
+
+The UI cannot tell a token from single sign-on from one sent by e-mail. A federation-only deployment therefore also
+sets `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service, which then issues no e-mailed link to any
+application.
 
 Both sign-in switches are read once, at start: `true`, `1`, `yes` or `on` is on; `false`, `0`, `no`, `off`, blank
 or unset is off; case and surrounding space are ignored. Any other value stops the UI server from starting, so that

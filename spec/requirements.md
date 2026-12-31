@@ -2114,12 +2114,13 @@ control.*
 - Roles come from the customer's directory (group or role claims mapped to the CRM's personas), so the customer assigns
   them.
 - There today: OIDC through Keycloak behind a feature; production refuses to start without authentication;
-  `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables magic-link sign-in (`/signin` POST returns `403`, `/verify`
-  returns `404`, demo hint hidden, SSO-only UI) and `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` maps verified
+  `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI offers no magic-link sign-in (`/signin` POST returns `403`, demo hint
+  hidden, SSO-only UI; `/verify` stays open for the federated callback, CRM-T542),
+  `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service stops it issuing e-mailed links, and `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` maps verified
   directory `groups` claims to ABAC persona attributes in the Rust service (rejecting reserved keys `groups`, `svc`,
   `env.*`, `resource.*`; CRM-T277). Not built: an MFA check on the claim (the verified `Claims` carries no `amr` or `acr`,
-  so it needs the verifier crate to expose them); disabling magic-link issuance inside the separate family
-  authentication service itself (that setting belongs to the token issuer). Built (CRM-T277, first part):
+  so it needs the verifier crate to expose them); any check by the UI or the service that the authentication
+  service has e-mailed links off (that setting belongs to the token issuer). Built (CRM-T277, first part):
   `tests/no_built_in_principal.rs` fails if a migration inserts a row or names a password, if the image sets an account or
   secret, or if a second seeded password appears beside the development mail server's.
 
