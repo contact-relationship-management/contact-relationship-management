@@ -174,10 +174,30 @@ pub async fn refresh(
     Ok((live, records))
 }
 
-async fn sync_registry(pool: &PgPool) {
+/// Reload the live grants into this process. A reload that fails leaves none: a grant that cannot be
+/// checked is not honoured (CRM-R103).
+///
+/// # Errors
+///
+/// When the database query fails.
+pub async fn reload(pool: &PgPool) -> std::result::Result<(), sqlx::Error> {
+    let registry = rules::registry();
+    let seen = registry.revocations();
     match refresh(pool).await {
-        Ok((live, records)) => rules::registry().replace(live, records),
-        Err(error) => tracing::warn!(%error, "support grant registry refresh failed"),
+        Ok((live, records)) => {
+            registry.replace_after(seen, live, records);
+            Ok(())
+        }
+        Err(error) => {
+            registry.replace(HashMap::new(), HashMap::new());
+            Err(error)
+        }
+    }
+}
+
+async fn sync_registry(pool: &PgPool) {
+    if let Err(error) = reload(pool).await {
+        tracing::warn!(%error, "support grant registry refresh failed");
     }
 }
 
@@ -395,7 +415,7 @@ async fn approve_grant(
     )
     .await?;
     txn.commit().await?;
-    rules::registry().approve(&row.requester, expires_at);
+    sync_registry(pool).await;
     format::json(load_grant(pool, pid, now).await?)
 }
 
@@ -453,16 +473,36 @@ async fn revoke_grant(
     )
     .execute(&mut *txn)
     .await?;
+    // Nothing the requester was let see stays open: a live read elevation of theirs ends too.
+    let elevations = sqlx::query!(
+        "UPDATE break_glass_grants SET expires_at = now() \
+         WHERE subject = $1 AND expires_at > now()",
+        row.requester,
+    )
+    .execute(&mut *txn)
+    .await?
+    .rows_affected();
     Audit::record_on(
         &mut txn,
         "support_grant",
         pid,
         "support_grant_revoked",
         Some(&actor),
-        Some(serde_json::json!({ "requester": row.requester })),
+        Some(serde_json::json!({
+            "requester": row.requester, "elevations_ended": elevations,
+        })),
     )
     .await?;
     txn.commit().await?;
+    // Here first, whatever the reload below can do.
+    rules::registry().revoke(&row.requester);
+    crate::break_glass::registry().end(&row.requester);
+    if let Some(shared) = crate::redis_store::global()
+        && let Err(error) = shared.drop_grant(&row.requester).await
+    {
+        // It expires by itself; the supplier's support persona is never elevated by it.
+        tracing::warn!(%error, "break-glass grant not removed from Redis");
+    }
     sync_registry(pool).await;
     format::json(load_grant(pool, pid, now).await?)
 }
@@ -535,9 +575,7 @@ async fn approve_record(
     )
     .await?;
     txn.commit().await?;
-    if let Some(exp) = row.expires_at {
-        rules::registry().approve_record(&row.requester, &payload.entity, payload.entity_pid, exp);
-    }
+    sync_registry(pool).await;
     format::json(SupportGrantRecordApproval {
         grant_pid: pid,
         entity: payload.entity,
@@ -650,4 +688,23 @@ pub fn routes() -> Routes {
             post(approve_record),
         )
         .add("/support-grants/{pid}/export", get(export_grant))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_reload_that_fails_honours_no_grant() {
+        // Nothing listens on port 1, so the reload cannot succeed.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none")
+            .unwrap();
+        let requester = "unit-revoked-requester";
+        let later = rules::expiry(crate::clock::now(), 30).unwrap();
+        rules::registry().approve(requester, later);
+        sync_registry(&pool).await;
+        assert!(!rules::registry().active(requester, crate::clock::now()));
+    }
 }

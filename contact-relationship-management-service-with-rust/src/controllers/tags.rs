@@ -281,9 +281,10 @@ pub(crate) async fn filter_pids<'e>(
     ))
 }
 
-/// A masked read may not see tags: they say things about a person.
-fn refuse_masked(masked: bool) -> Result<()> {
-    if masked {
+/// A masked read may not see tags: they say things about a person. An account is an organization,
+/// so its tags stay visible (CRM-R47).
+fn refuse_masked(entity: &str, masked: bool) -> Result<()> {
+    if masked && entity != "account" {
         return Err(record_rejection((
             axum::http::StatusCode::FORBIDDEN,
             "tags need an unmasked read of the record".to_string(),
@@ -306,7 +307,7 @@ async fn get_tags(
         authentication_verifier::Action::Read,
     )
     .await?;
-    refuse_masked(masked)?;
+    refuse_masked(entity, masked)?;
     let names = names_of(crate::db::pool(&ctx), pid).await?;
     // A read of what is held about a record is audited, and refused if it cannot be (CRM-R104).
     Audit::record_read_on(
@@ -336,7 +337,7 @@ async fn put_tags(
         authentication_verifier::Action::Write,
     )
     .await?;
-    refuse_masked(masked)?;
+    refuse_masked(entity, masked)?;
     let wanted = rules::set_of(&payload.tags).map_err(|why| unprocessable(&why))?;
     let mut txn = db::pool(&ctx).begin().await?;
     // A contact being erased or merged, or a contact or account an import's undo is removing: wait

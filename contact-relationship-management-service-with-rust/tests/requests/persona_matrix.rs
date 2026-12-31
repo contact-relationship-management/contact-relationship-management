@@ -52,6 +52,10 @@ const SECRETS: &[Secret] = &[
     secret("contact custom field", "Thistlewick", false, true),
     secret("contact personal field", "Nettlecombe", true, true),
     secret("contact sensitive field", "Yarrowdale", true, true),
+    // An account has no owner here, so the outsider reads it and only `mask` hides these.
+    secret("account personal field", "Harrowgrange", true, false),
+    secret("account sensitive field", "Pellington", true, false),
+    secret("account file", "Brambleworth", true, false),
     secret("open deal name", "Marrowgate", false, true),
     secret("open deal amount", "918273645", true, true),
     secret("open deal weighted amount", "4591368", true, true),
@@ -89,7 +93,8 @@ const NOT_EXERCISED: &[&str] = &[];
 const SHOWS_NOTHING_PLANTED: &[&str] =
     &["POST /api/reports/run", "POST /api/workflows/{pid}/dry-run"];
 
-/// Writes that no persona with a masked read may make (`403`), so their answers are not tested.
+/// Writes that no persona with a masked read may make: each answers `403` to every one of them, on a
+/// record that exists.
 const WRITES_REFUSED: &[&str] = &[
     "POST /api/contacts/{pid}/merge",
     "POST /api/contacts/{pid}/unmerge",
@@ -277,6 +282,29 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                                 "sensitive": "Yarrowdale" } }),
         )
         .await;
+        for sensitivity in ["personal", "sensitive"] {
+            send(
+                "POST",
+                "/api/custom-fields".into(),
+                json!({ "entity": "account", "key": sensitivity, "label": sensitivity,
+                        "kind": "text", "sensitivity": sensitivity }),
+            )
+            .await;
+        }
+        send(
+            "PUT",
+            format!("/api/accounts/{account}/custom-fields"),
+            json!({ "values": { "personal": "Harrowgrange", "sensitive": "Pellington" } }),
+        )
+        .await;
+        let account_file = request
+            .post(&format!("/api/accounts/{account}/attachments?name=Brambleworth.txt"))
+            .add_header("authorization", format!("Bearer {service}"))
+            .content_type("application/octet-stream")
+            .bytes(axum::body::Bytes::from_static(b"Brambleworth attachment note"))
+            .await;
+        assert_eq!(account_file.status_code(), 200, "{}", account_file.text());
+        let account_file = pid(&account_file.json::<Value>());
         let segment = pid(&send(
             "POST",
             "/api/segments".into(),
@@ -478,6 +506,27 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             attachment_resp.text()
         );
         let attachment = pid(&attachment_resp.json::<Value>());
+        // A real record behind each quota delete: a random one would answer 404 to anyone.
+        let quota = pid(&send(
+            "PUT",
+            "/api/quotas".into(),
+            json!({ "owner_ref": owner, "period_from": "2030-04-01", "period_to": "2030-06-30",
+                    "currency": "GBP", "amount_minor": 1000 }),
+        )
+        .await);
+        let team = pid(&send(
+            "PUT",
+            "/api/quotas/teams".into(),
+            json!({ "name": "Matrix standing team", "members": [owner] }),
+        )
+        .await);
+        let territory = pid(&send(
+            "PUT",
+            "/api/quotas/territories".into(),
+            json!({ "name": "Matrix standing territory", "owner_ref": owner,
+                    "accounts": [format!("organization:{}", uuid::Uuid::new_v4())] }),
+        )
+        .await);
         let day = json!([{ "start": "09:00", "end": "17:00" }]);
         let calendar = pid(&send(
             "POST",
@@ -568,7 +617,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             let records: Vec<&String> = match path.split('/').nth(2).unwrap() {
                 "accounts" => vec![&account],
                 "articles" => vec![&article],
-                "attachments" => vec![&attachment],
+                "attachments" => vec![&attachment, &account_file],
                 "business-calendars" => vec![&calendar],
                 "contacts" => vec![&contact],
                 "deals" => deals.iter().collect(),
@@ -787,6 +836,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     format!("/api/contacts/{contact}/custom-fields"),
                     &["Thistlewick", "Nettlecombe", "Yarrowdale"][..],
                 ),
+                (
+                    format!("/api/accounts/{account}/custom-fields"),
+                    &["Harrowgrange", "Pellington"][..],
+                ),
+                (
+                    format!("/api/accounts/{account}/attachments"),
+                    &["Brambleworth"][..],
+                ),
                 ("/api/deals".to_string(), &["918273645", "736455463"][..]),
                 (format!("/api/leads/{lead}"), &["fernhollow"][..]),
                 (
@@ -798,6 +855,10 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     &["Wexcombe", "Oxenholt", "Saltersby", "Hollinsclough"][..],
                 ),
             ] {
+                // The account has no owner, so the owner of the other records reads it masked.
+                if role == "owner" && path.starts_with("/api/accounts/") {
+                    continue;
+                }
                 let (status, body) = ask(&("GET", path.clone(), Value::Null), token).await;
                 assert_eq!(status, 200, "{role} GET {path}: {body}");
                 for needle in expected_fields {
@@ -859,7 +920,6 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
         let team_query = format!("?person_ref={team_member}");
         let defer_query = format!("?candidate_pid={other}");
         let clawback_query = format!("?owner_ref={owner}");
-        let placeholder = uuid::Uuid::new_v4().to_string();
         let writes: [(&str, &str, &str, Value); 71] = [
             ("POST /api/accounts", "", "",
              json!({ "organization_ref": "organization:$fresh", "display_name": "Matrix Created Account" })),
@@ -941,7 +1001,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             ("POST /api/campaigns/{pid}/run", &campaign, "", json!({})),
             ("PUT /api/quotas", "", "",
              json!({ "owner_ref": owner, "period": "2030-Q1", "target_minor": 1000, "currency": "GBP" })),
-            ("DELETE /api/quotas/{pid}", &placeholder, "", Value::Null),
+            ("DELETE /api/quotas/{pid}", &quota, "", Value::Null),
             ("PUT /api/quotas/splits/{pid}", &deals[0], "",
              json!({ "shares": [{ "owner_ref": owner, "share_bps": 10_000 }] })),
             ("DELETE /api/quotas/splits/{pid}", &deals[0], "", Value::Null),
@@ -950,10 +1010,10 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             ("DELETE /api/quotas/clawbacks/{pid}", &deals[1], &clawback_query, Value::Null),
             ("PUT /api/quotas/teams", "", "",
              json!({ "name": "Matrix Team", "members": [owner] })),
-            ("DELETE /api/quotas/teams/{pid}", &placeholder, "", Value::Null),
+            ("DELETE /api/quotas/teams/{pid}", &team, "", Value::Null),
             ("PUT /api/quotas/territories", "", "",
              json!({ "name": "Matrix Territory", "owner_ref": owner, "account_pids": [] })),
-            ("DELETE /api/quotas/territories/{pid}", &placeholder, "", Value::Null),
+            ("DELETE /api/quotas/territories/{pid}", &territory, "", Value::Null),
         ];
         let families = ["accounts", "activities", "campaigns", "contacts", "deals", "leads", "quotas", "tickets"];
         let mut not_asked = Vec::new();
@@ -990,8 +1050,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                 let full_path = format!("{}{query}", path.replace("{pid}", record));
                 let call = (method, full_path, resolved_body);
                 let (status, body) = ask(&call, token).await;
-                if (unapproved_supplier || active_supplier) && status == 200 {
-                    shown.insert(format!("{persona}: {label} unexpectedly succeeded with 200"));
+                // A refusal is a 403: a 404 or a 500 would hide a missing authorization check.
+                if (unapproved_supplier || active_supplier || WRITES_REFUSED.contains(label))
+                    && status != 403
+                {
+                    shown.insert(format!("{persona}: {label} answered {status}, not 403"));
+                }
+                if status == 429 || status >= 500 {
+                    shown.insert(format!("{persona}: {label} answered {status}"));
                 }
                 if status == 200 && !outsider {
                     answered.insert(*label);

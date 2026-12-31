@@ -140,6 +140,14 @@ impl Registry {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = grants;
     }
 
+    /// Forget what this process knows of `subject`'s grants.
+    pub fn end(&self, subject: &str) {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(subject);
+    }
+
     /// Whether `subject` holds a live grant at `now`.
     #[must_use]
     pub fn active(&self, subject: &str, now: Timestamp) -> bool {

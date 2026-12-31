@@ -76,6 +76,29 @@ pub fn apply_group_persona_map(
     }
 }
 
+/// The `groups` claim of an already verified token: absent is none, and anything but a list of
+/// names is refused.
+#[cfg(feature = "keycloak")]
+fn token_groups(token: &str) -> Result<Option<Vec<String>>, (StatusCode, String)> {
+    use base64::Engine as _;
+    let refused = |why: &str| (StatusCode::UNAUTHORIZED, why.to_string());
+    let claims: serde_json::Value = token
+        .split('.')
+        .nth(1)
+        .and_then(|part| {
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(part)
+                .ok()
+        })
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or_else(|| refused("unreadable token claims"))?;
+    claims
+        .get("groups")
+        .map(|groups| serde_json::from_value(groups.clone()))
+        .transpose()
+        .map_err(|_| refused("the groups claim must be a list of names"))
+}
+
 /// Authenticate a request through every credential type this build
 /// accepts, against the process-wide verifiers. A token beginning `v4.` is
 /// a PASETO; anything else is offered to Keycloak when configured. Each
@@ -96,7 +119,19 @@ pub async fn request_claims(headers: &HeaderMap) -> Result<Claims, (StatusCode, 
             .verify(token)
             .await
             .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()))?;
-        apply_group_persona_map(&mut claims, &crate::settings::current().group_persona_map);
+        let map = &crate::settings::current().group_persona_map;
+        if !map.is_empty() {
+            // The verifier keeps only the claims it knows; a directory's groups are read from the
+            // token it has just verified.
+            if let Some(groups) = token_groups(token)? {
+                claims
+                    .attrs
+                    .entry("groups".to_string())
+                    .or_default()
+                    .extend(groups);
+            }
+        }
+        apply_group_persona_map(&mut claims, map);
         return Ok(claims);
     }
     #[cfg(feature = "paseto")]

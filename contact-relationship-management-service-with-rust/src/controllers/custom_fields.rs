@@ -393,8 +393,8 @@ async fn remove(
     })
 }
 
-/// Check the record exists and the caller may act on it; says whether the caller's read is masked.
-/// An account's never is: a mask hides nothing of an account's own.
+/// Check the record exists and the caller may act on it; says whether the caller's read is masked,
+/// for every kind of record alike (CRM-R41, CRM-R42).
 pub(super) async fn subject(
     pool: &sqlx::PgPool,
     caller: &MaybeAuthUser,
@@ -406,7 +406,7 @@ pub(super) async fn subject(
         .await?
         .ok_or(Error::NotFound)?;
     let obligations = auth::authorize_record(caller, action, &attrs).map_err(record_rejection)?;
-    Ok(entity != "account" && obligations.iter().any(|o| o == "mask"))
+    Ok(obligations.iter().any(|o| o == "mask"))
 }
 
 /// The values stored for the record, by field pid, opened.

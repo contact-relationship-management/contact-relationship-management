@@ -14658,14 +14658,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; requires two distinct administrators; audited (CRM-R109, CRM-T285) */
+        /** Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; run once by the administrator whose request a second one approved; takes no Idempotency-Key; audited (CRM-R109, CRM-T285) */
         post: {
             parameters: {
                 query?: never;
-                header?: {
-                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
-                    "Idempotency-Key"?: string;
-                };
+                header?: never;
                 path?: never;
                 cookie?: never;
             };
@@ -14682,6 +14679,169 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ExitExportResponse"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/exit-export/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for an exit export, with a written reason; it lapses after 24 hours; a signed-in administrator only (CRM-R109) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExitExportRequestPayload"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExitExportRequest"];
+                    };
+                };
+                /** @description Missing, expired or invalid bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Denied by the authorization policy */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unsupported Accepts-version */
+                406: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Idempotency-Key: the original request is still running (Retry-After), or it made a change and its response was lost (no Retry-After) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited or locked out; see Retry-After */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/exit-export/requests/{pid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve another administrator's exit export request; signed in as yourself; 403 for your own (CRM-R109) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Opaque key, 1 to 255 visible ASCII characters. A retry with the same key and the same request replays the first successful response (header Idempotent-Replayed: true) instead of repeating the work; keys are scoped to the caller and kept 24 hours. Same key with a different request is 422; same key while the first is still running is 409 with Retry-After. A key whose request made a change but stored no response is 409 without Retry-After: check what was changed. */
+                    "Idempotency-Key"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExitExportRequest"];
                     };
                 };
                 /** @description Missing, expired or invalid bearer token */
@@ -23920,15 +24080,32 @@ export interface components {
             responded_on: string | null;
             title: string;
         };
-        /**
-         * @description `POST /api/operations/exit-export` body (CRM-T285, CRM-R109): requires two distinct
-         *     administrators (caller + `second_approver`) and a written reason.
-         */
+        /** @description `POST /api/operations/exit-export` body (CRM-T285, CRM-R109). */
         ExitExportPayload: {
-            /** @description Written reason (20 to 500 characters). */
+            /**
+             * Format: uuid
+             * @description The caller's own request, approved by a second administrator.
+             */
+            request_pid: string;
+        };
+        /** @description A request for an exit export, and whether it is approved (CRM-R109). */
+        ExitExportRequest: {
+            /** @description The second administrator, once one has approved. */
+            approved_by: string | null;
+            /**
+             * Format: date-time
+             * @description After this the request can no longer be approved or run.
+             */
+            expires_at: string;
+            /** Format: uuid */
+            pid: string;
             reason: string;
-            /** @description Named second administrator approving the whole-deployment exit export (must differ from caller). */
-            second_approver: string;
+            requested_by: string;
+        };
+        /** @description `POST /api/operations/exit-export/requests` body (CRM-R109). */
+        ExitExportRequestPayload: {
+            /** @description Why the export is wanted (20 to 500 characters); kept in the audit trail. */
+            reason: string;
         };
         /** @description `POST /api/operations/exit-export` response (CRM-T285, CRM-R109). */
         ExitExportResponse: {
@@ -23941,6 +24118,7 @@ export interface components {
             not_included: string[];
             requested_by: string;
             second_approver: string;
+            /** @description Each table's rows, held as the JSON its digest covers. */
             tables: {
                 [key: string]: unknown[];
             };

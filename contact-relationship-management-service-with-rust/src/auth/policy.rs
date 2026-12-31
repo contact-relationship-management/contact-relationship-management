@@ -378,7 +378,7 @@ pub(super) fn decide(
 ) -> Result<(), (StatusCode, String)> {
     let mut env = super::request_env_attrs();
     let now = crate::clock::now();
-    if crate::break_glass::registry().active(&claims.sub, now) {
+    if super::records::elevated(claims, now) {
         env.insert("break_glass".to_string(), vec!["true".to_string()]);
     }
     if crate::support_grants::registry().active(&claims.sub, now) {

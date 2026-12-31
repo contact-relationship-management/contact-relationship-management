@@ -44,6 +44,17 @@ group names (matched against `claims.attrs["groups"]`) to ABAC persona attribute
 `{"entra-crm-managers":{"manager":["true"]}}`). Reserved attribute keys (`groups`, `svc`, `env.*`, `resource.*`) and
 malformed JSON are rejected at start-up; unmapped groups grant nothing (CRM-T277, CRM-R100).
 
+With Keycloak, the groups are the token's `groups` claim: add a Group Membership mapper with that claim name to the
+client, and write each name in the map exactly as the token carries it (with the mapper's full group path on, that is
+`/parent/child`). A token without the claim gets nothing from the map; a claim that is not a list of names is refused
+(`401`).
+
+The service's on/off settings (`CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH`, `PROTECT_OPERATIONAL`,
+`ALLOW_INSECURE`, `REQUIRE_FIELD_ENCRYPTION`, `REDIS_ALLOW_INSECURE`, `MCP_WRITES`, `PUBLIC_KB`,
+`SMTP_ACCEPT_INVALID_CERTS` and `MAIL_ALLOW_PRODUCTION`, all with that prefix) take `1`, `true`, `yes` or `on`, or
+`0`, `false`, `no` or `off`, in any case; unset and blank are off. `WRITE_AUDIT` takes `strict` or nothing. Any
+other value stops start-up with the setting's name, so that a mistyped switch is not read as off.
+
 Opening the e-mailed link (`/verify?token=…`) shows a page with a **Sign in** button and does nothing else. Pressing it
 posts the token to the UI's server, which exchanges it and sets the session cookie. If the authentication service could
 not be reached the button stays, because the link has not been used (CRM-T424).
@@ -75,7 +86,7 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 | contact | `owner`, `owner_ref`, `status` | channel details |
 | deal | `owner`, `owner_ref`, `status` (`open`, `won`, `lost`) | amounts |
 | lead (AG-18) | `owner`, `owner_ref`, `status`, `source` | email address and its domain |
-| account (CRM-T403) | `owner`, `owner_ref`, `tier` (`prospect`, `customer`, `partner`, `former`) | nothing of its own |
+| account (CRM-T403) | `owner`, `owner_ref`, `tier` (`prospect`, `customer`, `partner`, `former`) | personal and sensitive custom field values, and its files |
 | ticket (CRM-T321, CRM-T326) | `owner` and `owner_ref` from the assignee, `team`, `status`, `priority`, `channel` | title, activity summaries |
 
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the
@@ -257,3 +268,9 @@ for reads and nothing else. Grants are audited, listed at
 count of all still to review), and reviewed once, the first review standing, by someone other than the grantee at
 `POST /api/break-glass/{pid}/review`. Other replicas honor a grant within 10
 seconds.
+
+An elevation is for the customer's own staff. A caller holding `supplier_support=true` (CRM-R103) is refused one
+(`403`), and a live grant in their name never sets `env.break_glass` for them, whatever the mounted policy's rules
+say. The reference policy also places its `supplier_support` rules directly after the service and administrator rules,
+so no ownership, persona or elevation rule below them applies to that persona; a deployment with its own policy file
+should do the same. Revoking a support grant ends any live elevation held by its requester.

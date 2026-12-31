@@ -468,12 +468,16 @@ pub fn from_settings(
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
     };
-    let flag = |name: &str| {
-        matches!(
-            get(name).map(|v| v.to_ascii_lowercase()).as_deref(),
-            Some("1" | "true" | "yes" | "on")
-        )
+    let flag = |name: &str| match get(name).map(|v| v.to_ascii_lowercase()).as_deref() {
+        None | Some("0" | "false" | "no" | "off") => Ok(false),
+        Some("1" | "true" | "yes" | "on") => Ok(true),
+        Some(_) => Err(format!(
+            "{name} must be 1, true, yes or on, or 0, false, no or off"
+        )),
     };
+    // Both switches are read in every mode, so a mistyped one is refused before it matters.
+    let accept_invalid = flag("CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS")?;
+    let allow_production = flag("CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION")?;
     match get("CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE")
         .map(|v| v.to_ascii_lowercase())
         .as_deref()
@@ -487,14 +491,13 @@ pub fn from_settings(
             )?)))
         }
         Some("smtp") => {
-            let accept_invalid = flag("CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS");
             if production {
                 if accept_invalid {
                     return Err(
                         "CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS must not be set in production".to_string(),
                     );
                 }
-                if !flag("CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION") {
+                if !allow_production {
                     return Err(
                         "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE=smtp in production needs CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION=1: \
                          the vendor, agreement and legal review is open (CRM-T39)"
@@ -651,6 +654,25 @@ mod tests {
             "CRM <crm@example.test>",
         ),
     ];
+
+    #[test]
+    fn a_mail_security_switch_refuses_a_value_it_does_not_know() {
+        for name in [
+            "CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS",
+            "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_ALLOW_PRODUCTION",
+        ] {
+            for production in [false, true] {
+                let pairs = [SMTP, &[(name, "enabled")]].concat();
+                let Err(refused) = from_settings(&settings(&pairs), production) else {
+                    panic!("{name}=enabled was accepted");
+                };
+                assert!(
+                    refused.contains(name) && !refused.contains("enabled"),
+                    "{refused}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn the_default_is_simulated_and_needs_no_address() {

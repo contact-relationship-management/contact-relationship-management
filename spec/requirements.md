@@ -1388,6 +1388,7 @@ recipient would get before anything is sent, and be certain every message carrie
   - `business`: operational data. Visible to a masked read; kept after an erasure.
   - `personal`: about a person. Hidden from a masked read (`value: null`, `masked: true`), included in the subject-access export (CRM-R20), deleted when the contact is erased (and when a lead the erasure scrubs is).
   - `sensitive`: as `personal`, and sealed with the field key in the database (CRM-T41); key rotation re-seals it.
+- A masked read hides them on every kind of record, an account included, as it does an account's files (CRM-R42).
 - Writing needs write access to the record (the record-level policy applies to contacts and deals); declaring a field needs write access too.
 - A contact's export and an erasure also cover the values set on contacts merged into it and on the contact's leads. A merge does not copy values to the survivor, and an unmerge has nothing to undo: values stay on the contact they were set on.
 - Edits made during a custom field save remain unsaved and editable. Only submitted values
@@ -2231,7 +2232,11 @@ reason, with what they did recorded, so that no one at the supplier reads our re
   customer**, limited to a time (at most a working day by default), revoked early by either side, and audited from request
   to end.
 - During a grant the support persona sees structure and counts, not sensitive fields (CRM-R101); seeing a record's content
-  needs the customer's administrator to share the screen or a second approval naming the record.
+  needs the customer's administrator to share the screen or a second approval naming the record. No other route lifts
+  that: break-glass (CRM-T44) is for the customer's own staff and is refused to the support persona, and revoking a
+  grant ends what it opened.
+- A revocation holds at once on the instance that takes it, and on every other within 10 seconds. An instance that cannot
+  read the grants honours none until it can.
 - The customer can list every grant and everything done under it, and export them (CRM-R104).
 - Where the customer's rules require it, the supplier records that the person holding the grant is in an approved country
   and vetted; the software records the claim and the approver, and does not check it.
@@ -2360,19 +2365,29 @@ finding was fixed.*
 *As a customer at the end of a contract, I can take every record out in a standard format and then have the supplier's
 copies erased, with a certificate, so that leaving does not depend on the supplier's goodwill.*
 
-- `POST /api/operations/exit-export` (admin, audited, two approvals) writes every table the
+- The export is approved by two signed-in administrators. One asks, giving a reason
+  (`POST /api/operations/exit-export/requests`); a different one approves that request
+  (`POST /api/operations/exit-export/requests/{pid}/approve`); the one who asked then runs it once. A request lapses
+  after 24 hours. A service token or supplier support can neither ask, approve nor run it. The reason is kept in the
+  audit row of each of the three steps.
+- Every table of an export is read in one read-only snapshot, so the export is the deployment at one instant. Only the
+  columns the service seals are opened, and in them only a value with the whole shape of a sealed one; other text is
+  exported as it is. The answer is never stored for replay: the route refuses `Idempotency-Key`.
+- `POST /api/operations/exit-export` (admin, audited) writes every table the
   [inventory](compliance/personal-data-inventory.md) lists, file attachments and the audit trail as JSON lines and CSV,
   with a manifest of counts and hashes, decrypted for the customer and encrypted to a key the customer gives.
 - Erasure after export is by destroying the deployment's keys (CRM-R102) and its database, store and backups; the runbook
   gives the steps and a certificate template naming what was destroyed and when.
 - Retention rules can be set per class from the customer's schedule (CRM-R74), not only one `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`.
-- There today: subject-access export for one contact; `POST /api/operations/exit-export` (admin/service only,
+- There today: subject-access export for one contact; `POST /api/operations/exit-export` (administrators only,
   dual-approved, audited, exports every public table and `audit_logs` decrypted with per-table and overall
   SHA-256 manifest digests; CRM-T285); per-table retention overrides via
   `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES` alongside the event and mail retention horizons; and
   the key-destruction procedure and signable erasure certificate template in
   [exit-erasure-certificate.md](compliance/exit-erasure-certificate.md). Not built: streaming binary attachment
-  files or PGP/age encryption inline inside the HTTP export response (handled out-of-band per the procedure).
+  files or PGP/age encryption inline inside the HTTP export response (handled out-of-band per the procedure); a
+  streamed answer (the export is assembled in memory before it is sent); a list of the requests (an approver is given
+  the request's pid, and reads it at `GET /api/audits/{pid}`).
 - **Attached files leave readable (CRM-T582).** `task export_attachments dir:<empty directory>` writes every attached
   file as `<pid>.<extension>`, opened with the field keys and checked against the size and SHA-256 recorded for it,
   with `manifest.json` and `SHA256SUMS`, and audits it (`attachments_exported`). Those two lists are written only

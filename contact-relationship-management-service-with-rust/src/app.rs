@@ -243,11 +243,8 @@ fn spawn_break_glass_refresh(ctx: &AppContext, poll: Option<redis_store::Shared>
                     Ok(live) => from_db = live,
                     Err(error) => tracing::warn!(%error, "break-glass refresh failed"),
                 }
-                match controllers::support_grants::refresh(&db).await {
-                    Ok((live_grants, rec_approvals)) => {
-                        crate::support_grants::registry().replace(live_grants, rec_approvals);
-                    }
-                    Err(error) => tracing::warn!(%error, "support-grant refresh failed"),
+                if let Err(error) = controllers::support_grants::reload(&db).await {
+                    tracing::warn!(%error, "support-grant refresh failed");
                 }
             }
             let mut live = from_db.clone();
@@ -653,6 +650,7 @@ impl App {
              lead_imports, notifications, form_submissions, webhook_deliveries, \
              webhook_subscriptions, idempotency_keys, email_deliveries, email_events, \
              email_suppressions, do_not_contact_fingerprints, nurture_sweep, audit_stream, \
+             exit_export_requests, \
              event_outbox, audit_logs, articles, tickets, sla_policies, nurture_enrollments, \
              nurture_steps, nurture_sequences, campaigns, segments, forecast_snapshots, deals, \
              pipeline_stages, pipelines, leads, consent_events, activities, contacts, accounts \

@@ -21,6 +21,8 @@
 
 /// The request header carrying the key.
 pub const HEADER: &str = "idempotency-key";
+/// The one `POST` that takes no key: what it answers must not be kept (CRM-R109).
+pub const EXIT_EXPORT_PATH: &str = "/api/operations/exit-export";
 /// Longest accepted key.
 pub const MAX_KEY_LEN: usize = 255;
 /// Ordinary request limit and replay limit. Uploads and imports have separate request bounds.

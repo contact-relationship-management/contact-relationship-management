@@ -299,6 +299,21 @@ pub fn parse_bool(value: &str) -> bool {
     )
 }
 
+/// A switch: on for `1`, `true`, `yes` or `on`, off for `0`, `false`, `no`, `off` or unset and blank
+/// (any case, trimmed). Anything else is recorded in `unusable`, so that start-up refuses: a
+/// mistyped switch is not read as off.
+fn flag(
+    get: &dyn Fn(&str) -> Option<String>,
+    name: &'static str,
+    unusable: &mut Vec<&'static str>,
+) -> bool {
+    let value = get(name).map_or_default(|v| v.trim().to_ascii_lowercase());
+    if !matches!(value.as_str(), "" | "0" | "false" | "no" | "off") && !parse_bool(&value) {
+        unusable.push(name);
+    }
+    parse_bool(&value)
+}
+
 /// A numeric setting: `default` when it is not set at all, the value when it is a number in `range`, and
 /// otherwise (a blank value included, RCA-IN-3) `default` with `name` recorded in `unusable` so that start-up refuses. A
 /// setting that cannot be read is an error and is never moved to a bound or quietly defaulted.
@@ -397,6 +412,14 @@ fn must_be(name: &str) -> String {
         "EVENT_TRANSPORT" => "must be `memory` or `outbox`".to_string(),
         "WPM_ORGANIZATION_REF" => "must be an `organization:` reference".to_string(),
         "WEB_FORMS" => "must be a JSON list of valid web forms".to_string(),
+        "REQUIRE_AUTH"
+        | "PROTECT_OPERATIONAL"
+        | "ALLOW_INSECURE"
+        | "REQUIRE_FIELD_ENCRYPTION"
+        | "REDIS_ALLOW_INSECURE"
+        | "MCP_WRITES"
+        | "PUBLIC_KB" => "must be 1, true, yes or on, or 0, false, no or off".to_string(),
+        "WRITE_AUDIT" => "must be `strict`, or not set".to_string(),
         _ => "must be a number within its range".to_string(),
     }
 }
@@ -446,13 +469,31 @@ impl Settings {
     pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Self {
         let text = |name: &str| get(name).filter(|v| !v.trim().is_empty());
         let mut unusable: Vec<&'static str> = Vec::new();
-        let flag = |name: &str| get(name).is_some_and(|v| parse_bool(&v));
+        // Read by the write-audit layer itself; checked here so that start-up refuses a typo.
+        let write_audit = "CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT";
+        if get(write_audit).is_some_and(|v| !v.is_empty() && v != "strict") {
+            unusable.push(write_audit);
+        }
         Self {
-            require_auth: flag("CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH"),
-            protect_operational: flag("CONTACT_RELATIONSHIP_MANAGEMENT_PROTECT_OPERATIONAL"),
-            allow_insecure: flag("CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE"),
+            require_auth: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH",
+                &mut unusable,
+            ),
+            protect_operational: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_PROTECT_OPERATIONAL",
+                &mut unusable,
+            ),
+            allow_insecure: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_ALLOW_INSECURE",
+                &mut unusable,
+            ),
             require_field_encryption: flag(
+                get,
                 "CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_FIELD_ENCRYPTION",
+                &mut unusable,
             ),
             upstream_mode: if get("CONTACT_RELATIONSHIP_MANAGEMENT_UPSTREAM_MODE")
                 .is_some_and(|v| v.trim().eq_ignore_ascii_case("http"))
@@ -544,8 +585,16 @@ impl Settings {
             ),
             cors_origin: text("CONTACT_RELATIONSHIP_MANAGEMENT_CORS_ORIGIN"),
             redis_url: text("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL"),
-            redis_allow_insecure: flag("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE"),
-            mcp_writes: flag("CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES"),
+            redis_allow_insecure: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_ALLOW_INSECURE",
+                &mut unusable,
+            ),
+            mcp_writes: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES",
+                &mut unusable,
+            ),
             mcp_allowed_origins: text("CONTACT_RELATIONSHIP_MANAGEMENT_MCP_ALLOWED_ORIGINS")
                 .map_or_default(|v| {
                     v.split(',')
@@ -568,7 +617,11 @@ impl Settings {
                 300,
                 &mut unusable,
             ),
-            public_kb: flag("CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_KB"),
+            public_kb: flag(
+                get,
+                "CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_KB",
+                &mut unusable,
+            ),
             public_kb_client_limit: number(
                 get,
                 "CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_KB_CLIENT_LIMIT",
@@ -728,6 +781,46 @@ mod tests {
                 )]))
                 .require_auth,
                 "{off:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_security_switch_refuses_a_value_it_does_not_know() {
+        for name in [
+            "REQUIRE_AUTH",
+            "PROTECT_OPERATIONAL",
+            "ALLOW_INSECURE",
+            "REQUIRE_FIELD_ENCRYPTION",
+            "REDIS_ALLOW_INSECURE",
+            "MCP_WRITES",
+            "PUBLIC_KB",
+        ] {
+            let name = format!("CONTACT_RELATIONSHIP_MANAGEMENT_{name}");
+            let read = |value: &str| Settings::from_lookup(&lookup(&[(&name, value)]));
+            for known in ["", "1", "true", "YES", " on ", "0", "False", "no", "off"] {
+                assert_eq!(read(known).refuse_unusable(), Ok(()), "{name}={known:?}");
+            }
+            for unknown in ["enabled", "truthy", "2", "y"] {
+                assert_eq!(
+                    read(unknown).refuse_unusable(),
+                    Err(format!(
+                        "{name} must be 1, true, yes or on, or 0, false, no or off"
+                    )),
+                    "{name}={unknown:?}"
+                );
+            }
+        }
+        let name = "CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT";
+        let read = |value: &str| Settings::from_lookup(&lookup(&[(name, value)]));
+        for known in ["", "strict"] {
+            assert_eq!(read(known).refuse_unusable(), Ok(()), "{known:?}");
+        }
+        for unknown in ["Strict", "1", "on"] {
+            assert_eq!(
+                read(unknown).refuse_unusable(),
+                Err(format!("{name} must be `strict`, or not set")),
+                "{unknown:?}"
             );
         }
     }

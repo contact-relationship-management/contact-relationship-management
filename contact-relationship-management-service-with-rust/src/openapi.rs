@@ -201,7 +201,7 @@ fn add_idempotency(doc: &mut Value) {
         return;
     };
     for (path, item) in paths.iter_mut() {
-        if !path.starts_with("/api/") {
+        if !path.starts_with("/api/") || path == crate::idempotency::EXIT_EXPORT_PATH {
             continue;
         }
         // `get_mut`, not indexing: indexing a missing key would insert a null.
@@ -306,8 +306,9 @@ mod tests {
     ];
 
     /// `POST`/`PUT` operations that deliberately take no body.
-    const BODYLESS: [&str; 26] = [
+    const BODYLESS: [&str; 27] = [
         "post /api/bridges/ppm/deals/{}",
+        "post /api/operations/exit-export/requests/{}/approve",
         "post /api/support-grants/{}/approve",
         "post /api/bridges/wpm/teams-import",
         "post /api/bridges/wpm/employment-check",
