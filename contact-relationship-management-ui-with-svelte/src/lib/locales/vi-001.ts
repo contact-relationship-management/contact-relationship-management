@@ -242,6 +242,7 @@ export default {
   "contact.linkOpens": "mở trong tab mới",
   "contact.linkSystemOther": "Khác",
   "contact.mergeTable.external_links": "Liên kết đến hệ thống khác",
+  "contact.mergeTable.email_suppressions": "Chặn tiếp thị",
   "contact.merges": "Mới hợp nhất",
   "contact.mergesHint":
     "Các liên hệ đã được hợp nhất vào liên hệ này. Hoàn tác trả lại những gì lần hợp nhất đã chuyển và khôi phục; công việc đã làm trên liên hệ này kể từ đó vẫn ở lại đây, và sự đồng ý không bao giờ được nới lỏng hơn.",

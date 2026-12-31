@@ -245,6 +245,7 @@ export default {
   "contact.linkOpens": "새 탭에서 열림",
   "contact.linkSystemOther": "기타",
   "contact.mergeTable.external_links": "다른 시스템으로의 링크",
+  "contact.mergeTable.email_suppressions": "마케팅 발송 중지",
   "contact.merges": "최근 병합",
   "contact.mergesHint":
     "이 연락처에 병합된 연락처입니다. 되돌리면 병합으로 옮겨지거나 복원된 항목이 원래대로 돌아갑니다. 그 후 이 연락처에서 한 작업은 그대로 남으며, 동의가 더 느슨해지는 일은 없습니다.",

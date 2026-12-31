@@ -246,6 +246,7 @@ export default {
   "contact.linkOpens": "dibuka di tab baru",
   "contact.linkSystemOther": "Lainnya",
   "contact.mergeTable.external_links": "Tautan ke sistem lain",
+  "contact.mergeTable.email_suppressions": "Penghentian pemasaran",
   "contact.merges": "Baru digabungkan",
   "contact.mergesHint":
     "Kontak yang digabungkan ke kontak ini. Batalkan mengembalikan apa yang dipindahkan dan dipulihkan oleh penggabungan; pekerjaan yang dilakukan pada kontak ini sejak itu tetap di sini, dan persetujuan tidak pernah dibuat lebih longgar.",

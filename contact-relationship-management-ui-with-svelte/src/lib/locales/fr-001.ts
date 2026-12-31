@@ -267,6 +267,7 @@ export default {
   "contact.linkOpens": "s'ouvre dans un nouvel onglet",
   "contact.linkSystemOther": "Autre",
   "contact.mergeTable.external_links": "Liens vers d'autres systèmes",
+  "contact.mergeTable.email_suppressions": "Arrêts de prospection",
   "contact.merges": "Fusionnés récemment",
   "contact.mergesHint":
     "Fiches fusionnées dans celle-ci. Annuler rend ce que la fusion a déplacé et restauré ; le travail fait depuis sur cette fiche y reste, et le consentement n'est jamais rendu plus permissif.",

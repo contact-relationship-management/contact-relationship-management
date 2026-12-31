@@ -247,6 +247,7 @@ export default {
   "contact.linkOpens": "opens in a new tab",
   "contact.linkSystemOther": "Other",
   "contact.mergeTable.external_links": "Links to other systems",
+  "contact.mergeTable.email_suppressions": "Marketing stops",
   "contact.merges": "Recently merged",
   "contact.mergesHint":
     "Contacts merged into this one. Undo gives back what the merge moved and restored; work done on this contact since stays here, and consent is never made more permissive.",

@@ -714,7 +714,9 @@ than either record was, and that the merge is recorded.*
   merge records the opaque ids of the rows it moved in a merge ledger (ids are
   not personal data); an unmerge is its own later task.
 - The contact page offers Merge on a duplicate, behind a confirmation that
-  lists what moves and says consent follows the stricter side. Merge and undo confirmations belong
+  lists what moves and says consent follows the stricter side. The list is everything the service
+  counts, marketing stops included: a table the page has no name for is shown by the service's key,
+  never left out (CRM-T547). Merge and undo confirmations belong
   to the contact being viewed and the selected candidate. Opening another contact or cancelling
   discards the preview and its reason, including a preview response still in flight.
 

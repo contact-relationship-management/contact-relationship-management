@@ -269,11 +269,17 @@
     nurture_enrollments: "contact.mergeTable.nurture_enrollments",
     working_group_members: "contact.mergeTable.working_group_members",
     external_links: "contact.mergeTable.external_links",
+    email_suppressions: "contact.mergeTable.email_suppressions",
   } as const;
+  // Everything the service counts is shown: a table with no name here shows its key (CRM-T547).
+  const tableName = (key: string) =>
+    Object.hasOwn(TABLE_LABELS, key)
+      ? t(TABLE_LABELS[key as keyof typeof TABLE_LABELS])
+      : key;
   const counted = (counts: Record<string, number>) =>
     Object.entries(counts)
-      .filter(([key, n]) => n > 0 && key in TABLE_LABELS)
-      .map(([key, n]) => `${t(TABLE_LABELS[key as keyof typeof TABLE_LABELS])}: ${n}`)
+      .filter(([, n]) => n > 0)
+      .map(([key, n]) => `${tableName(key)}: ${n}`)
       .join(", ");
 
   function startMerge(d: Duplicate) {

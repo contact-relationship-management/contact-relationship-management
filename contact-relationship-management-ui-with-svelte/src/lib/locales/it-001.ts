@@ -267,6 +267,7 @@ export default {
   "contact.linkOpens": "si apre in una nuova scheda",
   "contact.linkSystemOther": "Altro",
   "contact.mergeTable.external_links": "Collegamenti ad altri sistemi",
+  "contact.mergeTable.email_suppressions": "Blocchi del marketing",
   "contact.merges": "Uniti di recente",
   "contact.mergesHint":
     "Contatti uniti a questo. Annulla ripristina ciò che l'unione ha spostato e recuperato; il lavoro svolto da allora su questo contatto resta qui e il consenso non diventa mai più permissivo.",

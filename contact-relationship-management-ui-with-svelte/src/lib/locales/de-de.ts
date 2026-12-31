@@ -257,6 +257,7 @@ export default {
   "contact.linkOpens": "öffnet in einem neuen Tab",
   "contact.linkSystemOther": "Andere",
   "contact.mergeTable.external_links": "Links zu anderen Systemen",
+  "contact.mergeTable.email_suppressions": "Werbesperren",
   "contact.merges": "Kürzlich zusammengeführt",
   "contact.mergesHint":
     "Kontakte, die in diesen zusammengeführt wurden. „Rückgängig“ gibt zurück, was verschoben und wiederhergestellt wurde; seither an diesem Kontakt geleistete Arbeit bleibt hier, und die Einwilligung wird nie großzügiger.",

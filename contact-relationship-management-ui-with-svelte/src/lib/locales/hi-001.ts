@@ -248,6 +248,7 @@ export default {
   "contact.linkOpens": "नए टैब में खुलता है",
   "contact.linkSystemOther": "अन्य",
   "contact.mergeTable.external_links": "अन्य सिस्टमों के लिंक",
+  "contact.mergeTable.email_suppressions": "मार्केटिंग रोक",
   "contact.merges": "हाल ही में मर्ज किए गए",
   "contact.mergesHint":
     "इस संपर्क में मर्ज किए गए संपर्क। पूर्ववत करने से वह लौट आता है जो मर्ज में स्थानांतरित या बहाल हुआ था; तब से इस संपर्क पर हुआ काम यहीं रहता है, और सहमति कभी अधिक उदार नहीं बनाई जाती।",

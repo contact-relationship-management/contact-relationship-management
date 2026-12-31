@@ -263,6 +263,7 @@ export default {
   "contact.linkOpens": "se abre en una pestaña nueva",
   "contact.linkSystemOther": "Otro",
   "contact.mergeTable.external_links": "Enlaces a otros sistemas",
+  "contact.mergeTable.email_suppressions": "Bloqueos de marketing",
   "contact.merges": "Fusionados recientemente",
   "contact.mergesHint":
     "Contactos fusionados en este. Deshacer devuelve lo que se movió y restauró; el trabajo hecho en este contacto desde entonces se queda aquí, y el consentimiento nunca se vuelve más permisivo.",

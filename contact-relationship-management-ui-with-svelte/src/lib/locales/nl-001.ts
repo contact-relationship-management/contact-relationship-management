@@ -257,6 +257,7 @@ export default {
   "contact.linkOpens": "opent in een nieuw tabblad",
   "contact.linkSystemOther": "Overig",
   "contact.mergeTable.external_links": "Links naar andere systemen",
+  "contact.mergeTable.email_suppressions": "Marketingstops",
   "contact.merges": "Onlangs samengevoegd",
   "contact.mergesHint":
     "Contactpersonen die met deze zijn samengevoegd. Ongedaan maken geeft terug wat de samenvoeging heeft verplaatst en hersteld; werk dat sindsdien aan deze contactpersoon is gedaan blijft hier, en de toestemming wordt nooit ruimer.",
