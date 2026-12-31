@@ -236,7 +236,7 @@ pub async fn give_up_unknown<'e>(db: impl PgExecutor<'e>, campaign_pid: Uuid) ->
 /// event for any of them finds the delivery whatever becomes of this run (CRM-T426), and so that if the run is lost from here its outcome is known to be unknown
 /// (CRM-T380), and its abandonment clock starts again from now, so the time the address lookup took does not
 /// count against the send. `false` when the claim is no longer the live one (a later run took the row up,
-/// or it was settled or released): the message must then not be sent by this run (CRM-T395).
+/// it was settled or released, or a merge gave the send slot to another row): the message must then not be sent by this run (CRM-T395).
 ///
 /// # Errors
 ///
@@ -246,7 +246,7 @@ pub async fn hold<'e>(db: impl PgExecutor<'e>, claim: &Claimed, message_id: &str
         "UPDATE email_deliveries SET handed_off = true, error = $3, updated_at = now(), message_id = $4, \
            past_message_ids = CASE WHEN message_id <> $4::varchar \
              THEN array_append(past_message_ids, message_id) ELSE past_message_ids END \
-         WHERE id = $1 AND attempts = $2 AND state = 'sending'",
+         WHERE id = $1 AND attempts = $2 AND state = 'sending' AND superseded_by_merge_pid IS NULL",
         claim.id,
         claim.attempt,
         HANDED_OFF,

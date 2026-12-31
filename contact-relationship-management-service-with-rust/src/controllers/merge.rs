@@ -95,6 +95,17 @@ fn usable(contact: &contacts::Model) -> Result<()> {
     Ok(())
 }
 
+/// A contact's jurisdiction code decides which rules a send to them is under, and nothing here
+/// can say which of two different codes is right, so the person merging settles it first.
+fn one_jurisdiction(survivor: &contacts::Model, merged: &contacts::Model) -> Result<()> {
+    match (&survivor.consent_jurisdiction, &merged.consent_jurisdiction) {
+        (Some(mine), Some(theirs)) if mine != theirs => Err(conflict(
+            "the two contacts have different consent jurisdictions: set one of them first",
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Run `sql`, built from [`MOVES`], with two contact pids and return the first column of each
 /// affected row as a string (a `pid`).
 pub(super) async fn ids(
@@ -140,8 +151,9 @@ async fn move_email_deliveries(
     ledger_pid: Uuid,
 ) -> Result<Vec<Uuid>> {
     // Preserve every delivery row and message id, while keeping one active slot per
-    // (campaign_pid, contact_pid) and preferring `sent` > `sending` > other so merging never
-    // schedules a second send (CRM-T388).
+    // (campaign_pid, contact_pid). The slot goes to the row that says most about a message having
+    // gone, so that a merge never schedules a second send (CRM-T388, CRM-T503): sent; then an
+    // outcome closed as unknown; then one handed over with no answer; then one claimed.
     let _locked = sqlx::query_scalar!(
         "SELECT id FROM email_deliveries WHERE contact_pid IN ($1, $2) ORDER BY id FOR UPDATE",
         survivor,
@@ -156,8 +168,16 @@ async fn move_email_deliveries(
          WHERE s.contact_pid = $1 AND s.superseded_by_merge_pid IS NULL \
            AND m.contact_pid = $2 AND m.superseded_by_merge_pid IS NULL \
            AND s.campaign_pid = m.campaign_pid \
-           AND (CASE m.state WHEN 'sent' THEN 2 WHEN 'sending' THEN 1 ELSE 0 END) \
-             > (CASE s.state WHEN 'sent' THEN 2 WHEN 'sending' THEN 1 ELSE 0 END)",
+           AND (CASE WHEN m.state = 'sent' THEN 4 \
+                  WHEN m.failure_kind = 'unknown_final' AND m.state = 'failed' THEN 3 \
+                  WHEN (m.state = 'sending' AND m.handed_off) \
+                    OR (m.state = 'failed' AND m.failure_kind = 'unknown') THEN 2 \
+                  WHEN m.state = 'sending' THEN 1 ELSE 0 END) \
+             > (CASE WHEN s.state = 'sent' THEN 4 \
+                  WHEN s.failure_kind = 'unknown_final' AND s.state = 'failed' THEN 3 \
+                  WHEN (s.state = 'sending' AND s.handed_off) \
+                    OR (s.state = 'failed' AND s.failure_kind = 'unknown') THEN 2 \
+                  WHEN s.state = 'sending' THEN 1 ELSE 0 END)",
         survivor,
         merged,
         ledger_pid,
@@ -289,17 +309,8 @@ async fn move_rows(
     Ok(out)
 }
 
-/// Fill the survivor's empty fields from the merged contact, and set its
-/// consent to the stricter of the two. Returns the names of the fields filled.
-async fn combine(
-    txn: &mut PgConnection,
-    survivor: contacts::Model,
-    merged: &contacts::Model,
-) -> Result<(
-    Vec<&'static str>,
-    String,
-    Vec<crate::consents::PurposeOutcome>,
-)> {
+/// The fields the survivor leaves empty that the merged contact has a value for.
+fn fields_filled(survivor: &contacts::Model, merged: &contacts::Model) -> Vec<&'static str> {
     let mut filled = Vec::new();
     let mut note = |name: &'static str, was_empty: bool, has_value: bool| {
         if was_empty && has_value {
@@ -346,6 +357,26 @@ async fn combine(
         survivor.interest.is_none(),
         merged.interest.is_some(),
     );
+    note(
+        "consent_jurisdiction",
+        survivor.consent_jurisdiction.is_none(),
+        merged.consent_jurisdiction.is_some(),
+    );
+    filled
+}
+
+/// Fill the survivor's empty fields from the merged contact, and set its
+/// consent to the stricter of the two. Returns the names of the fields filled.
+async fn combine(
+    txn: &mut PgConnection,
+    survivor: contacts::Model,
+    merged: &contacts::Model,
+) -> Result<(
+    Vec<&'static str>,
+    String,
+    Vec<crate::consents::PurposeOutcome>,
+)> {
+    let filled = fields_filled(&survivor, merged);
 
     let consent =
         rules::stricter_consent(&survivor.marketing_consent, &merged.marketing_consent).to_string();
@@ -357,7 +388,8 @@ async fn combine(
         "UPDATE contacts SET account_pid = $2, owner_ref = $3, job_title = $4, given_name = $5, \
          family_name = $6, stakeholder_role = $7, influence = $8, interest = $9, \
          marketing_consent = $10, consent_changed_at = CASE WHEN $11 THEN $12 \
-         ELSE consent_changed_at END WHERE id = $1 AND deleted_at IS NULL",
+         ELSE consent_changed_at END, consent_jurisdiction = $13 \
+         WHERE id = $1 AND deleted_at IS NULL",
         survivor.id,
         rules::fill(survivor.account_pid, merged.account_pid),
         rules::fill(survivor.owner_ref, merged.owner_ref.clone()),
@@ -370,6 +402,10 @@ async fn combine(
         consent,
         consent_changed,
         now,
+        rules::fill(
+            survivor.consent_jurisdiction,
+            merged.consent_jurisdiction.clone()
+        ),
     )
     .execute(&mut *txn)
     .await?;
@@ -573,6 +609,7 @@ async fn merge(
     usable(&merged)?;
     usable(&survivor)?;
     authorize_destructive(&caller, [&merged, &survivor])?;
+    one_jurisdiction(&survivor, &merged)?;
 
     let before = (
         survivor.marketing_consent.clone(),

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.ticket_pid, h.label AS theme, a.action, a.closed_on::text AS closed_on FROM ticket_theme_assignments a JOIN ticket_themes h ON h.key = a.theme_key JOIN tickets t ON t.pid = a.ticket_pid WHERE t.contact_pid = ANY($1) /* deleted_at set or not: a deleted ticket is still the subject's */ ORDER BY t.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ticket_pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "ticket_pid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "theme",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ticket_themes",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ticket_theme_assignments",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "closed_on",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "983a6e197bc3a1e10f2b520facabb1010f1bac3eab339bf50401514b233ecfce"
+}

@@ -125,6 +125,13 @@ impl ApiSender {
             }
         })?;
         let status = response.status().as_u16();
+        // A redirect is not followed (the message and the key go only to the configured address),
+        // and is not an answer: the message was not taken (CRM-T512).
+        if response.status().is_redirection() {
+            return Err(SendError::Transient(format!(
+                "HTTP {status}: redirect refused"
+            )));
+        }
         let error_type = response
             .headers()
             .get("x-amzn-errortype")
@@ -383,6 +390,7 @@ pub fn configure(
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
     Ok(ApiSender {
@@ -1031,6 +1039,40 @@ mod sent_tests {
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await });
         (format!("http://{address}"), seen)
+    }
+
+    /// CRM-T512: the message and the key go to the configured address only.
+    #[tokio::test]
+    async fn a_redirect_from_the_provider_is_not_followed() {
+        let (elsewhere, reached) = stand_in(201, r#"{"messageId":"<m1>"}"#).await;
+        for status in [301_u16, 302, 307, 308] {
+            let target = format!("{elsewhere}/taken");
+            let app = axum::Router::new().fallback(move || {
+                let target = target.clone();
+                async move {
+                    (
+                        axum::http::StatusCode::from_u16(status).unwrap(),
+                        [(axum::http::header::LOCATION, target)],
+                    )
+                }
+            });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, app).await });
+            let answer = sender(
+                Kind::Brevo,
+                &format!("http://{address}/v3/smtp/email"),
+                &[("CONTACT_RELATIONSHIP_MANAGEMENT_BREVO_API_KEY", "brevo-key")],
+            )
+            .send(&message())
+            .await;
+            // A setting to put right, so the message is kept for another try.
+            assert!(
+                matches!(&answer, Err(SendError::Transient(why)) if why.contains(&status.to_string())),
+                "{status}: {answer:?}"
+            );
+            assert!(reached.lock().unwrap().is_empty(), "{status} was followed");
+        }
     }
 
     fn message() -> Message {

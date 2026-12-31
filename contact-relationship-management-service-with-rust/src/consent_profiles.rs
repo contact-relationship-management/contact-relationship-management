@@ -129,7 +129,7 @@ impl Loaded {
     #[must_use]
     pub fn message_rules(&self, code: Option<&str>, as_of: Date) -> MessageRules {
         let chain = self.chain_for(code);
-        regime::message_rules(chain.as_deref(), &self.rows, as_of)
+        regime::message_rules(chain.as_deref(), &self.rows, &self.acks, as_of)
     }
 }
 
@@ -594,4 +594,123 @@ pub async fn decide_many(
             }
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(code: &str, key: &str, value: &str, status: Status, from: &str, seq: i64) -> Row {
+        let raw = if key.contains("days") {
+            serde_json::json!(value.parse::<i64>().unwrap())
+        } else {
+            serde_json::json!(value)
+        };
+        Row {
+            code: code.into(),
+            key: key.into(),
+            value: regime::validate(key, &raw).unwrap(),
+            effective_from: Date::parse_ymd(from).unwrap(),
+            effective_to: None,
+            source: "test".into(),
+            status,
+            seq,
+        }
+    }
+
+    /// CRM-T509: a row nobody has read or acknowledged can add a requirement or tighten a rule,
+    /// never take one away.
+    #[test]
+    fn a_row_nobody_vouched_for_cannot_loosen_what_an_earlier_row_said() {
+        let day = Date::parse_ymd("2026-12-31").unwrap();
+        for status in [Status::Example, Status::Unverified] {
+            for key in ["message.sender_identification", "message.postal_address"] {
+                let mut loaded = Loaded {
+                    rows: vec![
+                        row("XA", key, "required", Status::Read, "2026-01-01", 1),
+                        row("XA", key, "not_required", status, "2026-06-01", 2),
+                    ],
+                    ..Loaded::default()
+                };
+                let required = |loaded: &Loaded| {
+                    let rules = loaded.message_rules(Some("XA"), day);
+                    rules.sender_identification_required || rules.postal_address_required
+                };
+                assert!(required(&loaded), "{key} {status:?}");
+                // Acknowledged, it counts.
+                loaded.acks.push(Acknowledgement {
+                    code: "XA".into(),
+                    through_seq: 2,
+                });
+                assert!(!required(&loaded), "{key} {status:?} acknowledged");
+            }
+            // Across two layers, the stricter layer is not replaced by a looser row.
+            let loaded = Loaded {
+                links: vec![Link {
+                    code: "XB-01".into(),
+                    layer: Layer::Subnational,
+                    parent: Some("XB".into()),
+                }],
+                rows: vec![
+                    row(
+                        "XB",
+                        "consent.regime.email",
+                        "soft_opt_in",
+                        Status::Read,
+                        "2026-01-01",
+                        1,
+                    ),
+                    row(
+                        "XB-01",
+                        "consent.regime.email",
+                        "opt_in",
+                        Status::Read,
+                        "2026-01-01",
+                        2,
+                    ),
+                    row(
+                        "XB-01",
+                        "consent.regime.email",
+                        "opt_out",
+                        status,
+                        "2026-06-01",
+                        3,
+                    ),
+                ],
+                ..Loaded::default()
+            };
+            assert_eq!(
+                loaded.rules("email", Some("XB-01"), day).regime,
+                Regime::OptIn,
+                "{status:?}"
+            );
+        }
+        // A read row may loosen.
+        let loaded = Loaded {
+            rows: vec![
+                row(
+                    "XA",
+                    "message.postal_address",
+                    "required",
+                    Status::Read,
+                    "2026-01-01",
+                    1,
+                ),
+                row(
+                    "XA",
+                    "message.postal_address",
+                    "not_required",
+                    Status::Read,
+                    "2026-06-01",
+                    2,
+                ),
+            ],
+            ..Loaded::default()
+        };
+        assert!(
+            !loaded
+                .message_rules(Some("XA"), day)
+                .postal_address_required
+        );
+    }
 }

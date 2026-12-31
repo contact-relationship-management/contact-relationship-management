@@ -408,6 +408,8 @@ async fn find_or_create_contact(
     // The contact found is held until the submission is saved (CRM-T409). One erased or merged
     // while this waited is looked up again: a merge leaves its survivor, an erasure nobody, and
     // then the visitor gets a new contact, as anyone not on file does.
+    // Held from before the look-up to the commit, so two submissions at once make one contact.
+    rows::lock_person_refs(txn, &[person_ref]).await?;
     for _ in 0_u8..2 {
         let Some(found) = rows::contact_by_person_ref(&mut *txn, person_ref).await? else {
             break;

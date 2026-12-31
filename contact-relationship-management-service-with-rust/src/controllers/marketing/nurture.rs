@@ -619,7 +619,7 @@ async fn dispatch_step_send(
             message_id: message.message_id,
             provider_id,
         },
-        Err(mail::SendError::Unknown(why)) => DispatchedSend::Unknown(why),
+        Err(error @ mail::SendError::Unknown(_)) => DispatchedSend::Unknown(error.describe()),
         Err(error) => DispatchedSend::Failed {
             failure: if matches!(error, mail::SendError::Permanent(_)) {
                 Settlement::Permanent
@@ -1041,7 +1041,7 @@ async fn settle_dispatched_step(
         }
         DispatchedSend::Unknown(why) => {
             // As for a claim abandoned at the hand-off (CRM-T366): not sent again, and no touch.
-            let why = format!("permanent: outcome unknown: {why}");
+            let why = format!("permanent: outcome {why}");
             deliveries::settle(
                 &mut *txn,
                 row_id,

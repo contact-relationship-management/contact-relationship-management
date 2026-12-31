@@ -1303,3 +1303,90 @@ async fn a_web_form_publishes_where_sensitive_concerns_go() {
     })
     .await;
 }
+
+/// CRM-T505: requests that would each make a contact for one person take turns, so there is one.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn simultaneous_requests_for_one_person_make_one_contact() {
+    behind_a_proxy();
+    let _boot = forms_before_boot(&["twice"]);
+    request::<App, _, _>(|request, ctx| async move {
+        let (_recorder, _restore) = arrange(vec![form("twice", "newsletter", None)]);
+        let db = contact_relationship_management::db::pool(&ctx);
+        let server = super::concurrent_server(&ctx).await;
+        let uri = std::env::var("DB_URL").unwrap_or_else(|_| ctx.config.database.uri.clone());
+        let other = sqlx::PgPool::connect(&uri).await.unwrap();
+        drop(request);
+        let person_of = async |email: &str| {
+            contact_relationship_management::clients::resolve_person("Ada Lovelace", email)
+                .await
+                .unwrap()
+        };
+        let contacts_of = async |person: &str| -> i64 {
+            sqlx::query_scalar(
+                "SELECT count(*) FROM contacts WHERE deleted_at IS NULL AND person_ref = $1",
+            )
+            .bind(person)
+            .fetch_one(db)
+            .await
+            .unwrap()
+        };
+        // The gate holds each request at the insert, so both have looked before either saves.
+        for (round, client) in [
+            ("form", "203.0.113.31"),
+            ("api", "203.0.113.33"),
+            ("import", "203.0.113.35"),
+        ] {
+            let email = format!("{round}@analytical.test");
+            let person = person_of(&email).await;
+            let visitor = json!({ "name": "Ada Lovelace", "email": email });
+            let held = super::gate(&other, "contacts", "INSERT").await;
+            let first = async {
+                match round {
+                    "api" => server
+                        .post("/api/contacts")
+                        .json(&json!({ "person_ref": person, "display_name": "Ada Lovelace" }))
+                        .await
+                        .status_code(),
+                    "import" => server
+                        .post("/api/contact-imports")
+                        .json(&json!({
+                            "csv": format!("Name,E-mail\nAda Lovelace,{email}\n"),
+                            "mapping": { "display_name": "Name", "email": "E-mail" },
+                            "source_note": "Show", "obtained_on": "2026-10-01",
+                        }))
+                        .await
+                        .status_code(),
+                    _ => submit!(server, "twice", client, visitor).status_code(),
+                }
+            };
+            let second = async {
+                waiting(&other, 1).await;
+                submit!(server, "twice", "203.0.113.32", visitor).status_code()
+            };
+            let release = super::commit_once_n_blocked(&other, held, 2);
+            let (first, second, ()) = tokio::join!(first, second, release);
+            assert!(first.is_success(), "{round}: {first}");
+            assert_eq!(second, StatusCode::ACCEPTED, "{round}");
+            super::ungate(&other, "contacts").await;
+            assert_eq!(contacts_of(&person).await, 1, "{round}");
+        }
+    })
+    .await;
+}
+
+/// Until `n` sessions wait on a lock.
+async fn waiting(pool: &sqlx::PgPool, n: i64) {
+    crate::wait::until("a request waiting on a lock", || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT count(*) >= $1 FROM pg_stat_activity \
+             WHERE wait_event_type = 'Lock' AND datname = current_database()",
+        )
+        .bind(n)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    })
+    .await;
+}

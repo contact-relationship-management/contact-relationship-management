@@ -422,6 +422,8 @@ async fn contact_for_conversion(
     let mut problems = Problems::new();
     problems.require_ref("person_ref", entity_ref::EntityType::Person, person_ref);
     problems.finish()?;
+    // Takes turns with a web form or an import looking for this person (CRM-T505).
+    rows::lock_person_refs(txn, &[person_ref]).await?;
     // The lead's owner carries over to the contact it becomes. `preferred_channel` is sealed:
     // binding `EncryptedText` seals it (CRM-T41).
     let pid = Uuid::new_v4();

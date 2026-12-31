@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_deliveries s SET superseded_by_merge_pid = $3 FROM email_deliveries m WHERE s.contact_pid = $1 AND s.superseded_by_merge_pid IS NULL AND m.contact_pid = $2 AND m.superseded_by_merge_pid IS NULL AND s.campaign_pid = m.campaign_pid AND (CASE WHEN m.state = 'sent' THEN 4 WHEN m.failure_kind = 'unknown_final' AND m.state = 'failed' THEN 3 WHEN (m.state = 'sending' AND m.handed_off) OR (m.state = 'failed' AND m.failure_kind = 'unknown') THEN 2 WHEN m.state = 'sending' THEN 1 ELSE 0 END) > (CASE WHEN s.state = 'sent' THEN 4 WHEN s.failure_kind = 'unknown_final' AND s.state = 'failed' THEN 3 WHEN (s.state = 'sending' AND s.handed_off) OR (s.state = 'failed' AND s.failure_kind = 'unknown') THEN 2 WHEN s.state = 'sending' THEN 1 ELSE 0 END)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b7dce0480790b6ada21c89018cdf213a47b7e41be04604ae2f9cf0aeec59ca2"
+}

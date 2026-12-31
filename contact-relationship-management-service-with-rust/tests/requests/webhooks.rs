@@ -1001,3 +1001,36 @@ async fn fan_out_waits_for_subscription_removal_and_leaves_nothing_pending() {
         assert_eq!(pending, 0);
     }).await;
 }
+
+/// CRM-T510: a stored subscription that cannot be read stops new fan-out, not the deliveries
+/// already queued for the others.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL)"]
+async fn queued_deliveries_are_sent_while_a_stored_subscription_cannot_be_read() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        subscribe!(request, ["contact.*"]).await;
+        let now = contact_relationship_management::clock::now();
+        emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        // The first attempt fails, so the delivery is queued.
+        let failing = Recorder::answering(500);
+        assert_eq!(run(pool, &failing, now).await.unwrap().retrying, 1);
+        subscribe!(request, ["deal.*"]).await;
+        sqlx::query(
+            "UPDATE webhook_subscriptions SET events = '[1]' \
+             WHERE id = (SELECT max(id) FROM webhook_subscriptions)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        emit(pool, "contact", "created", Uuid::new_v4(), now).await;
+        let later = now
+            .checked_add(jiff::SignedDuration::from_hours(48))
+            .unwrap();
+        let sender = Recorder::answering(200);
+        assert!(run(pool, &sender, later).await.is_err(), "still reported");
+        assert_eq!(sender.calls().len(), 1, "the queued delivery is sent");
+    })
+    .await;
+}
