@@ -46,7 +46,9 @@ default `CONTACT_RELATIONSHIP_MANAGEMENT_API_URL`, `http://localhost:1241/api`, 
 
 Read by `src/lib/server/config.ts` and the routes (declared in
 `src/env.ts`); see [`.env.example`](.env.example). Only the `PUBLIC_`
-variable reaches the browser.
+variables reach the browser. The two `PUBLIC_` sign-in switches take
+`true`/`1`/`yes`/`on` or `false`/`0`/`no`/`off`/unset, in any case; any
+other value stops the server from starting.
 
 | Variable                                    | Default                     | Purpose                                                                                                                                                                                                                                        |
 | ------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,6 +57,7 @@ variable reaches the browser.
 | `AUTH_API_URL`                              | `http://localhost:1241`     | The authentication service (session → PASETO exchange, magic link)                                                                                                                                                                             |
 | `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR` | off                         | Set exactly `on` (case-insensitive) to offer the guided tour                                                                                                                                                                                   |
 | `PUBLIC_OIDC_SIGNIN_ENABLED`                | unset                       | Public. Set `true` to show "Sign in with SSO" (`/signin/sso`); needs OIDC configured on the auth service. Unset, `/signin/sso` is `404`                                                                                                        |
+| `PUBLIC_FEDERATION_ONLY`                    | unset                       | Public. Set `true` to offer only single sign-on. See [auth](../spec/auth.md#signing-in-by-link-federation-only-mode-and-signing-out-when-idle)                                                                                                  |
 
 ## Stack
 

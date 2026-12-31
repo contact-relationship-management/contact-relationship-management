@@ -29,6 +29,10 @@ Setting `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link f
 `403` on `POST /signin`, and returns `404` on `/verify` (load and POST) so only federated OIDC sign-in (`/signin/sso`,
 enabled with `PUBLIC_OIDC_SIGNIN_ENABLED=true`) is offered (CRM-T277, CRM-R100).
 
+Both sign-in switches are read once, at start: `true`, `1`, `yes` or `on` is on; `false`, `0`, `no`, `off`, blank
+or unset is off; case and surrounding space are ignored. Any other value stops the UI server from starting, so that
+a misspelt switch is never read as off (CRM-T543).
+
 In the Rust service, `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP` accepts a JSON object mapping exact directory
 group names (matched against `claims.attrs["groups"]`) to ABAC persona attributes (for example
 `{"entra-crm-managers":{"manager":["true"]}}`). Reserved attribute keys (`groups`, `svc`, `env.*`, `resource.*`) and
