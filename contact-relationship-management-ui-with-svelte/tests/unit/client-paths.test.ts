@@ -43,7 +43,8 @@ function clientPaths(text: string): string[] {
 const matches = (asked: string[], route: string[]) =>
   asked.length === route.length &&
   asked.every(
-    (part, i) => part === route[i] || part === "{}" || /^\{.*\}$/.test(route[i]!),
+    (part, i) =>
+      part === route[i] || part === "{}" || /^\{.*\}$/.test(route[i]!),
   );
 
 describe("the client's paths", () => {
@@ -58,7 +59,11 @@ describe("the client's paths", () => {
   it("each reach a documented route of the service", () => {
     const base = "http://service.test/api";
     const lost = paths.filter((path) => {
-      const target = upstreamTarget(base, path.slice(1).replaceAll("{}", "x"), "");
+      const target = upstreamTarget(
+        base,
+        path.slice(1).replaceAll("{}", "x"),
+        "",
+      );
       if (target === null) return true;
       const asked = new URL(target).pathname
         .split("/")

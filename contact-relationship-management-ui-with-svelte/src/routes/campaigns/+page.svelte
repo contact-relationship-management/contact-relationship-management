@@ -17,6 +17,7 @@
   } from "#lib/api/crm.js";
   import { currencyCode, money } from "#lib/money.js";
   import { ratioPercent } from "#lib/format.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { i18n, t, tf } from "#lib/i18n.svelte.js";
   import { arrow, formatDate, formatDecimalText, formatInteger } from "#lib/locale-format.js";
   import type {
@@ -204,6 +205,8 @@
   <a class="button" href="/templates">{t("tpl.title")}</a>
 </p>
 {#if creating}
+  <LoadError error={segments.error} label={t("campaign.segment")} testid="campaign-segments-error" />
+  <LoadError error={templates.error} label={t("campaign.template")} testid="campaign-templates-error" />
   <form
     class="panel"
     data-testid="campaign-form"

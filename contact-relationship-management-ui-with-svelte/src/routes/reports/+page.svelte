@@ -18,6 +18,7 @@
     type ReportResult,
     type ReportSpec,
   } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { i18n, t, tf, tn } from "#lib/i18n.svelte.js";
   import { formatDate, formatDateTime, formatDecimalText } from "#lib/locale-format.js";
 
@@ -413,7 +414,9 @@
 {/if}
 
 <h2>{t("rpt.saved")}</h2>
-{#if reports.length === 0}
+{#if saved.error}
+  <LoadError error={saved.error} testid="report-list-error" />
+{:else if saved.value && reports.length === 0}
   <p class="muted">{t("rpt.noSaved")}</p>
 {:else}
   <ul data-testid="report-list">

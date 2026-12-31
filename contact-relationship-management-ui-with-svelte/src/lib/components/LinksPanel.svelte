@@ -8,7 +8,8 @@
     - version  change it to make the panel reload (the contact page does after a merge)
 -->
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, unlessRefused } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { resource } from "#lib/resource.svelte.js";
   import {
     LINK_SYSTEMS,
@@ -39,14 +40,10 @@
       other: t("contact.linkSystemOther"),
     })[value];
 
-  // A failed read shows no panel rather than an error.
+  // A reader who is refused the links is shown none of them; a failed read says so.
   const list = resource(async () => {
     void version;
-    try {
-      return (await getLinks(kind, pid)).links;
-    } catch {
-      return null;
-    }
+    return (await unlessRefused(getLinks(kind, pid)))?.links ?? null;
   });
   const links = $derived<ExternalLink[] | null>(list.value);
 
@@ -89,7 +86,8 @@
 
 <h2>{t("contact.links")}</h2>
 <p class="muted">{t("contact.linksHint")}</p>
-{#if links !== null}
+<LoadError error={list.error} testid="links-load-error" />
+{#if links}
   {#if links.length === 0}
     <p data-testid="links-none">{t("contact.linksNone")}</p>
   {:else}

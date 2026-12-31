@@ -20,6 +20,7 @@
     type SavedView,
     type SavedViewInput,
   } from "#lib/api/crm.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
   import { KINDS, type ViewKind } from "#lib/views.js";
 
@@ -135,6 +136,7 @@
   {/if}
 </div>
 
+<LoadError error={views.error} label={t("view.label")} testid="view-load-error" />
 {#if error}<p class="error" role="alert" data-testid="view-error">{error}</p>{/if}
 
 {#if editing}

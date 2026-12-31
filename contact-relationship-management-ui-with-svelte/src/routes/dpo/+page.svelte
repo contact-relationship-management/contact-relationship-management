@@ -18,7 +18,8 @@
     upsertConsentPurpose,
   } from "#lib/api/crm.js";
   import { t, tf } from "#lib/i18n.svelte.js";
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, section } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { formatDateTime } from "#lib/locale-format.js";
 
   type DpoView = Awaited<ReturnType<typeof dpo>>;
@@ -30,15 +31,15 @@
     const [view, byAccount, profiles, purposes] = await Promise.all([
       dpo(),
       consentByAccount(),
-      consentProfiles().catch(() => null),
-      consentPurposes().catch(() => [] as PurposeRow[]),
+      section(consentProfiles()),
+      section(consentPurposes()),
     ]);
     return { view, byAccount, profiles, purposes };
   });
   const view = $derived<DpoView | null>(data.value?.view ?? null);
   const byAccount = $derived<ByAccount | null>(data.value?.byAccount ?? null);
-  const profiles = $derived<ProfilesView | null>(data.value?.profiles ?? null);
-  const purposes = $derived<PurposeRow[]>(data.value?.purposes ?? []);
+  const profiles = $derived<ProfilesView | null>(data.value?.profiles.value ?? null);
+  const purposes = $derived<PurposeRow[]>(data.value?.purposes.value ?? []);
   const error = $derived(data.error);
 
   let adminError = $state<string | null>(null);
@@ -268,6 +269,10 @@
 
   {#if adminError}<p class="error" data-testid="dpo-admin-error">{adminError}</p>{/if}
 
+  {#if data.value?.profiles.error}
+    <h2>{t("dpo.profiles")}</h2>
+    <LoadError error={data.value.profiles.error} testid="dpo-profiles-error" />
+  {/if}
   {#if profiles}
     <h2>{t("dpo.profiles")}</h2>
     <DataTable
@@ -342,13 +347,19 @@
   {/if}
 
   <h2>{t("dpo.purposes")}</h2>
-  <DataTable
-    label={t("dpo.purposes")}
-    columns={purposeColumns}
-    rows={purposeRows}
-    testid="dpo-purposes"
-    empty={t("dpo.noPurposes")}
-  />
+  {#if data.value?.purposes.error}
+    <LoadError error={data.value.purposes.error} testid="dpo-purposes-error" />
+  {:else if data.value?.purposes.refused}
+    <p class="muted">{t("common.masked")}</p>
+  {:else if data.value}
+    <DataTable
+      label={t("dpo.purposes")}
+      columns={purposeColumns}
+      rows={purposeRows}
+      testid="dpo-purposes"
+      empty={t("dpo.noPurposes")}
+    />
+  {/if}
   {#if profiles}
     <form class="inline-form" onsubmit={savePurpose} data-testid="purpose-form">
       <label>

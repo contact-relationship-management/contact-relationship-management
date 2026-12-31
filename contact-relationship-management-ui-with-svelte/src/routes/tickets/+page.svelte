@@ -22,6 +22,7 @@
   } from "#lib/api/crm.js";
   import { breachedCount, slaBreached } from "#lib/format.js";
   import DataTable from "#lib/components/DataTable.svelte";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
   import { arrow, formatDateTime } from "#lib/locale-format.js";
 
@@ -394,6 +395,7 @@
           {/each}
         </ol>
       {/if}
+      <LoadError error={suggestions.error} label={t("ticket.suggested")} testid="ticket-suggestions-error" />
       {#if suggested.length > 0}
         <h2>{t("ticket.suggested")}</h2>
         <ul data-testid="ticket-suggestions">
@@ -441,6 +443,7 @@
 {/if}
 
 <h2>{t("ticket.themes")}</h2>
+<LoadError error={themesList.error} testid="ticket-themes-list-error" />
 {#if recurrence.error}
   <p class="error">{t("common.error")}: {recurrence.error}</p>
 {:else if recurrence.value}

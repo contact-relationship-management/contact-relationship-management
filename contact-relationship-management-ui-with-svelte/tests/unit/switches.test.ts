@@ -10,28 +10,28 @@ const read = (name: keyof typeof variables, value: string | undefined) =>
     issues?: { message: string }[];
   };
 
-describe.each(["PUBLIC_FEDERATION_ONLY", "PUBLIC_OIDC_SIGNIN_ENABLED"] as const)(
-  "%s",
-  (name) => {
-    it.each(["true", "TRUE", " True ", "1", "on", "yes"])(
-      "reads %j as on",
-      (value) => {
-        expect(read(name, value)).toEqual({ value: "true" });
-      },
-    );
+describe.each([
+  "PUBLIC_FEDERATION_ONLY",
+  "PUBLIC_OIDC_SIGNIN_ENABLED",
+] as const)("%s", (name) => {
+  it.each(["true", "TRUE", " True ", "1", "on", "yes"])(
+    "reads %j as on",
+    (value) => {
+      expect(read(name, value)).toEqual({ value: "true" });
+    },
+  );
 
-    it.each([undefined, "", "  ", "false", "FALSE", "0", "off", "no"])(
-      "reads %j as off",
-      (value) => {
-        expect(read(name, value)).toEqual({ value: "" });
-      },
-    );
+  it.each([undefined, "", "  ", "false", "FALSE", "0", "off", "no"])(
+    "reads %j as off",
+    (value) => {
+      expect(read(name, value)).toEqual({ value: "" });
+    },
+  );
 
-    it.each(["enabled", "ture", "2", "true,false"])(
-      "refuses %j rather than reading it as off",
-      (value) => {
-        expect(read(name, value).issues?.[0]?.message).toContain(name);
-      },
-    );
-  },
-);
+  it.each(["enabled", "ture", "2", "true,false"])(
+    "refuses %j rather than reading it as off",
+    (value) => {
+      expect(read(name, value).issues?.[0]?.message).toContain(name);
+    },
+  );
+});

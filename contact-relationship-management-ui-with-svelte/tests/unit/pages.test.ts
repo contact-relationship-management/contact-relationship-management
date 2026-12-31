@@ -1280,6 +1280,7 @@ describe("the executive page (CRM-T446)", () => {
       json: { deals: [], stale_deals: 0, derivation: "" },
     }),
     "GET /insights/pipeline-hygiene": () => ({ json: { findings: [] } }),
+    "GET /insights/leadership-outcomes": () => ({ status: 503, json: {} }),
   };
   const window = { from: "2026-12-01T00:00:00Z", to: "2026-12-24T00:00:00Z" };
   const pack = {

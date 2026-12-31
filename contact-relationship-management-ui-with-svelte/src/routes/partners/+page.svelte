@@ -18,7 +18,8 @@
     type GroupDetail,
     type WorkingGroup,
   } from "#lib/api/crm.js";
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, section } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
   import { arrow, formatDateTime } from "#lib/locale-format.js";
 
@@ -31,14 +32,14 @@
       stakeholdersView(),
       partnershipsRegister(),
       membershipsView(),
-      workingGroups().catch(() => []),
+      section(workingGroups()),
     ]);
     return { stakeholders, partnerships, memberships, groups };
   });
   const stakeholders = $derived<Stakeholders | null>(data.value?.stakeholders ?? null);
   const partnerships = $derived<Partnerships | null>(data.value?.partnerships ?? null);
   const memberships = $derived<Memberships | null>(data.value?.memberships ?? null);
-  const groups = $derived<WorkingGroup[]>(data.value?.groups ?? []);
+  const groups = $derived<WorkingGroup[]>(data.value?.groups.value ?? []);
   const error = $derived(data.error);
 
   let selectedGroupPid = $state<string | null>(null);
@@ -264,17 +265,24 @@
 {/if}
 
 <h2>{t("partner.groups")}</h2>
-<DataTable
-  label={t("partner.groups")}
-  columns={groupColumns}
-  rows={groupRows}
-  onselect={(pid) => {
-    selectedGroupPid = pid;
-    memberError = null;
-  }}
-  testid="working-groups"
-  empty={t("partner.noGroups")}
-/>
+{#if data.value?.groups.refused}
+  <p class="muted">{t("common.masked")}</p>
+{:else if data.value?.groups.error}
+  <LoadError error={data.value.groups.error} testid="groups-error" />
+{:else if data.value}
+  <DataTable
+    label={t("partner.groups")}
+    columns={groupColumns}
+    rows={groupRows}
+    onselect={(pid) => {
+      selectedGroupPid = pid;
+      memberError = null;
+    }}
+    testid="working-groups"
+    empty={t("partner.noGroups")}
+  />
+{/if}
+<LoadError error={selectedGroup.error} testid="group-error" />
 <form
   onsubmit={(event) => {
     event.preventDefault();

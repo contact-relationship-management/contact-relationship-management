@@ -3,14 +3,15 @@
 
   The service accepts documents, images and text only, checks them, and scans them when it has a
   scanner. A download is always saved, never opened in the page. A masked reader is refused, and the
-  panel then says nothing rather than showing an error.
+  panel then says nothing rather than showing an error; any other failed read says so.
 
   Props
     - kind  contacts | accounts | deals | leads
     - pid   the record
 -->
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, unlessRefused } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { resource } from "#lib/resource.svelte.js";
   import {
     attachmentUrl,
@@ -25,13 +26,7 @@
 
   let { kind, pid }: { kind: LinkKind; pid: string } = $props();
 
-  const files = resource(async () => {
-    try {
-      return await listAttachments(kind, pid);
-    } catch {
-      return null;
-    }
-  });
+  const files = resource(() => unlessRefused(listAttachments(kind, pid)));
   const rows = $derived<Attachment[] | null>(files.value);
 
   let busy = $state(false);
@@ -74,7 +69,12 @@
   }
 </script>
 
-{#if rows !== null}
+{#if files.error}
+  <div class="panel">
+    <h2>{t("att.title")}</h2>
+    <LoadError error={files.error} testid="att-load-error" />
+  </div>
+{:else if rows}
   <div class="panel" data-testid="attachments">
     <h2>{t("att.title")}</h2>
     {#if rows.length === 0}

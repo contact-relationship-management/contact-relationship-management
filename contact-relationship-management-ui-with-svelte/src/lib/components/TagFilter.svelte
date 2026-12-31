@@ -8,20 +8,17 @@
 <script lang="ts">
   import { resource } from "#lib/resource.svelte.js";
   import { listTags } from "#lib/api/crm.js";
+  import { unlessRefused } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import { t } from "#lib/i18n.svelte.js";
 
   let { value = $bindable("") }: { value?: string } = $props();
 
-  const tags = resource(async () => {
-    try {
-      return await listTags();
-    } catch {
-      return [];
-    }
-  });
+  const tags = resource(() => unlessRefused(listTags()));
   const all = $derived(tags.value ?? []);
 </script>
 
+<LoadError error={tags.error} label={t("tag.filter")} testid="tag-filter-error" />
 {#if all.length > 0}
   <label>
     {t("tag.filter")}

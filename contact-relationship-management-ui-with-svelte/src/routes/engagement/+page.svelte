@@ -8,6 +8,7 @@
 <script lang="ts">
   import { resource } from "#lib/resource.svelte.js";
   import DataTable from "#lib/components/DataTable.svelte";
+  import LoadError from "#lib/components/LoadError.svelte";
   import {
     cadence,
     contactLoad,
@@ -16,7 +17,7 @@
     engagementWorkload,
     membersHealth,
   } from "#lib/api/crm.js";
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, section } from "#lib/errors.js";
   import { t, tf, tn } from "#lib/i18n.svelte.js";
   import { formatDate, formatDateTime } from "#lib/locale-format.js";
 
@@ -31,16 +32,16 @@
       cadence(),
       engagementWorkload(),
       membersHealth(),
-      contactLoad().catch(() => null),
-      engagementExercises().catch(() => [] as ExerciseRow[]),
+      section(contactLoad()),
+      section(engagementExercises()),
     ]);
     return { aging, workload, members, load, exercises };
   });
   const aging = $derived<Cadence | null>(data.value?.aging ?? null);
   const workload = $derived<Workload | null>(data.value?.workload ?? null);
   const members = $derived<Members | null>(data.value?.members ?? null);
-  const load = $derived<LoadView | null>(data.value?.load ?? null);
-  const exercises = $derived<ExerciseRow[]>(data.value?.exercises ?? []);
+  const load = $derived<LoadView | null>(data.value?.load.value ?? null);
+  const exercises = $derived<ExerciseRow[]>(data.value?.exercises.value ?? []);
   const error = $derived(data.error);
 
   let exTitle = $state("");
@@ -251,7 +252,10 @@
   />
 {/if}
 
-{#if load}
+{#if data.value?.load.error}
+  <h2>{t("engage.contactLoad")}</h2>
+  <LoadError error={data.value.load.error} testid="contact-load-error" />
+{:else if load}
   <h2>{t("engage.contactLoad")}</h2>
   <p class="muted">
     {load.derivation}
@@ -268,13 +272,19 @@
 
 <h2>{t("engage.exercises")}</h2>
 {#if exError}<p class="error" data-testid="exercise-error">{exError}</p>{/if}
-<DataTable
-  label={t("engage.exercises")}
-  columns={exerciseColumns}
-  rows={exerciseRows}
-  testid="engagement-exercises"
-  empty={t("engage.noExercises")}
-/>
+{#if data.value?.exercises.refused}
+  <p class="muted">{t("common.masked")}</p>
+{:else if data.value?.exercises.error}
+  <LoadError error={data.value.exercises.error} testid="exercises-error" />
+{:else if data.value}
+  <DataTable
+    label={t("engage.exercises")}
+    columns={exerciseColumns}
+    rows={exerciseRows}
+    testid="engagement-exercises"
+    empty={t("engage.noExercises")}
+  />
+{/if}
 <form class="inline-form" onsubmit={addExercise} data-testid="exercise-form">
   <label>
     {t("common.name")}

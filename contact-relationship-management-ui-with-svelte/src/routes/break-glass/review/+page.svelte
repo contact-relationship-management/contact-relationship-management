@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { errorMessage } from "#lib/errors.js";
+  import { errorMessage, section, type Section } from "#lib/errors.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import DataTable from "#lib/components/DataTable.svelte";
   import {
     approveSupportGrant,
@@ -22,9 +23,7 @@
 
   let grants = $state<BreakGlassGrant[] | null>(null);
   let unreviewed = $state(0);
-  let supportGrants = $state<SupportGrantRecord[] | null>(null);
-  let supportPending = $state(0);
-  let supportActive = $state(0);
+  let support = $state<Section<Awaited<ReturnType<typeof listSupportGrants>>> | null>(null);
   let selectedSupportPid = $state<string | null>(null);
   let exportedGrant = $state<SupportGrantExport | null>(null);
   let supportError = $state<string | null>(null);
@@ -42,18 +41,12 @@
     try {
       const [data, sup] = await Promise.all([
         listBreakGlass(),
-        listSupportGrants().catch(() => ({
-          pending: 0,
-          active: 0,
-          grants: [],
-        })),
+        section(listSupportGrants()),
       ]);
       if (seq !== loadSeq) return;
       grants = data.grants;
       unreviewed = data.unreviewed;
-      supportGrants = sup.grants;
-      supportPending = sup.pending;
-      supportActive = sup.active;
+      support = sup;
     } catch (cause) {
       if (seq === loadSeq) error = errorMessage(cause);
     }
@@ -84,8 +77,9 @@
   const selected = $derived(
     (grants ?? []).find((g) => g.pid === selectedPid) ?? null,
   );
+  const supportGrants = $derived<SupportGrantRecord[]>(support?.value?.grants ?? []);
   const selectedSupport = $derived(
-    (supportGrants ?? []).find((g) => g.pid === selectedSupportPid) ?? null,
+    supportGrants.find((g) => g.pid === selectedSupportPid) ?? null,
   );
 
   const supportColumns = $derived([
@@ -95,7 +89,7 @@
     { id: "reason", header: t("breakGlass.reason") },
   ]);
   const supportRows = $derived(
-    (supportGrants ?? []).map((g) => ({
+    supportGrants.map((g) => ({
       id: g.pid,
       requester: g.requester,
       ticket: g.ticket_ref,
@@ -192,23 +186,29 @@
   {/if}
 
   <h2>{t("supportGrants.heading")}</h2>
-  <p data-testid="support-grants-counts">
-    {t("supportGrants.pending")}: <strong>{supportPending}</strong> ·
-    {t("supportGrants.active")}: <strong>{supportActive}</strong>
-  </p>
   {#if supportError}
     <p class="error" role="alert" data-testid="support-grants-error">{supportError}</p>
   {/if}
-  <DataTable
-    label={t("supportGrants.heading")}
-    columns={supportColumns}
-    rows={supportRows}
-    onselect={(pid) => {
-      selectedSupportPid = pid;
-      exportedGrant = null;
-    }}
-    testid="support-grants"
-  />
+  {#if support?.error}
+    <LoadError error={support.error} testid="support-grants-load-error" />
+  {:else if support?.refused}
+    <p class="muted">{t("common.masked")}</p>
+  {:else if support?.value}
+    <p data-testid="support-grants-counts">
+      {t("supportGrants.pending")}: <strong>{support.value.pending}</strong> ·
+      {t("supportGrants.active")}: <strong>{support.value.active}</strong>
+    </p>
+    <DataTable
+      label={t("supportGrants.heading")}
+      columns={supportColumns}
+      rows={supportRows}
+      onselect={(pid) => {
+        selectedSupportPid = pid;
+        exportedGrant = null;
+      }}
+      testid="support-grants"
+    />
+  {/if}
   {#if selectedSupport}
     <div class="panel" data-testid="support-grant-actions">
       <strong>{selectedSupport.requester}</strong> ({selectedSupport.ticket_ref})
