@@ -828,7 +828,8 @@ same record there.*
 change, so another system can react without polling.*
 
 - Each signature uses dispatch time. Backoff starts when the receiver fails. Invalid stored subscriptions
-  fail the batch before any fan-out marker advances (CRM-T467).
+  fail the batch before any fan-out marker advances (CRM-T467). Deliveries already queued are still
+  sent, and the run then reports the failure (CRM-T510).
 - An admin or service caller registers a **subscription**: an `https` address, and
   which events it wants (`contact.created`, `deal.*`, or `*`). The service makes up
   the signing secret and shows it once. A subscription can be listed, have its secret

@@ -285,7 +285,9 @@ pub async fn run_with_clock(
     clock: &(dyn Fn() -> Timestamp + Sync),
 ) -> Result<Report, sqlx::Error> {
     let mut report = Report::default();
-    fan_out(pool, now, &mut report).await?;
+    // Reported after the sends: what is already queued does not wait for new events to be handed
+    // out (CRM-T510).
+    let fanned = fan_out(pool, now, &mut report).await;
     let stop = now
         .checked_add(jiff::SignedDuration::from_secs(START_WINDOW))
         .unwrap_or(Timestamp(jiff::Timestamp::MAX));
@@ -339,6 +341,7 @@ pub async fn run_with_clock(
             else => break,
         }
     }
+    fanned?;
     failure.map_or(Ok(report), Err)
 }
 
