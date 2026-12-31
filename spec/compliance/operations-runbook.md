@@ -214,6 +214,29 @@ so that marketing stays stopped if they are added again (CRM-T379).
   from Prometheus 3.16.0 on 2026-12-13 (the command is at the top of the test file); the gate does not run
   them. Add your own rules for the rest of the alert list above, which the service has no metric for.
 
+## 5a. Scheduled calls
+
+The server makes task reminders, SLA-breach notifications and due workflow runs on its own, every minute. The work
+below happens only when something calls its route, so schedule each with cron, a systemd timer or your platform's
+scheduler. Until it is called, nothing closes, sends or is deleted, whatever the settings say.
+
+| Call | What it does | Suggested interval |
+| --- | --- | --- |
+| `POST /api/sla/sweep` | Records SLA breaches, applies waiting limits and closes tickets resolved for longer than "Close after resolved for (days)" | 5 minutes |
+| `POST /api/nurture/advance` | Sends the nurture steps that are due, at most 500 enrolments a call | 5 minutes |
+| `POST /api/webhook-subscriptions/relay` | Sends new events to webhook subscriptions and retries the ones due | 1 minute |
+| `POST /api/retention/sweep` | Deletes what is past its retention horizon (section 2) | daily, or as your policy states |
+
+Each call takes a bearer token of a service or administrator account and no body:
+
+```bash
+curl --fail --silent --show-error -X POST \
+  -H "Authorization: Bearer ${CRM_SERVICE_TOKEN}" https://crm.example.org/api/sla/sweep
+```
+
+Alert when a scheduled call fails or stops running: the service does not notice that it was not called. Publishing the
+event outbox and the audit stream are command-line tasks (`task publish_events`, `task stream_audit`) and need the same.
+
 ## 6. Vulnerability and change management
 
 - CI runs `cargo audit`, `cargo deny`, `pnpm audit`, and publishes SBOMs on
@@ -288,6 +311,7 @@ Reporting a vulnerability in the software itself: [SECURITY.md](../../SECURITY.m
 - [ ] Alerts in place for those listed in section 5, among them `jobs_needs_review`; someone is named to look at `/jobs`
 - [ ] Ingress logs kept with the reader's address for as long as the audit trail, since the trail has none
 - [ ] Incident contacts and on-call defined
+- [ ] The calls and tasks of section 5a are scheduled, and a failed or missing run alerts
 
 ## Chaos test before a release
 

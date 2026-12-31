@@ -271,6 +271,8 @@ case "${stage}" in
     rumdl check .
     # The supplier assurance pack's matrix names real requirements and control-mapping rows (CRM-T276).
     python3 scripts/check-assurance-pack.py
+    # Figures, commands and schedules the documents state, against what decides them (CRM-T578).
+    python3 scripts/check-document-claims.py
     ;;
   pins)
     # Every action and image is pinned, and every CI step goes through this file.

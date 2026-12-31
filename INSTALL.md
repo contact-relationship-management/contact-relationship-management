@@ -78,7 +78,7 @@ provider at that moment can still go.
 Simulated mode, and the test configuration, still finish inside the request.
 
 `POST /api/nurture/advance` mails due nurture steps through the same sender;
-each step then needs a `body`.
+each step then needs a `body`. Nothing calls it for you: see [Scheduled calls](#scheduled-calls).
 
 `brevo` and `mailjet` send through the vendor's HTTP API with `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_FROM`
 and the same unsubscribe and webhook settings. Point the vendor's callback at
@@ -137,6 +137,14 @@ If you use the event outbox, set `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_U
 schedule `cargo run -- task publish_events` from the service directory. Review the
 [receiver and acknowledgement requirements](spec/integrations.md#publishing-the-event-outbox-crm-t466)
 before enabling publication.
+
+## Scheduled calls
+
+The server sends reminders and runs due workflows itself. SLA breaches and automatic closing, nurture steps, webhook
+deliveries and retention happen only when something calls their route, so schedule `POST /api/sla/sweep`,
+`POST /api/nurture/advance`, `POST /api/webhook-subscriptions/relay` and `POST /api/retention/sweep` with a service
+or administrator token. The [operations runbook](spec/compliance/operations-runbook.md#5a-scheduled-calls) gives the
+intervals and a command.
 
 ## Family bridges
 
