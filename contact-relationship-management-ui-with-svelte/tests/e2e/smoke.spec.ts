@@ -2067,6 +2067,10 @@ test.describe("break-glass page (CRM-T44)", () => {
       reviewed_by: null,
       review_note: null,
     };
+    // Loaded beside the grants; a failure there would be a second alert on the page.
+    await page.route("**/api/proxy/support-grants", (route) =>
+      route.fulfill({ json: { pending: 0, active: 0, grants: [] } }),
+    );
     await page.route("**/api/proxy/break-glass", (route) =>
       route.fulfill({ json: { unreviewed: 1, grants: [grant] } }),
     );

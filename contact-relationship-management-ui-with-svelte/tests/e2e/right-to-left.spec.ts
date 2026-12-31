@@ -92,6 +92,11 @@ async function stub(page: Page) {
   await page.route("**/api/proxy/insights/stale-deals*", (route: Route) =>
     route.fulfill({ json: { derivation: "", deals: [] } }),
   );
+  // Without a stub of its own this would get the catch-all's `[]`, which is not the shape.
+  await page.route(
+    "**/api/proxy/insights/leadership-outcomes*",
+    (route: Route) => route.fulfill({ status: 503, json: {} }),
+  );
   await page.route("**/api/proxy/insights/pipeline-hygiene*", (route: Route) =>
     route.fulfill({ json: { as_of: "", threshold_days: 30, findings: [] } }),
   );

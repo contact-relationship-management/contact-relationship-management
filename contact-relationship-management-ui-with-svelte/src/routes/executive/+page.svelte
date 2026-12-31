@@ -251,7 +251,8 @@
   {/if}
 {/if}
 
-<LoadError error={pack?.error} testid="exec-pack-error" />
+<!-- The period pack is the page's main load: a window the service refuses is said here. -->
+<LoadError error={pack?.error} testid="error" />
 {#if pack?.value}
   {const shown = $derived(pack.value)}
   <p class="muted" data-testid="exec-window">
