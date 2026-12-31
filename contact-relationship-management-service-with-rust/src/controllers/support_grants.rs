@@ -453,16 +453,34 @@ async fn revoke_grant(
     )
     .execute(&mut *txn)
     .await?;
+    // Nothing the requester was let see stays open: a live read elevation of theirs ends too.
+    let elevations = sqlx::query!(
+        "UPDATE break_glass_grants SET expires_at = now() \
+         WHERE subject = $1 AND expires_at > now()",
+        row.requester,
+    )
+    .execute(&mut *txn)
+    .await?
+    .rows_affected();
     Audit::record_on(
         &mut txn,
         "support_grant",
         pid,
         "support_grant_revoked",
         Some(&actor),
-        Some(serde_json::json!({ "requester": row.requester })),
+        Some(serde_json::json!({
+            "requester": row.requester, "elevations_ended": elevations,
+        })),
     )
     .await?;
     txn.commit().await?;
+    crate::break_glass::registry().end(&row.requester);
+    if let Some(shared) = crate::redis_store::global()
+        && let Err(error) = shared.drop_grant(&row.requester).await
+    {
+        // It expires by itself; the supplier's support persona is never elevated by it.
+        tracing::warn!(%error, "break-glass grant not removed from Redis");
+    }
     sync_registry(pool).await;
     format::json(load_grant(pool, pid, now).await?)
 }

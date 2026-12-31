@@ -359,18 +359,37 @@ pub(super) fn env_attrs_at(hour: u32) -> BTreeMap<String, Vec<String>> {
     env
 }
 
+/// Whether `claims` are of the supplier's support persona (CRM-R103): the attribute the reference
+/// policy's supplier rules match.
+#[must_use]
+pub fn is_supplier_support(claims: &Claims) -> bool {
+    claims
+        .attrs
+        .get("supplier_support")
+        .is_some_and(|values| values.iter().any(|value| value == "true"))
+}
+
+/// Whether `claims` hold a live read elevation that counts: a break-glass grant is for the
+/// customer's own staff, so one never counts for the supplier's support persona (CRM-R103), whatever
+/// the mounted policy says about `env.break_glass`.
+#[must_use]
+pub(super) fn elevated(claims: &Claims, now: crate::time::Timestamp) -> bool {
+    !is_supplier_support(claims) && crate::break_glass::registry().active(&claims.sub, now)
+}
+
 /// Build request environment attributes including live break-glass (`env.break_glass`),
 /// customer-approved support grant (`env.support_grant`), and per-record second approval
 /// (`env.support_grant_record`) when `resource` names an approved `(entity, pid)` (CRM-T280).
 fn env_with_grants(
-    sub: &str,
+    claims: &Claims,
     resource: &BTreeMap<String, Vec<String>>,
 ) -> BTreeMap<String, Vec<String>> {
     let mut env = request_env_attrs();
     let now = crate::clock::now();
-    if crate::break_glass::registry().active(sub, now) {
+    if elevated(claims, now) {
         env.insert("break_glass".to_string(), vec!["true".to_string()]);
     }
+    let sub = claims.sub.as_str();
     let grants = crate::support_grants::registry();
     if grants.active(sub, now) {
         env.insert("support_grant".to_string(), vec!["true".to_string()]);
@@ -421,7 +440,7 @@ pub fn authorize_record(
     let claims = caller
         .claims()
         .ok_or((StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
-    let env = env_with_grants(&claims.sub, resource);
+    let env = env_with_grants(claims, resource);
     let decision = policy()
         .current()
         .evaluate_with_context(claims, action, ENTITY, resource, &env);
@@ -440,7 +459,7 @@ pub fn may_read(claims: &Claims, resource: &BTreeMap<String, Vec<String>>) -> bo
     if !require_auth() {
         return true;
     }
-    let env = env_with_grants(&claims.sub, resource);
+    let env = env_with_grants(claims, resource);
     policy()
         .current()
         .evaluate_with_context(claims, Action::Read, ENTITY, resource, &env)
@@ -475,8 +494,8 @@ pub fn claims_for_worker(worker_ref: &str) -> Claims {
 #[must_use]
 pub fn break_glass_active(caller: &MaybeAuthUser) -> bool {
     caller
-        .actor()
-        .is_some_and(|sub| crate::break_glass::registry().active(sub, crate::clock::now()))
+        .claims()
+        .is_some_and(|claims| elevated(claims, crate::clock::now()))
 }
 
 /// Whether the caller's **collection-level** read carries the `mask`

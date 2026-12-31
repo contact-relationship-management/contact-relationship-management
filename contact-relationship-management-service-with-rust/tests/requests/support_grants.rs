@@ -358,3 +358,139 @@ async fn support_grant_lifecycle_enforces_approval_env_attr_record_approval_expo
     })
     .await;
 }
+
+/// The reference policy with its break-glass rule moved to the front: a deployment's own copy, in
+/// which that rule is reached before any rule about the support persona.
+fn policy_with_elevation_first() -> String {
+    let mut policy: Value =
+        serde_json::from_str(include_str!("../../config/abac-policy.reference.json")).unwrap();
+    let rules = policy["rules"].as_array_mut().unwrap();
+    let at = rules
+        .iter()
+        .position(|rule| rule["when"]["env.break_glass"].is_array())
+        .expect("an elevation rule");
+    let rule = rules.remove(at);
+    rules.insert(0, rule);
+    policy.to_string()
+}
+
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_support_persona_never_gains_a_read_elevation() {
+    let (keys, kid) = keys_and_kid();
+    let shipped = include_str!("../../config/abac-policy.reference.json").to_string();
+    for (name, policy) in [
+        ("shipped", shipped),
+        ("elevation first", policy_with_elevation_first()),
+    ] {
+        let _scope = scoped(|s| {
+            s.require_auth = true;
+            s.paseto_keys = Some(keys.to_string());
+            s.abac_policy = Some(policy);
+        });
+        let bearer =
+            |sub: &str, attrs: &[(&str, &[&str])]| format!("Bearer {}", sign_as(&kid, sub, attrs));
+        let admin = bearer("customer-admin-16", &[("access", &["admin"])]);
+        let supplier = bearer("supplier-engineer-16", &[("supplier_support", &["true"])]);
+
+        request::<App, _, _>(|request, ctx| async move {
+            let pool = contact_relationship_management::db::pool(&ctx);
+            let ticket: Value = request
+                .post("/api/tickets")
+                .add_header("authorization", admin.clone())
+                .json(&json!({ "title": "Customer private title" }))
+                .await
+                .json();
+            let url = format!("/api/tickets/{}", ticket["pid"].as_str().unwrap());
+            let grant: Value = request
+                .post("/api/support-grants")
+                .add_header("authorization", supplier.clone())
+                .json(&json!({
+                    "ticket_ref": "SUP-16",
+                    "reason": "Investigating a webhook mismatch on the tenant",
+                }))
+                .await
+                .json();
+            let grant_pid = grant["pid"].as_str().expect("a pending grant").to_string();
+            let approved = request
+                .post(&format!("/api/support-grants/{grant_pid}/approve"))
+                .add_header("authorization", admin.clone())
+                .await;
+            assert_eq!(approved.status_code(), 200, "{name}");
+
+            let refused = request
+                .post("/api/break-glass")
+                .add_header("authorization", supplier.clone())
+                .json(&json!({ "reason": "Looking at everything on this tenant" }))
+                .await;
+            assert_eq!(refused.status_code(), 403, "{name}: {}", refused.text());
+
+            let masked = |body: &Value| {
+                body["ticket"]["title"] == contact_relationship_management::auth::MASKED
+            };
+            let read: Value = request
+                .get(&url)
+                .add_header("authorization", supplier.clone())
+                .await
+                .json();
+            assert!(masked(&read), "{name}: {read}");
+
+            // An elevation recorded before this rule held, still within its time.
+            let later = contact_relationship_management::support_grants::expiry(
+                contact_relationship_management::clock::now(),
+                30,
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO break_glass_grants (pid, subject, reason, granted_at, expires_at) \
+                 VALUES ($1, 'supplier-engineer-16', 'recorded before the rule held', now(), $2)",
+            )
+            .bind(uuid::Uuid::new_v4())
+            .bind(later)
+            .execute(pool)
+            .await
+            .unwrap();
+            contact_relationship_management::break_glass::registry()
+                .grant("supplier-engineer-16", later);
+            let read: Value = request
+                .get(&url)
+                .add_header("authorization", supplier.clone())
+                .await
+                .json();
+            assert!(masked(&read), "{name}: {read}");
+
+            let revoked = request
+                .post(&format!("/api/support-grants/{grant_pid}/revoke"))
+                .add_header("authorization", admin.clone())
+                .json(&json!({ "reason": "Revoked by the customer" }))
+                .await;
+            assert_eq!(revoked.status_code(), 200, "{name}");
+            let after = request
+                .get(&url)
+                .add_header("authorization", supplier.clone())
+                .await;
+            assert_eq!(after.status_code(), 403, "{name}: {}", after.text());
+            let live: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM break_glass_grants \
+                 WHERE subject = 'supplier-engineer-16' AND expires_at > now()",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(live, 0, "{name}: revoking ends the requester's elevation");
+
+            sqlx::raw_sql("DELETE FROM support_grants; DELETE FROM break_glass_grants;")
+                .execute(pool)
+                .await
+                .unwrap();
+            contact_relationship_management::support_grants::registry().replace(
+                std::collections::HashMap::new(),
+                std::collections::HashMap::new(),
+            );
+            contact_relationship_management::break_glass::registry()
+                .replace(std::collections::HashMap::new());
+        })
+        .await;
+    }
+}

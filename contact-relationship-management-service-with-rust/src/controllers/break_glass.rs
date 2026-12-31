@@ -75,16 +75,26 @@ pub(crate) struct Reviewed {
     reviewed_by: String,
 }
 
-/// `POST /api/break-glass` — take a read elevation. Any authenticated caller
-/// may ask (that is the point of break-glass), so this route derives the
+/// `POST /api/break-glass` — take a read elevation. Any authenticated caller of the
+/// customer's own may ask (that is the point of break-glass), so this route derives the
 /// `read` action; what the elevation unlocks is decided by the mounted
-/// policy's `env.break_glass` rules. Audited with the reason.
+/// policy's `env.break_glass` rules. The supplier's support persona is refused (`403`,
+/// CRM-R103): it sees a record unmasked only by the customer's approval naming it.
+/// Audited with the reason.
 #[debug_handler]
 async fn grant(
     State(ctx): State<AppContext>,
     AuthUser(claims): AuthUser,
     Json(payload): Json<GrantPayload>,
 ) -> Result<Response> {
+    if crate::auth::is_supplier_support(&claims) {
+        return Err(record_rejection((
+            StatusCode::FORBIDDEN,
+            "break-glass is for the customer's own staff; the supplier's support role asks the \
+             customer to approve the record instead"
+                .to_string(),
+        )));
+    }
     let (reason, minutes) = rules::validate_request(&payload.reason, payload.minutes)
         .map_err(|e| invalid_field(e.field(), &e.to_string()))?;
     let now = crate::clock::now();

@@ -2173,7 +2173,9 @@ reason, with what they did recorded, so that no one at the supplier reads our re
   customer**, limited to a time (at most a working day by default), revoked early by either side, and audited from request
   to end.
 - During a grant the support persona sees structure and counts, not sensitive fields (CRM-R101); seeing a record's content
-  needs the customer's administrator to share the screen or a second approval naming the record.
+  needs the customer's administrator to share the screen or a second approval naming the record. No other route lifts
+  that: break-glass (CRM-T44) is for the customer's own staff and is refused to the support persona, and revoking a
+  grant ends what it opened.
 - The customer can list every grant and everything done under it, and export them (CRM-R104).
 - Where the customer's rules require it, the supplier records that the person holding the grant is in an approved country
   and vetted; the software records the claim and the approver, and does not check it.

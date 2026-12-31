@@ -240,3 +240,9 @@ for reads and nothing else. Grants are audited, listed at
 count of all still to review), and reviewed once, the first review standing, by someone other than the grantee at
 `POST /api/break-glass/{pid}/review`. Other replicas honor a grant within 10
 seconds.
+
+An elevation is for the customer's own staff. A caller holding `supplier_support=true` (CRM-R103) is refused one
+(`403`), and a live grant in their name never sets `env.break_glass` for them, whatever the mounted policy's rules
+say. The reference policy also places its `supplier_support` rules directly after the service and administrator rules,
+so no ownership, persona or elevation rule below them applies to that persona; a deployment with its own policy file
+should do the same. Revoking a support grant ends any live elevation held by its requester.

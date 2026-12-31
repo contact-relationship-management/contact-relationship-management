@@ -116,6 +116,16 @@ impl Shared {
             .await
     }
 
+    /// Remove a subject's published break-glass grant.
+    ///
+    /// # Errors
+    ///
+    /// On any Redis error.
+    pub async fn drop_grant(&self, subject: &str) -> Result<(), redis::RedisError> {
+        let mut conn = self.conn.clone();
+        conn.del::<_, ()>(format!("{GRANT_PREFIX}{subject}")).await
+    }
+
     /// Every live grant in Redis, by subject.
     ///
     /// # Errors

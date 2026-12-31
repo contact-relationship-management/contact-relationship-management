@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE break_glass_grants SET expires_at = now() WHERE subject = $1 AND expires_at > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92f1823775f71c497965b9368dcbc30b77390438f21acce86966574162a425f3"
+}
