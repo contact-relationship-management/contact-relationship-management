@@ -5511,6 +5511,7 @@ finding was checked again before it was changed.
       (0 errors, 0 warnings), and `vite build`, and the UI BFF unit tests (35/35) and Prettier pass.
       **Not working / blocked:** `typescript-eslint@8.79.0` refuses TypeScript 7 (`tests/unit/lint.test.ts`
       ESLint fails), and `scripts/ci-check.sh api-types` requires a replacement for `openapi-typescript`.
+      - **2026-12-31:** both gates run again: ESLint and `openapi-typescript` use TypeScript 6 beside 7 (CRM-T541).
       - Remove `committedAmounts` in `contact-relationship-management-ui-with-svelte/src/routes/deals/+page.svelte`
       once `@lilydesignsystem/svelte-kanban-board` passes `card.values` to `field.parse`.
 
@@ -5645,3 +5646,251 @@ CRM-T463 and CRM-T474 respectively. Tests use synthetic records.
   coroutine. A JVM test covers cancellation at sign-out and view model shutdown.
   With a warm local cache the JVM tests, lint and debug APK passed offline. Hosted cache
   restoration and Gradle 10 remain untested.
+
+## 31 December 2026 audit fixes
+
+The findings are in the [31 December audit](../docs/audits/2026-12-31.md); those withheld under `SECURITY.md` are
+described here only by the rule that now holds. Each area was built and tested in its own worktree. The notes under
+each entry are as written there; results of the combined branch are recorded under CRM-T592. Ranges CRM-T491 to
+CRM-T499, CRM-T513 to CRM-T519, CRM-T536 to CRM-T539, CRM-T550 to CRM-T559 and CRM-T565 to CRM-T569 are unused.
+
+- [x] CRM-T482 **Limit which personas may take a read elevation** (CRM-R103, CRM-T44). Supplier support is refused an
+      elevation and none counts for it; the reference policy decides supplier support before any elevation; revoking a
+      support grant ends the requester's elevations. Run: `support_grants` request tests, red first. Not done / not verified: the ending of an elevation on a second instance
+      (database expiry and Redis removal) is not tested with two processes.
+- [x] CRM-T483 **Mask an account's personal and sensitive custom fields and files** (CRM-R41, CRM-R42, CRM-T403).
+      Account tags stay visible (CRM-R47). Run: persona matrix with an account personal field, sensitive field and file,
+      red first.
+      Not done / not verified: the account page was not driven in a browser for a masked reader (the components already
+      handle a masked field and a refused file list).
+- [x] CRM-T484 **A support grant revocation holds at once** (CRM-R103). Removed in this process before any reload, an
+      older snapshot cannot put it back, and an instance that cannot read the grants honours none. Run: unit tests in
+      `support_grants` and `controllers::support_grants` (the reload test red first). Not done / not verified: two
+      instances; another instance learns of a revocation within its 10-second refresh, not at once.
+- [x] CRM-T485 **The persona matrix requires 403 for refused writes** (CRM-R101). Quota, team and territory deletes name
+      real records; a 429 or 5xx from a write fails the test. Test only. Not done: no red run, since the routes were
+      already restricted; this strengthens the test.
+- [x] CRM-T486 **The exit export is approved in a second signed-in request** (CRM-R109, CRM-T285). Request, approve by
+      another administrator, run once by the requester; 24-hour lapse; reason in the three audit rows; service tokens
+      and supplier support refused. Migration `20261231000101`. Run: `residency` request tests, red first. Not done:
+      no web UI; no list of requests.
+- [x] CRM-T487 **The exit export opens only sealed values in sealed columns** (CRM-R109). Run: `residency` request test
+      red first, and unit tests. Not done / not verified: with no field keys configured, text typed into a sealed column
+      with the whole shape of a sealed value still fails the export.
+- [x] CRM-T488 **The exit export reads one snapshot and takes no Idempotency-Key** (CRM-R109). Run: `residency` request
+      tests red first. Not done: the answer is not streamed; it is assembled in memory (about twice its size). Memory and
+      time were not measured on a large database.
+- [x] CRM-T489 **An on/off setting with an unknown value stops start-up** (RCA-IN-4). Run: `settings` and `mail` unit
+      tests red first; `command_line` tests. Not done: the UI's switches (another area);
+      `CONTACT_RELATIONSHIP_MANAGEMENT_UPSTREAM_MODE` is a mode, not a switch, and is unchanged.
+- [x] CRM-T490 **The group persona map reads Keycloak's `groups` claim** (CRM-R100, CRM-T277). Run: `keycloak_guard`
+      with test-idp tokens, red first. Not done / not verified: no real Keycloak with a Group Membership mapper.
+- [x] CRM-T500 **A merge and its undo apply the stricter consent on every channel** (CRM-R24, CRM-R26, CRM-R29).
+      `consents::tighten` covers email, SMS, phone and post; each purpose entry in the answer names its channel.
+      Request test seen red first. Not done: contacts merged before this are not revisited.
+- [x] CRM-T501 **No active enrolment under a withdrawn purpose after a merge** (CRM-R24). Seen red first.
+      Not done: enrolments left active by earlier merges are not swept.
+- [x] CRM-T502 **A merge keeps the consent jurisdiction, or stops when two differ** (CRM-R24). `409`, also on a dry
+      run; an unmerge clears a filled code. Seen red first. Not done: the UI shows its general conflict message only.
+- [x] CRM-T503 **The send slot goes to the delivery that says most about a message having gone** (CRM-R24).
+      A superseded claim is not handed to the provider. Seen red first. Not done: rows ranked by earlier merges stay.
+- [x] CRM-T504 **An unmerge leaves both contacts suppressed** (CRM-R24, CRM-R26). Seen red first. Not done:
+      contacts unmerged before this are not repaired.
+- [x] CRM-T505 **One contact per person when writers arrive at once** (CRM-R1). Advisory lock per person reference in
+      the web form, contact import, `POST /api/contacts`, lead conversion and repoint. Seen red first (web form
+      against form, API and import). Not done: no unique index; existing duplicates are not merged; no race test for
+      conversion or repoint.
+- [x] CRM-T506 **Undo and sweep leave nothing behind on a record** (CRM-R34, CRM-R20). Seen red first. Not done: the
+      sweep's report does not count these rows; no orphan pass for contacts (a merged contact's files are still its
+      survivor's); the contact page's table labels do not name the new `deleted` keys (the sweep has no UI).
+- [x] CRM-T507 **A contacts horizon override governs merged contacts too** (CRM-R109). Seen red first.
+- [x] CRM-T508 **The subject-access export holds what the erasure changes** (CRM-R20). Request test seen red first;
+      the census unit test was written after the change and not seen red. Not done: the census reads the SQL text of
+      `privacy.rs` and lists three tables changed elsewhere by hand.
+- [x] CRM-T509 **An unacknowledged consent-profile row only tightens** (CRM-D21 decision 9). Service test seen red
+      first; the domain test was added with the fix. Not done: the advertising label is still the latest row's.
+- [x] CRM-T510 **Queued webhooks are sent when fan-out fails** (CRM-R28). Seen red first. Not done: see public 28.
+- [x] CRM-T511 **A failed send stores and logs no address** (CRM-R24). Unit test seen red first. Migration
+      `20261231000201` rewrites stored texts. Not done: the migration's expression was not tested against rows
+      holding addresses; names are not recognised.
+- [x] CRM-T512 **The mail provider client follows no redirect** (CRM-R24). Unit test seen red first (301, 302, 307,
+      308). Not done: no check against a real provider.
+- [x] CRM-T520 **Serve a large insight answer whole** (CRM-R18, audit 03). An answer over 1 MiB was a 500; it is now
+  served uncached. Ran a_large_insight_answer_is_served_whole (1,500 deals). (404defaf)
+  Not done / not verified: the answer is still built whole in memory.
+- [x] CRM-T521 **Keep cached insight answers apart by elevation kind** (CRM-R103). Unit test
+  an_insight_key_depends_on_everything... covers it. (29f67949)
+  Not done / not verified: red was only a compile failure; no request test ends one elevation inside the 30 s.
+- [x] CRM-T522 **Page stale deals and follow-ups on request; let MCP ask for less** (CRM-R18, CRM-R30, audit 03 and
+  25). limit/cursor on both routes, their MCP tools and the OpenAPI document; the segment preview tool takes any
+  defined purpose. Ran stale_deals_and_followups_can_be_read_in_pages and the two tools.rs unit tests. (fdb3bb7c)
+  Not done / not verified: without limit or cursor both still answer whole, so MCP still drops an answer over
+  200 KiB until the model passes a limit; the UI does not page them; no MCP call against a live client.
+- [x] CRM-T523 **Age a reopened deal from its reopening** (CRM-R18, audit 21). Ran
+  a_reopened_deal_ages_from_its_reopening. (13c8d2c7)
+  Not done / not verified: nothing further.
+- [x] CRM-T524 **Emit events for a reopened deal and a changed priority** (CRM-R16, audit 20). Ran
+  a_reopened_deal_and_a_changed_priority_emit_events. (2f7203a2)
+  Not done / not verified: no other mutations were censused for a missing event; no webhook delivery was run for
+  the new kinds.
+- [x] CRM-T525 **Count open records at each metrics scrape** (audit 22). Adds record_counts_read; the header comment
+  no longer names a gauge that does not exist. Ran a_scrape_counts_the_open_deals_and_tickets. (5f4a9e91)
+  Not done / not verified: no alert uses record_counts_read; the failed-read path is not tested; two more COUNT
+  queries per scrape, not timed.
+- [x] CRM-T526 **Attachment key rotation** (CRM-R102, CRM-R42, audit 23). Goes on past a bad file and names all,
+  fails when files are stored and no directory is set, holds the row while rewriting a file. Ran
+  rotation_reports_every_file_it_could_not_re_seal and rotation_does_not_write_back_a_file_being_deleted. (df84ff12)
+  Not done / not verified: the directory-unset failure has no test; only a deletion was raced, not a privacy
+  erasure; a column value that cannot be opened still stops the run, as before.
+- [x] CRM-T527 **Refuse an unknown ticket status** (CRM-R10, audit 26). Ran an_unknown_ticket_status_is_refused. (3b28bbb4)
+  Not done / not verified: GET /api/custom-fields?entity= still answers 200 and empty (custom_fields.rs belongs
+  to the security area).
+- [x] CRM-T528 **Refuse the mask placeholder as a theme action** (CRM-R10, audit 27). Ran
+  a_theme_action_is_not_the_mask_placeholder. (9d9e08a6)
+  Not done / not verified: values already stored were not searched for.
+- [x] CRM-T529 **Forecast any single amount** (CRM-R5, audit 29). Weighting is done in 128 bits; a total past i64 is
+  still refused. Ran forecast_groups_per_currency and the_forecast_answers_for_the_largest_amount_a_deal_holds.
+  An existing assertion in forecast_groups_per_currency expected the old refusal and was changed. (b1560d49)
+  Not done / not verified: large amounts are still accepted at save.
+- [x] CRM-T530 **Count contacts per member account in one pass** (audit 30). No change to the answer; the existing
+  engagement request test passes. (55325f5d)
+  Not done / not verified: not timed, no scale test.
+- [x] CRM-T531 **No total beside left-out theme groups** (CRM-R78). total is null while any group is left out, in
+  the service, the UI type and the tickets page. Two assertions of the existing request test changed with it.
+  svelte-check: 0 errors. (c67656ca)
+  Not done / not verified: the page was not opened in a browser; schema.d.ts was edited by hand because
+  openapi-typescript is missing (audit 02); vitest 526 of 531, the five failures being lint.test.ts (audit 02).
+- [x] CRM-T532 **Report the audit-stream backlog before a batch is accepted** (CRM-R104, audit 06). Ran
+  a_backlog_is_reported_before_any_batch_is_accepted and a_configured_receiver_that_was_never_sent_to_has_a_backlog. (1f29e0b6)
+  Not done / not verified: a server without the URL setting whose task has never run still reports
+  backlog_read 0; the Prometheus rule was not re-tested with promtool.
+- [x] CRM-T533 **check refuses what start refuses** (CRM-R25, CRM-T469, audit 05). Ran
+  check_refuses_what_a_start_would_refuse. The existing production Redis-address test now also sets
+  authentication, deployment name and cursor key. (1e094e1b)
+  Not done / not verified: checks that need a connection stay with start; the two paths are still two lists of
+  calls, so a new start-up check must be added to both.
+- [x] CRM-T534 **db truncate in one statement** (audit 04). TRUNCATE ... CASCADE of the same tables, audit_logs
+  included. Ran truncate_empties_a_database_that_holds_audit_rows and the command_line truncate test. (b54ef86b)
+  Not done / not verified: not run against a large database.
+- [x] CRM-T535 **Count the event receiver as an outside service** (CRM-R106, audit 40). Ran
+  the_event_receiver_is_an_outside_service. (178240cc)
+  Not done / not verified: a deployment with a residency rule and an undeclared event receiver host will now
+  refuse to start until the host is declared.
+- [x] CRM-T540 **Keep the session's CSRF token and send it on every token exchange** (CRM-R18, public 01). The UI
+  keeps the authentication service's `__Host-mxi_csrf` cookie at `/verify`, sends it with the exchange and with
+  sign-out, and clears it. Spec `auth.md`, the privacy notice and its translations. Ran: the unit tests against a stub
+  that refuses an exchange without the token (red, then green). Not done / not verified: no real authentication
+  service was run. A session made before this has no token: its holder signs in again, and signing it out does not
+  end it at the authentication service (it expires). The new privacy-notice rows in other languages are
+  machine-written and unreviewed.
+- [x] CRM-T541 **Lint and API-type gates run again** (public 02). `.pnpmfile.mjs` gives typescript-eslint and
+  openapi-typescript TypeScript 6.0.3; the project stays on 7.1.2; `openapi-typescript` 7.13.0 is back. Ran:
+  `pnpm run lint`, `pnpm run check`, `scripts/ci-check.sh api-types` (exit 0, `schema.d.ts` unchanged),
+  `syncpack lint`. Not done / not verified: the image was not built with podman (the Containerfile now copies the hook
+  before the frozen install). The note in spec/tasks.md that records both gates as blocked needs updating.
+- [x] CRM-T542 **Federation-only mode keeps its own callback open** (CRM-R100, public 09). `/verify` no longer answers
+  404; stopping e-mailed links is the authentication service's `AUTH_MAGIC_LINK_ENABLED=false`. Not done / not
+  verified: not run against a real identity provider or authentication service.
+- [x] CRM-T543 **An unrecognised sign-in switch stops the UI** (CRM-R100). `PUBLIC_FEDERATION_ONLY` and
+  `PUBLIC_OIDC_SIGNIN_ENABLED` take true/1/yes/on and false/0/no/off/unset, any case; anything else stops the server.
+  Ran: unit tests, and the built server (`maybe` stops it; `TRUE` starts it).
+- [x] CRM-T544 **The public help centre reaches the service's routes** (CRM-R57, public 10). The proxy drops the base's
+  final `/api` for `kb/articles` only, and exchanges no token for it. A test requires every path the UI calls to be in
+  the OpenAPI document. Not done / not verified: not run against a running service. The service's per-client limit on
+  these routes counts all UI readers as one, because the proxy does not pass the reader's address. A base URL that does
+  not end in `/api` cannot derive the public root.
+- [x] CRM-T545 **The ticket theme form shows what is stored** (CRM-R10, CRM-T319, public 07). No form until the ticket is
+  read; a masked action says Hidden; `closed_on` is sent back. The tour stores assignments. Ran: unit tests (red, then
+  green). Not done / not verified: not run against a running service.
+- [x] CRM-T546 **A load that fails is shown as a failure, never as none** (CRM-R76, public 11 and the private load
+  finding). The pages and panels the report names, and the other loaded lists that the new census test found silent.
+  Only a 403 reads as not shown. The executive page loads each section on its own. Ran: `load-failures.test.ts` (red,
+  then green); two browser tests gained a stub for a load whose failure is now shown. Not done / not verified: the
+  header's unread badge stays absent on failure, by design.
+- [x] CRM-T547 **The merge and undo previews list everything the service counts** (CRM-R24). Marketing stops have a
+  label in 21 locales; an unknown table shows its key. Not done / not verified: the 20 translations are
+  machine-written and unreviewed. `spec/locale-review.md` in the UI had older totals before this and was not
+  regenerated.
+- [x] CRM-T548 **A failed answer keeps its status; a hidden forecast reads as hidden** (CRM-R13, CRM-R76, public 31).
+  Ran: `unreadable-answers.test.ts` (red, then green).
+- [x] CRM-T549 **The guides say how the built server learns its address** (public 32). `ORIGIN` and `PROTOCOL_HEADER` in
+  the UI README, INSTALL.md, `.env.example` and the Containerfile comment. Ran: probe of `node build` over plain HTTP
+  (a write is 403 with neither; passes with `ORIGIN`, or with `PROTOCOL_HEADER` and the header). Not done / not
+  verified: behaviour is unchanged (no default was added, so the image still needs one of them over plain HTTP); no
+  TLS proxy was run; no new automated test.
+- [x] CRM-T560 **The Android log form stays on screen while it is saved** (MOB-7, CRM-D28). Back, the back arrow and the
+  tabs wait for the reply, so a success or a failure reaches the person who sent it and a retry keeps its key. A
+  sign-out or a change of managed configuration still leaves the form. `LogFormTest` failed first;
+  `scripts/ci-check.sh mobile-kotlin` passed. On an emulator with a stub that answered after 25 seconds, Back and a
+  tab did nothing during the save, then the failure showed with the note kept, and "Try again" sent the same
+  `Idempotency-Key`.
+  **Not done / not verified:** the view model and screen wiring have no automated test (the unit test covers the rule).
+  A save can hold the form until the request times out (30 s to connect, 30 s to read). No physical device, TalkBack
+  or live identity provider.
+- [x] CRM-T561 **The sitemaps list the evaluation pages** (spec/github-pages-site.md). The test now compares the
+  sitemaps with the files the build wrote, for the site and for every locale, and failed first on the 39 missing
+  pages. It passed after the fix; `svelte-check`, the build and the content check passed.
+  **Not done / not verified:** the rest of the `site` stage (the other Playwright tests) was not run. The live site is
+  unchanged until the next publish. `routeOfRepoPath` still has no route for an evaluation page, so a document that
+  links to one goes to the file on GitHub.
+- [x] CRM-T562 **A default calling code does not make a short number a phone** (CRM-R23). The seven-digit minimum
+  applies to the digits as typed. The new test failed first; the matcher's tests (60 passed, 1 ignored), `fmt` and
+  `clippy` passed.
+  **Not done / not verified:** not published and the version is unchanged; the service still pins 0.2.6 and sets no
+  calling code. With a code set, a national number of fewer than seven digits (some small numbering plans) no longer
+  matches its international form. `semver` was not run.
+- [x] CRM-T563 **Every sheet on iOS takes the privacy cover** (MOB-15). The root view and the content of each sheet use
+  one modifier, and `PrivacyCoverTests` reads the sources so a new sheet, full-screen cover or popover must take it
+  too. The test failed first; `scripts/ci-check.sh mobile-swift` passed. On a simulator (iOS 27.3) the app-switcher
+  snapshot with the log form open is blank, and the form is shown again on return.
+  **Not done / not verified:** hiding during screen recording or mirroring, a physical device, iPad layout. Alerts and
+  confirmation dialogs are not covered by the test (the app has none). The simulator check used a temporary local
+  change to open the form, not committed.
+- [x] CRM-T564 **The entry-point check says which hosted workflows build the mobile apps** (CRM-T304). Comment and
+  recorded reasons only; the check and its 18 tests passed.
+- [x] CRM-T570 **A failed scheduled run stays on the page.** A skipped or too-soon run no longer replaces the failure.
+  Ran `scripts/test-nightly.sh` (red, then green). Not verified: under launchd.
+- [x] CRM-T571 **Every way past the pre-push gate is recorded** (off switch and allowed skips included).
+  Ran `scripts/test-pre-push.sh` (red, then green).
+- [x] CRM-T572 **The demo test fails when set-up fails or another server answers.** Ran `scripts/test-demo-test.sh`
+  with stubs (red, then green). Not done: `bin/test-demo` was not run against real services.
+- [x] CRM-T573 **mutants-diff fails without its base commit.** Ran `scripts/test-ci-check-smoke.sh` (red, then green).
+- [x] CRM-T574 **A release needs a passing Swift run for the app in the commit** (`scripts/require-swift-success.sh`).
+  Ran `scripts/test-require-ci-success.sh` (red, then green) and the script read-only against origin/main, where it
+  refused: the latest Swift runs (2026-12-28, 2026-12-30) failed. Not verified: on GitHub.
+- [x] CRM-T575 **The release starts each image before pushing it.** Ran `scripts/test_check_ci_entry_point.py` (red,
+  then green), `zizmor --offline`, and on images built here (arm64) `scripts/image-smoke.sh` 33 of 33 and
+  `scripts/ui-image-smoke.sh` 23 of 23. Not verified: the step on a GitHub runner (container name lookup on a podman
+  network, the added minutes), amd64. This also corrects the CRM-T72 era claim that a weekly job smokes the images: it
+  does so only where the nightly is installed.
+- [x] CRM-T576 **The parts of one action are one Dependabot group.** Ran `scripts/test_check_actions_pinned.py` (red,
+  then green). Not verified: that Dependabot applies it.
+- [x] CRM-T577 **Tests assert what they name.** Ran `vitest run tests/unit/components.test.ts` (22 passed), the one
+  tour test for support grants (passed; failed with the demo's revoke broken), `node --test
+  tests/load/thresholds.test.mjs`, `scripts/test_check_ci_entry_point.py`. The real-SMTP test is now built
+  only with the service's new `smtp-live` feature and fails without its settings (before: run with no mail
+  server it printed "skipping" and passed; after: absent by default, fails with the feature). Not done: it was not run
+  against a live mail server.
+  Not done: the load test itself is still not run by any gate.
+- [x] CRM-T578 **The calls a deployment schedules are in the runbook and INSTALL.** Ran
+  `scripts/check-document-claims.py` (red, then green). Not done: no server job was added.
+- [x] CRM-T579 **Tour commands turn the tour on.** Same checker (red, then green); `llms` files regenerated.
+- [x] CRM-T580 **Readiness page and language counts in every locale.** Same checker (red, then green). Not verified:
+  the changed translations are machine-written and not reviewed. The percentages are unchanged estimates.
+- [x] CRM-T581 **Stale statements corrected** (all of finding 40 except `src/residency.rs`), with the Unreleased
+  changelog entries. Same checker (red, then green), `rumdl`, `typos`.
+- [x] CRM-T582 **Attached files leave readable at exit (CRM-R109).** `task export_attachments dir:<empty directory>`
+  (`src/tasks/export_attachments.rs`) writes each file opened and checked against its recorded size and SHA-256, with
+  `manifest.json` and `SHA256SUMS` written only when all passed, and an audit row. The exit procedure and certificate
+  have the customer check the files before any key is destroyed. Ran the new request test (red: "unknown task"; then
+  green) with the attachment, command-line and no-fixed-pause tests (23 passed), `--lib` (366 passed, 3 ignored),
+  `cargo fmt --check`, `clippy --all-targets -D warnings` and the checked-arithmetic check. Not done: no PGP or age
+  encryption in the task; not run against a large store (each file is read into memory) or in the container image (the
+  image is distroless, so the output directory needs a writable volume).
+- [x] CRM-T590 **The page-load benchmark waits for a record on every page** (CRM-T262; finding 21 of 26 December).
+      It waited for a known record on `/contacts` only, and its search query found nothing in the tour.
+      Each page now waits for one, and the search is for a name that exists. Ran `pnpm perf:pages`: passed.
+      **Not done:** the published figures were not re-measured.
+- [x] CRM-T591 **One schema name, one type.** The subject-access export's ticket theme type took the name of the
+      definition type, so the generated UI types renamed the latter. Renamed the export type and regenerated
+      `schema.d.ts`. Ran `scripts/ci-check.sh api-types`: passed.

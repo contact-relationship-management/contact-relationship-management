@@ -13,7 +13,16 @@ subproject keeps a detailed changelog:
 
 ### Upgrading
 
-- Run the eight new migrations before starting the service.
+- Run the ten new migrations before starting the service. One of them removes addresses from stored send error texts.
+- **Breaking:** the exit export needs a second administrator's approval in their own signed-in request.
+- **Breaking:** an on/off setting with an unrecognised value now stops the service or the web UI at start-up. Check your
+  settings first (CRM-T489, CRM-T543).
+- `check` refuses every configuration that `start` would refuse, and a residency rule now also covers the event
+  receiver.
+- The first retention sweep after upgrading permanently deletes attachments, tags, links and custom field values left
+  on leads, accounts and deals already removed. Back up first if you may need them.
+- Anyone signed in to the web UI has to sign in again. Federated-only deployments also set
+  `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service.
 
 ### Added
 
@@ -46,6 +55,15 @@ subproject keeps a detailed changelog:
   changed-lines mutation gate fails without its base commit (CRM-T571 to CRM-T573).
 - The runbook and INSTALL name the calls a deployment has to schedule, the tour commands turn the tour on, and the
   readiness page, SECURITY.md and other documents are corrected (CRM-T578 to CRM-T581).
+- Web UI sign-in, the public help centre, ticket themes and the display of failed loads; the lint and API-type gates
+  run again (CRM-T540 to CRM-T548).
+- Merging contacts, retention, the subject-access export, send errors and consent profiles keep their limits
+  (CRM-T500 to CRM-T512).
+- Elevations, masked account reads, support grant revocation and the Keycloak group claim (CRM-T482 to CRM-T490).
+- Large insight answers, `db truncate`, the audit-stream alert, attachment key rotation and other service faults
+  (CRM-T520 to CRM-T535).
+- The Android log form stays on screen while saving, the iOS privacy cover covers every sheet, and the site's sitemaps
+  list the evaluation pages (CRM-T560 to CRM-T563).
 
 ## [0.7.5] — 2026-12-27
 

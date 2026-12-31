@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Run the eight new migrations before starting the service: ticket themes, account teams, network member roles and dates,
-engagement exercises, ticket teams, duplicate deferrals, support grants and the text of a theme's action.
+Run the ten new migrations before starting the service: ticket themes, account teams, network member roles and dates,
+engagement exercises, ticket teams, duplicate deferrals, support grants, the text of a theme's action, exit export
+requests and addresses in stored send errors. The first retention sweep also removes what was left on records already
+removed.
 
 ### Added
 
@@ -29,10 +31,31 @@ engagement exercises, ticket teams, duplicate deferrals, support grants and the 
 - `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP`, directory groups to personas (CRM-T277).
 - Audit-stream lag gauges and the `CrmAuditStreamLagging` alert (CRM-T281).
 - A notice for sensitive concerns on a web form, read with `GET /forms/{slug}` (CRM-T321).
+- `limit` and `cursor` on stale-deals and follow-ups, and on their MCP tools.
+- Events `deal_reopened` and `priority_changed`.
+- Metric `record_counts_read`.
 
 ### Changed
 
 - Rust 1.101.0 builds the service; the minimum supported version is 1.99.
+- **Breaking:** the exit export needs a second administrator's approval in their own signed-in request:
+  `POST /api/operations/exit-export/requests`, then `.../requests/{pid}/approve`, then
+  `POST /api/operations/exit-export` with `{"request_pid": "..."}`. It reads one snapshot and
+  takes no `Idempotency-Key` (CRM-T486, CRM-T487, CRM-T488).
+- **Breaking:** an on/off setting with a value other than 1/true/yes/on or 0/false/no/off now stops start-up, and
+  `CONTACT_RELATIONSHIP_MANAGEMENT_WRITE_AUDIT` takes `strict` or nothing. Check your settings before upgrading
+  (CRM-T489).
+- A merge of two contacts with different consent jurisdictions is refused with `409`. Each purpose entry in a merge or
+  unmerge answer now names its `channel`.
+- The subject-access export also holds consent states on every channel, engagement exercises, reasons a possible
+  duplicate was put off, and ticket themes with their actions.
+- The retention sweep also removes the attachments, tags, external links and custom field values of the records it
+  deletes, and counts them. A lead import's undo keeps a lead that has any of these.
+- `check` now refuses every configuration `start` would refuse without connecting.
+- `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL` is part of the residency answer and start check.
+- The ticket theme recurrence insight gives `total` as `null` while a group is left out.
+- An unknown ticket `status` filter is 422.
+- The MCP segment preview takes any consent purpose the CRM defines.
 
 ### Fixed
 
@@ -40,6 +63,27 @@ engagement exercises, ticket teams, duplicate deferrals, support grants and the 
 - Import undo and retries, sales outside a worker's own quota in team reports, concurrent import lookups in file order,
   webhook delivery and removal, and paged exchange rates (CRM-T457).
 - The final consent decision is recorded after every address lookup (CRM-T465).
+- Limited which personas may take a read elevation; revoking a support grant ends the requester's elevations. The
+  service enforces this itself, so a policy file of your own is covered too (CRM-T482).
+- A masked read hides an account's personal and sensitive custom fields and its files (CRM-T483).
+- A revoked support grant stops being honoured at once (CRM-T484).
+- Keycloak's `groups` claim reaches the directory group persona map (CRM-T490).
+- A merge and its undo keep the stricter consent on every channel, end enrolments under withdrawn purposes, keep the
+  consent jurisdiction and mailbox suppression, and keep the delivery that says most about a message having gone.
+- Simultaneous web-form submissions and imports make one contact per person.
+- A contacts retention override applies to merged contacts too.
+- Stored and logged send errors hold no address, and the mail provider client follows no redirect.
+- An unacknowledged consent-profile row can no longer loosen a send.
+- Queued webhooks are sent even when new events cannot be fanned out.
+- An insight answer over 1 MiB is served, not a 500.
+- `db truncate` completes on a database that holds audit rows.
+- The audit-stream backlog is reported before a first batch is accepted.
+- Stale deals age a reopened deal from its reopening.
+- Open-deal and open-ticket gauges are current at each scrape.
+- Attachment key rotation reports every file it could not re-seal and holds each attachment while rewriting it.
+- A very large deal amount no longer fails the forecast.
+- A ticket theme action cannot be the mask placeholder.
+- Cached insight answers are kept apart by the kind of elevation in force.
 
 ## [0.7.5] — 2026-12-27
 

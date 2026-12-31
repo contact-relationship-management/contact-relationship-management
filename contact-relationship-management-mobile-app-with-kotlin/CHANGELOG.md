@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- While an activity is being saved, the form stays on screen: Back and the tabs wait for the reply, so a failure is not
+  lost (CRM-T560, MOB-7).
 - A server address with a path keeps it, and a record that appears on two pages of a list is shown once (CRM-T457).
 - A contact's screen shows each task's status and how each closed deal ended (CRM-T457).
 - Lists refresh on demand and on return to the app, requests belong to their screen's view model, and a change of

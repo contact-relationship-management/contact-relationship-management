@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The log-activity form is hidden in the app switcher and during screen capture, like the other screens (CRM-T563,
+  MOB-15).
 - A server address with a path keeps it, and a record that appears on two pages of a list is shown once (CRM-T457).
 - A contact's screen shows each task's status and how each closed deal ended (CRM-T457).
 - The app accepts the activity ID returned on save and protects drafts during a pending request. The sign-in screen explains session expiry.

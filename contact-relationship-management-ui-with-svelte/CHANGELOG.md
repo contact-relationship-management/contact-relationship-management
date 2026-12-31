@@ -21,13 +21,28 @@ New strings in other languages are machine-written and not reviewed.
 
 ### Changed
 
-- The server routes use `axa-sveltekit-bff`; TypeScript is 7.1.2 and `openapi-typescript` is gone (CRM-T458).
+- The server routes use `axa-sveltekit-bff`; TypeScript is 7.1.2 (CRM-T458).
+- The sign-in switches accept true/1/yes/on and false/0/no/off; any other value stops the server from starting
+  (CRM-T543). Federation-only deployments must also set `AUTH_MAGIC_LINK_ENABLED=false` on the authentication service.
+- ESLint and the API type generator run on TypeScript 6, beside TypeScript 7 (CRM-T541).
+- The tickets page shows no recurrence total while a theme group is left out.
+- A consent jurisdiction conflict refuses a merge; the page shows its general conflict message.
 
 ### Fixed
 
 - Older pages are followed where lists are paged, and editing and retry problems from the December audit are fixed
   (CRM-T457).
 - The tour command in the Makefile turns the tour on (CRM-T579).
+- Signing in now gives access to data, and signing out ends the session at the authentication service (CRM-T540).
+  Anyone already signed in needs to sign in again.
+- Single sign-on works in federation-only mode (CRM-T542).
+- The public help centre lists, searches and shows articles (CRM-T544).
+- The ticket theme form shows the stored theme and action, so saving no longer erases them (CRM-T545).
+- A part of a page that fails to load now says so, instead of showing an empty list, a zero or "no findings"
+  (CRM-T546).
+- Merge and undo previews list every kind of record affected, marketing stops included (CRM-T547).
+- A forecast you may not see reads as hidden; a server error page is reported as the service being unavailable
+  (CRM-T548).
 
 ## [0.7.5] — 2026-12-27
 

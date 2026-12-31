@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- No change to the matching rules or the library's API. A test was adjusted for the Rust 1.101 lints.
+- With a default calling code, a number typed with fewer than seven digits, such as a short extension, is no longer read
+  as a phone (CRM-T562). In a numbering plan that uses such short numbers, the national form no longer matches the
+  international one.
+- The library's API is unchanged. A test was adjusted for the Rust 1.101 lints.
 
 ## 0.2.6 — 2026-12-27
 
