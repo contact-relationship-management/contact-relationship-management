@@ -1461,3 +1461,40 @@ async fn stale_deals_and_followups_can_be_read_in_pages() {
     })
     .await;
 }
+
+/// A reopened deal's time in its stage is counted from the reopening, not from before it closed.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_reopened_deal_ages_from_its_reopening() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (pipeline_pid, stages) = seed_pipeline!(&request).await;
+        let deal: Value = request
+            .post("/api/deals")
+            .json(&json!({ "name": "Back again", "pipeline_pid": pipeline_pid,
+                            "amount_minor": 1_i64, "currency": "GBP" }))
+            .await
+            .json();
+        let pid = deal["pid"].as_str().unwrap().to_string();
+        sqlx::raw_sql(
+            "UPDATE deals SET created_at = now() - interval '30 days' WHERE deleted_at IS NULL",
+        )
+        .execute(contact_relationship_management::db::pool(&ctx))
+        .await
+        .unwrap();
+        request
+            .post(&format!("/api/deals/{pid}/stage"))
+            .json(&json!({ "stage_pid": stages[2] }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/deals/{pid}/reopen"))
+            .json(&json!({ "reason": "signed by mistake" }))
+            .await
+            .assert_status_ok();
+        let view: Value = request.get("/api/insights/stale-deals?days=7").await.json();
+        assert_eq!(view["deals"][0]["days_in_stage"], 0, "{view}");
+        assert_eq!(view["stale_deals"], 0, "{view}");
+    })
+    .await;
+}

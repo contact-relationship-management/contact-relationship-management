@@ -459,7 +459,7 @@ tickets.*
 already recorded, instead of re-deriving it by hand.*
 
 - Seven derived views (`GET /api/insights/*`): stale-deals (aging
-  from stage-change audits), follow-ups (overdue + 30-day horizon
+  from stage-change and reopen audits), follow-ups (overdue + 30-day horizon
   over open activities' `due_on`), pipeline-hygiene (rule-disclosed
   findings), the executive period pack (won/lost, per-currency,
   never merged), forecast-trends (from the newest 200 stored

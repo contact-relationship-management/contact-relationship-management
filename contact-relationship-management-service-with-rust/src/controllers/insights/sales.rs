@@ -171,7 +171,7 @@ const PAGE_CAP: u64 = 1000;
 
 /// `GET /api/insights/stale-deals?days=&limit=&cursor=` — open deals by days in their
 /// current stage, oldest first. Stage entry = the newest
-/// `deal_stage_changed` audit for the deal, else the deal's creation
+/// `deal_stage_changed` or `deal_reopened` audit for the deal, else the deal's creation
 /// (never moved) — the derivation is served.
 #[debug_handler]
 pub(super) async fn stale_deals(
@@ -189,7 +189,7 @@ pub(super) async fn stale_deals(
         .into_iter()
         .map(|stage| (stage.pid, stage.name))
         .collect();
-    let moves = rows::deal_audits(db::pool(&ctx), &["deal_stage_changed"]).await?;
+    let moves = rows::deal_audits(db::pool(&ctx), &["deal_stage_changed", "deal_reopened"]).await?;
     let mut last_move: std::collections::BTreeMap<Uuid, crate::time::Timestamp> =
         std::collections::BTreeMap::new();
     for row in &moves {
@@ -239,8 +239,8 @@ pub(super) async fn stale_deals(
     let mut response = conditional(
         &headers,
         serde_json::json!(StaleDeals {
-            derivation: "stage entry = newest deal_stage_changed audit, else deal creation \
-                         (never moved); stale = days_in_stage over the threshold",
+            derivation: "stage entry = newest deal_stage_changed or deal_reopened audit, else \
+                         deal creation (never moved); stale = days_in_stage over the threshold",
             threshold_days: threshold,
             open_deals: open_count,
             stale_deals: stale_count,
