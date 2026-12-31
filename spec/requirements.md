@@ -513,7 +513,11 @@ data, and show that data past its retention horizon does not linger.*
   number of merges, including the places a merge does not move: the merged contacts'
   own records, enrolments, employments and their last events, form submissions, working
   groups, mail suppressions, notifications, workflow runs, and the activities and custom
-  values of the contact's leads (CRM-T382). Link tokens, queued webhooks, stored events,
+  values of the contact's leads (CRM-T382); and the consent state of every purpose and channel,
+  the engagement exercises the contact was invited to, the reasons a possible duplicate was put
+  off (the other contact is not named), and the themes and actions on its tickets (CRM-T508). A
+  test names, for every table the erasure changes, the part of the export that holds it or the
+  exclusion that covers it. Link tokens, queued webhooks, stored events,
   the merge ledger and the audit log are named as exclusions.
 - `POST /api/contacts/{pid}/erase`: anonymise — identity fields
   scrubbed to a tombstone `person:` URN, linked free text scrubbed,

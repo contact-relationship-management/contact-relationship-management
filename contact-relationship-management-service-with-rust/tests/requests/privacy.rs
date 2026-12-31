@@ -1569,3 +1569,67 @@ async fn a_contacts_override_is_the_horizon_for_merged_contacts_too() {
         .await;
     }
 }
+
+/// CRM-T508: what the erasure deletes or scrubs, the export holds.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_export_holds_exercises_deferrals_themes_and_every_channel() {
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let contact = seed_contact!(&request, "Ada Quill").await;
+        let other = seed_contact!(&request, "A. Quill").await;
+        for channel in ["phone", "sms", "post"] {
+            request
+                .post(&format!("/api/contacts/{contact}/consent"))
+                .json(&json!({ "action": "granted", "source": "test", "channel": channel }))
+                .await
+                .assert_status_ok();
+        }
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO engagement_exercises (pid, title, purpose) \
+               VALUES ('00000000-0000-0000-0000-0000000000e1', 'Listening round', 'consultation'); \
+             INSERT INTO engagement_exercise_participants (exercise_pid, contact_pid, outcome) \
+               VALUES ('00000000-0000-0000-0000-0000000000e1', '{contact}', 'responded'); \
+             INSERT INTO duplicate_deferrals (contact_a_pid, contact_b_pid, reason) \
+               SELECT LEAST(a, b), GREATEST(a, b), 'two cousins' \
+               FROM (VALUES ('{contact}'::uuid, '{other}'::uuid)) v (a, b); \
+             INSERT INTO tickets (pid, contact_pid, title, priority, channel, status, opened_at) \
+               VALUES ('00000000-0000-0000-0000-0000000000f1', '{contact}', 'Question', 'normal', \
+                       'web', 'open', now()); \
+             INSERT INTO ticket_themes (key, label) VALUES ('billing', 'Billing'); \
+             INSERT INTO ticket_theme_assignments (ticket_pid, theme_key, action) \
+               VALUES ('00000000-0000-0000-0000-0000000000f1', 'billing', 'Refund agreed')"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+        let export: Value = request
+            .get(&format!("/api/contacts/{contact}/subject-access"))
+            .await
+            .json();
+        let exercises = export["engagement_exercises"].as_array().unwrap();
+        assert_eq!(exercises.len(), 1, "{export}");
+        assert_eq!(exercises[0]["title"], "Listening round");
+        assert_eq!(exercises[0]["outcome"], "responded");
+        assert_eq!(
+            export["duplicate_deferrals"][0]["reason"], "two cousins",
+            "{export}"
+        );
+        assert_eq!(
+            export["ticket_themes"][0]["action"], "Refund agreed",
+            "{export}"
+        );
+        assert_eq!(export["ticket_themes"][0]["theme"], "Billing", "{export}");
+        let states = export["consent_states"].as_array().unwrap();
+        for channel in ["phone", "sms", "post"] {
+            assert!(
+                states
+                    .iter()
+                    .any(|s| s["channel"] == channel && s["state"] == "granted"),
+                "{channel}: {export}"
+            );
+        }
+    })
+    .await;
+}

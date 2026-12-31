@@ -95,6 +95,50 @@ struct AcrossMerges {
     notifications: Vec<NotificationAbout>,
     /// Automated actions run on the contact.
     workflow_runs: Vec<WorkflowRunAbout>,
+    /// Where the contact, and each contact merged into it, stands on every purpose and channel
+    /// that has a recorded state. Marketing by email is on the contact itself.
+    consent_states: Vec<ConsentStateHeld>,
+    /// The engagement exercises the contact was invited to, and what was recorded of each.
+    engagement_exercises: Vec<ExerciseTaken>,
+    /// Why a possible duplicate of the contact was put off.
+    duplicate_deferrals: Vec<Deferral>,
+    /// The theme given to each of the contact's tickets, and the action noted on it.
+    ticket_themes: Vec<TicketTheme>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct ConsentStateHeld {
+    contact_pid: Uuid,
+    purpose: String,
+    channel: String,
+    state: String,
+    changed_at: crate::time::Timestamp,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct ExerciseTaken {
+    title: String,
+    purpose: String,
+    outcome: String,
+    invited_on: Option<String>,
+    responded_on: Option<String>,
+    recorded_at: crate::time::Timestamp,
+}
+
+/// The other contact of the pair is another person, and is not named.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct Deferral {
+    reason: String,
+    deferred_until: Option<String>,
+    deferred_at: crate::time::Timestamp,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct TicketTheme {
+    ticket_pid: Uuid,
+    theme: String,
+    action: Option<String>,
+    closed_on: Option<String>,
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -175,6 +219,68 @@ async fn stand_in(conn: &mut PgConnection, pids: &[Uuid], into: Option<Uuid>) ->
     Ok(())
 }
 
+/// Where each contact of `chain` stands on every purpose and channel with a recorded state.
+async fn consent_states(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<ConsentStateHeld>> {
+    Ok(sqlx::query_as!(
+        ConsentStateHeld,
+        "SELECT contact_pid, purpose, channel, state, changed_at FROM contact_consents \
+         WHERE contact_pid = ANY($1) ORDER BY contact_pid, channel, purpose",
+        chain,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The engagement exercises the contacts of `chain` were invited to.
+async fn exercises_taken(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<ExerciseTaken>> {
+    Ok(sqlx::query_as!(
+        ExerciseTaken,
+        "SELECT e.title, e.purpose, p.outcome, p.invited_on::text AS invited_on, \
+         p.responded_on::text AS responded_on, p.recorded_at \
+         FROM engagement_exercise_participants p JOIN engagement_exercises e \
+         ON e.pid = p.exercise_pid WHERE p.contact_pid = ANY($1) ORDER BY p.recorded_at, e.pid",
+        chain,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Why a possible duplicate of a contact of `chain` was put off.
+async fn deferrals_of(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<Deferral>> {
+    Ok(sqlx::query_as!(
+        Deferral,
+        "SELECT reason, deferred_until::text AS deferred_until, deferred_at \
+         FROM duplicate_deferrals WHERE contact_a_pid = ANY($1) OR contact_b_pid = ANY($1) \
+         ORDER BY deferred_at",
+        chain,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The themes of the tickets of the contacts of `chain`, with their actions opened.
+async fn ticket_themes_of(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<TicketTheme>> {
+    let mut themes = sqlx::query_as!(
+        TicketTheme,
+        "SELECT a.ticket_pid, h.label AS theme, a.action, a.closed_on::text AS closed_on \
+         FROM ticket_theme_assignments a JOIN ticket_themes h ON h.key = a.theme_key \
+         JOIN tickets t ON t.pid = a.ticket_pid WHERE t.contact_pid = ANY($1) \
+         /* deleted_at set or not: a deleted ticket is still the subject's */ ORDER BY t.id",
+        chain,
+    )
+    .fetch_all(conn)
+    .await?;
+    for theme in &mut themes {
+        theme.action = theme
+            .action
+            .as_deref()
+            .map(crate::crypto::open)
+            .transpose()
+            .map_err(|e| Error::string(&e.to_string()))?;
+    }
+    Ok(themes)
+}
+
 async fn across_merges(
     conn: &mut PgConnection,
     contact: Uuid,
@@ -253,6 +359,10 @@ async fn across_merges(
     .fetch_all(&mut *conn)
     .await?;
     Ok(AcrossMerges {
+        consent_states: consent_states(&mut *conn, chain).await?,
+        engagement_exercises: exercises_taken(&mut *conn, chain).await?,
+        duplicate_deferrals: deferrals_of(&mut *conn, chain).await?,
+        ticket_themes: ticket_themes_of(&mut *conn, chain).await?,
         merged_contacts,
         employments: crate::models::employments::of_contacts(&mut *conn, chain).await?,
         employment_last_events: crate::models::employments::last_events_of(
@@ -1623,4 +1733,80 @@ pub fn routes() -> Routes {
         .add("/contacts/{pid}/erase", post(erase))
         .add("/retention", get(retention_report))
         .add("/retention/sweep", post(retention_sweep))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ERASED, SubjectAccessExport};
+
+    /// Where the subject-access export holds what the erasure changes in each table, or
+    /// `exclusions` for a table it names there instead. A table the erasure starts to change needs
+    /// a line here, and the line a member of the export (CRM-R20, CRM-T508).
+    const EXPORTED_AS: &[(&str, &str)] = &[
+        ("activities", "activities"),
+        ("attachments", "attachments"),
+        ("contact_consents", "consent_states"),
+        ("contact_employments", "employments"),
+        ("contact_merges", "exclusions"),
+        ("contacts", "merged_contacts"),
+        ("custom_field_values", "custom_fields"),
+        ("duplicate_deferrals", "duplicate_deferrals"),
+        ("email_suppressions", "email_suppressions"),
+        ("employment_last_events", "employment_last_events"),
+        ("engagement_exercise_participants", "engagement_exercises"),
+        ("event_outbox", "exclusions"),
+        ("external_links", "external_links"),
+        ("form_submissions", "form_submissions"),
+        ("leads", "leads"),
+        ("link_tokens", "exclusions"),
+        ("notifications", "notifications"),
+        ("taggings", "tags"),
+        ("ticket_movements", "ticket_movements"),
+        ("ticket_theme_assignments", "ticket_themes"),
+        ("tickets", "tickets"),
+        ("webhook_deliveries", "exclusions"),
+        ("working_group_members", "working_groups"),
+        ("workflow_runs", "workflow_runs"),
+    ];
+
+    /// The tables named by the `UPDATE` and `DELETE FROM` statements that begin a string in `source`.
+    fn changed(source: &str) -> Vec<String> {
+        ["\"UPDATE ", "\"DELETE FROM "]
+            .iter()
+            .flat_map(|opening| source.split(opening).skip(1))
+            .map(|rest| {
+                rest.chars()
+                    .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_export_answers_for_every_table_the_erasure_changes() {
+        let source = include_str!("privacy.rs");
+        let from = source.find("async fn erase_attached").unwrap();
+        let to = source.find("async fn asked_not_to_be_contacted").unwrap();
+        let mut tables = changed(&source[from..to]);
+        tables.extend(changed(&format!(
+            "\"{}",
+            crate::controllers::custom_fields::erase_sql(uuid::Uuid::nil())
+        )));
+        assert!(tables.len() > 15, "{ERASED}: the scan found {tables:?}");
+        // Changed through other modules, so not seen by the scan.
+        for elsewhere in ["attachments", "taggings", "employment_last_events"] {
+            tables.push(elsewhere.to_string());
+        }
+        let schema = serde_json::to_value(schemars::schema_for!(SubjectAccessExport)).unwrap();
+        for table in tables {
+            let (_, member) = EXPORTED_AS
+                .iter()
+                .find(|(name, _)| *name == table)
+                .unwrap_or_else(|| panic!("the export does not answer for {table}"));
+            assert!(
+                !schema["properties"][*member].is_null(),
+                "{table}: the export has no {member}"
+            );
+        }
+    }
 }
