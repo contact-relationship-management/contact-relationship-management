@@ -778,6 +778,9 @@ async fn commit_contacts(
             .filter_map(|(row, _)| row.consent_jurisdiction.clone())
             .collect();
         let registered = registered_codes(&mut *txn, &codes).await?;
+        // Before the first audit row of the batch, and all at once: see `lock_person_refs`.
+        let urns: Vec<&str> = resolved.iter().map(|(_, urn)| urn.as_str()).collect();
+        crate::models::rows::lock_person_refs(&mut txn, &urns).await?;
         let mut made = Vec::new();
         for (row, urn) in resolved {
             let held = sqlx::query_scalar!(

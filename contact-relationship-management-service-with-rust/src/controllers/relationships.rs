@@ -271,6 +271,8 @@ async fn create_contact(
     problems.finish()?;
     let pool = db::pool(&ctx);
     let mut txn = pool.begin().await?;
+    // Takes turns with a web form or an import looking for this person (CRM-T505).
+    rows::lock_person_refs(&mut txn, &[&payload.person_ref]).await?;
     if let Some(code) = payload.consent_jurisdiction.as_deref() {
         super::marketing::authorize_jurisdiction(&mut txn, &caller, Some(code), None).await?;
     }
@@ -1273,6 +1275,8 @@ async fn repoint_contact(
     );
     problems.require_text("reason", &payload.reason);
     let mut txn = db::pool(&ctx).begin().await?;
+    // Before the row lock: a writer holding this lock may next hold the row (CRM-T505).
+    rows::lock_person_refs(&mut txn, &[&payload.person_ref]).await?;
     let contact = rows::contact_for_update(&mut *txn, pid)
         .await?
         .ok_or(Error::NotFound)?;

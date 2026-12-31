@@ -1251,6 +1251,33 @@ pub async fn steps_of<'e>(
     .await
 }
 
+/// Take turns, until the caller's transaction ends, with every other writer that makes a contact
+/// for one of these person references or moves one to it (CRM-R1, CRM-T505). No unique index says
+/// there is one contact per person, so a writer that looks first and inserts second holds this
+/// across both. The references are locked in one order, so two batches cannot wait on each other.
+///
+/// # Errors
+///
+/// The query's error, when the database refuses or fails it.
+pub async fn lock_person_refs(
+    conn: &mut sqlx::PgConnection,
+    person_refs: &[&str],
+) -> Result<(), sqlx::Error> {
+    let mut ordered = person_refs.to_vec();
+    ordered.sort_unstable();
+    ordered.dedup();
+    for person_ref in ordered {
+        sqlx::query_scalar!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('contact person ' || $1, 505)) IS NULL \
+             AS \"locked\"",
+            person_ref,
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Whether contact `pid` is live, holding it (`FOR KEY SHARE`) until the caller's transaction ends.
 /// A write that attaches something to a contact calls this in its own transaction: an erasure or
 /// merge under way (which locks the contact `FOR UPDATE`) makes it wait and then answer `false`,

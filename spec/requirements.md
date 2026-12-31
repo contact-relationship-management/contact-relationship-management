@@ -25,6 +25,10 @@ history in one place.*
   (activities + deals + campaign touches + tickets, chronological).
 - A manual repoint endpoint updates a wrapper's URN after an
   upstream registry merge (audited, reasoned).
+- Writers that look for a person's contact before making one (the web form, a contact import) get
+  **one contact per person reference** however many arrive at once: they, and every other writer
+  that makes a contact or moves one to a reference, take turns per reference (CRM-T505). A staff
+  member can still create a second contact for a person on purpose; merging is the remedy.
 
 ## CRM-R2 — Activities
 
