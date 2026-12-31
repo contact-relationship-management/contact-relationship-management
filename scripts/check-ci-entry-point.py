@@ -69,8 +69,6 @@ LOCAL_ONLY = {
     "all": "the hosted workflow runs the same stages as separate jobs",
     "pre-push": "the hook's subset of stages the hosted workflow already runs",
     "bench": "a shared hosted runner's timings say little; clippy --all-targets builds the benchmarks",
-    "mobile-swift": "codeql-swift.yml calls it, as CodeQL's build; this check does not read that workflow",
-    "mobile-kotlin": "codeql.yml calls it, as CodeQL's build; this check does not read that workflow",
     "smoke": "local cheap-first smoke gate; hosted CI runs the full matrix stages (CRM-T418)",
     "changed": "local diff-classified gate; hosted CI runs the full matrix stages (CRM-T418)",
 }
