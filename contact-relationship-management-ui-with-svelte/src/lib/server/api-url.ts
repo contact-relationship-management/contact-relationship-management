@@ -72,6 +72,23 @@ export function safeUpstreamUrl(
   return `${base}/${path}${search}`;
 }
 
+/** Whether `path` is the public help centre's (CRM-R57): no sign-in, and served by the service
+ *  outside `/api`. Nothing else outside `/api` is reachable through the proxy. */
+export function isPublicPath(path: string): boolean {
+  return path === "kb/articles" || path.startsWith("kb/articles/");
+}
+
+/** Where a proxied request goes, or `null` when the path tries to escape. A public path goes to
+ *  the service's root, which is the base without its final `/api`; the rest go under the base. */
+export function upstreamTarget(
+  base: string,
+  path: string,
+  search: string,
+): string | null {
+  const root = isPublicPath(path) ? base.replace(/\/api$/, "") : base;
+  return safeUpstreamUrl(root, path, search);
+}
+
 /** The upstream URL for a proxied request. */
 export function upstreamUrl(
   base: string,

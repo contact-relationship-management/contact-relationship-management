@@ -10,7 +10,7 @@
 import type { RequestHandler } from "./$types";
 import { crossSiteRefusal, forwardedRequestHeaders } from "axa-sveltekit-bff";
 import { CONTACT_RELATIONSHIP_MANAGEMENT_API_URL } from "#lib/server/config.js";
-import { safeUpstreamUrl } from "#lib/server/api-url.js";
+import { isPublicPath, upstreamTarget } from "#lib/server/api-url.js";
 import { exchangeToken } from "#lib/server/auth.js";
 import { DEMO_TOUR_ENABLED } from "#lib/server/config.js";
 import { demoHandleFor, isDemoSession } from "#lib/server/demo.js";
@@ -78,7 +78,7 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
     });
   }
 
-  const target = safeUpstreamUrl(
+  const target = upstreamTarget(
     CONTACT_RELATIONSHIP_MANAGEMENT_API_URL,
     params.path ?? "",
     url.search,
@@ -96,8 +96,9 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
   const headers = forwardedRequestHeaders(request.headers);
   headers.set("accepts-version", "1.0");
 
-  // Session → short-lived PASETO, server-side only (PF-T18).
-  if (locals.sessionId) {
+  // Session → short-lived PASETO, server-side only (PF-T18). The public help centre needs none,
+  // and stays readable when the authentication service is not there.
+  if (locals.sessionId && !isPublicPath(params.path ?? "")) {
     try {
       const token = await exchangeToken(locals.sessionId, locals.csrf);
       if (token) headers.set("authorization", `Bearer ${token}`);
