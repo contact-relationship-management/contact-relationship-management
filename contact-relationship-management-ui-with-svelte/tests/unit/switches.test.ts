@@ -28,7 +28,7 @@ describe.each([
     },
   );
 
-  it.each(["enabled", "ture", "2", "true,false"])(
+  it.each(["enabled", "maybe", "2", "true,false"])(
     "refuses %j rather than reading it as off",
     (value) => {
       expect(read(name, value).issues?.[0]?.message).toContain(name);
