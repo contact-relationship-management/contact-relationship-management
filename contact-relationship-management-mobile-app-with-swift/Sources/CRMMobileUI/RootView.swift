@@ -11,7 +11,6 @@ public struct RootView: View {
     @State private var model = AppModel()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var captured = false
 
     public init() {}
 
@@ -37,16 +36,27 @@ public struct RootView: View {
             }
         }
         .lilyTheme(colorScheme == .dark ? .dark : .light)
-        // MOB-15: no record text is selectable, and none is shown in the app switcher or while the screen is captured.
-        .textSelection(.disabled)
-        .overlay { if scenePhase != .active || captured { PrivacyCover() } }
+        .privacyCovered()
         .onChange(of: scenePhase) { _, phase in if phase == .active { model.applyConfiguration() } }
-        #if os(iOS)
-        .onAppear { captured = Self.isCaptured }
-        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
-            captured = Self.isCaptured
-        }
-        #endif
+    }
+}
+
+/// MOB-15: no record text is selectable, and none is shown in the app switcher or while the screen is captured. The root
+/// view takes this, and so does the content of every sheet: a sheet is drawn above the view that presents it.
+private struct PrivacyCovered: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var captured = false
+
+    func body(content: Content) -> some View {
+        content
+            .textSelection(.disabled)
+            .overlay { if scenePhase != .active || captured { PrivacyCover() } }
+            #if os(iOS)
+            .onAppear { captured = Self.isCaptured }
+            .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+                captured = Self.isCaptured
+            }
+            #endif
     }
 
     #if os(iOS)
@@ -55,6 +65,10 @@ public struct RootView: View {
         UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.screen.isCaptured == true }
     }
     #endif
+}
+
+extension View {
+    func privacyCovered() -> some View { modifier(PrivacyCovered()) }
 }
 
 /// A blank cover over every screen while the app is not in front or the screen is captured (MOB-15).
