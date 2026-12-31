@@ -196,3 +196,6 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   its parts stay on one release (CRM-T576; checked by `scripts/test_check_actions_pinned.py`).
 - A test asserts what it names: the tour's revoke and the grid and board CSV exports check their result, and the
   load tests' verdict logic runs in the `scripts` stage (CRM-T577).
+- The real-SMTP test is built only with the service's `smtp-live` feature, so no run without a mail server counts it
+  as passed, and it fails when its settings are missing. `scripts/email-dev.sh live` runs it; `clippy` lints it
+  (CRM-T577).

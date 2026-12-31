@@ -69,7 +69,8 @@ case "${stage}" in
     (cd "${MATCHER}" && cargo fmt --check)
     ;;
   clippy)
-    (cd "${SVC}" && cargo clippy --workspace --all-targets "${FEATURES[@]}" -- -D warnings)
+    # `smtp-live` too, so the live mail test is linted though no gate runs it (CRM-T577).
+    (cd "${SVC}" && cargo clippy --workspace --all-targets "${FEATURES[@]}" --features smtp-live -- -D warnings)
     # The Keycloak-only build (no PASETO) the manifest documents.
     (cd "${SVC}" && cargo clippy --all-targets --no-default-features --features keycloak -- -D warnings)
     # The domain crate without its `postgres` feature, as its own tests and benchmarks build it.

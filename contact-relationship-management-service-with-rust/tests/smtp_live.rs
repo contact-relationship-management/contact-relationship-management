@@ -1,8 +1,8 @@
 //! Send one message through the configured SMTP server and read it back.
 //!
-//! Ignored by default: it needs a mail server. Run it with
+//! Built only with the `smtp-live` feature, and ignored: it needs a mail server. Run it with
 //! `scripts/email-dev.sh live`, which starts the local Stalwart server and sets
-//! the `CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_*` variables. Without `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE=smtp` it does nothing.
+//! the `CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_*` variables. Without `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE=smtp` it fails.
 
 use contact_relationship_management::mail::{self, Message, Sender};
 
@@ -13,10 +13,10 @@ use crate::wait;
 async fn the_smtp_sender_delivers_to_a_real_server() {
     contact_relationship_management::tls::install_provider();
     let sender = mail::from_settings(&|name| std::env::var(name).ok(), false).unwrap();
-    if !matches!(sender, Sender::Smtp(_)) {
-        eprintln!("CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE is not smtp; skipping");
-        return;
-    }
+    assert!(
+        matches!(sender, Sender::Smtp(_)),
+        "CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE is not smtp: run this with scripts/email-dev.sh live"
+    );
     let jmap = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_TEST_JMAP_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:8081".into());
     let user = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_TEST_MAILBOX_USER")

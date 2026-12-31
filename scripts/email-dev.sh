@@ -110,7 +110,7 @@ PY
       CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_USERNAME=crm@crm.test CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_PASSWORD=crm-dev-password \
       CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_FROM='CRM <crm@crm.test>' CONTACT_RELATIONSHIP_MANAGEMENT_SMTP_ACCEPT_INVALID_CERTS=1 \
       CONTACT_RELATIONSHIP_MANAGEMENT_TEST_JMAP_URL="http://127.0.0.1:$http_port" \
-      cargo test --test main smtp_live -- --ignored --nocapture)
+      cargo test --features smtp-live --test main smtp_live -- --ignored --nocapture)
     ;;
   down)
     "${compose[@]}" down

@@ -26,4 +26,5 @@ mod process_killed;
 mod rate_limit;
 mod requests;
 mod router_order;
+#[cfg(feature = "smtp-live")]
 mod smtp_live;
