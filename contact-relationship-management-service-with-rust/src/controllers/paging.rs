@@ -129,6 +129,37 @@ impl Page {
         Ok(Self(CursorPage::new(key, limits, uri)?))
     }
 
+    /// [`Page::new`] for a view that answers whole unless it is asked for in pages: `None` when
+    /// the request names neither `limit` nor `cursor`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Page::new`].
+    pub fn if_asked(uri: &Uri, cap: u64) -> Result<Option<Self>> {
+        url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
+            .any(|(name, _)| name == "limit" || name == "cursor")
+            .then(|| Self::new(uri, cap))
+            .transpose()
+    }
+
+    /// This page of `rows`, already in the list's order, and whether more follow.
+    #[must_use]
+    pub fn cut<T>(&self, rows: Vec<T>) -> (Vec<T>, bool) {
+        let (limit, offset) = self.bounds();
+        let from = usize::try_from(offset).unwrap_or(usize::MAX);
+        let take = usize::try_from(limit).unwrap_or(usize::MAX);
+        self.split(rows.into_iter().skip(from).take(take).collect())
+    }
+
+    /// Put `Link: rel="next"` on `response` when `more`.
+    pub fn link(&self, response: &mut Response, more: bool) {
+        if more && let Some(link) = self.0.next_link() {
+            response
+                .headers_mut()
+                .insert(axum::http::header::LINK, link);
+        }
+    }
+
     /// `LIMIT` and `OFFSET` as `sqlx` binds them, the limit one more than the page: the probe
     /// row [`Page::split`] drops. A cursor past every row saturates (CRM-D24): an empty page,
     /// not a failed query.
@@ -192,11 +223,7 @@ impl Page {
     /// When the body cannot be serialised.
     pub fn respond<T: Serialize>(&self, body: T, more: bool) -> Result<Response> {
         let mut response = format::json(body)?;
-        if more && let Some(link) = self.0.next_link() {
-            response
-                .headers_mut()
-                .insert(axum::http::header::LINK, link);
-        }
+        self.link(&mut response, more);
         Ok(response)
     }
 }

@@ -188,6 +188,12 @@ const PAGED: [(&str, u64); 8] = [
     ("/api/fx-rates", 1000),
 ];
 
+/// The views that answer whole unless asked for in pages, and the largest page each allows.
+const PAGED_ON_REQUEST: [(&str, u64); 2] = [
+    ("/api/insights/followups", 1000),
+    ("/api/insights/stale-deals", 1000),
+];
+
 /// Document the optional `Idempotency-Key` header (CRM-T52) on every `POST`
 /// under `/api/`, and the statuses it adds.
 fn add_idempotency(doc: &mut Value) {
@@ -218,7 +224,14 @@ fn add_idempotency(doc: &mut Value) {
 /// Document `limit`, `cursor` and the `Link: rel="next"` header on each
 /// paginated list.
 fn add_paging(doc: &mut Value) {
-    for (path, cap) in PAGED {
+    let lists = PAGED
+        .into_iter()
+        .map(|(path, cap)| (path, cap, format!("default {cap}")));
+    let views = PAGED_ON_REQUEST.into_iter().map(|(path, cap)| {
+        let default = "without it and without cursor, the whole answer".to_string();
+        (path, cap, default)
+    });
+    for (path, cap, default) in lists.chain(views) {
         // `get_mut`, not indexing: indexing a missing key would insert a null.
         let Some(operation) = doc["paths"]
             .get_mut(path)
@@ -229,7 +242,7 @@ fn add_paging(doc: &mut Value) {
         };
         let mut parameters = operation["parameters"].as_array().cloned().or_empty();
         parameters.push(json!({ "name": "limit", "in": "query", "required": false,
-            "description": format!("Rows per page, 1 to {cap}; default {cap}. Out of range is 422."),
+            "description": format!("Rows per page, 1 to {cap}; {default}. Out of range is 422."),
             "schema": { "type": "integer", "minimum": 1_i32, "maximum": cap } }));
         parameters.push(json!({ "name": "cursor", "in": "query", "required": false,
             "description": "Opaque, signed position from a previous Link rel=next, for the same path and filters only. Anything else is 422.",

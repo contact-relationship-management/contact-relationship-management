@@ -469,6 +469,9 @@ already recorded, instead of re-deriving it by hand.*
   withdrawals + duplicate-contact hygiene over shared `person_ref`).
   ETag-conditional, stamped `as_of`, same honesty rules as CRM-R13
   above.
+- Stale-deals and follow-ups answer whole, or in pages when the request names `limit` (1 to 1000)
+  or the `cursor` of `Link: rel="next"`; the counts are of the whole list. A follow-ups page is cut
+  from the overdue list followed by the upcoming one.
 - An insight answer is cached for 30 seconds when it is at most 1 MiB; a larger one is served
   whole and not cached.
 
@@ -932,13 +935,13 @@ see what it did.*
   before discovery or any tool (a tool call still carries the `401` in its result), so the
   address lockout counts it.
 - **Long lists are read in pages (CRM-T427).** The tools for contacts, accounts, leads, deals,
-  tickets, activities and knowledge-base search take the `limit` and `cursor` of the list they stand
+  tickets, activities, knowledge-base search, follow-ups and stale deals take the `limit` and `cursor` of the list they stand
   for. When there is more, the text ends with the next cursor; a `2026-07-28` result also has it in
   `_meta` as `contact-relationship-management/nextCursor`. The older versions take only an object as
   structured content, so for them a list is `{"items": […], "next_cursor": …}`, `null` on the last page.
 - **Read-only by default.** The tools are lookups: contacts, accounts, leads, deals,
   pipelines, forecast, tickets, activities, campaigns, segments (with the consent purpose to
-  gate on), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
+  gate on, any the CRM defines), knowledge-base search, follow-ups, stale deals, a contact's consent states, and
   likely duplicates. Setting `CONTACT_RELATIONSHIP_MANAGEMENT_MCP_WRITES=on` adds `add_activity`, which is still subject
   to the caller's write rights.
 - **Destructive operations are previews.** `preview_merge_contacts` and

@@ -11451,7 +11451,12 @@ export interface paths {
         /** Overdue and upcoming follow-ups */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Rows per page, 1 to 1000; without it and without cursor, the whole answer. Out of range is 422. */
+                    limit?: number;
+                    /** @description Opaque, signed position from a previous Link rel=next, for the same path and filters only. Anything else is 422. */
+                    cursor?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -12315,7 +12320,12 @@ export interface paths {
         /** Open deals by days in stage (?days=); audited read; cached 30 s */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Rows per page, 1 to 1000; without it and without cursor, the whole answer. Out of range is 422. */
+                    limit?: number;
+                    /** @description Opaque, signed position from a previous Link rel=next, for the same path and filters only. Anything else is 422. */
+                    cursor?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;

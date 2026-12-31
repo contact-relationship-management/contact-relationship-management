@@ -1380,3 +1380,84 @@ async fn a_large_insight_answer_is_served_whole() {
     })
     .await;
 }
+
+/// The `Link: rel="next"` target of a response.
+fn next_link(link: Option<axum::http::HeaderValue>) -> Option<String> {
+    let link = link?;
+    let link = link.to_str().unwrap();
+    Some(
+        link.strip_prefix('<')
+            .unwrap()
+            .split('>')
+            .next()
+            .unwrap()
+            .to_string(),
+    )
+}
+
+/// The two insight lists that can be long are read in pages when the caller asks: `limit` and the
+/// signed `cursor` of `Link: rel="next"`. Without them the whole list comes back, as before.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn stale_deals_and_followups_can_be_read_in_pages() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        for name in ["One", "Two", "Three"] {
+            request
+                .post("/api/deals")
+                .json(&json!({ "name": name, "pipeline_pid": pipeline_pid,
+                                "amount_minor": 1_i64, "currency": "GBP" }))
+                .await
+                .assert_status_ok();
+        }
+        let contact = seed_contact!(&request, "Paged Followups").await;
+        for due in ["2000-01-01", "2000-01-02", "2000-01-03"] {
+            request
+                .post("/api/activities")
+                .json(&json!({ "subject_kind": "contact", "subject_pid": contact,
+                                "kind": "task", "summary": due, "due_on": due }))
+                .await
+                .assert_status_ok();
+        }
+
+        let whole = request.get("/api/insights/stale-deals").await;
+        assert!(next_link(whole.maybe_header(axum::http::header::LINK)).is_none());
+        assert_eq!(whole.json::<Value>()["deals"].as_array().unwrap().len(), 3);
+
+        let first = request.get("/api/insights/stale-deals?limit=2").await;
+        let body: Value = first.json();
+        assert_eq!(body["deals"].as_array().unwrap().len(), 2, "{body}");
+        assert_eq!(body["open_deals"], 3, "the counts are of the whole list");
+        let second = request
+            .get(&next_link(first.maybe_header(axum::http::header::LINK)).expect("a next page"))
+            .await;
+        assert!(next_link(second.maybe_header(axum::http::header::LINK)).is_none());
+        let rest: Value = second.json();
+        assert_eq!(rest["deals"].as_array().unwrap().len(), 1, "{rest}");
+        assert_ne!(rest["deals"][0]["pid"], body["deals"][0]["pid"]);
+        assert_ne!(rest["deals"][0]["pid"], body["deals"][1]["pid"]);
+
+        let first = request.get("/api/insights/followups?limit=2").await;
+        let body: Value = first.json();
+        assert_eq!(body["overdue"].as_array().unwrap().len(), 2, "{body}");
+        assert_eq!(body["overdue"][0]["summary"], "2000-01-01");
+        let second = request
+            .get(&next_link(first.maybe_header(axum::http::header::LINK)).expect("a next page"))
+            .await;
+        assert!(next_link(second.maybe_header(axum::http::header::LINK)).is_none());
+        let rest: Value = second.json();
+        assert_eq!(rest["overdue"].as_array().unwrap().len(), 1, "{rest}");
+        assert_eq!(rest["overdue"][0]["summary"], "2000-01-03");
+
+        for bad in [
+            "/api/insights/stale-deals?limit=0",
+            "/api/insights/stale-deals?limit=1001",
+            "/api/insights/followups?limit=0",
+            "/api/insights/followups?cursor=made-up",
+        ] {
+            request.get(bad).await.assert_status_unprocessable_entity();
+        }
+    })
+    .await;
+}

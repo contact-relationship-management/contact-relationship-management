@@ -122,8 +122,6 @@ const CURSOR: Param = p(
     "The next cursor the previous page gave, to read on from there. Give the same other arguments.",
 );
 
-const PURPOSES: &[&str] = &["marketing", "newsletter", "events", "product_updates"];
-
 /// Every tool, in the order they are listed.
 pub const TOOLS: &[Tool] = &[
     Tool {
@@ -165,7 +163,7 @@ pub const TOOLS: &[Tool] = &[
         method: "GET",
         path: "/api/contacts/{pid}/consents",
         title: "Where a contact stands on each consent purpose",
-        description: "The contact's consent state for marketing, newsletter, events and product updates. Only 'granted' allows a message.",
+        description: "The contact's consent state for each purpose the CRM defines. Only 'granted' allows a message.",
         params: &[PID],
         fixed_body: &[],
     },
@@ -345,16 +343,14 @@ pub const TOOLS: &[Tool] = &[
         description: "How many contacts a segment matches for a consent purpose, and a few names. Sends nothing.",
         params: &[
             PID,
-            Param {
-                one_of: PURPOSES,
-                ..p(
-                    "purpose",
-                    Loc::Query,
-                    Ty::Str,
-                    false,
-                    "The consent purpose to gate on (default marketing).",
-                )
-            },
+            // The deployment edits its purposes, so the CRM decides which are defined.
+            p(
+                "purpose",
+                Loc::Query,
+                Ty::Str,
+                false,
+                "The consent purpose to gate on, one the CRM defines (default marketing).",
+            ),
         ],
         fixed_body: &[],
     },
@@ -379,13 +375,17 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/insights/followups",
         title: "Overdue and upcoming follow-ups",
         description: "Follow-ups that are overdue, and those due in the next 30 days.",
-        params: &[p(
-            "kind",
-            Loc::Query,
-            Ty::Str,
-            false,
-            "Only this kind of activity.",
-        )],
+        params: &[
+            p(
+                "kind",
+                Loc::Query,
+                Ty::Str,
+                false,
+                "Only this kind of activity.",
+            ),
+            LIMIT,
+            CURSOR,
+        ],
         fixed_body: &[],
     },
     Tool {
@@ -395,13 +395,17 @@ pub const TOOLS: &[Tool] = &[
         path: "/api/insights/stale-deals",
         title: "Open deals that have sat in a stage",
         description: "Open deals by days in their stage. This read is audited.",
-        params: &[p(
-            "days",
-            Loc::Query,
-            Ty::Int,
-            false,
-            "The staleness threshold in days.",
-        )],
+        params: &[
+            p(
+                "days",
+                Loc::Query,
+                Ty::Int,
+                false,
+                "The staleness threshold in days.",
+            ),
+            LIMIT,
+            CURSOR,
+        ],
         fixed_body: &[],
     },
     Tool {
@@ -786,7 +790,9 @@ mod tests {
                 "list_deals",
                 "list_tickets",
                 "list_activities",
-                "search_articles"
+                "search_articles",
+                "get_followups",
+                "get_stale_deals"
             ]
         );
         let (path, _) = find("list_tickets", false)
@@ -794,6 +800,21 @@ mod tests {
             .build(&json!({ "status": "open", "limit": 5, "cursor": "a.b" }))
             .unwrap();
         assert_eq!(path, "/api/tickets?status=open&limit=5&cursor=a.b");
+    }
+
+    /// The purposes are the deployment's own, so the tool does not close the set; the CRM refuses
+    /// one it does not have.
+    #[test]
+    fn a_segment_preview_takes_any_purpose_the_deployment_defines() {
+        let preview = find("preview_segment", false).unwrap();
+        let pid = Uuid::new_v4().to_string();
+        let (path, _) = preview
+            .build(&json!({ "pid": pid, "purpose": "research_invitations" }))
+            .unwrap();
+        assert_eq!(
+            path,
+            format!("/api/segments/{pid}/preview?purpose=research_invitations")
+        );
     }
 
     #[test]
