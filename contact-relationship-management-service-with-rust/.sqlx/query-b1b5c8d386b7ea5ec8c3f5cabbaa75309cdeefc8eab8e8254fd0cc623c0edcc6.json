@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE exit_export_requests SET approved_by = $2, approved_at = now() WHERE pid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1b5c8d386b7ea5ec8c3f5cabbaa75309cdeefc8eab8e8254fd0cc623c0edcc6"
+}

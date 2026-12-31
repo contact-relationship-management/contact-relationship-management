@@ -616,7 +616,7 @@ impl App {
              workflows, email_templates, saved_views, lead_imports, notifications, \
              form_submissions, webhook_deliveries, webhook_subscriptions, idempotency_keys, \
              email_deliveries, email_events, email_suppressions, do_not_contact_fingerprints, nurture_sweep, \
-             audit_stream",
+             exit_export_requests, audit_stream",
         )
         .execute(pool)
         .await?;

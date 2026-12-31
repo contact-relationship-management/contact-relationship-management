@@ -68,6 +68,27 @@ fn is_other_format(stored: &str) -> bool {
             })
 }
 
+/// Whether `stored` has the whole shape of a sealed value, of this format or another:
+/// `enc:v<number>:<key id>:<base64url of at least a nonce and a tag>`. Text that merely begins like
+/// one is ordinary text.
+#[must_use]
+pub fn looks_sealed(stored: &str) -> bool {
+    /// The bytes AES-GCM adds to a sealed value: the tag, after the nonce.
+    const TAG_LEN: usize = 16;
+    stored
+        .strip_prefix("enc:v")
+        .and_then(|rest| rest.split_once(':'))
+        .and_then(|(version, rest)| Some((version, rest.split_once(':')?)))
+        .is_some_and(|(version, (kid, blob))| {
+            !version.is_empty()
+                && version.bytes().all(|b| b.is_ascii_digit())
+                && !kid.is_empty()
+                && URL_SAFE_NO_PAD
+                    .decode(blob)
+                    .is_ok_and(|blob| blob.len() >= NONCE_LEN + TAG_LEN)
+        })
+}
+
 /// Whether `stored` is marked as sealed (`CRMENC<digit>\0`) in a binary format other than [`BYTES_MAGIC`].
 fn is_other_bytes_format(stored: &[u8]) -> bool {
     !stored.starts_with(BYTES_MAGIC)
@@ -414,6 +435,26 @@ pub fn open_bytes(stored: &[u8]) -> Result<Vec<u8>, CryptoError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_whole_shape_of_a_sealed_value_looks_sealed() {
+        let ring = Keyring::from_spec("k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+            .expect("a test key");
+        for plain in ["", "a note"] {
+            assert!(looks_sealed(&ring.seal(plain).expect("sealed")));
+        }
+        let other_format = format!("enc:v2:k1:{}", "A".repeat(38));
+        assert!(looks_sealed(&other_format));
+        for typed in [
+            "",
+            "enc:v1:only a name",
+            "enc:v1:k1:short",
+            "enc:v:k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "plain text",
+        ] {
+            assert!(!looks_sealed(typed), "{typed:?}");
+        }
+    }
 
     #[test]
     fn every_crypto_error_says_what_failed_and_never_the_field() {

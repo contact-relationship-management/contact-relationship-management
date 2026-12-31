@@ -100,6 +100,7 @@ A database the `SeaORM` migrations built before CRM-T229 also keeps their `seaql
 | `engagement_exercise_participants` | Exercise pid, contact pid, participation outcome, invited/responded dates (CRM-T324) | Contacts | `manual` | Rows of the contact and its merged duplicates deleted (`engagement_exercise_participants_deleted`) |
 | `engagement_exercises` | None about contacts (exercise title, consent purpose key, status, dates, summary; CRM-T324) | — | `manual` | Not applicable |
 | `event_outbox` | Event payloads: record pids, actor, a label (a contact's or lead's display name, a deal, campaign or article name; none for tickets), field values the event carries | Contacts, reps | `aged` | Labels of events about the contact, its merged duplicates and its leads scrubbed (`event_labels_scrubbed`); rows kept |
+| `exit_export_requests` | Requester and approver ids, the written reason, times (CRM-R109) | Administrators | `evidence` | Kept as audit evidence |
 | `external_links` | URL, external id, label, who created it, by subject | Contacts, accounts, deals | `manual` | Links of the contact deleted |
 | `forecast_snapshots` | None (totals per day) | — | `swept` | Not applicable |
 | `form_submissions` | Contact pid, lead pid, form, purpose, confirmation times | Contacts | `manual` | Submissions of the contact deleted |

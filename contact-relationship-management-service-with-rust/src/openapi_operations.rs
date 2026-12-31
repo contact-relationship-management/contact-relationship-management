@@ -1869,9 +1869,23 @@ pub(crate) const OPERATIONS: &[(&str, &str, &str, &str, Kind)] = &[
     ),
     (
         "post",
+        "/api/operations/exit-export/requests",
+        "operations",
+        "Ask for an exit export, with a written reason; it lapses after 24 hours; a signed-in administrator only (CRM-R109)",
+        Kind::Ok,
+    ),
+    (
+        "post",
+        "/api/operations/exit-export/requests/{pid}/approve",
+        "operations",
+        "Approve another administrator's exit export request; signed in as yourself; 403 for your own (CRM-R109)",
+        Kind::Ok,
+    ),
+    (
+        "post",
         "/api/operations/exit-export",
         "operations",
-        "Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; requires two distinct administrators; audited (CRM-R109, CRM-T285)",
+        "Whole-deployment exit export of every public table and the audit trail, decrypted with per-table and overall SHA-256 manifest digests; run once by the administrator whose request a second one approved; takes no Idempotency-Key; audited (CRM-R109, CRM-T285)",
         Kind::Ok,
     ),
     (

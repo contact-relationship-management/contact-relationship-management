@@ -157,6 +157,13 @@ async fn replay(
     if !wants {
         return next.run(req).await;
     }
+    // A stored answer would be a second copy of the whole deployment, decrypted (CRM-R109).
+    if req.uri().path() == crate::idempotency::EXIT_EXPORT_PATH {
+        return idempotency_problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "an exit export takes no Idempotency-Key: its answer is not stored",
+        );
+    }
     let key = req
         .headers()
         .get(crate::idempotency::HEADER)
