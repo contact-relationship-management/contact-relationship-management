@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A server address with a path keeps it, and a record that appears on two pages of a list is shown once (CRM-T457).
+- A contact's screen shows each task's status and how each closed deal ended (CRM-T457).
+- Lists refresh on demand and on return to the app, requests belong to their screen's view model, and a change of
+  settings between refreshes returns to the Server tab (CRM-T457, CRM-T481).
 - The app accepts the activity ID returned on save and protects drafts during a pending request. Reselecting an activity kind keeps the retry key.
 - Sign-in no longer calls functions that Android has only since API 33, so it does not fail for that reason on Android 8 to 12 (CRM-T423). Not seen on an emulator or a device.
 - An amount in a currency whose ISO 4217 minor unit differs from the platform's display digits, such as IQD, is no longer shown wrong by a power of ten (CRM-T423, MOB-6).

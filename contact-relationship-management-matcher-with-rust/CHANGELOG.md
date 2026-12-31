@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- No change to the matching rules or the library's API. A test was adjusted for the Rust 1.101 lints.
+
 ## 0.2.6 — 2026-12-27
 
 ### Changed

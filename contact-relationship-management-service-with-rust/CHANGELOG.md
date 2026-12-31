@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Run the eight new migrations before starting the service: ticket themes, account teams, network member roles and dates,
+engagement exercises, ticket teams, duplicate deferrals, support grants and the text of a theme's action.
+
+### Added
+
+- Consent profiles and purposes (`/api/consent-profiles`, `/api/consent-purposes`), consent per channel, a consent
+  jurisdiction on contacts, imports, web forms, campaigns and nurture sequences, and counts by profile in the campaign
+  preview (CRM-T166).
+- Sender details on the organization settings, added to campaign and nurture mail. A profile that requires them holds the
+  send until they are set (CRM-T166).
+- Ticket themes and recurrence, ticket teams with record-level access, leadership pack outcomes, contact load, account
+  teams, network member roles and dates, engagement exercises and duplicate deferrals (CRM-T319, CRM-T320, CRM-T324,
+  CRM-T326, CRM-T328).
+- Customer-approved supplier support grants under `/api/support-grants` (CRM-T280).
+- `POST /api/operations/exit-export`, `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES` and an erasure certificate
+  template (CRM-T285).
+- Attachment contents and theme actions are sealed with the field keys, and `rotate_field_keys` covers them (CRM-T279).
+- `CONTACT_RELATIONSHIP_MANAGEMENT_GROUP_PERSONA_MAP`, directory groups to personas (CRM-T277).
+- Audit-stream lag gauges and the `CrmAuditStreamLagging` alert (CRM-T281).
+- A notice for sensitive concerns on a web form, read with `GET /forms/{slug}` (CRM-T321).
+
+### Changed
+
+- Rust 1.101.0 builds the service; the minimum supported version is 1.99.
+
+### Fixed
+
+- Erased tour contacts and their merged duplicates stay out of active data.
+- Import undo and retries, sales outside a worker's own quota in team reports, concurrent import lookups in file order,
+  webhook delivery and removal, and paged exchange rates (CRM-T457).
+- The final consent decision is recorded after every address lookup (CRM-T465).
+
 ## [0.7.5] — 2026-12-27
 
 ### Added

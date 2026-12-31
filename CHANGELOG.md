@@ -11,6 +11,41 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Upgrading
+
+- Run the eight new migrations before starting the service.
+
+### Added
+
+- Consent rules as jurisdiction profiles: editable profiles and purposes, consent per channel, a jurisdiction on a
+  contact, campaign or nurture sequence, counts by profile in the campaign preview, and sender details in commercial mail
+  (CRM-T166).
+- Ticket themes with a recurrence view, a team on a ticket, leadership pack outcomes, a contact-load view, account teams,
+  roles and dates on network memberships, engagement exercises and deferring a possible duplicate (CRM-T319, CRM-T320,
+  CRM-T324, CRM-T326, CRM-T328).
+- Supplier support access that a person at the customer approves, with a time limit, early revoke and an export
+  (CRM-T280).
+- An exit export approved by two people, retention horizons per table and an erasure certificate template (CRM-T285).
+- Encryption of file attachments at rest, with key rotation (CRM-T279).
+- A setting that maps directory groups to personas, and hiding magic links when sign-in is federated only (CRM-T277).
+- Metrics and an alert for a lagging audit stream (CRM-T281).
+
+### Changed
+
+- The toolchain is Rust 1.101.0 and the minimum supported version is 1.99.
+- The web UI uses `axa-sveltekit-bff` and TypeScript 7.1.2 (CRM-T458).
+
+### Fixed
+
+- Fixed import undo and retries, report quotas, webhook delivery, paging of exchange rates and lists on the web and
+  mobile apps, and other findings of the second December audit (CRM-T457).
+- A release needs a passing Swift run for the iOS app, and a scheduled job's failure stays on its status page across
+  skipped runs (CRM-T570, CRM-T574).
+- The pre-push gate records every way past it, the demo test fails when set-up fails or another server answers, and the
+  changed-lines mutation gate fails without its base commit (CRM-T571 to CRM-T573).
+- The runbook and INSTALL name the calls a deployment has to schedule, the tour commands turn the tour on, and the
+  readiness page, SECURITY.md and other documents are corrected (CRM-T578 to CRM-T581).
+
 ## [0.7.5] — 2026-12-27
 
 ### Added

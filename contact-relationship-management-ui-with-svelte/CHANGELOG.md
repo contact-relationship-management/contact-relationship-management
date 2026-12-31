@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Consent profiles and purposes for the data protection officer, consent jurisdictions, and sender details on Reports
+  (CRM-T166).
+- Ticket themes and recurrence, ticket team handover, account teams, working groups with member roles and dates, contact
+  load, engagement exercises, leadership pack outcomes and duplicate deferral (CRM-T319, CRM-T320, CRM-T324, CRM-T326,
+  CRM-T328).
+- Review controls for supplier support grants (CRM-T280).
+- A setting that hides magic links when sign-in is federated only (CRM-T277).
+
+New strings in other languages are machine-written and not reviewed.
+
+### Changed
+
+- The server routes use `axa-sveltekit-bff`; TypeScript is 7.1.2 and `openapi-typescript` is gone (CRM-T458).
+
+### Fixed
+
+- Older pages are followed where lists are paged, and editing and retry problems from the December audit are fixed
+  (CRM-T457).
+- The tour command in the Makefile turns the tour on (CRM-T579).
+
 ## [0.7.5] — 2026-12-27
 
 ### Fixed
