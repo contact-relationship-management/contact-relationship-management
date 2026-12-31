@@ -469,6 +469,8 @@ already recorded, instead of re-deriving it by hand.*
   withdrawals + duplicate-contact hygiene over shared `person_ref`).
   ETag-conditional, stamped `as_of`, same honesty rules as CRM-R13
   above.
+- An insight answer is cached for 30 seconds when it is at most 1 MiB; a larger one is served
+  whole and not cached.
 
 ## CRM-R19 — Stakeholder engagement & confederation
 

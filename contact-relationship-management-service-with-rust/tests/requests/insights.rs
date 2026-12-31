@@ -1347,3 +1347,36 @@ async fn engagement_months_reflect_summer_and_winter_time_in_london_and_date_lin
     })
     .await;
 }
+
+/// An insight answer larger than the response cache takes is served whole, uncached: before, it
+/// was a `500`.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_large_insight_answer_is_served_whole() {
+    request::<App, _, _>(|request, ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        request
+            .post("/api/deals")
+            .json(&json!({ "name": "Seed", "pipeline_pid": pipeline_pid,
+                            "amount_minor": 1_i64, "currency": "GBP" }))
+            .await
+            .assert_status_ok();
+        // 1,500 more deals with long names: well over 1 MiB of answer.
+        sqlx::raw_sql(
+            "INSERT INTO deals (pid, pipeline_pid, stage_pid, name, amount_minor, currency) \
+             SELECT gen_random_uuid(), pipeline_pid, stage_pid, repeat('n', 1000), amount_minor, \
+             currency FROM deals, generate_series(1, 1500) WHERE deals.deleted_at IS NULL",
+        )
+        .execute(contact_relationship_management::db::pool(&ctx))
+        .await
+        .unwrap();
+        for _ in 0..2 {
+            let answer = request.get("/api/insights/stale-deals?days=1").await;
+            answer.assert_status_ok();
+            assert!(answer.as_bytes().len() > 1024 * 1024, "the answer is large");
+            assert_eq!(answer.json::<Value>()["open_deals"], 1501);
+        }
+    })
+    .await;
+}

@@ -128,10 +128,14 @@ pub(crate) async fn insight_cache_mw(
         return response;
     }
     let (parts, body) = response.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
+    // The handler has already built the whole answer, so reading all of it costs no more. One too
+    // large to keep is served as it is, uncached.
+    let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
         return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    if let Ok(text) = String::from_utf8(bytes.to_vec()) {
+    if bytes.len() <= MAX_BODY
+        && let Ok(text) = String::from_utf8(bytes.to_vec())
+    {
         // Keep the response headers (ETag, cache control, content type) so a
         // cached read is indistinguishable from a computed one.
         let headers = parts
