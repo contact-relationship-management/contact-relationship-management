@@ -613,7 +613,9 @@ that two contact records are the same person, and why.*
   `06` for Hungary, none for Italy, Spain and the other plans in the matcher's
   table), and a code not in the table loses nothing (CRM-T170). The same trunk prefix in brackets after the calling
   code of an international number (`+44 (0)20 …`) is dropped by the same table (CRM-T425). With default code `1`, an eleven-digit
-  number starting with `1` already carries the code and is read as international (CRM-T370). When comparing two national
+  number starting with `1` already carries the code and is read as international (CRM-T370). The default code does not
+  count towards the seven digits a phone needs: a national number typed with fewer, such as a short extension, is no
+  phone with a code as without one (CRM-T562). When comparing two national
   numbers with no default calling code, all digits must agree, including any leading zero
   (CRM-T271). Two international numbers likewise compare by their complete normalized digits.
   A field empty on either side counts for nothing, so a sparse record is not punished.

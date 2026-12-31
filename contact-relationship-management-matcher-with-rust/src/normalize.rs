@@ -396,7 +396,8 @@ fn dialled_digits(main: &str, plus: bool) -> String {
 /// (`x123`, `ext. 123`) and a bracketed trunk prefix after a calling code (`+44 (0)20`).
 /// Digits may be typed in any Unicode decimal digit set in [`DIGIT_ZEROS`] or in full width (`＋８１`). With a default calling code, a national number
 /// loses its trunk prefix only where that code's plan has one ([`trunk_prefix`]): `020…` with `44`
-/// drops the `0`, `06…` with `39` keeps it. Returns `None` when too few digits remain.
+/// drops the `0`, `06…` with `39` keeps it. Returns `None` when too few digits remain: the default code does not
+/// count towards the minimum.
 pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
     let lower: String = raw
         .trim()
@@ -413,6 +414,11 @@ pub(crate) fn phone(raw: &str, default_code: Option<&str>) -> Option<Phone> {
         international = true;
     }
     if !international && let Some(code) = default_code {
+        // The configured code is not one of the number's own digits: an extension too short to be a phone without a
+        // code is not made into one by adding it.
+        if digits.len() < MIN_PHONE_DIGITS {
+            return None;
+        }
         if code == "1" {
             // Ten digits are the national number; eleven starting with 1 already carry the code
             // (no area code starts with 1).
@@ -626,6 +632,18 @@ mod tests {
             phone("(0)20 7946 0958", None).unwrap().digits,
             "02079460958"
         );
+    }
+
+    #[test]
+    fn a_default_calling_code_does_not_make_a_short_number_a_phone() {
+        for code in ["1", "44", "39", "7", "358"] {
+            for s in ["12345", "ext. 12345", "012345", "123456"] {
+                assert_eq!(phone(s, Some(code)), None, "{s} with {code}");
+            }
+        }
+        // Seven digits as typed are a phone with or without a code.
+        assert_eq!(phone("0123456", Some("44")).unwrap().digits, "44123456");
+        assert_eq!(phone("1234567", Some("44")).unwrap().digits, "441234567");
     }
 
     #[test]

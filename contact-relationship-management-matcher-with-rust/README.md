@@ -174,6 +174,7 @@ own data, under the same data-protection rules as that data.
   prefix (`0`, `8` or `06`) to drop from a national number, or from brackets after the calling code
   (`+44 (0)20 …`), and a code not in it drops nothing.
   With default code `1`, ten digits gain the `1`, and eleven starting with `1` are read as carrying it.
+  A phone needs seven digits, and a default code does not count towards them: `12345` is no phone with or without one.
 - No date of birth or address.
 - It is advice. It merges and deletes nothing.
 

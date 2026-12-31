@@ -73,7 +73,8 @@ therefore **partial phone evidence**, midway between the configured similarity b
 full agreement. Exact national-to-national and international-to-international numbers remain full
 agreement. Supplying `default_calling_code` turns the national number into an international one
 using that plan's trunk rule, so an exact result after that explicit configuration is also full
-agreement.
+agreement. The configured code does not count towards the seven digits a phone needs: a shorter number as typed is
+no phone (CRM-T562).
 
 CRM-T273 measures this decision with six labelled same-line and six labelled different-line suffix
 pairs across six calling-code plans. The deliberately balanced synthetic corpus is evidence about
