@@ -1161,10 +1161,6 @@ async fn forecast(
     let masked = auth::aggregate_masked(&caller).map_err(record_rejection)?;
     let pool = db::pool(&ctx);
     let open = rows::open_deals(pool).await?;
-    // The gauge is the service's own measure, every open deal.
-    Metrics::global()
-        .deals_open
-        .set(crate::rules::bounds::len_i64(open.len()));
     // The totals leave out a deal the caller may not read (CRM-T321).
     let open = auth::readable_deal_rows(&caller, open);
     let inputs = forecast_inputs(pool, &open).await?;

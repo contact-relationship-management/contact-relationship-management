@@ -505,3 +505,34 @@ async fn a_conversion_checks_its_deal_and_records_what_it_made() {
     })
     .await;
 }
+
+/// The open-deal and open-ticket gauges are read for each scrape, not only when someone opens a
+/// dashboard or the forecast.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_scrape_counts_the_open_deals_and_tickets() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        for name in ["A", "B", "C"] {
+            request
+                .post("/api/deals")
+                .json(&json!({ "name": name, "pipeline_pid": pipeline_pid,
+                                "amount_minor": 1_i64, "currency": "GBP" }))
+                .await
+                .assert_status_ok();
+        }
+        for title in ["x", "y"] {
+            request
+                .post("/api/tickets")
+                .json(&json!({ "title": title }))
+                .await
+                .assert_status_ok();
+        }
+        let scrape = request.get("/metrics.prom").await.text();
+        for line in ["record_counts_read 1", "deals_open 3", "tickets_open 2"] {
+            assert!(scrape.lines().any(|l| l == line), "{line}:\n{scrape}");
+        }
+    })
+    .await;
+}

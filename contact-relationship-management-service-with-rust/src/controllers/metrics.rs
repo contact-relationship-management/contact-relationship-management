@@ -14,7 +14,7 @@ use axa::prelude::*;
 use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 
-use crate::metrics::{self, JobCounts, Metrics};
+use crate::metrics::{self, JobCounts, Metrics, RecordCounts};
 
 /// Render the process-wide registry in Prometheus text-exposition format.
 ///
@@ -22,6 +22,7 @@ use crate::metrics::{self, JobCounts, Metrics};
 /// [`metrics::CONTENT_TYPE`]) and the gathered metric families as the body.
 #[debug_handler]
 async fn metrics_prom(State(ctx): State<AppContext>) -> Response {
+    refresh_record_counts(crate::db::pool(&ctx)).await;
     refresh_job_counts(ctx.queue_provider.as_deref()).await;
     refresh_audit_stream_backlog(crate::db::pool(&ctx)).await;
     let body = Metrics::global().render();
@@ -34,6 +35,28 @@ async fn metrics_prom(State(ctx): State<AppContext>) -> Response {
         body,
     )
         .into_response()
+}
+
+/// Count the open deals and tickets for this scrape, every one, whoever may read it; a failed read
+/// is logged, marks the gauges unread and never fails the scrape.
+pub async fn refresh_record_counts(pool: &sqlx::PgPool) {
+    let read: Result<(i64, i64), sqlx::Error> = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM deals WHERE deleted_at IS NULL AND closed_at IS NULL), \
+         (SELECT count(*) FROM tickets WHERE deleted_at IS NULL AND status IN ('open', 'pending'))",
+    )
+    .fetch_one(pool)
+    .await;
+    let counts = match read {
+        Ok((deals_open, tickets_open)) => Some(RecordCounts {
+            deals_open,
+            tickets_open,
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "the open records could not be counted for the metrics");
+            None
+        }
+    };
+    Metrics::global().set_record_counts(counts);
 }
 
 /// Read the queue's counts into the job gauges; with no queue, or when the read fails, say that

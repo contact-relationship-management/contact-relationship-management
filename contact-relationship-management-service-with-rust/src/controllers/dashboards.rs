@@ -16,7 +16,6 @@ use uuid::Uuid;
 
 use super::sales;
 use crate::auth::MaybeAuthUser;
-use crate::metrics::Metrics;
 use crate::models::_entities::deals;
 use crate::rules::{analytics, sla};
 
@@ -46,13 +45,11 @@ pub(crate) fn conditional(headers: &HeaderMap, payload: serde_json::Value) -> Re
     (StatusCode::OK, [(header::ETAG, tag)], axum::Json(body)).into_response()
 }
 
-/// The open deals a caller may read (CRM-T321), and how many there are in all.
+/// The open deals a caller may read (CRM-T321).
 struct OpenDeals {
     /// Stage name to (open-deal count, currency to total in minor units).
     by_stage: std::collections::BTreeMap<String, (usize, std::collections::BTreeMap<String, i64>)>,
     readable: usize,
-    /// Every open deal, for the service's own gauge.
-    all: usize,
 }
 
 /// One grouped query and one decision per group, whatever the number of deals; a total beyond `i64`
@@ -71,11 +68,10 @@ async fn open_deals_by_stage(pool: &sqlx::PgPool, caller: &MaybeAuthUser) -> Res
         String,
         (usize, std::collections::BTreeMap<String, i64>),
     > = std::collections::BTreeMap::new();
-    let (mut readable, mut all) = (0usize, 0usize);
+    let mut readable = 0usize;
     for row in rows {
         let (stage, currency, total) = (row.stage, row.currency, row.total);
         let n = usize::try_from(row.n).ok().or_overflow("stage_count")?;
-        all = all.tally(n);
         if !crate::auth::may_read_deal(caller, row.owner_ref.as_deref(), "open") {
             continue;
         }
@@ -93,7 +89,6 @@ async fn open_deals_by_stage(pool: &sqlx::PgPool, caller: &MaybeAuthUser) -> Res
     Ok(OpenDeals {
         by_stage: totals,
         readable,
-        all,
     })
 }
 
@@ -259,9 +254,6 @@ async fn sales_dashboard(
             )
         })
         .collect();
-    Metrics::global()
-        .deals_open
-        .set(crate::rules::bounds::len_i64(open.all));
     Ok(conditional(
         &headers,
         serde_json::json!(SalesDashboard {
@@ -283,10 +275,6 @@ async fn sla_dashboard(
 ) -> Result<Response> {
     let now: crate::time::Timestamp = crate::clock::now();
     let open = crate::models::rows::open_tickets(crate::db::pool(&ctx)).await?;
-    // The gauge is the service's own measure, every open ticket.
-    Metrics::global()
-        .tickets_open
-        .set(crate::rules::bounds::len_i64(open.len()));
     // The counts leave out a ticket the caller may not read (CRM-T321).
     let open = crate::auth::readable_ticket_rows(&caller, open);
     let mut by_priority: std::collections::BTreeMap<String, (i64, i64)> =
