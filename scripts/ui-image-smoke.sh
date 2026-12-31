@@ -12,7 +12,8 @@
 #
 # The server derives its own origin as https://<host>, so the sign-in posts that Origin
 # (SvelteKit's cross-site form check). Containers crm-ui-smoke-*, ports 13100 and 13101,
-# removed on exit. Needs podman and curl. Not part of ci-check.sh.
+# removed on exit. Needs podman and curl. Not part of ci-check.sh: the release runs it on each
+# UI image before pushing it (CRM-T575).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 

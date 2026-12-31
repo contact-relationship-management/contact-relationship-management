@@ -16,7 +16,8 @@
 # Production refuses unverified SMTP certificates, so phase 2 runs the image with
 # APP_ENV=development; the mail path and the worker are the same code. Self-contained:
 # containers crm-smoke-*, ports 15150 and 18025, removed on exit. Needs podman, curl,
-# python3 and a cargo toolchain (for the token). Not part of ci-check.sh.
+# python3 and a cargo toolchain (for the token). Not part of ci-check.sh: the release runs it on each
+# service image before pushing it (CRM-T575), and the weekly job on an image built from the checkout.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 

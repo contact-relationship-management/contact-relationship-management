@@ -25,6 +25,21 @@ def commands_bad(commands, matrix=frozenset()):
     return bad
 
 
+class Release(unittest.TestCase):
+    def test_an_image_is_started_and_used_before_it_is_pushed(self):
+        """A pushed image that cannot start is a broken release (CRM-T575)."""
+        text = (check.ROOT / ".github/workflows/release.yml").read_text()
+        images = text.split("\n  images:\n", 1)[1].split("\n  manifest:\n", 1)[0]
+        steps = images.split("\n      - ")
+        push = next(i for i, step in enumerate(steps) if "podman push" in step)
+        for image, script in (("service", "scripts/image-smoke.sh"), ("ui", "scripts/ui-image-smoke.sh")):
+            found = [i for i, step in enumerate(steps) if f"run: {script} " in step]
+            self.assertEqual(len(found), 1, script)
+            self.assertLess(found[0], push, script)
+            self.assertIn(f"if: matrix.name == '{image}'\n", steps[found[0]])
+            self.assertNotIn("continue-on-error", steps[found[0]])
+
+
 class Commands(unittest.TestCase):
     def test_a_call_to_a_stage_passes(self):
         self.assertEqual(commands_bad(["scripts/ci-check.sh fmt"]), [])

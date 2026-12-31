@@ -187,6 +187,8 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   setting the sweep uses; the coverage floors quoted elsewhere are the gates' own; the service's README names only
   configuration files that exist. The entry-point guard reads the CodeQL workflows too, which call the mobile stages
   (CRM-T581).
+- The release starts each image it has built and uses it (`scripts/image-smoke.sh`, `scripts/ui-image-smoke.sh`)
+  before pushing it, on each architecture; a failure pushes, signs and attests nothing for that image (CRM-T575).
 
 ## Dependency updates and what tests must show (CRM-T576, CRM-T577, 2026-12-31)
 

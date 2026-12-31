@@ -105,6 +105,14 @@ jobs:
           label="$(podman inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "${IMAGE}:${REF_NAME}-${ARCH}")"
           test "${label}" = "${VERSION}" \
             || { echo "image label '${label}' is not ${VERSION}" >&2; exit 1; }
+      # An image that builds and cannot start is not pushed (CRM-T575). The service run mints its test tokens with
+      # cargo, which rustup provides on the runner; no cache is used in a job that publishes.
+      - name: Start the service image and use it
+        if: matrix.name == 'service'
+        run: scripts/image-smoke.sh "${IMAGE}:${REF_NAME}-${ARCH}"
+      - name: Start the UI image and use it
+        if: matrix.name == 'ui'
+        run: scripts/ui-image-smoke.sh "${IMAGE}:${REF_NAME}-${ARCH}"
       - id: build
         name: Push, and read the pushed digest
         run: |
