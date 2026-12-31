@@ -319,6 +319,12 @@ themselves.*
   attempts a failure gets. A failure to connect, a refusal and an HTTP or SMTP error reply are
   known: nothing was taken. (An HTTP `5xx` counts as not taken, though a provider could take a
   message and still answer one.)
+- **What is kept of a failed send holds no address (CRM-T511).** The server's or provider's words
+  are stored on the delivery and logged with every word that holds an address replaced by
+  `[address]`; texts stored before are cleared by a migration. A name the server echoes is not
+  recognised, and an address cut off before its `@` when an older text was shortened cannot be.
+- **A provider's redirect is not followed (CRM-T512).** The message and the credential go only to
+  the configured address; a `3xx` answer counts as not taken and is tried again.
 - **A failed address lookup is not "no address" (CRM-T426).** When the person service cannot be
   reached or answers an error, the delivery is `failed` with `transient: …` and is tried again
   within the attempts a failure gets, and the campaign stays open for it. Only a person the service does not know (`404`), or a record

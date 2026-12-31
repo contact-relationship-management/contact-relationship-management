@@ -96,15 +96,36 @@ pub enum SendError {
 }
 
 impl SendError {
-    /// The short text stored on the delivery row (no recipient address).
+    /// The short text stored on the delivery row and logged: whatever the server answered, with
+    /// no address in it (CRM-T511).
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            Self::Permanent(text) => format!("permanent: {}", clip(text)),
-            Self::Transient(text) => format!("transient: {}", clip(text)),
-            Self::Unknown(text) => format!("unknown: {}", clip(text)),
+            Self::Permanent(text) => format!("permanent: {}", clip(&redact(text))),
+            Self::Transient(text) => format!("transient: {}", clip(&redact(text))),
+            Self::Unknown(text) => format!("unknown: {}", clip(&redact(text))),
         }
     }
+}
+
+/// Put `[address]` for every word holding an `@`, written out or as `%40`: a server's answer can
+/// echo the recipient. A double-quoted part counts as part of its word, spaces and all, since a
+/// mailbox name can be quoted.
+fn redact(text: &str) -> String {
+    let mut quoted = false;
+    text.split(|c: char| {
+        quoted ^= c == '"';
+        !quoted && c.is_whitespace()
+    })
+    .map(|word| {
+        if word.contains('@') || word.contains("%40") {
+            "[address]"
+        } else {
+            word
+        }
+    })
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 /// Keep an error short and single-line before it is stored.
@@ -583,6 +604,33 @@ pub fn init(production: bool) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    /// CRM-T511: what is stored about a failed send holds no address, whatever the server echoed.
+    #[test]
+    fn a_stored_failure_holds_no_address() {
+        for text in [
+            "550 5.1.1 <person@example.com>: Recipient address rejected",
+            "person@example.com is not allowed",
+            "rejected (rcpt=person%40example.com)",
+            "550 <\"a person\"@example.com> unknown",
+            "bad recipient 'person@[192.0.2.1]', sorry",
+        ] {
+            for error in [
+                SendError::Permanent(text.into()),
+                SendError::Transient(text.into()),
+                SendError::Unknown(text.into()),
+            ] {
+                let stored = error.describe();
+                for part in ["person", "example.com", "192.0.2.1", "@", "%40"] {
+                    assert!(!stored.contains(part), "{part} in {stored}");
+                }
+                assert!(stored.contains("[address]"), "{stored}");
+            }
+        }
+        // The class and the status codes stay.
+        let stored = SendError::Permanent("550 5.1.1 <a@b.test>: no such user".into()).describe();
+        assert_eq!(stored, "permanent: 550 5.1.1 [address] no such user");
+    }
 
     fn settings(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs
