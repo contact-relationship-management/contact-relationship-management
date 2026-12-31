@@ -12,7 +12,8 @@
 # Exits 1 if a job failed. Missed mutants are a finding, not a failure, and do not change that.
 #
 # Nothing starts unless scripts/machine-idle.sh agrees: on wall power, load average low. A skip is
-# not a failure. It is written to the page and kept in ci-nightly-logs/skips.log, so a job that
+# not a failure, unless the last run that started failed: then the page still shows that run and the
+# skip exits 1, until a run passes (CRM-T570). It is written to the page and kept in ci-nightly-logs/skips.log, so a job that
 # never runs can be seen. A skipped night's seventh of the mutants waits a week for its turn.
 # After 3 days without a nightly run, or 15 without a weekly one, a skip is a failure and the page
 # says OVERDUE (CRM-T423).
@@ -54,15 +55,25 @@ skip_run() {
   [[ "${kind}" == weekly ]] && most=15
   overdue=0
   ((days > most)) && overdue=1
+  # A skip says nothing about the last run that started: if that one failed, it stays on the page and
+  # the skip is not a pass (CRM-T570).
+  status="${overdue}"
+  [[ -f "${logs}/${kind}-failed" ]] && status=1
   {
     echo "# Last ${kind} run"
     echo
     echo "${now}: skipped, nothing ran: ${why}."
     echo
     echo "$( ((overdue)) && echo "OVERDUE: ")${what} ${days} days ago."
+    if [[ -f "${logs}/${kind}-failed" ]]; then
+      echo
+      echo "The last run that started FAILED:"
+      echo
+      cat "${logs}/${kind}-failed"
+    fi
   } >"${page}"
   cat "${page}"
-  exit "${overdue}"
+  exit "${status}"
 }
 
 if ! why="$(scripts/machine-idle.sh)"; then
@@ -185,5 +196,11 @@ date +%s >"${logs}/${kind}-ran"
   echo "|---|---|---|---|"
   printf '%s\n' "${rows[@]}"
 } >"${page}"
+# Kept beside the logs until a run passes, so that a later skip cannot take a failure off the page.
+if ((failed)); then
+  tail -n +3 "${page}" >"${logs}/${kind}-failed"
+else
+  rm -f "${logs}/${kind}-failed"
+fi
 cat "${page}"
 exit "${failed}"

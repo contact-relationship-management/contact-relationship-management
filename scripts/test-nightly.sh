@@ -42,6 +42,7 @@ cat >scripts/machine-idle.sh <<'STUB'
 STUB
 cat >scripts/ci-check.sh <<'STUB'
 #!/usr/bin/env bash
+[[ "$1" != secrets || ! -e "${BUSY}.fail" ]] || exit 1
 [[ "$1" == mutants ]] || exit 0
 matcher=contact-relationship-management-matcher-with-rust/mutants-out/mutants.out
 domain=contact-relationship-management-service-with-rust/contact-relationship-management-domain/mutants-out/mutants.out
@@ -116,6 +117,7 @@ else
   pass "an image that does not build fails the weekly job"
 fi
 rm "${BUSY}.no-build"
+scripts/nightly.sh weekly >/dev/null 2>&1 || fail "a weekly run passes once the image builds again"
 
 touch "${BUSY}"
 if scripts/nightly.sh weekly >/dev/null 2>&1 && ! grep -q OVERDUE .git/ci-weekly-last-run.md; then
@@ -130,6 +132,31 @@ elif grep -q OVERDUE .git/ci-weekly-last-run.md; then
   pass "a job that has not run for weeks is a failure, and the page says so"
 else
   fail "the page does not say the job is overdue: $(cat .git/ci-weekly-last-run.md)"
+fi
+
+# A skip after a failed run does not take the failure off the page, or turn it into a pass.
+rm "${BUSY}"
+touch "${BUSY}.fail"
+scripts/nightly.sh nightly >/dev/null 2>&1 && fail "a failed stage fails the nightly job"
+rm "${BUSY}.fail"
+touch "${BUSY}"
+for skip in first second; do
+  if scripts/nightly.sh nightly >/dev/null 2>&1; then
+    fail "the ${skip} skip after a failed run exits 0"
+  elif grep -q 'skipped, nothing ran' .git/ci-nightly-last-run.md && grep -q 'secrets | FAILED' .git/ci-nightly-last-run.md \
+    && [[ "$(grep -c 'secrets | FAILED' .git/ci-nightly-last-run.md)" == 1 ]]; then
+    pass "the ${skip} skip after a failed run keeps the failure on the page and exits nonzero"
+  else
+    fail "the ${skip} skip lost the failure: $(cat .git/ci-nightly-last-run.md)"
+  fi
+done
+rm "${BUSY}"
+scripts/nightly.sh nightly >/dev/null 2>&1 || true
+touch "${BUSY}"
+if scripts/nightly.sh nightly >/dev/null 2>&1 && ! grep -q 'FAILED' .git/ci-nightly-last-run.md; then
+  pass "a passing run clears the failure"
+else
+  fail "a passing run clears the failure: $(cat .git/ci-nightly-last-run.md)"
 fi
 
 # With no run on record, the time counts from the first skip.

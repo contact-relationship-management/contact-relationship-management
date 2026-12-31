@@ -159,3 +159,8 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   Check optional launchd registration with `scripts/install-nightly.sh --status` on the intended runner.
 - An unknown mirror base requires every smoke slice including Swift and Kotlin. A run that permits
   missing prerequisites cannot populate the cache. Legacy blanket smoke stamps are ignored.
+
+## Failures and bypasses stay on record (CRM-T570 to CRM-T575, 2026-12-31)
+
+- A skipped scheduled run does not replace a failed one. Until a run passes, the page of the last run keeps the failed
+  results below the skip, and the skip exits 1 (CRM-T570).
