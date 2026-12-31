@@ -27,6 +27,11 @@ group names (matched against `claims.attrs["groups"]`) to ABAC persona attribute
 `{"entra-crm-managers":{"manager":["true"]}}`). Reserved attribute keys (`groups`, `svc`, `env.*`, `resource.*`) and
 malformed JSON are rejected at start-up; unmapped groups grant nothing (CRM-T277, CRM-R100).
 
+With Keycloak, the groups are the token's `groups` claim: add a Group Membership mapper with that claim name to the
+client, and write each name in the map exactly as the token carries it (with the mapper's full group path on, that is
+`/parent/child`). A token without the claim gets nothing from the map; a claim that is not a list of names is refused
+(`401`).
+
 The service's on/off settings (`CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH`, `PROTECT_OPERATIONAL`,
 `ALLOW_INSECURE`, `REQUIRE_FIELD_ENCRYPTION`, `REDIS_ALLOW_INSECURE`, `MCP_WRITES`, `PUBLIC_KB`,
 `SMTP_ACCEPT_INVALID_CERTS` and `MAIL_ALLOW_PRODUCTION`, all with that prefix) take `1`, `true`, `yes` or `on`, or
