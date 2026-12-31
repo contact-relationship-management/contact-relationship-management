@@ -10,7 +10,7 @@ Mae Rheoli Perthnasoedd Cyswllt yn olrhain perthnasoedd â chwsmeriaid a darpar 
 - **Caniatâd wedi'i gofnodi.** Nid anfonir dim at gyswllt heb ganiatâd wedi'i gofnodi. Mae pob e-bost yn cynnwys dolen dad-danysgrifio wedi'i llofnodi.
 - **Llai o ddata personol.** Mae'r CRM yn storio cyfeiriad at berson mewn gwasanaeth hunaniaeth, nid copi o'r enw na'r cyfeiriad post.
 - **Canlyniadau esboniadwy.** Cyfrifir sgoriau arweinwyr o reolau darllenadwy. Cyfrifir rhagolygon o gamau piblinell wedi'u pwysoli.
-- **Dylunio rhyngwladol.** Nid yw enwau, cyfeiriadau, calendrau a chyfeiriadau ysgrifennu ynghlwm wrth fformat un wlad. Mae'r rhyngwyneb ar gael mewn wyth iaith.
+- **Dylunio rhyngwladol.** Nid yw enwau, cyfeiriadau, calendrau a chyfeiriadau ysgrifennu ynghlwm wrth fformat un wlad. Mae'r rhyngwyneb ar gael mewn 21 iaith.
 - **Manyleb gyhoeddus.** Mae'r fanyleb, y cod a'r profion yn gyhoeddus. Mae'r ddogfennaeth yn nodi beth sydd wedi'i adeiladu a beth sydd heb ei adeiladu.
 
 ## Nodweddion
@@ -25,7 +25,7 @@ Mae Rheoli Perthnasoedd Cyswllt yn olrhain perthnasoedd â chwsmeriaid a darpar 
 ## Dechrau arni
 
 1. **Cael y cod.** Clonio'r ystorfa. Mae angen Node.js a pnpm.
-2. **Dechrau'r rhaglen.** Yn y cyfeiriadur Svelte, rhedwch `pnpm install`, yna `pnpm dev`.
+2. **Dechrau'r rhaglen.** Yn y cyfeiriadur Svelte, rhedwch `pnpm install`, yna `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Mewngofnodi.** Defnyddiwch `example@example.com`. Nid oes angen unrhyw wasanaeth arall.
 4. **Adolygu'r daith.** Mae'r daith yn ymdrin â chysylltiadau, arweinwyr, bargeinion, ymgyrchoedd, tocynnau a'r olwg weithredol, gan ddefnyddio data ffuglennol.
 

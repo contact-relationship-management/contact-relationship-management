@@ -6,7 +6,7 @@ demo:
 	@echo "Installing dependencies..."
 	pnpm install
 	@echo "Starting development server..."
-	pnpm dev
+	CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev
 
 .PHONY: test
 test:

@@ -234,6 +234,23 @@ else
   fail "missing mobile coverage or cached optional check: $(cat "${run_log}")"
 fi
 
+# Every way past the gate is recorded with the commit (CRM-T571).
+skips=.git/ci-gate-skips.log
+git commit --allow-empty -qm mode-off
+CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=off git push -q m1 HEAD:refs/heads/off-check >/dev/null 2>&1
+if grep -q "$(git rev-parse HEAD) .*MODE=off" "${skips}"; then
+  pass "a push with the gate off is recorded"
+else
+  fail "a push with the gate off left no record: $(cat "${skips}")"
+fi
+git commit --allow-empty -qm allow-skip
+CRM_CI_ALLOW_SKIP=1 git push -q m1 HEAD:refs/heads/allow-skip-check >/dev/null 2>&1
+if grep -q "$(git rev-parse HEAD) .*CRM_CI_ALLOW_SKIP=1" "${skips}"; then
+  pass "a push that may skip checks is recorded"
+else
+  fail "a push that may skip checks left no record: $(cat "${skips}")"
+fi
+
 # Failed run does NOT stamp
 touch FAIL
 git add FAIL

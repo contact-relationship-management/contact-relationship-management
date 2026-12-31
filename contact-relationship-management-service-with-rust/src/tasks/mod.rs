@@ -1,5 +1,6 @@
 //! Command-line tasks.
 
+pub mod export_attachments;
 pub mod orphan_files;
 pub mod publish_events;
 pub mod repair_erasures;

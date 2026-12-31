@@ -78,7 +78,7 @@ provider at that moment can still go.
 Simulated mode, and the test configuration, still finish inside the request.
 
 `POST /api/nurture/advance` mails due nurture steps through the same sender;
-each step then needs a `body`.
+each step then needs a `body`. Nothing calls it for you: see [Scheduled calls](#scheduled-calls).
 
 `brevo` and `mailjet` send through the vendor's HTTP API with `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_FROM`
 and the same unsubscribe and webhook settings. Point the vendor's callback at
@@ -137,6 +137,14 @@ If you use the event outbox, set `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_U
 schedule `cargo run -- task publish_events` from the service directory. Review the
 [receiver and acknowledgement requirements](spec/integrations.md#publishing-the-event-outbox-crm-t466)
 before enabling publication.
+
+## Scheduled calls
+
+The server sends reminders and runs due workflows itself. SLA breaches and automatic closing, nurture steps, webhook
+deliveries and retention happen only when something calls their route, so schedule `POST /api/sla/sweep`,
+`POST /api/nurture/advance`, `POST /api/webhook-subscriptions/relay` and `POST /api/retention/sweep` with a service
+or administrator token. The [operations runbook](spec/compliance/operations-runbook.md#5a-scheduled-calls) gives the
+intervals and a command.
 
 ## Family bridges
 
@@ -221,13 +229,13 @@ GitHub Actions and Woodpecker run the same stages, so a local pass is the CI pas
 | `test`, `test-db` | unit tests; the request tests against PostgreSQL |
 | `front-end` | `svelte-check`, unit tests with coverage, the build, then `pnpm lint` (Prettier and ESLint) |
 | `e2e` | Playwright in a browser, including the guided tour |
-| `lint` | spelling (`typos`), GitHub workflow security (`zizmor`) and Markdown (`rumdl`) |
-| `mutants` | `cargo mutants` over `src/rules`: it changes each rule a little, and a change no test notices is reported as missed. Slow (hours), so GitHub runs it weekly; run it on one file with `scripts/ci-check.sh mutants --no-config -f src/rules/<file>.rs -- --lib` |
+| `lint` | spelling (`typos`), GitHub workflow security (`zizmor`), Markdown (`rumdl`), the assurance pack and the documents' figures |
+| `mutants` | `cargo mutants` over the domain rules and the matcher: it changes each rule a little, and a change no test notices is reported as missed. Slow (hours), so GitHub runs it weekly; run it on one file with `scripts/ci-check.sh mutants --no-config -f src/rules/<file>.rs -- --lib` |
 | `api-types` | the UI's generated API types match the service's OpenAPI document |
 | `supply-chain` | known vulnerabilities, licences and sources for Rust and the UI, and the SBOMs written to `sbom/` |
 | `semver` | the matcher crate's public API against its last published release |
-| `scripts` | `shellcheck` on `scripts/*.sh` |
-| `coverage` | a Rust line-coverage report from the unit tests (a report, not a gate) |
+| `scripts` | `shellcheck` on `scripts/*.sh` and `bin/*`, the tests of those scripts, and the load tests' verdict logic (needs Node) |
+| `coverage` | Rust line coverage with PostgreSQL and Redis; fails below 99% for the matcher or 97.2% for the service |
 
 `typos`, `zizmor` and `rumdl` are installed with `cargo install typos-cli zizmor rumdl`.
 

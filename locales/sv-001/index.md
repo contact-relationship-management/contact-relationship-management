@@ -10,7 +10,7 @@ Contact Relationship Management följer relationer med kunder och potentiella ku
 - **Registrerat samtycke.** Inget skickas till en kontakt utan registrerat samtycke. Varje e-postmeddelande innehåller en signerad avregistreringslänk.
 - **Färre personuppgifter.** CRM-systemet lagrar en referens till en person i en identitetstjänst, inte en kopia av namn eller adress.
 - **Förklarbara resultat.** Leadpoäng beräknas utifrån läsbara regler. Prognoser beräknas utifrån viktade pipelinesteg.
-- **Internationell utformning.** Namn, adresser, kalendrar och skrivriktningar är inte bundna till ett enskilt lands format. Gränssnittet finns på åtta språk.
+- **Internationell utformning.** Namn, adresser, kalendrar och skrivriktningar är inte bundna till ett enskilt lands format. Gränssnittet finns på 21 språk.
 - **Offentlig specifikation.** Specifikationen, koden och testerna är offentliga. Dokumentationen anger vad som är byggt och vad som inte är det.
 
 ## Funktioner
@@ -25,7 +25,7 @@ Contact Relationship Management följer relationer med kunder och potentiella ku
 ## Komma igång
 
 1. **Hämta koden.** Klona arkivet. Node.js och pnpm krävs.
-2. **Starta programmet.** Kör `pnpm install` och sedan `pnpm dev` i Svelte-katalogen.
+2. **Starta programmet.** Kör `pnpm install` och sedan `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev` i Svelte-katalogen.
 3. **Logga in.** Använd `example@example.com`. Ingen annan tjänst krävs.
 4. **Gå igenom rundturen.** Rundturen går igenom kontakter, leads, affärer, kampanjer, ärenden och ledningsvyn med fiktiva data.
 

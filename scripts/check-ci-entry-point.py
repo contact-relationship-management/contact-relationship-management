@@ -2,8 +2,11 @@
 """Fail if a CI step does its checking anywhere but `scripts/ci-check.sh` (CRM-T185).
 
 The local and hosted runs mean the same thing only while both call the same stages, so a step in
-`ci.yml`, `mutants.yml` or `.woodpecker.yml` must be a call to `scripts/ci-check.sh <stage>`, or an
+a workflow that runs checks, or in `.woodpecker.yml`, must be a call to `scripts/ci-check.sh <stage>`, or an
 exception listed in EXCEPTIONS below. An exception installs a tool; it never checks anything.
+
+The mobile stages are called by the CodeQL workflows' manual builds (`codeql.yml`, `codeql-swift.yml`), not by
+`ci.yml`, so those are read too.
 
 It also fails if a call names a stage that does not exist, if a stage is called by no hosted
 workflow, or if `all` leaves out a stage that NOT_IN_ALL does not list.
@@ -18,12 +21,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRY = ROOT / "scripts" / "ci-check.sh"
-HOSTED = [ROOT / ".github/workflows/ci.yml", ROOT / ".github/workflows/mutants.yml"]
+HOSTED = [ROOT / ".github/workflows" / name for name in ("ci.yml", "mutants.yml", "codeql.yml", "codeql-swift.yml")]
 OTHER = [ROOT / ".woodpecker.yml"]
 
 CALL = re.compile(r"^scripts/ci-check\.sh\s+(\S+.*)$")
 MATRIX_CALL = "${{ matrix.stage }}"
 MATRIX = re.compile(r"^\s*stage:\s*\[([^\]]*)\]")
+# One entry of a matrix written as `include:`; a job that builds nothing gives an empty stage.
+INCLUDED = re.compile(r"^\s*-\s*\{.*\bstage:\s*([a-z][a-z0-9-]*)\s*\}")
 RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
 COMMANDS = re.compile(r"^(\s*)commands:\s*$")
 ITEM = re.compile(r"^\s*-\s+(.*)$")
@@ -129,6 +134,8 @@ def matrix_stages(text: str) -> set[str]:
     for line in text.splitlines():
         if m := MATRIX.match(line):
             named |= {s.strip() for s in m.group(1).split(",") if s.strip()}
+        elif m := INCLUDED.match(line):
+            named.add(m.group(1))
     return named
 
 

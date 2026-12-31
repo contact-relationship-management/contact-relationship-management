@@ -10,7 +10,7 @@ Contact Relationship Management følger kunde- og emnerelationer på tværs af s
 - **Registreret samtykke.** Intet sendes til en kontakt uden registreret samtykke. Hver e-mail indeholder et signeret afmeldingslink.
 - **Færre personoplysninger.** CRM-systemet gemmer en henvisning til en person i en identitetstjeneste, ikke en kopi af navn eller adresse.
 - **Forklarlige resultater.** Lead-scores beregnes ud fra læsbare regler. Prognoser beregnes ud fra vægtede faser i pipelinen.
-- **International opbygning.** Navne, adresser, kalendere og skriveretninger er ikke bundet til ét lands format. Brugerfladen findes på otte sprog.
+- **International opbygning.** Navne, adresser, kalendere og skriveretninger er ikke bundet til ét lands format. Brugerfladen findes på 21 sprog.
 - **Offentlig specifikation.** Specifikationen, koden og testene er offentlige. Dokumentationen angiver, hvad der er bygget, og hvad der ikke er.
 
 ## Funktioner
@@ -25,7 +25,7 @@ Contact Relationship Management følger kunde- og emnerelationer på tværs af s
 ## Kom i gang
 
 1. **Hent koden.** Klon repositoriet. Node.js og pnpm er påkrævet.
-2. **Start programmet.** Kør `pnpm install` og derefter `pnpm dev` i Svelte-mappen.
+2. **Start programmet.** Kør `pnpm install` og derefter `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev` i Svelte-mappen.
 3. **Log ind.** Brug `example@example.com`. Ingen anden tjeneste er nødvendig.
 4. **Gennemgå rundvisningen.** Rundvisningen dækker kontakter, leads, deals, kampagner, sager og ledelsesoversigten med fiktive data.
 

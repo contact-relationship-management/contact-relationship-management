@@ -51,6 +51,13 @@ cleanup() {
 
 trap cleanup EXIT
 
+# Whether anything answers HTTP at a URL, with any status.
+answers() {
+    local code
+    code="$(curl -s -o /dev/null -w "%{http_code}" "$1" || true)"
+    [ -n "$code" ] && [ "$code" != "000" ]
+}
+
 # Helper function to wait for URL to be available
 wait_for_url() {
     local url="$1"
@@ -123,16 +130,28 @@ if ! cargo build --release 2>&1 | tail -5; then
     exit 2
 fi
 
+# Another server already on the port would answer for the one this script starts.
+if answers "$SERVICE_URL/_health/live"; then
+    printf '%bSomething already answers at %s; stop it first%b\n' "$RED" "$SERVICE_URL" "$NC"
+    exit 2
+fi
+
 # Start service in background (requires DB_URL pointing at a running PostgreSQL instance)
-./target/release/contact-relationship-management db migrate > "$SERVICE_LOG" 2>&1 || true
-./target/release/contact-relationship-management task seed >> "$SERVICE_LOG" 2>&1 || true
+for step in "db migrate" "task seed"; do
+    # shellcheck disable=SC2086 # a command and its argument
+    if ! ./target/release/contact-relationship-management $step >> "$SERVICE_LOG" 2>&1; then
+        printf '%b%s failed%b\n' "$RED" "$step" "$NC"
+        tail -20 "$SERVICE_LOG"
+        exit 2
+    fi
+done
 ./target/release/contact-relationship-management start >> "$SERVICE_LOG" 2>&1 &
 SERVICE_PID=$!
 echo "Service started (PID: $SERVICE_PID)"
 
 # Wait for service to be ready
 sleep 2
-if ! wait_for_url "$SERVICE_URL/_health/live" 30; then
+if ! wait_for_url "$SERVICE_URL/_health/live" 30 || ! kill -0 "$SERVICE_PID" 2>/dev/null; then
     printf '%bService failed to start%b\n' "$RED" "$NC"
     tail -20 "$SERVICE_LOG"
     exit 2
@@ -153,13 +172,17 @@ if ! pnpm install > "$UI_LOG" 2>&1; then
     tail -20 "$UI_LOG"
     exit 2
 fi
+if answers "$UI_URL"; then
+    printf '%bSomething already answers at %s; stop it first%b\n' "$RED" "$UI_URL" "$NC"
+    exit 2
+fi
 pnpm dev >> "$UI_LOG" 2>&1 &
 UI_PID=$!
 echo "UI started (PID: $UI_PID)"
 
 # Wait for UI to be ready
 sleep 2
-if ! wait_for_url "$UI_URL" 30; then
+if ! wait_for_url "$UI_URL" 30 || ! kill -0 "$UI_PID" 2>/dev/null; then
     printf '%bUI failed to start%b\n' "$RED" "$NC"
     tail -20 "$UI_LOG"
     exit 2

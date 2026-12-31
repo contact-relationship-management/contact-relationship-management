@@ -9,6 +9,7 @@
 #   CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=smoke|full|off   default: smoke
 #   CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_NO_CACHE=1            bypass <git dir>/ci-gate.stamp
 #   CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH="why" git push   skip it; the reason goes in <git dir>/ci-gate-skips.log
+# Mode off and CRM_CI_ALLOW_SKIP=1 go in the same log.
 set -euo pipefail
 
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
@@ -30,11 +31,16 @@ done
 
 ((${#commits[@]} > 0)) || exit 0
 
-if [[ -n "${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH:-}" ]]; then
+# Every way past a check is recorded, with each commit and why (CRM-T571).
+record_bypass() {
+  local commit
   for commit in "${commits[@]}"; do
-    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${commit}" "${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH}" \
-      >> "${common}/ci-gate-skips.log"
+    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${commit}" "$1" >> "${common}/ci-gate-skips.log"
   done
+}
+
+if [[ -n "${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH:-}" ]]; then
+  record_bypass "${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH}"
   echo "pre-push gate skipped: ${CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH}" >&2
   exit 0
 fi
@@ -42,6 +48,7 @@ fi
 mode="${CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE:-smoke}"
 case "${mode}" in
   off)
+    record_bypass "CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=off"
     echo "pre-push gate skipped: CONTACT_RELATIONSHIP_MANAGEMENT_PRE_PUSH_MODE=off" >&2
     exit 0
     ;;
@@ -51,6 +58,10 @@ case "${mode}" in
     exit 2
     ;;
 esac
+
+if [[ "${CRM_CI_ALLOW_SKIP:-}" == 1 ]]; then
+  record_bypass "CRM_CI_ALLOW_SKIP=1: a check whose tool is missing may be skipped"
+fi
 
 if ! mkdir "${lock}" 2>/dev/null; then
   echo "pre-push gate: another push is being checked; if none is, remove ${lock}" >&2

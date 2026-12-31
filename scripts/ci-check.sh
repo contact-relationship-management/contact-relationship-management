@@ -69,7 +69,8 @@ case "${stage}" in
     (cd "${MATCHER}" && cargo fmt --check)
     ;;
   clippy)
-    (cd "${SVC}" && cargo clippy --workspace --all-targets "${FEATURES[@]}" -- -D warnings)
+    # `smtp-live` too, so the live mail test is linted though no gate runs it (CRM-T577).
+    (cd "${SVC}" && cargo clippy --workspace --all-targets "${FEATURES[@]}" --features smtp-live -- -D warnings)
     # The Keycloak-only build (no PASETO) the manifest documents.
     (cd "${SVC}" && cargo clippy --all-targets --no-default-features --features keycloak -- -D warnings)
     # The domain crate without its `postgres` feature, as its own tests and benchmarks build it.
@@ -260,6 +261,8 @@ case "${stage}" in
     scripts/test-nightly.sh
     scripts/test-require-ci-success.sh
     scripts/test-demo-test.sh
+    # The load tests' verdict logic; the load run itself needs a service and is not a gate (CRM-T577).
+    node --test tests/load/thresholds.test.mjs
     ;;
   lint)
     # Spelling (`_typos.toml` lists what is not a typo and leaves the translations out), and the
@@ -271,6 +274,8 @@ case "${stage}" in
     rumdl check .
     # The supplier assurance pack's matrix names real requirements and control-mapping rows (CRM-T276).
     python3 scripts/check-assurance-pack.py
+    # Figures, commands and schedules the documents state, against what decides them (CRM-T578).
+    python3 scripts/check-document-claims.py
     ;;
   pins)
     # Every action and image is pinned, and every CI step goes through this file.
@@ -322,9 +327,12 @@ case "${stage}" in
     # argument, default origin/main), in the matcher and the domain rules, so a rule that no
     # test pins fails the change that adds it rather than the weekly run.
     base="${2:-${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE:-origin/main}}"
+    # A base that is not here, as after a force-push, leaves the change untested: an error, not a pass
+    # (CRM-T573).
     if [[ "${base}" =~ ^0+$ ]] || ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
-      echo "mutants-diff: no base commit (${base}), so nothing to compare; skipped" >&2
-      exit 0
+      echo "mutants-diff: no base commit (${base}) to compare with; nothing was tested. Name one with" >&2
+      echo "CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE or as the argument." >&2
+      exit 2
     fi
     # cargo-mutants reads the diff's paths from the workspace root, so each crate's diff is relative
     # to its own root: the matcher is one, and the domain crate's is the service's directory. A diff

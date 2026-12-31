@@ -601,6 +601,7 @@ impl App {
         tasks.register(tasks::orphan_files::OrphanFiles);
         tasks.register(tasks::restore_suppressions::RestoreSuppressions);
         tasks.register(tasks::rotate_field_keys::RotateFieldKeys);
+        tasks.register(tasks::export_attachments::ExportAttachments);
         tasks.register(tasks::stream_audit::StreamAudit);
         tasks.register(tasks::publish_events::PublishEvents);
         // tasks-inject (do not remove)

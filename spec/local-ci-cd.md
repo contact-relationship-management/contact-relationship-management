@@ -159,3 +159,43 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   Check optional launchd registration with `scripts/install-nightly.sh --status` on the intended runner.
 - An unknown mirror base requires every smoke slice including Swift and Kotlin. A run that permits
   missing prerequisites cannot populate the cache. Legacy blanket smoke stamps are ignored.
+
+## Failures and bypasses stay on record (CRM-T570 to CRM-T575, 2026-12-31)
+
+- A skipped scheduled run does not replace a failed one. Until a run passes, the page of the last run keeps the failed
+  results below the skip, and the skip exits 1 (CRM-T570).
+- Every way past the pre-push gate is recorded in `<git common dir>/ci-gate-skips.log` with the commit and why:
+  `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH`, mode `off`, and `CRM_CI_ALLOW_SKIP=1` (CRM-T571).
+- `bin/test-demo` stops with exit 2 when a migration or the seed fails, when something already answers on a port it
+  needs, or when a program it started is no longer running (CRM-T572).
+- `scripts/ci-check.sh mutants-diff` exits 2 when its base commit is not in the checkout, as after a force-push,
+  instead of passing without having tested the change (CRM-T573).
+- A release is refused unless the latest run of `codeql-swift.yml` on `main` that built the Swift app as it is in the
+  tagged commit succeeded; where there is none, one is started by hand (`gh workflow run codeql-swift.yml --ref main`)
+  (CRM-T574).
+
+## The documents say what the software does (CRM-T578 to CRM-T581, 2026-12-31)
+
+`scripts/check-document-claims.py`, part of the `lint` stage, holds these:
+
+- The runbook and INSTALL name every call that a deployment has to schedule (CRM-T578).
+- Every published command for the guided tour sets `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` (CRM-T579).
+- The readiness page in every locale gives the enforced line-coverage floors, the number of interface languages and
+  the email provider adapters; every home page gives the number of languages (CRM-T580). The percentages of readiness
+  are estimates and are not checked.
+- SECURITY.md names every path served with no sign-in; the exit certificate puts each log table beside the retention
+  setting the sweep uses; the coverage floors quoted elsewhere are the gates' own; the service's README names only
+  configuration files that exist. The entry-point guard reads the CodeQL workflows too, which call the mobile stages
+  (CRM-T581).
+- The release starts each image it has built and uses it (`scripts/image-smoke.sh`, `scripts/ui-image-smoke.sh`)
+  before pushing it, on each architecture; a failure pushes, signs and attests nothing for that image (CRM-T575).
+
+## Dependency updates and what tests must show (CRM-T576, CRM-T577, 2026-12-31)
+
+- An action with several entry points, such as CodeQL's `init` and `analyze`, is updated as one Dependabot group, so
+  its parts stay on one release (CRM-T576; checked by `scripts/test_check_actions_pinned.py`).
+- A test asserts what it names: the tour's revoke and the grid and board CSV exports check their result, and the
+  load tests' verdict logic runs in the `scripts` stage (CRM-T577).
+- The real-SMTP test is built only with the service's `smtp-live` feature, so no run without a mail server counts it
+  as passed, and it fails when its settings are missing. `scripts/email-dev.sh live` runs it; `clippy` lints it
+  (CRM-T577).

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for check-actions-pinned.py: which files and registries it reads (CRM-T423)."""
 import importlib.util
+import re
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,19 @@ class Images(unittest.TestCase):
 class ThisRepository(unittest.TestCase):
     def test_the_real_files_pass(self):
         self.assertEqual(check.unpinned_images(), [])
+
+    def test_the_parts_of_one_action_are_updated_together(self):
+        """An action with several entry points fails when its parts are on different releases (CRM-T576)."""
+        parts: dict[str, set[str]] = {}
+        for workflow in (check.ROOT / ".github/workflows").glob("*.yml"):
+            for action, part in re.findall(r"uses: ([\w.-]+/[\w.-]+)/([\w./-]+)@", workflow.read_text()):
+                parts.setdefault(action, set()).add(part)
+        updates = (check.ROOT / ".github/dependabot.yml").read_text()
+        entry = updates.split("package-ecosystem: github-actions", 1)[1].split("package-ecosystem:", 1)[0]
+        several = sorted(action for action, found in parts.items() if len(found) > 1)
+        self.assertIn("github/codeql-action", several)
+        for action in several:
+            self.assertIn(f'patterns: ["{action}/*"]', entry, action)
 
 
 if __name__ == "__main__":

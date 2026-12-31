@@ -4,6 +4,7 @@
     python3 scripts/test_check_ci_entry_point.py
 """
 import importlib.util
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -22,6 +23,21 @@ STAGES = {"fmt", "test", "all", "mutants"}
 def commands_bad(commands, matrix=frozenset()):
     bad, _ = check.check_commands("ci.yml", list(enumerate(commands, 1)), STAGES, set(matrix))
     return bad
+
+
+class Release(unittest.TestCase):
+    def test_an_image_is_started_and_used_before_it_is_pushed(self):
+        """A pushed image that cannot start is a broken release (CRM-T575)."""
+        text = (check.ROOT / ".github/workflows/release.yml").read_text()
+        images = text.split("\n  images:\n", 1)[1].split("\n  manifest:\n", 1)[0]
+        steps = images.split("\n      - ")
+        push = next(i for i, step in enumerate(steps) if "podman push" in step)
+        for image, script in (("service", "scripts/image-smoke.sh"), ("ui", "scripts/ui-image-smoke.sh")):
+            found = [i for i, step in enumerate(steps) if f"run: {script} " in step]
+            self.assertEqual(len(found), 1, script)
+            self.assertLess(found[0], push, script)
+            self.assertIn(f"if: matrix.name == '{image}'\n", steps[found[0]])
+            self.assertNotIn("continue-on-error", steps[found[0]])
 
 
 class Commands(unittest.TestCase):
@@ -55,6 +71,27 @@ class Commands(unittest.TestCase):
             "ci.yml", [(1, "scripts/ci-check.sh ${{ matrix.stage }}")], STAGES, {"fmt", "test"}
         )
         self.assertEqual(called, {"fmt", "test"})
+
+    def test_a_matrix_include_entry_names_its_stage(self):
+        text = "        include:\n          - { language: rust, stage: \"\" }\n          - { language: java, stage: mobile-kotlin }\n"
+        self.assertEqual(check.matrix_stages(text), {"mobile-kotlin"})
+
+    def test_every_node_test_outside_the_apps_is_run_by_a_stage(self):
+        """A test that no stage runs shows nothing (CRM-T577)."""
+        script = check.ENTRY.read_text()
+        tests = sorted(check.ROOT.glob("tests/**/*.test.mjs"))
+        self.assertTrue(tests)
+        for path in tests:
+            self.assertIn(f"node --test {path.relative_to(check.ROOT)}", script)
+
+    def test_no_workflow_calls_a_stage_listed_as_local_only(self):
+        workflows = sorted((check.ROOT / ".github/workflows").glob("*.yml"))
+        self.assertTrue(workflows)
+        for path in workflows:
+            text = path.read_text()
+            called = set(re.findall(r"scripts/ci-check\.sh (mobile-[a-z]+|bench)", text))
+            called |= set(re.findall(r"stage: (mobile-[a-z]+)", text))
+            self.assertEqual(called & set(check.LOCAL_ONLY), set(), path.name)
 
     def test_a_matrix_of_an_unknown_stage_fails(self):
         self.assertTrue(commands_bad(["scripts/ci-check.sh ${{ matrix.stage }}"], {"nope"}))

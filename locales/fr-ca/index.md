@@ -10,7 +10,7 @@ Contact Relationship Management suit les relations avec les clients et les prosp
 - **Consentement enregistré.** Rien n'est envoyé à un contact sans consentement enregistré. Chaque courriel comporte un lien de désabonnement signé.
 - **Moins de données personnelles.** Le CRM conserve une référence à une personne dans un service d'identité, et non une copie du nom ou de l'adresse.
 - **Résultats explicables.** Les scores de prospects sont calculés à partir de règles lisibles. Les prévisions sont calculées à partir d'étapes d'entonnoir pondérées.
-- **Conception internationale.** Les noms, les adresses, les calendriers et les sens d'écriture ne sont pas liés au format d'un seul pays. L'interface est disponible en huit langues.
+- **Conception internationale.** Les noms, les adresses, les calendriers et les sens d'écriture ne sont pas liés au format d'un seul pays. L'interface est disponible en 21 langues.
 - **Spécification publique.** La spécification, le code et les tests sont publics. La documentation indique ce qui est construit et ce qui ne l'est pas.
 
 ## Fonctionnalités
@@ -25,7 +25,7 @@ Contact Relationship Management suit les relations avec les clients et les prosp
 ## Pour commencer
 
 1. **Récupérer le code.** Clonez le dépôt. Node.js et pnpm sont requis.
-2. **Démarrer l'application.** Dans le répertoire Svelte, exécutez `pnpm install`, puis `pnpm dev`.
+2. **Démarrer l'application.** Dans le répertoire Svelte, exécutez `pnpm install`, puis `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Se connecter.** Utilisez `example@example.com`. Aucun autre service n'est nécessaire.
 4. **Suivre la visite guidée.** La visite couvre les contacts, les prospects, les affaires, les campagnes, les billets et la vue de la direction, avec des données fictives.
 

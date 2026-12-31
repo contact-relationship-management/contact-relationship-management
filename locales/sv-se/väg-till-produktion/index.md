@@ -32,8 +32,7 @@ Varje procentsats är en uppskattning gjord 2026-11-13 utifrån uppgiftslistan, 
   med kontroller på postnivå och ett produktionsläge som vägrar starta utan autentisering är byggda. Ingen
   verklig driftsättning har slagit på dem med egna attribut, och tillämpningsmatrisen täcker ännu inte varje
   hanterare (CRM-G1).
-- **E-postleverans** (40%): En simulerad avsändare är standard, och en SMTP-avsändare finns. Det finns ingen adapter för en
-  e-postleverantör med webhooks för studsar och klagomål eller någon undertryckningslista (CRM-T39).
+- **E-postleverans** (40%): En simulerad avsändare är standard. En SMTP-avsändare, adaptrar för Brevo, Mailjet, SES, Azure, Mailgun och SendGrid med webhooks för studsar och klagomål samt en undertryckningslista är byggda. Ingen adapter har körts mot ett riktigt konto, och granskningen av leverantör, avtal och juridik är öppen (CRM-T39).
 - **Dataskydd och lagstiftning om e-marknadsföring** (15%): Samtyckesposter, registerutdrag, radering och gallring är byggda.
   Ingen regions lagstiftning har lästs för det här projektet, och granskningen av den verkliga sändningsvägen är öppen (CRM-G2,
   [regulatory](../../../spec/regulatory.md)).
@@ -41,7 +40,7 @@ Varje procentsats är en uppskattning gjord 2026-11-13 utifrån uppgiftslistan, 
   och ingen ackreditering har genomförts (CRM-T42). AI-säkerhetsgranskningarna är inte oberoende säkerställande.
 - **Tillgänglighet** (50%): Automatiska axe-core-kontroller mot WCAG 2.2 A och AA godkänns på varje sidväg. Ingen manuell
   granskning med enbart tangentbord, skärmläsare eller 400 % zoom har gjorts (CRM-T48).
-- **Översättningar** (30%): Gränssnittet finns på åtta språk. Strängar på andra språk än engelska är
+- **Översättningar** (30%): Gränssnittet finns på 21 språk. Strängar på andra språk än engelska är
   maskinskrivna, och ingen språkbärare har granskat dem.
 - **Drift** (30%): En driftsmanual täcker säkerhetskopiering och återställning, nyckelhantering, kryptering i vila,
   incidenthantering och loggbevarande. Ingen återställning har testats, och manualens checklista för driftsättning är öppen.
@@ -50,9 +49,7 @@ Varje procentsats är en uppskattning gjord 2026-11-13 utifrån uppgiftslistan, 
 - **Releaseintegritet** (85%): Releaseavbilder är flerarkitektur, signerade och attesterade, och deras signaturer
   verifieras. Actions och avbilder är låsta med digest, och historiken skannas efter hemligheter. Amd64-halvan av en hämtad
   releaseavbild har inte kontrollerats, och det finns ännu ingen andra kodvärd (CRM-T192).
-- **Kontinuerlig integration** (100%): Ett skript kör alla kontroller på GitHub Actions och Woodpecker. Båda Rust-kodbaserna
-  och gränssnittet har golv på 95 % radtäckning; grindar för webbläsare, lint, leveranskedja, mutationstest av ändrade rader
-  och veckovis fullständigt mutationstest finns på plats (CRM-T94).
+- **Kontinuerlig integration** (100%): Ett skript kör alla kontroller på GitHub Actions och Woodpecker. Golven för radtäckning är 99 % för matcharen, 97,2 % för tjänsten och 61 % för gränssnittet som helhet, med 99 % för några av dess filer; grindar för webbläsare, lint, leveranskedja, mutationstest av ändrade rader och veckovis fullständigt mutationstest finns på plats (CRM-T94).
 - **Demoskydd** (100%): Varje besökare på rundturen får en separat kopia av demodata, högst 200 kopior. Rundturen
   är avstängd som standard; sätt `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` för att erbjuda den (CRM-T92).
 

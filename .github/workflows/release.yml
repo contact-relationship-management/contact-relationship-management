@@ -1,5 +1,5 @@
 name: Release
-# Once CI has passed on the tagged commit, builds both images from a version tag for amd64 and arm64 (each on a native
+# Once CI has passed on the tagged commit, and the Swift workflow on the app as it is there, builds both images from a version tag for amd64 and arm64 (each on a native
 # runner, no emulation), joins them into one multi-arch image per name, pushes
 # them to GitHub Container Registry, and signs them (CRM-T49). Signing is keyless: cosign uses the
 # workflow's OIDC identity, so there is no private key to store or leak. The
@@ -16,6 +16,7 @@ permissions:
 jobs:
   # Nothing is built, pushed or signed until CI has passed on the tagged commit (CRM-T423). A tag pushed
   # with its commit waits here for that run; a commit that is not on `main` has none, and is refused.
+  # The Swift app is built by codeql-swift.yml, not ci.yml, so its latest run is required too (CRM-T574).
   ci-passed:
     runs-on: ubuntu-latest
     timeout-minutes: 170
@@ -26,12 +27,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the Swift check compares the app between commits
       - name: Require a successful CI run on this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: scripts/require-ci-success.sh "${SHA}"
+      - name: Require a successful Swift run for the app in this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: scripts/require-swift-success.sh "${SHA}"
 
   images:
     needs: ci-passed
@@ -97,6 +105,14 @@ jobs:
           label="$(podman inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "${IMAGE}:${REF_NAME}-${ARCH}")"
           test "${label}" = "${VERSION}" \
             || { echo "image label '${label}' is not ${VERSION}" >&2; exit 1; }
+      # An image that builds and cannot start is not pushed (CRM-T575). The service run mints its test tokens with
+      # cargo, which rustup provides on the runner; no cache is used in a job that publishes.
+      - name: Start the service image and use it
+        if: matrix.name == 'service'
+        run: scripts/image-smoke.sh "${IMAGE}:${REF_NAME}-${ARCH}"
+      - name: Start the UI image and use it
+        if: matrix.name == 'ui'
+        run: scripts/ui-image-smoke.sh "${IMAGE}:${REF_NAME}-${ARCH}"
       - id: build
         name: Push, and read the pushed digest
         run: |

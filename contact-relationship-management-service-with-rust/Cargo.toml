@@ -125,6 +125,9 @@ paseto = ["authentication-verifier/paseto", "authentication-verifier/fetch"]
 # Also accept Keycloak (OIDC) access tokens, configured by
 # `CONTACT_RELATIONSHIP_MANAGEMENT_KEYCLOAK_*` (see src/auth/). Off by default.
 keycloak = ["authentication-verifier/keycloak"]
+# Compile the test that sends through a real SMTP server (tests/smtp_live.rs; scripts/email-dev.sh live). Off by
+# default, so a run without a mail server cannot count it as passed (CRM-T577).
+smtp-live = []
 
 [[test]]
 name = "main"

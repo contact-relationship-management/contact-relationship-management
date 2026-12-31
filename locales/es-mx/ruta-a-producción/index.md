@@ -33,8 +33,7 @@ Cada porcentaje es una estimación hecha el 2026-11-13 a partir de la lista de t
   Keycloak/OIDC, las reglas de acceso basadas en atributos con verificaciones a nivel de registro y un modo de
   producción que se niega a iniciar sin autenticación. Ninguna instalación real los ha activado con sus propios
   atributos, y la matriz de cumplimiento aún no cubre todos los manejadores (CRM-G1).
-- **Entrega de correo** (40%): Un emisor simulado es el predeterminado y existe un emisor SMTP. No hay un adaptador
-  de proveedor de correo con webhooks de rebotes y quejas ni una lista de supresión (CRM-T39).
+- **Entrega de correo** (40%): Un emisor simulado es el predeterminado. Están construidos un emisor SMTP, adaptadores para Brevo, Mailjet, SES, Azure, Mailgun y SendGrid con webhooks de rebotes y quejas, y una lista de supresión. Ningún adaptador se ha ejecutado contra una cuenta real, y la revisión del proveedor, del acuerdo y legal sigue abierta (CRM-T39).
 - **Protección de datos y ley de marketing electrónico** (15%): Están construidos los registros de consentimiento, el
   acceso del titular, la supresión y la retención. No se ha leído la ley de ninguna región para este proyecto, y la
   revisión de la ruta real de envío sigue abierta (CRM-G2, [normativa](../../../spec/regulatory.md)).
@@ -44,7 +43,7 @@ Cada porcentaje es una estimación hecha el 2026-11-13 a partir de la lista de t
 - **Accesibilidad** (50%): Las verificaciones automáticas de axe-core contra WCAG 2.2 A y AA se aprueban en cada ruta
   de página. No se ha hecho una auditoría manual con uso solo de teclado, lectores de pantalla ni ampliación al 400%
   (CRM-T48).
-- **Traducciones** (30%): La interfaz está disponible en ocho idiomas. Las cadenas en idiomas distintos del inglés
+- **Traducciones** (30%): La interfaz está disponible en 21 idiomas. Las cadenas en idiomas distintos del inglés
   fueron escritas por una máquina y ningún hablante las ha revisado.
 - **Operación** (30%): Un manual de operaciones cubre respaldo y restauración, gestión de claves, cifrado en reposo,
   respuesta a incidentes y retención de registros. No se ha probado ninguna restauración y la lista de verificación
@@ -56,9 +55,7 @@ Cada porcentaje es una estimación hecha el 2026-11-13 a partir de la lista de t
   atestiguadas, y sus firmas se verifican. Las acciones y las imágenes están fijadas por resumen criptográfico, y el
   historial se examina en busca de secretos. La mitad amd64 de una imagen de versión descargada no se ha verificado,
   y aún no hay un segundo alojamiento de código (CRM-T192).
-- **Integración continua** (100%): Un script ejecuta todas las verificaciones en GitHub Actions y Woodpecker. Los dos
-  códigos en Rust y la interfaz tienen un mínimo de 95% de líneas cubiertas; hay compuertas de navegador, lint,
-  cadena de suministro, mutación de líneas modificadas y mutación completa semanal (CRM-T94).
+- **Integración continua** (100%): Un script ejecuta todas las verificaciones en GitHub Actions y Woodpecker. Los mínimos de líneas cubiertas son 99% para el comparador, 97,2% para el servicio y 61% para la interfaz en conjunto, con 99% para algunos de sus archivos; hay compuertas de navegador, lint, cadena de suministro, mutación de líneas modificadas y mutación completa semanal (CRM-T94).
 - **Salvaguardas de la demostración** (100%): Cada visitante del recorrido recibe una copia independiente de los
   datos de demostración, con un tope de 200 copias. El recorrido está desactivado de forma predeterminada; configure
   `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` para ofrecerlo (CRM-T92).

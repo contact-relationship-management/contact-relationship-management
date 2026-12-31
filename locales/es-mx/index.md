@@ -10,7 +10,7 @@ Gestión de Relaciones con Contactos da seguimiento a las relaciones con cliente
 - **Consentimiento registrado.** No se envía nada a un contacto sin consentimiento registrado. Cada correo incluye un enlace de baja firmado.
 - **Menos datos personales.** El CRM guarda una referencia a una persona en un servicio de identidad, no una copia del nombre ni del domicilio.
 - **Resultados explicables.** Las puntuaciones de prospectos se calculan con reglas legibles. Los pronósticos se calculan a partir de etapas ponderadas del embudo.
-- **Diseño internacional.** Los nombres, domicilios, calendarios y direcciones de escritura no dependen del formato de un solo país. La interfaz está disponible en ocho idiomas.
+- **Diseño internacional.** Los nombres, domicilios, calendarios y direcciones de escritura no dependen del formato de un solo país. La interfaz está disponible en 21 idiomas.
 - **Especificación pública.** La especificación, el código y las pruebas son públicos. La documentación indica qué está construido y qué no.
 
 ## Funciones
@@ -25,7 +25,7 @@ Gestión de Relaciones con Contactos da seguimiento a las relaciones con cliente
 ## Primeros pasos
 
 1. **Obtenga el código.** Clone el repositorio. Se requieren Node.js y pnpm.
-2. **Inicie la aplicación.** En el directorio de Svelte, ejecute `pnpm install` y luego `pnpm dev`.
+2. **Inicie la aplicación.** En el directorio de Svelte, ejecute `pnpm install` y luego `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Inicie sesión.** Use `example@example.com`. No se requiere ningún otro servicio.
 4. **Haga el recorrido.** El recorrido abarca contactos, prospectos, negociaciones, campañas, tickets y la vista ejecutiva, con datos ficticios.
 

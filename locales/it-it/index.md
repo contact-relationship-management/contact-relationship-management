@@ -10,7 +10,7 @@ Contact Relationship Management tiene traccia delle relazioni con clienti e pote
 - **Consenso registrato.** Nulla viene inviato a un contatto senza un consenso registrato. Ogni email include un link di annullamento dell'iscrizione firmato.
 - **Meno dati personali.** Il CRM memorizza un riferimento a una persona in un servizio di identità, non una copia del nome o dell'indirizzo.
 - **Risultati spiegabili.** I punteggi dei lead sono calcolati con regole leggibili. Le previsioni sono calcolate a partire dalle fasi della pipeline ponderate.
-- **Progettazione internazionale.** Nomi, indirizzi, calendari e direzioni di scrittura non sono legati al formato di un solo paese. L'interfaccia è disponibile in otto lingue.
+- **Progettazione internazionale.** Nomi, indirizzi, calendari e direzioni di scrittura non sono legati al formato di un solo paese. L'interfaccia è disponibile in 21 lingue.
 - **Specifica pubblica.** La specifica, il codice e i test sono pubblici. La documentazione indica che cosa è stato realizzato e che cosa no.
 
 ## Funzionalità
@@ -25,7 +25,7 @@ Contact Relationship Management tiene traccia delle relazioni con clienti e pote
 ## Per iniziare
 
 1. **Ottenere il codice.** Clonare il repository. Sono necessari Node.js e pnpm.
-2. **Avviare l'applicazione.** Nella directory Svelte, eseguire `pnpm install`, poi `pnpm dev`.
+2. **Avviare l'applicazione.** Nella directory Svelte, eseguire `pnpm install`, poi `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Accedere.** Usare `example@example.com`. Non è richiesto alcun altro servizio.
 4. **Esaminare il tour.** Il tour copre contatti, lead, trattative, campagne, ticket e la vista direzionale, con dati fittizi.
 

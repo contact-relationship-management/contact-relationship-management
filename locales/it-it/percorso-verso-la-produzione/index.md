@@ -35,8 +35,7 @@ Ogni percentuale è una stima fatta il 2026-11-13 a partire dall'elenco delle at
   regole di accesso basate sugli attributi con verifiche a livello di record e una modalità di produzione che si
   rifiuta di avviarsi senza autenticazione. Nessuna distribuzione reale le ha attivate con i propri attributi, e la
   matrice di applicazione non copre ancora ogni handler (CRM-G1).
-- **Recapito delle email** (40%): Il mittente predefinito è simulato ed esiste un mittente SMTP. Non c'è un adattatore
-  per fornitori di posta con webhook per rimbalzi e reclami né un elenco di soppressione (CRM-T39).
+- **Recapito delle email** (40%): Il mittente predefinito è simulato. Sono realizzati un mittente SMTP, adattatori per Brevo, Mailjet, SES, Azure, Mailgun e SendGrid con webhook per rimbalzi e reclami, e un elenco di soppressione. Nessun adattatore è stato eseguito con un account reale, e la revisione del fornitore, del contratto e legale è aperta (CRM-T39).
 - **Protezione dei dati e diritto dell'e-marketing** (15%): Sono realizzati registri del consenso, accesso ai dati,
   cancellazione e conservazione. Per questo progetto non è stata letta la legge di alcuna regione, e la revisione del
   percorso di invio reale è aperta (CRM-G2, [regulatory](../../../spec/regulatory.md)).
@@ -45,7 +44,7 @@ Ogni percentuale è una stima fatta il 2026-11-13 a partire dall'elenco delle at
   IA non sono una garanzia indipendente.
 - **Accessibilità** (50%): I controlli automatici axe-core rispetto a WCAG 2.2 A e AA passano su ogni route di pagina.
   Non è stato eseguito alcun audit manuale con uso della sola tastiera, screen reader o zoom al 400% (CRM-T48).
-- **Traduzioni** (30%): L'interfaccia è disponibile in otto lingue. Le stringhe in lingue diverse dall'inglese sono
+- **Traduzioni** (30%): L'interfaccia è disponibile in 21 lingue. Le stringhe in lingue diverse dall'inglese sono
   scritte a macchina e nessun parlante le ha riviste.
 - **Operatività** (30%): Un runbook operativo copre backup e ripristino, gestione delle chiavi, cifratura a riposo,
   risposta agli incidenti e conservazione dei log. Non è stato provato alcun ripristino e la checklist di messa in
@@ -57,9 +56,7 @@ Ogni percentuale è una stima fatta il 2026-11-13 a partire dall'elenco delle at
   firme risultano valide. Le action e le immagini sono fissate per digest e la cronologia è analizzata alla ricerca di
   segreti. La metà amd64 di un'immagine di release scaricata non è stata verificata e non esiste ancora un secondo host
   di codice (CRM-T192).
-- **Integrazione continua** (100%): Uno script esegue ogni controllo su GitHub Actions e Woodpecker. Entrambe le basi di
-  codice Rust e l'interfaccia hanno soglie minime del 95% delle righe; sono attivi controlli per browser, lint, catena di
-  fornitura, mutazioni delle righe modificate e mutazioni complete settimanali (CRM-T94).
+- **Integrazione continua** (100%): Uno script esegue ogni controllo su GitHub Actions e Woodpecker. Le soglie minime di righe coperte sono 99% per il matcher, 97,2% per il servizio e 61% per l'interfaccia nel suo insieme, con 99% per alcuni suoi file; sono attivi controlli per browser, lint, catena di fornitura, mutazioni delle righe modificate e mutazioni complete settimanali (CRM-T94).
 - **Salvaguardie della demo** (100%): Ogni visitatore del tour riceve una copia separata dei dati dimostrativi, limitata
   a 200 copie. Il tour è disattivato per impostazione predefinita; impostate
   `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` per offrirlo (CRM-T92).

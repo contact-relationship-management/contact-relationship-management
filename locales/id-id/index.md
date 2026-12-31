@@ -10,7 +10,7 @@ Contact Relationship Management mencatat hubungan dengan pelanggan dan calon pel
 - **Persetujuan tercatat.** Tidak ada yang dikirim kepada kontak tanpa persetujuan yang tercatat. Setiap email menyertakan tautan berhenti berlangganan yang bertanda tangan.
 - **Data pribadi yang lebih sedikit.** CRM menyimpan rujukan ke seseorang di layanan identitas, bukan salinan nama atau alamatnya.
 - **Hasil yang dapat dijelaskan.** Skor prospek dihitung dari aturan yang dapat dibaca. Prakiraan dihitung dari tahap pipeline yang berbobot.
-- **Rancangan internasional.** Nama, alamat, kalender, dan arah penulisan tidak terikat pada format satu negara. Antarmukanya tersedia dalam delapan bahasa.
+- **Rancangan internasional.** Nama, alamat, kalender, dan arah penulisan tidak terikat pada format satu negara. Antarmukanya tersedia dalam 21 bahasa.
 - **Spesifikasi publik.** Spesifikasi, kode, dan pengujian bersifat publik. Dokumentasi menyatakan apa yang sudah dibangun dan apa yang belum.
 
 ## Fitur
@@ -25,7 +25,7 @@ Contact Relationship Management mencatat hubungan dengan pelanggan dan calon pel
 ## Memulai
 
 1. **Dapatkan kodenya.** Klon repositori. Node.js dan pnpm diperlukan.
-2. **Jalankan aplikasi.** Di direktori Svelte, jalankan `pnpm install`, lalu `pnpm dev`.
+2. **Jalankan aplikasi.** Di direktori Svelte, jalankan `pnpm install`, lalu `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Masuk.** Gunakan `example@example.com`. Tidak ada layanan lain yang diperlukan.
 4. **Tinjau tur.** Tur mencakup kontak, prospek, transaksi, kampanye, tiket, dan tampilan eksekutif, dengan data fiktif.
 

@@ -10,7 +10,7 @@ Contact Relationship Management volgt de relaties met klanten en prospects binne
 - **Vastgelegde toestemming.** Zonder vastgelegde toestemming wordt er niets naar een contactpersoon verstuurd. Elke e-mail bevat een ondertekende afmeldlink.
 - **Minder persoonsgegevens.** Het CRM bewaart een verwijzing naar een persoon in een identiteitsdienst, geen kopie van de naam of het adres.
 - **Verklaarbare resultaten.** Leadscores worden berekend met leesbare regels. Prognoses worden berekend op basis van gewogen pijplijnfasen.
-- **Internationaal ontwerp.** Namen, adressen, kalenders en schrijfrichtingen zijn niet gebonden aan de indeling van één land. De interface is beschikbaar in acht talen.
+- **Internationaal ontwerp.** Namen, adressen, kalenders en schrijfrichtingen zijn niet gebonden aan de indeling van één land. De interface is beschikbaar in 21 talen.
 - **Openbare specificatie.** De specificatie, de code en de tests zijn openbaar. De documentatie vermeldt wat is gebouwd en wat niet.
 
 ## Functies
@@ -25,7 +25,7 @@ Contact Relationship Management volgt de relaties met klanten en prospects binne
 ## Aan de slag
 
 1. **Haal de code op.** Kloon de repository. Node.js en pnpm zijn vereist.
-2. **Start de applicatie.** Voer in de Svelte-map `pnpm install` uit en daarna `pnpm dev`.
+2. **Start de applicatie.** Voer in de Svelte-map `pnpm install` uit en daarna `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Meld u aan.** Gebruik `example@example.com`. Er is geen andere dienst nodig.
 4. **Bekijk de rondleiding.** De rondleiding behandelt contactpersonen, leads, deals, campagnes, tickets en het managementoverzicht, met fictieve gegevens.
 
