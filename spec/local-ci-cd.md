@@ -187,3 +187,8 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   setting the sweep uses; the coverage floors quoted elsewhere are the gates' own; the service's README names only
   configuration files that exist. The entry-point guard reads the CodeQL workflows too, which call the mobile stages
   (CRM-T581).
+
+## Dependency updates and what tests must show (CRM-T576, CRM-T577, 2026-12-31)
+
+- An action with several entry points, such as CodeQL's `init` and `analyze`, is updated as one Dependabot group, so
+  its parts stay on one release (CRM-T576; checked by `scripts/test_check_actions_pinned.py`).
