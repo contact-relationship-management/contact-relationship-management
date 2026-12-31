@@ -235,17 +235,25 @@ test("the locale picker names each locale in its own language", async ({ page })
     await expect(options.filter({ hasText: label })).toHaveCount(1);
 });
 
+/** The route of every page the build wrote, read from the files and not from `routesOf`, which makes the sitemaps. */
+function builtRoutes(): string[] {
+  return readdirSync("build", { recursive: true, encoding: "utf8" })
+    .map((f) => `/${f.replaceAll("\\", "/")}`)
+    .filter((f) => f.endsWith("/index.html"))
+    .map((f) => f.slice(0, -"index.html".length));
+}
+
 test("the sitemaps list every page of the site and of a locale", async ({ request }) => {
   const locs = (xml: string) => [...xml.matchAll(/<loc>(.+?)<\/loc>/g)].map((m) => decodeURI(new URL(m[1]!).pathname));
   const all = await request.get("/sitemap.xml");
   expect(all.status()).toBe(200);
-  expect(locs(await all.text()).sort()).toEqual(
-    [...docRoutes, ...BRIEF_LOCALES.flatMap(routesOf)].sort(),
-  );
-  for (const locale of ["en-001", "cy-gb", "zh-cn"]) {
+  // Every built page except the search pages, which are a tool and have no text of their own.
+  const pages = builtRoutes().filter((r) => !r.endsWith("/search/"));
+  expect(locs(await all.text()).sort()).toEqual(pages.sort());
+  for (const locale of BRIEF_LOCALES) {
     const one = await request.get(`/${locale}/sitemap.xml`);
     expect(one.status(), locale).toBe(200);
-    expect(locs(await one.text()), locale).toEqual(routesOf(locale));
+    expect(locs(await one.text()).sort(), locale).toEqual(pages.filter((r) => r.startsWith(`/${locale}/`)));
   }
 });
 
