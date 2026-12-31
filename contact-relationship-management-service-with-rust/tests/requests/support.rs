@@ -932,3 +932,24 @@ async fn ticket_theme_action_is_sealed_at_rest_and_rotated_with_field_keys() {
     })
     .await;
 }
+
+/// An unknown `status` is invalid input, not an empty queue.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_unknown_ticket_status_is_refused() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for bad in ["bogus", "", "Open"] {
+            let refused = request.get(&format!("/api/tickets?status={bad}")).await;
+            refused.assert_status_unprocessable_entity();
+            assert!(refused.text().contains("status"), "{}", refused.text());
+        }
+        for good in ["open", "pending", "resolved", "closed"] {
+            request
+                .get(&format!("/api/tickets?status={good}"))
+                .await
+                .assert_status_ok();
+        }
+    })
+    .await;
+}

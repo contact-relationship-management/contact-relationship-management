@@ -637,6 +637,11 @@ async fn list_tickets(
     uri: axum::http::Uri,
 ) -> Result<Response> {
     let page = Page::new(&uri, 1000)?;
+    if let Some(status) = &params.status {
+        let mut problems = Problems::new();
+        problems.require_token("status", tokens::TICKET_STATUSES, status);
+        problems.finish()?;
+    }
     let pool = db::pool(&ctx);
     let (status, caller_ref) = (params.status.as_deref(), &caller);
     let now: DateTimeWithTimeZone = crate::clock::now();

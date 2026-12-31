@@ -361,6 +361,7 @@ themselves.*
   channel; lifecycle `open → pending → resolved → closed`, reopen
   `resolved → open` (pure core); the assignee's first outbound
   call/email activity stamps `first_responded_at`.
+- `GET /api/tickets?status=` takes one of those four; anything else is `422` naming `/status`.
 - **Ticket themes and recurrence (CRM-T319).** Deployments define named ticket themes via
   `PUT /api/ticket-themes` (admin/service `destructive` tier, audited) and list them via
   `GET /api/ticket-themes`. A person chooses a theme, optional follow-up action text (max 500
