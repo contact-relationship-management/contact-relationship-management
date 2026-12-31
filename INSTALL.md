@@ -199,6 +199,12 @@ To offer only single sign-on, set `PUBLIC_OIDC_SIGNIN_ENABLED=true` and
 the authentication service. The UI keeps `/verify` open, because single sign-on
 ends there, so it is the authentication service that stops e-mailed links.
 
+The built server (`node build`, or the image from `Containerfile`) takes its own
+address to be `https://` plus the `Host` header, and refuses every write from any
+other. Over plain HTTP, set `ORIGIN` (for a trial, `ORIGIN=http://localhost:3000`),
+or `PROTOCOL_HEADER=x-forwarded-proto` behind a proxy that sets that header. See
+[serving the built server](contact-relationship-management-ui-with-svelte/README.md#serving-the-built-server).
+
 See its [README](contact-relationship-management-ui-with-svelte/README.md).
 
 ## Whole-repo check
