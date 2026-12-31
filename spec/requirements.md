@@ -2243,6 +2243,8 @@ exported which sensitive record, so that we can watch the system and investigate
   oldest first, 500 to a request, as JSON lines in the schema `crm.audit.v1` ([audit.md](audit.md#stream-to-a-siem)).
   The place reached moves only after a `2xx`, so nothing is lost while the receiver is down and a batch can arrive
   twice. A row's snapshot stays in the CRM.
+- The backlog is reported (`audit_stream_backlog_read` `1`) from the first run, whether or not a batch was accepted,
+  and, before any run, whenever the server itself has `CONTACT_RELATIONSHIP_MANAGEMENT_AUDIT_STREAM_URL` set.
 
 ## CRM-R105 — One customer, one database
 

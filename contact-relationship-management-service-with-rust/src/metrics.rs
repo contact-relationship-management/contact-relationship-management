@@ -50,8 +50,8 @@ pub struct Metrics {
     pub jobs_oldest_ready_seconds: Gauge,
     /// Outbound TLS key exchanges completed on the process provider, by group (CRM-R112).
     pub tls_key_exchanges_total: IntCounterVec,
-    /// 1 when the SIEM audit-stream backlog gauges below were read from `audit_stream`; 0 when
-    /// streaming has never initialized a cursor or the read failed (CRM-T281).
+    /// 1 when the SIEM audit-stream backlog gauges below were read; 0 when streaming has never run
+    /// and no receiver is configured here, or the read failed (CRM-T281).
     pub audit_stream_backlog_read: IntGauge,
     /// Audit rows in `audit_logs` not yet accepted by the SIEM receiver (CRM-T281).
     pub audit_stream_backlog_rows: IntGauge,
@@ -161,8 +161,8 @@ impl Metrics {
         let _ = tls_key_exchanges_total.with_label_values(&["X25519MLKEM768"]);
         let audit_stream_backlog_read = gauge(
             "audit_stream_backlog_read",
-            "1 when the audit_stream_* gauges were read from an initialized SIEM cursor; 0 when \
-             audit streaming has not run or the read failed.",
+            "1 when the audit_stream_* gauges were read; 0 when audit streaming has not run and \
+             has no receiver configured here, or the read failed.",
         );
         let audit_stream_backlog_rows = gauge(
             "audit_stream_backlog_rows",
