@@ -2060,6 +2060,7 @@ fn validate_theme_action(raw: Option<String>, problems: &mut Problems) -> Option
     if trimmed.chars().any(char::is_control) {
         problems.push_field("action", "action contains a control character");
     }
+    problems.not_masked("action", &trimmed);
     Some(trimmed)
 }
 

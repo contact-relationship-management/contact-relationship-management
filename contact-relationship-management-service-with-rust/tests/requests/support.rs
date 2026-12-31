@@ -953,3 +953,30 @@ async fn an_unknown_ticket_status_is_refused() {
     })
     .await;
 }
+
+/// The placeholder a masked read shows is not text to save back as a theme action.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_theme_action_is_not_the_mask_placeholder() {
+    request::<App, _, _>(|request, _ctx| async move {
+        request
+            .put("/api/ticket-themes")
+            .json(&json!({ "key": "masked", "label": "Masked", "active": true }))
+            .await
+            .assert_status_ok();
+        let ticket: Value = request
+            .post("/api/tickets")
+            .json(&json!({ "title": "Keep the action" }))
+            .await
+            .json();
+        let pid = ticket["pid"].as_str().unwrap();
+        let refused = request
+            .put(&format!("/api/tickets/{pid}/theme"))
+            .json(&json!({ "theme_key": "masked", "action": " \u{2022}\u{2022}\u{2022} " }))
+            .await;
+        refused.assert_status_unprocessable_entity();
+        assert!(refused.text().contains("action"), "{}", refused.text());
+    })
+    .await;
+}

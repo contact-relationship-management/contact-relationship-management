@@ -365,7 +365,8 @@ themselves.*
 - **Ticket themes and recurrence (CRM-T319).** Deployments define named ticket themes via
   `PUT /api/ticket-themes` (admin/service `destructive` tier, audited) and list them via
   `GET /api/ticket-themes`. A person chooses a theme, optional follow-up action text (max 500
-  chars, masked alongside the ticket title and scrubbed on contact erasure), and optional
+  chars, masked alongside the ticket title and scrubbed on contact erasure; the placeholder a masked
+  read shows is refused), and optional
   `closed_on` date via `PUT /api/tickets/{pid}/theme` (`CRM-D13`: never inferred automatically);
   sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
   `theme` assignment. `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
