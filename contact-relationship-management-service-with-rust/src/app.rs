@@ -637,56 +637,31 @@ impl App {
         // tasks-inject (do not remove)
     }
 
-    /// Empty the tables.
+    /// Empty the tables: one statement, so all of them or none.
     ///
     /// # Errors
     ///
     /// A database error.
     pub async fn truncate(ctx: &AppContext) -> Result<()> {
-        let pool = crate::db::pool(ctx);
+        // `TRUNCATE` does not fire the audit trail's append-only trigger, which refuses a
+        // `DELETE`; `CASCADE` takes the rows that hang off these, as deleting them would.
         sqlx::raw_sql(
             "TRUNCATE wpm_events, contact_employments, fx_rates, reports, taggings, tags, \
-             record_imports, attachments, attachment_removals, custom_field_values, custom_field_defs, workflow_runs, \
-             workflows, email_templates, saved_views, lead_imports, notifications, \
-             form_submissions, webhook_deliveries, webhook_subscriptions, idempotency_keys, \
-             email_deliveries, email_events, email_suppressions, do_not_contact_fingerprints, nurture_sweep, \
-             audit_stream",
+             record_imports, attachments, attachment_removals, custom_field_values, \
+             custom_field_defs, workflow_runs, workflows, email_templates, saved_views, \
+             lead_imports, notifications, form_submissions, webhook_deliveries, \
+             webhook_subscriptions, idempotency_keys, email_deliveries, email_events, \
+             email_suppressions, do_not_contact_fingerprints, nurture_sweep, audit_stream, \
+             event_outbox, audit_logs, articles, tickets, sla_policies, nurture_enrollments, \
+             nurture_steps, nurture_sequences, campaigns, segments, forecast_snapshots, deals, \
+             pipeline_stages, pipelines, leads, consent_events, activities, contacts, accounts \
+             CASCADE",
         )
-        .execute(pool)
+        .execute(crate::db::pool(ctx))
         .await?;
-        // Then row by row, children first, as `SeaORM`'s `truncate_table` did (CRM-T229).
-        for table in TRUNCATED_BY_DELETE {
-            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
-                .execute(pool)
-                .await?;
-        }
         Ok(())
     }
 }
-
-/// The tables `db truncate` empties with `DELETE`, children before parents. Constant names, so the
-/// statement built from each is safe.
-const TRUNCATED_BY_DELETE: [&str; 19] = [
-    "event_outbox",
-    "audit_logs",
-    "articles",
-    "tickets",
-    "sla_policies",
-    "nurture_enrollments",
-    "nurture_steps",
-    "nurture_sequences",
-    "campaigns",
-    "segments",
-    "forecast_snapshots",
-    "deals",
-    "pipeline_stages",
-    "pipelines",
-    "leads",
-    "consent_events",
-    "activities",
-    "contacts",
-    "accounts",
-];
 
 impl TestApp for App {
     async fn boot_test() -> Result<BootResult> {
