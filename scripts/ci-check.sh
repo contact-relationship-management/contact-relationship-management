@@ -322,9 +322,12 @@ case "${stage}" in
     # argument, default origin/main), in the matcher and the domain rules, so a rule that no
     # test pins fails the change that adds it rather than the weekly run.
     base="${2:-${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE:-origin/main}}"
+    # A base that is not here, as after a force-push, leaves the change untested: an error, not a pass
+    # (CRM-T573).
     if [[ "${base}" =~ ^0+$ ]] || ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
-      echo "mutants-diff: no base commit (${base}), so nothing to compare; skipped" >&2
-      exit 0
+      echo "mutants-diff: no base commit (${base}) to compare with; nothing was tested. Name one with" >&2
+      echo "CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE or as the argument." >&2
+      exit 2
     fi
     # cargo-mutants reads the diff's paths from the workspace root, so each crate's diff is relative
     # to its own root: the matcher is one, and the domain crate's is the service's directory. A diff

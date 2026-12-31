@@ -168,3 +168,5 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH`, mode `off`, and `CRM_CI_ALLOW_SKIP=1` (CRM-T571).
 - `bin/test-demo` stops with exit 2 when a migration or the seed fails, when something already answers on a port it
   needs, or when a program it started is no longer running (CRM-T572).
+- `scripts/ci-check.sh mutants-diff` exits 2 when its base commit is not in the checkout, as after a force-push,
+  instead of passing without having tested the change (CRM-T573).

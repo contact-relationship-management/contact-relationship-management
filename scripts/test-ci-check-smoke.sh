@@ -262,6 +262,19 @@ for codes in "2 0 2" "0 3 3" "4 2 4" "2 4 4" "0 0 0"; do
   fi
 done
 
+# A base that cannot be read, as after a force-push, is not a change that needs no testing (CRM-T573).
+for base_rev in 0123456789abcdef0123456789abcdef01234567 0000000000000000000000000000000000000000 nonexistent-rev; do
+  : >"${log}"
+  got=0
+  MATCHER_EXIT=0 DOMAIN_EXIT=0 PATH="${stubs}:${PATH}" CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE="${base_rev}" \
+    "${repo}/scripts/ci-check.sh" mutants-diff >/dev/null 2>&1 || got=$?
+  if [[ "${got}" == 2 ]]; then
+    pass "mutants-diff fails on the base ${base_rev:0:12}, which it cannot compare with"
+  else
+    fail "mutants-diff exited ${got} on the base ${base_rev:0:12}, want 2"
+  fi
+done
+
 # 10. need_nextest strips kache test-runner from CARGO_TARGET_*_RUNNER while keeping custom runners
 mkdir -p "${repo}/contact-relationship-management-service-with-rust" "${repo}/contact-relationship-management-matcher-with-rust"
 : >"${repo}/contact-relationship-management-service-with-rust/Cargo.lock"
