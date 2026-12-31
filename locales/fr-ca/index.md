@@ -25,7 +25,7 @@ Contact Relationship Management suit les relations avec les clients et les prosp
 ## Pour commencer
 
 1. **Récupérer le code.** Clonez le dépôt. Node.js et pnpm sont requis.
-2. **Démarrer l'application.** Dans le répertoire Svelte, exécutez `pnpm install`, puis `pnpm dev`.
+2. **Démarrer l'application.** Dans le répertoire Svelte, exécutez `pnpm install`, puis `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Se connecter.** Utilisez `example@example.com`. Aucun autre service n'est nécessaire.
 4. **Suivre la visite guidée.** La visite couvre les contacts, les prospects, les affaires, les campagnes, les billets et la vue de la direction, avec des données fictives.
 

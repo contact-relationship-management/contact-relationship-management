@@ -25,7 +25,7 @@ Mae Rheoli Perthnasoedd Cyswllt yn olrhain perthnasoedd â chwsmeriaid a darpar 
 ## Dechrau arni
 
 1. **Cael y cod.** Clonio'r ystorfa. Mae angen Node.js a pnpm.
-2. **Dechrau'r rhaglen.** Yn y cyfeiriadur Svelte, rhedwch `pnpm install`, yna `pnpm dev`.
+2. **Dechrau'r rhaglen.** Yn y cyfeiriadur Svelte, rhedwch `pnpm install`, yna `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Mewngofnodi.** Defnyddiwch `example@example.com`. Nid oes angen unrhyw wasanaeth arall.
 4. **Adolygu'r daith.** Mae'r daith yn ymdrin â chysylltiadau, arweinwyr, bargeinion, ymgyrchoedd, tocynnau a'r olwg weithredol, gan ddefnyddio data ffuglennol.
 

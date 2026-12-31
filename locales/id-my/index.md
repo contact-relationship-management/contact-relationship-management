@@ -25,7 +25,7 @@ Contact Relationship Management mencatat hubungan dengan pelanggan dan calon pel
 ## Memulai
 
 1. **Dapatkan kodenya.** Klon repositori. Node.js dan pnpm diperlukan.
-2. **Jalankan aplikasi.** Di direktori Svelte, jalankan `pnpm install`, lalu `pnpm dev`.
+2. **Jalankan aplikasi.** Di direktori Svelte, jalankan `pnpm install`, lalu `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Masuk.** Gunakan `example@example.com`. Tidak ada layanan lain yang diperlukan.
 4. **Tinjau tur.** Tur mencakup kontak, prospek, transaksi, kampanye, tiket, dan tampilan eksekutif, dengan data fiktif.
 

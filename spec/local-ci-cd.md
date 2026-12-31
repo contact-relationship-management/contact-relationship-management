@@ -173,3 +173,10 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 - A release is refused unless the latest run of `codeql-swift.yml` on `main` that built the Swift app as it is in the
   tagged commit succeeded; where there is none, one is started by hand (`gh workflow run codeql-swift.yml --ref main`)
   (CRM-T574).
+
+## The documents say what the software does (CRM-T578 to CRM-T581, 2026-12-31)
+
+`scripts/check-document-claims.py`, part of the `lint` stage, holds these:
+
+- The runbook and INSTALL name every call that a deployment has to schedule (CRM-T578).
+- Every published command for the guided tour sets `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` (CRM-T579).

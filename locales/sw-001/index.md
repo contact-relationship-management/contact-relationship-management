@@ -25,7 +25,7 @@ Contact Relationship Management hufuatilia uhusiano na wateja na wateja wataraji
 ## Kuanza
 
 1. **Pata msimbo.** Nakili hazina. Node.js na pnpm vinahitajika.
-2. **Anzisha programu.** Katika saraka ya Svelte, endesha `pnpm install`, kisha `pnpm dev`.
+2. **Anzisha programu.** Katika saraka ya Svelte, endesha `pnpm install`, kisha `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Ingia.** Tumia `example@example.com`. Hakuna huduma nyingine inayohitajika.
 4. **Pitia ziara.** Ziara inashughulikia waasiliani, wateja watarajiwa, mikataba, kampeni, tiketi na mwonekano wa watendaji, kwa kutumia data ya kubuni.
 

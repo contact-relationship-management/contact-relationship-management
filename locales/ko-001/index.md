@@ -25,7 +25,7 @@ Contact Relationship Management는 영업, 마케팅, 지원 전반에서 고객
 ## 시작하기
 
 1. **코드를 받습니다.** 저장소를 복제합니다. Node.js와 pnpm이 필요합니다.
-2. **애플리케이션을 시작합니다.** Svelte 디렉터리에서 `pnpm install`을 실행한 다음 `pnpm dev`를 실행합니다.
+2. **애플리케이션을 시작합니다.** Svelte 디렉터리에서 `pnpm install`을 실행한 다음 `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`를 실행합니다.
 3. **로그인합니다.** `example@example.com`을 사용합니다. 다른 서비스는 필요하지 않습니다.
 4. **둘러보기를 확인합니다.** 둘러보기는 가상의 데이터로 연락처, 리드, 거래, 캠페인, 티켓, 경영진 보기를 다룹니다.
 

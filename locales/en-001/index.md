@@ -25,7 +25,7 @@ Contact Relationship Management tracks customer and prospect relationships acros
 ## Getting started
 
 1. **Get the code.** Clone the repository. Node.js and pnpm are required.
-2. **Start the application.** In the Svelte directory, run `pnpm install`, then `pnpm dev`.
+2. **Start the application.** In the Svelte directory, run `pnpm install`, then `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Sign in.** Use `example@example.com`. No other service is required.
 4. **Review the tour.** The tour covers contacts, leads, deals, campaigns, tickets and the executive view, using fictional data.
 

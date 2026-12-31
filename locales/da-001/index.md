@@ -25,7 +25,7 @@ Contact Relationship Management følger kunde- og emnerelationer på tværs af s
 ## Kom i gang
 
 1. **Hent koden.** Klon repositoriet. Node.js og pnpm er påkrævet.
-2. **Start programmet.** Kør `pnpm install` og derefter `pnpm dev` i Svelte-mappen.
+2. **Start programmet.** Kør `pnpm install` og derefter `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev` i Svelte-mappen.
 3. **Log ind.** Brug `example@example.com`. Ingen anden tjeneste er nødvendig.
 4. **Gennemgå rundvisningen.** Rundvisningen dækker kontakter, leads, deals, kampagner, sager og ledelsesoversigten med fiktive data.
 

@@ -25,7 +25,7 @@ Contact Relationship Management tiene traccia delle relazioni con clienti e pote
 ## Per iniziare
 
 1. **Ottenere il codice.** Clonare il repository. Sono necessari Node.js e pnpm.
-2. **Avviare l'applicazione.** Nella directory Svelte, eseguire `pnpm install`, poi `pnpm dev`.
+2. **Avviare l'applicazione.** Nella directory Svelte, eseguire `pnpm install`, poi `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Accedere.** Usare `example@example.com`. Non è richiesto alcun altro servizio.
 4. **Esaminare il tour.** Il tour copre contatti, lead, trattative, campagne, ticket e la vista direzionale, con dati fittizi.
 

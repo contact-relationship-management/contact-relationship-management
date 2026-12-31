@@ -25,7 +25,7 @@
 ## 入门
 
 1. **获取代码。** 克隆仓库。需要 Node.js 和 pnpm。
-2. **启动应用。** 在 Svelte 目录中运行 `pnpm install`，然后运行 `pnpm dev`。
+2. **启动应用。** 在 Svelte 目录中运行 `pnpm install`，然后运行 `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`。
 3. **登录。** 使用 `example@example.com`。不需要其他服务。
 4. **查看导览。** 导览使用虚构数据，涵盖联系人、潜在客户、交易、营销活动、工单和管理层视图。
 

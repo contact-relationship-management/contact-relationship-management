@@ -165,7 +165,7 @@ COMMANDS = {
     "android app tests (needs the Android SDK)": "scripts/ci-check.sh mobile-kotlin",
     "ui tests": "cd contact-relationship-management-ui-with-svelte && pnpm install && pnpm test && pnpm exec playwright test",
     "ui live tests (need a running service on :5160)": "pnpm test:live",
-    "guided tour (no service needed)": "cd contact-relationship-management-ui-with-svelte && pnpm dev, then sign in as example@example.com",
+    "guided tour (no service needed)": "cd contact-relationship-management-ui-with-svelte && CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev, then sign in as example@example.com",
 }
 
 

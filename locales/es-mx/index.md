@@ -25,7 +25,7 @@ Gestión de Relaciones con Contactos da seguimiento a las relaciones con cliente
 ## Primeros pasos
 
 1. **Obtenga el código.** Clone el repositorio. Se requieren Node.js y pnpm.
-2. **Inicie la aplicación.** En el directorio de Svelte, ejecute `pnpm install` y luego `pnpm dev`.
+2. **Inicie la aplicación.** En el directorio de Svelte, ejecute `pnpm install` y luego `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Inicie sesión.** Use `example@example.com`. No se requiere ningún otro servicio.
 4. **Haga el recorrido.** El recorrido abarca contactos, prospectos, negociaciones, campañas, tickets y la vista ejecutiva, con datos ficticios.
 

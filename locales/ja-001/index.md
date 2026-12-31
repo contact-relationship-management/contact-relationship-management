@@ -25,7 +25,7 @@ Contact Relationship Management は、営業、マーケティング、サポー
 ## はじめに
 
 1. **コードを入手する。** リポジトリをクローンします。Node.js と pnpm が必要です。
-2. **アプリケーションを起動する。** Svelte ディレクトリで `pnpm install` を実行し、続いて `pnpm dev` を実行します。
+2. **アプリケーションを起動する。** Svelte ディレクトリで `pnpm install` を実行し、続いて `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev` を実行します。
 3. **サインインする。** `example@example.com` を使います。ほかのサービスは不要です。
 4. **ツアーを見る。** ツアーでは、架空のデータを使って、連絡先、リード、ディール、キャンペーン、チケット、経営者向けビューを紹介します。
 

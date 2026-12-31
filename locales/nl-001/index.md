@@ -25,7 +25,7 @@ Contact Relationship Management volgt de relaties met klanten en prospects binne
 ## Aan de slag
 
 1. **Haal de code op.** Kloon de repository. Node.js en pnpm zijn vereist.
-2. **Start de applicatie.** Voer in de Svelte-map `pnpm install` uit en daarna `pnpm dev`.
+2. **Start de applicatie.** Voer in de Svelte-map `pnpm install` uit en daarna `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Meld u aan.** Gebruik `example@example.com`. Er is geen andere dienst nodig.
 4. **Bekijk de rondleiding.** De rondleiding behandelt contactpersonen, leads, deals, campagnes, tickets en het managementoverzicht, met fictieve gegevens.
 

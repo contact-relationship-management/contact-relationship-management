@@ -25,7 +25,7 @@ Contact Relationship Management theo dõi mối quan hệ với khách hàng và
 ## Bắt đầu
 
 1. **Lấy mã nguồn.** Sao chép (clone) kho mã. Cần có Node.js và pnpm.
-2. **Khởi động ứng dụng.** Trong thư mục Svelte, chạy `pnpm install`, rồi `pnpm dev`.
+2. **Khởi động ứng dụng.** Trong thư mục Svelte, chạy `pnpm install`, rồi `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on pnpm dev`.
 3. **Đăng nhập.** Dùng `example@example.com`. Không cần dịch vụ nào khác.
 4. **Xem phần giới thiệu.** Phần giới thiệu bao gồm liên hệ, khách hàng tiềm năng, giao dịch, chiến dịch, phiếu hỗ trợ và góc nhìn điều hành, với dữ liệu hư cấu.
 
