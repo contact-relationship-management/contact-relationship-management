@@ -260,6 +260,8 @@ case "${stage}" in
     scripts/test-nightly.sh
     scripts/test-require-ci-success.sh
     scripts/test-demo-test.sh
+    # The load tests' verdict logic; the load run itself needs a service and is not a gate (CRM-T577).
+    node --test tests/load/thresholds.test.mjs
     ;;
   lint)
     # Spelling (`_typos.toml` lists what is not a typo and leaves the translations out), and the

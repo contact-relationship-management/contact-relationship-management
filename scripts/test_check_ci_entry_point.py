@@ -61,6 +61,14 @@ class Commands(unittest.TestCase):
         text = "        include:\n          - { language: rust, stage: \"\" }\n          - { language: java, stage: mobile-kotlin }\n"
         self.assertEqual(check.matrix_stages(text), {"mobile-kotlin"})
 
+    def test_every_node_test_outside_the_apps_is_run_by_a_stage(self):
+        """A test that no stage runs shows nothing (CRM-T577)."""
+        script = check.ENTRY.read_text()
+        tests = sorted(check.ROOT.glob("tests/**/*.test.mjs"))
+        self.assertTrue(tests)
+        for path in tests:
+            self.assertIn(f"node --test {path.relative_to(check.ROOT)}", script)
+
     def test_no_workflow_calls_a_stage_listed_as_local_only(self):
         workflows = sorted((check.ROOT / ".github/workflows").glob("*.yml"))
         self.assertTrue(workflows)

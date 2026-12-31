@@ -192,3 +192,5 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 
 - An action with several entry points, such as CodeQL's `init` and `analyze`, is updated as one Dependabot group, so
   its parts stay on one release (CRM-T576; checked by `scripts/test_check_actions_pinned.py`).
+- A test asserts what it names: the tour's revoke and the grid and board CSV exports check their result, and the
+  load tests' verdict logic runs in the `scripts` stage (CRM-T577).

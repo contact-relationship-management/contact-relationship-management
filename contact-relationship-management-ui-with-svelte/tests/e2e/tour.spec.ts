@@ -2444,7 +2444,13 @@ test("supplier support grants can be approved, exported, and revoked on /break-g
   const actions = page.getByTestId("support-grant-actions");
   await expect(actions).toBeVisible();
   await actions.getByRole("button", { name: "Approve grant" }).click();
+  const grant = table.getByRole("row", { name: /SUP-2026-01/ });
+  await expect(grant).toContainText("active");
   await actions.getByRole("button", { name: "Export audit log" }).click();
   await expect(page.getByTestId("support-grant-export-summary")).toBeVisible();
   await actions.getByRole("button", { name: "Revoke grant" }).click();
+  await expect(grant).toContainText("revoked");
+  await expect(
+    actions.getByRole("button", { name: "Revoke grant" }),
+  ).toHaveCount(0);
 });

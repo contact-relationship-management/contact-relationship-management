@@ -15,6 +15,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The text of the one file that `act` gives the browser to download. */
+async function exported(act: () => Promise<unknown>): Promise<string> {
+  const create = URL.createObjectURL;
+  const revoke = URL.revokeObjectURL;
+  const made = vi.fn<(file: Blob) => string>(() => "blob:test");
+  URL.createObjectURL = made as typeof URL.createObjectURL;
+  URL.revokeObjectURL = vi.fn();
+  try {
+    await act();
+  } finally {
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+  }
+  expect(made).toHaveBeenCalledTimes(1);
+  return made.mock.calls[0]![0].text();
+}
+
 describe("DataTable", () => {
   const columns = [
     { id: "name", header: "Name" },
@@ -150,17 +167,13 @@ describe("DataTable", () => {
       shiftKey: true,
     });
 
-    // Trigger CSV export to exercise exportAnnouncement.
-    const prevCreate = URL.createObjectURL;
-    const prevRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = vi.fn(() => "blob:test");
-    URL.revokeObjectURL = vi.fn();
-    try {
-      await fireEvent.click(screen.getByRole("button", { name: "CSV" }));
-    } finally {
-      URL.createObjectURL = prevCreate;
-      URL.revokeObjectURL = prevRevoke;
-    }
+    // The CSV export hands the browser a file holding the rows, and says so.
+    const file = await exported(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "CSV" })),
+    );
+    expect(file).toContain("Name");
+    expect(file).toContain("Ada");
+    expect(await screen.findByText(/exported/i)).toBeTruthy();
   });
 });
 
@@ -375,17 +388,11 @@ describe("Board", () => {
       await fireEvent.dragStart(cardEl, { dataTransfer: dt });
     }
 
-    // Trigger CSV export on Board.
-    const prevCreate = URL.createObjectURL;
-    const prevRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = vi.fn(() => "blob:board");
-    URL.revokeObjectURL = vi.fn();
-    try {
-      await fireEvent.click(screen.getByRole("button", { name: "CSV" }));
-    } finally {
-      URL.createObjectURL = prevCreate;
-      URL.revokeObjectURL = prevRevoke;
-    }
+    // The CSV export hands the browser a file holding the cards.
+    const file = await exported(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "CSV" })),
+    );
+    expect(file).toContain("First card");
   });
 
   it("moves multiple selected cards together and previews multi-card drag", async () => {
