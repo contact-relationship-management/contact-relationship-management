@@ -106,6 +106,12 @@ fn production_refuses_a_redis_address_that_could_go_in_the_clear() {
             ),
             ("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL", redis),
             (ALLOW, allow),
+            ("CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH", "1"),
+            ("CONTACT_RELATIONSHIP_MANAGEMENT_DEPLOYMENT_ID", "acme-prod"),
+            (
+                "CONTACT_RELATIONSHIP_MANAGEMENT_CURSOR_SECRET",
+                "a-cursor-secret-of-thirty-two-bytes!",
+            ),
         ]
     };
     let clear = "redis://:hunter2@redis.example.com:6379";
@@ -316,4 +322,86 @@ fn orphan_files_lists_and_will_not_clear_a_directory_it_does_not_recognise() {
     );
     assert!(file.exists(), "nothing is removed");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `check` refuses what a start refuses, for each check a start makes without connecting.
+#[test]
+#[serial]
+fn check_refuses_what_a_start_would_refuse() {
+    const P: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_";
+    let base = [
+        ("APP_ENV", "production".to_string()),
+        (
+            "DB_URL",
+            "postgres://crm:crm@db.invalid:5432/crm?sslmode=require".to_string(),
+        ),
+        (
+            "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL",
+            "rediss://redis.example.com:6379".to_string(),
+        ),
+        (
+            "CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH",
+            "1".to_string(),
+        ),
+        (
+            "CONTACT_RELATIONSHIP_MANAGEMENT_DEPLOYMENT_ID",
+            "acme-prod".to_string(),
+        ),
+        (
+            "CONTACT_RELATIONSHIP_MANAGEMENT_CURSOR_SECRET",
+            "a-cursor-secret-of-thirty-two-bytes!".to_string(),
+        ),
+    ];
+    // Run `check` with the good settings, `name` set to `value` or, when `None`, unset.
+    let check = |change: &[(String, Option<&str>)]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_contact-relationship-management"));
+        command.env_clear().arg("check");
+        for (name, value) in &base {
+            command.env(name, value);
+        }
+        for (name, value) in change {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        command.output().expect("the binary runs")
+    };
+    let good = check(&[]);
+    assert!(
+        good.status.success(),
+        "{}",
+        String::from_utf8_lossy(&good.stderr)
+    );
+    for (setting, value) in [
+        ("REQUIRE_AUTH", Some("0")),
+        ("REDIS_URL", None),
+        ("REDIS_URL", Some("not a url")),
+        ("DEPLOYMENT_ID", None),
+        ("CURSOR_SECRET", None),
+        ("ABAC_POLICY", Some("{")),
+        ("REQUIRE_FIELD_ENCRYPTION", Some("1")),
+        ("RATE_LIMIT_PER_MIN", Some("many")),
+        ("AUTH_FAIL_WINDOW_SECS", Some("soon")),
+        (
+            "PERSON_SERVICE_URL",
+            Some("https://person.elsewhere.example"),
+        ),
+        ("PUBLIC_URL", Some("https://crm.example.com")),
+    ] {
+        let name = format!("{P}{setting}");
+        let mut change = vec![(name.clone(), value)];
+        if setting == "PERSON_SERVICE_URL" {
+            change.push((format!("{P}OUTBOUND_HOSTS"), Some("mail.declared.example")));
+        }
+        let refused = check(&change);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&refused.stdout),
+            String::from_utf8_lossy(&refused.stderr)
+        );
+        assert!(!refused.status.success(), "{name}={value:?} passed: {text}");
+    }
+    let refused = check(&[("LOCKOUT_CLIENT_ADDRESS_AFTER_COUNT".to_string(), Some("x"))]);
+    assert!(!refused.status.success(), "the address lockout passed");
 }

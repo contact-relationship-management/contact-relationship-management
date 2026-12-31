@@ -731,8 +731,11 @@ than either record was, and that the merge is recorded.*
 *As an operator, I know what the service does when PostgreSQL or Redis stops,
 freezes or returns, and when the service itself is killed mid-write.*
 
-- The offline check uses the startup validators for CRM settings and mail configuration. It refuses
-  invalid modes without printing their values (CRM-T469).
+- The offline check makes every check a server start makes without connecting: settings, mail,
+  unsubscribe links, sign-in enforcement, the access policy, field keys, the deployment name, the
+  Redis address, declared outside hosts, the cursor key and the rate limits. It refuses what a
+  start would, without printing values (CRM-T469). What needs a connection (the database, the
+  deployment it names, Redis) is checked only by a start.
 - PostgreSQL stopped or frozen: a request fails fast as a `5xx` (never a
   success it did not make, never a hang), the process keeps running, and the
   service serves again when the database returns, without a restart.

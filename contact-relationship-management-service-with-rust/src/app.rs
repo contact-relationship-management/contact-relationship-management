@@ -49,16 +49,15 @@ fn refuse_redis_in_the_clear(environment: &Environment) -> Result<()> {
     .map_err(Error::string)
 }
 
+/// Why production does not start without Redis.
+const REDIS_REQUIRED: &str = "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL is required in production";
+
 /// The response cache. `url` is `CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL`. Replicas must share what they cache, so
 /// production refuses to start without it, and elsewhere the cache stays in this process.
 async fn connect_cache(url: Option<&str>, production: bool) -> Result<Cache> {
     let cache = match url {
         Some(url) => Cache::connect(&CacheConfig::new(url, "", CACHE_TTL)).await,
-        None if production => {
-            return Err(Error::string(
-                "CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL is required in production",
-            ));
-        }
+        None if production => return Err(Error::string(REDIS_REQUIRED)),
         None => Cache::memory("", CACHE_TTL),
     };
     cache.map_err(|e| Error::string(&format!("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL: {e}")))
@@ -100,6 +99,45 @@ fn refuse_unusable_settings() -> Result<()> {
     crate::settings::current()
         .refuse_unusable()
         .map_err(|why| Error::string(&why))
+}
+
+/// Every check a server start makes without connecting to anything, so that `check` refuses what
+/// `start` would (CRM-T469). A new start-up check of that kind belongs here too.
+fn check_as_a_start_would(environment: &Environment) -> Result<()> {
+    let production = environment.is_production_like();
+    let setting = |name: &str| std::env::var(name).ok();
+    let refused = |why: String| Error::string(&why);
+    refuse_redis_in_the_clear(environment)?;
+    refuse_unusable_settings()?;
+    crate::hardening::check_process(production).map_err(Error::string)?;
+    crate::hardening::check_abac_policy().map_err(Error::string)?;
+    crate::hardening::check_field_encryption().map_err(Error::string)?;
+    crate::deployment::required(production, crate::deployment::configured().as_deref())
+        .map_err(Error::string)?;
+    match crate::settings::current().redis_url.as_deref() {
+        Some(url) => {
+            redis::Client::open(url).map_err(|e| {
+                Error::string(&format!("CONTACT_RELATIONSHIP_MANAGEMENT_REDIS_URL: {e}"))
+            })?;
+        }
+        None if production => return Err(Error::string(REDIS_REQUIRED)),
+        None => {}
+    }
+    let mail = crate::mail::from_settings(&setting, production).map_err(refused)?;
+    crate::unsubscribe::configured(!mail.is_simulated(), production).map_err(refused)?;
+    crate::residency::check_start(&mail).map_err(refused)?;
+    controllers::paging::key_from(
+        setting(controllers::paging::SECRET_VAR).as_deref(),
+        production,
+    )
+    .map_err(refused)?;
+    let guard = rate_limit::Guard::from_env(production).map_err(refused)?;
+    rate_limit::address_lockout(
+        setting(rate_limit::ADDRESS_LOCKOUT_VAR).as_deref(),
+        guard.failure_window_secs(),
+    )
+    .map_err(refused)?;
+    Ok(())
 }
 
 /// The service's settings for `environment`.
@@ -367,14 +405,7 @@ impl App {
             .map_or_else(Environment::from_env, Environment::parse);
         if matches!(cli.command, Command::Check) {
             cli::check(&environment, &defaults())?;
-            refuse_redis_in_the_clear(&environment)?;
-            refuse_unusable_settings()?;
-            crate::mail::from_settings(
-                &|name| std::env::var(name).ok(),
-                environment.is_production_like(),
-            )
-            .map_err(|why| Error::string(&why))?;
-            return Ok(());
+            return check_as_a_start_would(&environment);
         }
         // `health` asks the server already running on this machine, so it connects to nothing.
         if let Command::Health { ready, port } = cli.command {

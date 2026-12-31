@@ -209,6 +209,16 @@ pub fn install(value: Option<Unsubscriber>) {
 /// A message when real mail is on without a usable configuration, or when a
 /// partial configuration is present.
 pub fn init(smtp_mode: bool, production: bool) -> Result<(), String> {
+    install(configured(smtp_mode, production)?);
+    Ok(())
+}
+
+/// The unsubscriber the environment configures, `None` for none. Installs nothing.
+///
+/// # Errors
+///
+/// As [`init`].
+pub fn configured(smtp_mode: bool, production: bool) -> Result<Option<Unsubscriber>, String> {
     let secret = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET").ok();
     let url = std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_URL").ok();
     match (secret, url) {
@@ -216,21 +226,18 @@ pub fn init(smtp_mode: bool, production: bool) -> Result<(), String> {
             let previous =
                 std::env::var("CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET_PREVIOUS")
                     .unwrap_or_default();
-            install(Some(
+            Ok(Some(
                 Unsubscriber::new(&secret, &url, production)?.with_previous(&previous)?,
-            ));
+            ))
         }
-        (None, None) if !smtp_mode => install(None),
-        _ => {
-            return Err(
-                "CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET and CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_URL are both required, and \
+        (None, None) if !smtp_mode => Ok(None),
+        _ => Err(
+            "CONTACT_RELATIONSHIP_MANAGEMENT_UNSUBSCRIBE_SECRET and CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_URL are both required, and \
                         required for CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_MODE=smtp: every message must carry an \
                         unsubscribe link"
-                    .to_string(),
-            );
-        }
+                .to_string(),
+        ),
     }
-    Ok(())
 }
 
 #[cfg(test)]
