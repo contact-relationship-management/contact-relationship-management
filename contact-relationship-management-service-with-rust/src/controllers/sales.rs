@@ -1109,6 +1109,16 @@ async fn reopen_deal(
         Some(serde_json::json!({ "reason": payload.reason })),
     )
     .await?;
+    streaming::emit_in(
+        &mut txn,
+        "deal",
+        "deal_reopened",
+        &row.pid.to_string(),
+        &row.name,
+        caller.actor(),
+        None,
+    )
+    .await?;
     txn.commit().await?;
     deal_response(&caller, &row)
 }

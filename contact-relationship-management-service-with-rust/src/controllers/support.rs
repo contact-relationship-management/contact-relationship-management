@@ -1656,6 +1656,16 @@ async fn ticket_priority(
         Some(serde_json::json!({ "from": from, "to": payload.priority, "reason": payload.reason })),
     )
     .await?;
+    streaming::emit_in(
+        &mut txn,
+        "ticket",
+        "priority_changed",
+        &row.pid.to_string(),
+        NO_TITLE,
+        caller.actor(),
+        None,
+    )
+    .await?;
     txn.commit().await?;
     format::json(mask_ticket_if_needed(&caller, row))
 }
