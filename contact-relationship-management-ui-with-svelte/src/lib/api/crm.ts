@@ -1055,6 +1055,25 @@ export interface TicketMovement {
   created_at: string;
 }
 
+/** The theme a person chose for a ticket, what was done, and when it was closed (CRM-T319). */
+export interface TicketThemeAssignment {
+  theme_key: string;
+  theme_label: string;
+  action: string | null;
+  closed_on: string | null;
+}
+
+/** One ticket's handovers, oldest first, and its theme, if it has one. */
+export function ticketDetail(
+  pid: string,
+  init?: FetchLike,
+): Promise<{
+  movements: TicketMovement[];
+  theme: TicketThemeAssignment | null;
+}> {
+  return api(`/tickets/${pid}`, init);
+}
+
 /** The ticket's handovers, oldest first, as its detail lists them. */
 export async function ticketMovements(
   pid: string,
@@ -3152,11 +3171,7 @@ export function setTicketTheme(
     action?: string | null;
     closed_on?: string | null;
   },
-): Promise<{
-  theme_key: string | null;
-  action: string | null;
-  closed_on: string | null;
-}> {
+): Promise<{ theme: TicketThemeAssignment | null }> {
   return api(`/tickets/${pid}/theme`, { method: "PUT", body: payload });
 }
 

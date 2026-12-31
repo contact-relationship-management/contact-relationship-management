@@ -58,6 +58,23 @@ const connectApiToDemo = () =>
   );
 
 describe("the demo supports complete editing workflows", () => {
+  it("keeps a ticket's theme, action and date together, as the service does", () => {
+    const theme = () => succeeds("GET", "tickets/tkt-1").theme;
+    expect(theme()).toBeNull();
+    const chosen = {
+      theme_key: "billing",
+      action: "Credit note sent",
+      closed_on: "2026-12-01",
+    };
+    succeeds("PUT", "tickets/tkt-1/theme", chosen);
+    expect(theme()).toMatchObject(chosen);
+    fails("PUT", "tickets/tkt-1/theme", { theme_key: null, action: "Orphan" });
+    fails("PUT", "tickets/tkt-1/theme", { theme_key: "no-such-theme" });
+    expect(theme()).toMatchObject(chosen);
+    succeeds("PUT", "tickets/tkt-1/theme", { theme_key: null });
+    expect(theme()).toBeNull();
+  });
+
   it("edits records, positions cards, links records, and restores a merged contact", () => {
     succeeds("PUT", "contacts/con-1", {
       display_name: "Alex Renamed",
@@ -1203,8 +1220,10 @@ describe("the typed API can drive the complete demo", () => {
       theme_key: "billing",
       action: "Issued credit",
     });
-    expect(assigned.theme_key).toBe("billing");
-    expect(assigned.action).toBe("Issued credit");
+    expect(assigned.theme).toMatchObject({
+      theme_key: "billing",
+      action: "Issued credit",
+    });
     const defined = await crm.upsertTicketTheme({
       key: "access",
       label: "Access issue",

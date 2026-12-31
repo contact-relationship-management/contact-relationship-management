@@ -367,7 +367,8 @@ themselves.*
   chars, masked alongside the ticket title and scrubbed on contact erasure), and optional
   `closed_on` date via `PUT /api/tickets/{pid}/theme` (`CRM-D13`: never inferred automatically);
   sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
-  `theme` assignment. `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
+  `theme` assignment. Because the three are stored together, the UI's form shows what is stored before it
+  can be saved, sends all three, and offers no form for a reader who sees the action masked (CRM-T545). `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
   in the window by theme, counts unthemed tickets (`no_theme`) explicitly, and applies the
   small-group suppression threshold (`min_cell_size`, CRM-R78).
 
