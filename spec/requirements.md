@@ -2168,6 +2168,9 @@ fields, inside the database, with keys we can hold.*
   and TLS 1.2 as the least an outgoing connection takes (CRM-T279). Not built: the remaining columns (ticket titles,
   employment marks), snapshots and outbox; a KMS. A stored idempotent answer is sealed under the same keys (CRM-T427);
   one stored before that is in clear until it expires, 24 hours at most.
+- Rotation goes on past an attachment file it cannot re-seal, then fails naming every one; it also
+  fails when attachments are stored and no directory is set. A file is rewritten only while its row
+  is held, so one deleted or erased meanwhile stays deleted.
 
 ## CRM-R103 — Supervised, time-limited support access
 

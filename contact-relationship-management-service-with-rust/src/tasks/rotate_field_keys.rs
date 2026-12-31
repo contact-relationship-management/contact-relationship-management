@@ -124,13 +124,33 @@ pub async fn rotate(pool: &PgPool) -> std::result::Result<Vec<(String, u64)>, St
         "ticket_theme_assignments.action".to_string(),
         rotate_ticket_theme_actions(pool, &ring).await?,
     ));
-    if let Some(dir) = crate::settings::current().attachment_dir.as_deref() {
-        report.push((
-            "attachments (files)".to_string(),
-            rotate_attachments(pool, std::path::Path::new(dir), &ring).await?,
-        ));
+    if let Some(files) = rotate_stored_files(pool, &ring).await? {
+        report.push(("attachments (files)".to_string(), files));
     }
     Ok(report)
+}
+
+/// Re-seal the attachment files; `None` when no directory is set and none are stored.
+async fn rotate_stored_files(
+    pool: &PgPool,
+    ring: &crypto::Keyring,
+) -> std::result::Result<Option<u64>, String> {
+    if let Some(dir) = crate::settings::current().attachment_dir.as_deref() {
+        return rotate_attachments(pool, std::path::Path::new(dir), ring)
+            .await
+            .map(Some);
+    }
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM attachments")
+        .fetch_one(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    if stored > 0 {
+        return Err(format!(
+            "every column was re-sealed, but {stored} attachment file(s) were not: \
+             CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR is not set; keep the old key"
+        ));
+    }
+    Ok(None)
 }
 
 /// Re-seal `ticket_theme_assignments.action` free text under the active key (CRM-T279, CRM-T319).
@@ -171,7 +191,11 @@ async fn rotate_ticket_theme_actions(
     Ok(changed)
 }
 
-/// Re-seal every stored attachment file on disk under the active key (CRM-T279, CRM-R102).
+/// Re-seal every stored attachment file on disk under the active key (CRM-T279, CRM-R102). A file
+/// that cannot be re-sealed does not stop the rest; they are named together at the end.
+///
+/// Each file is rewritten while its row is locked, so a deletion or an erasure waits and then
+/// removes the new file, and a file whose row is already gone is never written back.
 async fn rotate_attachments(
     pool: &PgPool,
     dir: &std::path::Path,
@@ -182,12 +206,33 @@ async fn rotate_attachments(
         .await
         .map_err(|e| e.to_string())?;
     let mut changed = 0_u64;
+    let mut failed = Vec::new();
     for key in keys {
-        if crate::attachments::rotate_file(dir, key, ring).await? {
-            changed = changed.tally(1);
+        let mut txn = pool.begin().await.map_err(|e| e.to_string())?;
+        let held: Option<uuid::Uuid> =
+            sqlx::query_scalar("SELECT pid FROM attachments WHERE pid = $1 FOR UPDATE")
+                .bind(key)
+                .fetch_optional(&mut *txn)
+                .await
+                .map_err(|e| e.to_string())?;
+        if held.is_some() {
+            match crate::attachments::rotate_file(dir, key, ring).await {
+                Ok(true) => changed = changed.tally(1),
+                Ok(false) => {}
+                Err(why) => failed.push(why),
+            }
         }
+        txn.commit().await.map_err(|e| e.to_string())?;
     }
-    Ok(changed)
+    if failed.is_empty() {
+        Ok(changed)
+    } else {
+        Err(format!(
+            "every column was re-sealed, but {} attachment file(s) were not; keep the old key: {}",
+            failed.len(),
+            failed.join("; ")
+        ))
+    }
 }
 
 /// Re-seal the answers kept for `Idempotency-Key` retries (CRM-T427). An answer past its 24 hours is
