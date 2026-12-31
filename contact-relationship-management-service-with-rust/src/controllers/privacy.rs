@@ -103,7 +103,7 @@ struct AcrossMerges {
     /// Why a possible duplicate of the contact was put off.
     duplicate_deferrals: Vec<Deferral>,
     /// The theme given to each of the contact's tickets, and the action noted on it.
-    ticket_themes: Vec<TicketTheme>,
+    ticket_themes: Vec<TicketThemeHeld>,
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -134,7 +134,7 @@ struct Deferral {
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
-struct TicketTheme {
+struct TicketThemeHeld {
     ticket_pid: Uuid,
     theme: String,
     action: Option<String>,
@@ -259,9 +259,9 @@ async fn deferrals_of(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<Def
 }
 
 /// The themes of the tickets of the contacts of `chain`, with their actions opened.
-async fn ticket_themes_of(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<TicketTheme>> {
+async fn ticket_themes_of(conn: &mut PgConnection, chain: &[Uuid]) -> Result<Vec<TicketThemeHeld>> {
     let mut themes = sqlx::query_as!(
-        TicketTheme,
+        TicketThemeHeld,
         "SELECT a.ticket_pid, h.label AS theme, a.action, a.closed_on::text AS closed_on \
          FROM ticket_theme_assignments a JOIN ticket_themes h ON h.key = a.theme_key \
          JOIN tickets t ON t.pid = a.ticket_pid WHERE t.contact_pid = ANY($1) \

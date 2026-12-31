@@ -11466,6 +11466,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Present when more rows exist: </path?...&cursor=...>; rel="next". Follow it until it is absent. */
+                        Link?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -12335,6 +12337,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Present when more rows exist: </path?...&cursor=...>; rel="next". Follow it until it is absent. */
+                        Link?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -22735,6 +22739,8 @@ export interface components {
         ConsentPurposeOutcome: {
             /** @description The receiving contact's state before. */
             before: string;
+            /** @description `email`, `sms`, `phone` or `post`. */
+            channel: string;
             /** @description The other contact's state. */
             other: string;
             /** @description The purpose. */
@@ -22805,6 +22811,15 @@ export interface components {
              * @description `pending`, or `withdrawn` when the person had withdrawn, which stays in force: nothing is sent
              *     until the person confirms.
              */
+            state: string;
+        };
+        ConsentStateHeld: {
+            /** Format: date-time */
+            changed_at: string;
+            channel: string;
+            /** Format: uuid */
+            contact_pid: string;
+            purpose: string;
             state: string;
         };
         Contact: {
@@ -23440,6 +23455,13 @@ export interface components {
             deferred_until: string | null;
             reason: string;
         };
+        /** @description The other contact of the pair is another person, and is not named. */
+        Deferral: {
+            /** Format: date-time */
+            deferred_at: string;
+            deferred_until: string | null;
+            reason: string;
+        };
         /** @description `GET /api/campaigns/{pid}/deliveries`: the send, counted by state. */
         Deliveries: {
             by_state: {
@@ -23888,6 +23910,15 @@ export interface components {
              * @default null
              */
             responded_on: string | null;
+        };
+        ExerciseTaken: {
+            invited_on: string | null;
+            outcome: string;
+            purpose: string;
+            /** Format: date-time */
+            recorded_at: string;
+            responded_on: string | null;
+            title: string;
         };
         /**
          * @description `POST /api/operations/exit-export` body (CRM-T285, CRM-R109): requires two distinct
@@ -25991,10 +26022,17 @@ export interface components {
             consent_history: components["schemas"]["ConsentEvent"][];
             /** @description Where the contact stands on each purpose now. */
             consent_purposes: components["schemas"]["ConsentPurpose"][];
+            /**
+             * @description Where the contact, and each contact merged into it, stands on every purpose and channel
+             *     that has a recorded state. Marketing by email is on the contact itself.
+             */
+            consent_states: components["schemas"]["ConsentStateHeld"][];
             contact: components["schemas"]["Contact"];
             /** @description The custom fields set on the contact and on contacts merged into it (CRM-R41). */
             custom_fields: unknown[];
             deals_as_primary_contact: components["schemas"]["Deal"][];
+            /** @description Why a possible duplicate of the contact was put off. */
+            duplicate_deferrals: components["schemas"]["Deferral"][];
             email_deliveries: components["schemas"]["EmailDelivery"][];
             /** @description Why mail to the contact's mailbox is stopped. */
             email_suppressions: components["schemas"]["Suppression"][];
@@ -26005,6 +26043,8 @@ export interface components {
             employment_last_events: components["schemas"]["EmploymentLastEvent"][];
             /** @description The employments the worker service told the CRM of (CRM-R92): the organization and the date. */
             employments: components["schemas"]["ContactEmployment"][];
+            /** @description The engagement exercises the contact was invited to, and what was recorded of each. */
+            engagement_exercises: components["schemas"]["ExerciseTaken"][];
             /** @description What the export does not cover, and where to ask for it. */
             exclusions: string[];
             external_links: components["schemas"]["ExternalLink"][];
@@ -26024,6 +26064,8 @@ export interface components {
             ticket_movements: components["schemas"]["ContactTicketMovement"][];
             /** @description Each resolution a reopen undid on the contact's tickets (CRM-T317). */
             ticket_reopenings: components["schemas"]["ContactTicketReopening"][];
+            /** @description The theme given to each of the contact's tickets, and the action noted on it. */
+            ticket_themes: components["schemas"]["TicketThemeHeld"][];
             tickets: components["schemas"]["Ticket"][];
             /** @description Automated actions run on the contact. */
             workflow_runs: components["schemas"]["WorkflowRunAbout"][];
@@ -26457,6 +26499,13 @@ export interface components {
             label: string;
             /** Format: uint */
             open: number;
+        };
+        TicketThemeHeld: {
+            action: string | null;
+            closed_on: string | null;
+            theme: string;
+            /** Format: uuid */
+            ticket_pid: string;
         };
         /** @description `PUT /api/ticket-themes` body (CRM-T319). */
         TicketThemePayload: {
