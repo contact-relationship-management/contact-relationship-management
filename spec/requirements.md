@@ -2278,7 +2278,8 @@ the service sends nothing outside it that we have not listed.*
 - Where production, backups and recovery copies are hosted is the supplier's; the runbook lists what must be in region.
 - Built 2026-11-20 (CRM-T283): `CONTACT_RELATIONSHIP_MANAGEMENT_OUTBOUND_HOSTS` (host names, or `*.` and a domain)
   and `CONTACT_RELATIONSHIP_MANAGEMENT_DATA_REGION`. With a list, a start is refused when a configured outside service
-  (the person, organization, worker and portfolio services, the token keys, Keycloak, the mail provider or SMTP server)
+  (the person, organization, worker and portfolio services, the token keys, Keycloak, the audit and event receivers, the
+  mail provider or SMTP server)
   names a host not on it; a webhook to an undeclared host is refused when registered (`422`), and one registered before
   the list is not sent: its delivery is dead and `webhook_refused_undeclared_host` is audited. Without a list nothing is
   checked and the start logs that. `GET /api/operations/residency` (admin) answers the region, the list and each
