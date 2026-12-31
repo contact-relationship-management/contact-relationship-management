@@ -1524,3 +1524,48 @@ async fn synthetic_markers_traced_through_subject_access_search_events_and_erasu
     })
     .await;
 }
+
+/// CRM-T507: a retention override for contacts is the horizon for a merged contact's identity too.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn a_contacts_override_is_the_horizon_for_merged_contacts_too() {
+    for (days, scrubbed) in [(500_i64, 0_i64), (100, 1)] {
+        let _scope = crate::scoped_auth::scoped(move |s| {
+            s.retention_overrides = std::iter::once(("contacts".to_string(), days)).collect();
+        });
+        request::<App, _, _>(|request, ctx| async move {
+            let pool = contact_relationship_management::db::pool(&ctx);
+            let merged = seed_contact!(&request, "Ada Quill").await;
+            let kept = seed_contact!(&request, "A. Quill").await;
+            request
+                .post(&format!("/api/contacts/{merged}/merge"))
+                .json(&json!({ "into_pid": kept, "reason": "same person", "dry_run": false }))
+                .await
+                .assert_status_ok();
+            // Older than 100 days and than the 365 of the general horizon when the override is
+            // longer; between the two when it is shorter.
+            let age = if days > 365 { 400 } else { 200 };
+            sqlx::query(
+                "UPDATE contacts SET deleted_at = now() - make_interval(days => $2) \
+                 WHERE pid = $1::uuid",
+            )
+            .bind(&merged)
+            .bind(age)
+            .execute(pool)
+            .await
+            .unwrap();
+            let report: Value = request.get("/api/retention").await.json();
+            assert_eq!(
+                report["merged_contacts_past_horizon"], scrubbed,
+                "{days}: {report}"
+            );
+            let sweep: Value = request.post("/api/retention/sweep").await.json();
+            assert_eq!(
+                sweep["merged_contacts_scrubbed"], scrubbed,
+                "{days}: {sweep}"
+            );
+        })
+        .await;
+    }
+}

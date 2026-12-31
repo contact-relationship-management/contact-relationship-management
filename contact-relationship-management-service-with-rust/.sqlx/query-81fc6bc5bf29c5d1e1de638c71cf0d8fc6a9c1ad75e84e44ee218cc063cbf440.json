@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE leads SET deleted_at = now() WHERE pid = ANY($1) AND deleted_at IS NULL AND status = 'new' AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.subject_kind = 'lead' AND a.subject_pid = leads.pid AND a.deleted_at IS NULL) AND NOT EXISTS (SELECT 1 FROM attachments f WHERE f.subject_kind = 'lead' AND f.subject_pid = leads.pid) AND NOT EXISTS (SELECT 1 FROM taggings g WHERE g.subject_kind = 'lead' AND g.subject_pid = leads.pid) AND NOT EXISTS (SELECT 1 FROM external_links e WHERE e.subject_kind = 'lead' AND e.subject_pid = leads.pid) AND NOT EXISTS (SELECT 1 FROM custom_field_values v WHERE v.subject_pid = leads.pid) RETURNING pid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "leads",
+            "name": "pid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "81fc6bc5bf29c5d1e1de638c71cf0d8fc6a9c1ad75e84e44ee218cc063cbf440"
+}

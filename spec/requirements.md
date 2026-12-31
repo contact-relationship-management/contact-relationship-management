@@ -545,7 +545,12 @@ data, and show that data past its retention horizon does not linger.*
 - `GET /api/retention` / `POST /api/retention/sweep`: the floored
   horizon report (`CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS`, default 365, floor 30) and the
   matching hard-delete sweep across every soft-deleting table (a contact
-  merged into one that is still kept is scrubbed instead, CRM-R26), plus a
+  merged into one that is still kept is scrubbed instead, CRM-R26). The attachments, tags,
+  external links and custom field values of a contact, account, lead or deal whose row the sweep
+  deletes go with it, files included, and are counted in `deleted`; those left on a lead,
+  account or deal by an earlier sweep go too (CRM-T506). A table's own horizon (CRM-R109) governs
+  everything done to that table's rows, the scrubbing of merged contacts and the report's count of
+  them included (CRM-T507). Plus a
   read-only count of contacts whose consent has stood withdrawn since
   before the horizon (informational — never auto-scrubbed, since a
   contact always carries the erasure gate above). Destructive-classified;
@@ -1192,7 +1197,7 @@ and undo the whole import if it was a mistake.*
 - **Consent is never inferred.** An imported lead is not a contact and has no consent of any kind; nothing is sent to it. What the
   import does record is its source and the date it was obtained, on the import record and in its audit row. Marketing to these
   people needs consent given through the web form or the consent endpoints.
-- **Undo.** `POST /api/lead-imports/{pid}/undo` removes the leads the import created that are still `new` and have no activity (it locks them first, so a note being written on one makes it wait and keep the lead, and one written after it is refused with `404`, CRM-T411);
+- **Undo.** `POST /api/lead-imports/{pid}/undo` removes the leads the import created that are still `new` and have no activity, attachment, tag, external link or custom field value (it locks them first, so a note being written on one makes it wait and keep the lead, and one written after it is refused with `404`, CRM-T411);
   leads that have since been worked stay, and the answer says how many of each. Undoing twice is `422`.
 - `GET /api/lead-imports` and `GET /api/lead-imports/{pid}` list and show import records (counts, source, who, when, undone).
 - **Audit.** `lead_import_previewed` (counts), `lead_import_committed` (counts, source note, obtained date; never a name or
@@ -1377,6 +1382,7 @@ recipient would get before anything is sent, and be certain every message carrie
 - **Subject access and erasure:** the export lists the files of the contact, of contacts merged into it and of its leads (name, type, size, digest). Erasing the contact deletes those rows in the transaction and the files once it has committed.
 - **A removal is not forgotten** (CRM-T325): erasure and `DELETE /api/attachments/{pid}` queue the stored file's id (`attachment_removals`) in the transaction that deletes the row, and take it off the queue once the file is gone. What fails is logged and retried every hour. A file whose directory is not there (a volume not mounted) counts as not removed. Erasure's `files_not_removed` says how many are still queued; the audit row's `attachments_deleted` counts rows, not files. Files left by an earlier release are not queued; `task orphan_files` lists every file older than an hour that no attachment row names and no removal has queued (left by an upload stopped before its row was saved, or by an earlier release), and with `apply:yes` removes them through the same queue. It refuses to remove anything when not one stored file is named by a row, which is what a directory paired with the wrong database looks like.
 - The four record pages show the files with upload, download and delete.
+- The retention sweep removes the files of a record it deletes (CRM-R20).
 - Not built: object storage (S3 and similar; the store is one directory, on local disk or a mounted volume), encryption of the files at rest, virus-scan signatures of our own, thumbnails or previews, versions, a file on a ticket or an activity, and a retention sweep of orphan files left by a crash between disk and database.
 
 ## CRM-R43 — Bring in contacts and accounts from a spreadsheet

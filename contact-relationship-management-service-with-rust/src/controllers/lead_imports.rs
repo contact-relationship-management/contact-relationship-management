@@ -606,7 +606,7 @@ pub(crate) struct Undone {
 }
 
 /// `POST /api/lead-imports/{pid}/undo` — remove the leads this import made that are still new
-/// and have no activity.
+/// and have no activity, file, tag, link or custom field value of their own.
 #[debug_handler]
 async fn undo(
     State(ctx): State<AppContext>,
@@ -649,6 +649,14 @@ async fn undo(
          AND status = 'new' AND NOT EXISTS (SELECT 1 FROM activities a \
              WHERE a.subject_kind = 'lead' AND a.subject_pid = leads.pid \
                AND a.deleted_at IS NULL) \
+         AND NOT EXISTS (SELECT 1 FROM attachments f \
+             WHERE f.subject_kind = 'lead' AND f.subject_pid = leads.pid) \
+         AND NOT EXISTS (SELECT 1 FROM taggings g \
+             WHERE g.subject_kind = 'lead' AND g.subject_pid = leads.pid) \
+         AND NOT EXISTS (SELECT 1 FROM external_links e \
+             WHERE e.subject_kind = 'lead' AND e.subject_pid = leads.pid) \
+         AND NOT EXISTS (SELECT 1 FROM custom_field_values v \
+             WHERE v.subject_pid = leads.pid) \
          RETURNING pid",
         &all,
     )

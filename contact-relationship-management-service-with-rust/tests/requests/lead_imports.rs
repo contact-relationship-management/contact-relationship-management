@@ -681,3 +681,120 @@ async fn an_import_undone_while_it_runs_stops_and_stays_undone() {
     })
     .await;
 }
+
+/// CRM-T506: an undo keeps a lead that holds anything of its own, and the retention sweep removes
+/// what is attached to the rows it removes.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_undo_keeps_a_lead_with_things_of_its_own_and_the_sweep_leaves_nothing_behind() {
+    let dir = std::env::temp_dir().join(format!("crm-lead-undo-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.to_string_lossy().to_string();
+    let _scope = crate::scoped_auth::scoped(|s| s.attachment_dir = Some(path));
+    request::<App, _, _>(|request, ctx| async move {
+        let pool = contact_relationship_management::db::pool(&ctx);
+        let done: Value = request
+            .post("/api/lead-imports")
+            .json(&json!({
+                "csv": "Full Name\nHas File\nHas Value\nHas Tag\nHas Link\nHas Nothing\n",
+                "mapping": { "display_name": "Full Name" },
+                "source_note": "Show", "obtained_on": "2026-10-01",
+            }))
+            .await
+            .json();
+        assert_eq!(done["created_count"], 5, "{done}");
+        let import = done["pid"].as_str().unwrap().to_string();
+        let lead = async |name: &str| -> String {
+            sqlx::query_scalar("SELECT pid::text FROM leads WHERE display_name = $1")
+                .bind(name)
+                .fetch_one(pool)
+                .await
+                .unwrap()
+        };
+        let with_file = lead("Has File").await;
+        let with_value = lead("Has Value").await;
+        let with_tag = lead("Has Tag").await;
+        let with_link = lead("Has Link").await;
+        request
+            .post(&format!("/api/leads/{with_file}/attachments?name=a.txt"))
+            .content_type("application/octet-stream")
+            .bytes(b"notes".to_vec().into())
+            .await
+            .assert_status_ok();
+        request
+            .post("/api/custom-fields")
+            .json(
+                &json!({ "entity": "lead", "key": "stand", "label": "Stand", "kind": "text",
+                           "sensitivity": "personal" }),
+            )
+            .await
+            .assert_status_ok();
+        request
+            .put(&format!("/api/leads/{with_value}/custom-fields"))
+            .json(&json!({ "values": { "stand": "4" } }))
+            .await
+            .assert_status_ok();
+        request
+            .put(&format!("/api/leads/{with_tag}/tags"))
+            .json(&json!({ "tags": ["warm"] }))
+            .await
+            .assert_status_ok();
+        request
+            .post(&format!("/api/leads/{with_link}/external-links"))
+            .json(&json!({ "system": "other", "url": "https://example.test/lead/1" }))
+            .await
+            .assert_status_ok();
+
+        let undone: Value = request
+            .post(&format!("/api/lead-imports/{import}/undo"))
+            .await
+            .json();
+        assert_eq!(undone, json!({ "removed": 1, "kept": 4 }));
+
+        // Once those leads are deleted and past the horizon, nothing of theirs is left.
+        sqlx::query("UPDATE leads SET deleted_at = now() - interval '400 days'")
+            .execute(pool)
+            .await
+            .unwrap();
+        let swept: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(swept["deleted"]["leads"], 5, "{swept}");
+        for table in [
+            "attachments",
+            "custom_field_values",
+            "taggings",
+            "external_links",
+            "attachment_removals",
+        ] {
+            let left = count(pool, &format!("SELECT count(*) AS n FROM {table}")).await;
+            assert_eq!(left, 0, "{table}: {swept}");
+        }
+        for table in [
+            "attachments",
+            "custom_field_values",
+            "taggings",
+            "external_links",
+        ] {
+            assert_eq!(swept["deleted"][table], 1, "{table}: {swept}");
+        }
+        // Rows left by a sweep made before this are removed by the next one.
+        sqlx::query(
+            "INSERT INTO taggings (tag_pid, subject_kind, subject_pid) \
+             SELECT pid, 'lead', gen_random_uuid() FROM tags LIMIT 1",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let again: Value = request.post("/api/retention/sweep").await.json();
+        assert_eq!(again["deleted"]["taggings"], 1, "{again}");
+    })
+    .await;
+    let files = std::fs::read_dir(&dir).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .filter(|e| e.path().is_file())
+            .count()
+    });
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(files, 0, "no file left on disk");
+}

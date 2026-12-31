@@ -1220,6 +1220,76 @@ fn sweep_condition(table: &str, days: i64) -> String {
     )
 }
 
+/// The records that carry files, tags, links and custom field values: each one's table, and the
+/// word those rows use for it.
+const CARRIERS: &[(&str, &str)] = &[
+    ("accounts", "account"),
+    ("contacts", "contact"),
+    ("deals", "deal"),
+    ("leads", "lead"),
+];
+
+/// What one sweep removed from the rows that hang on a record.
+#[derive(Default)]
+struct Dropped {
+    /// Rows deleted, by table.
+    rows: std::collections::BTreeMap<String, u64>,
+    /// Files to remove once the transaction has committed.
+    files: Vec<Uuid>,
+}
+
+/// Delete the files, tags, links and custom field values (CRM-R90) of the records of one `kind`
+/// that `gone`, a condition on `x.subject_pid` built from constants and integers, accepts. No
+/// foreign key does this, and nothing else finds them once the record's row is deleted (CRM-T506).
+async fn drop_dependants(
+    txn: &mut PgConnection,
+    kind: &str,
+    gone: &str,
+    dropped: &mut Dropped,
+) -> Result<()> {
+    let files: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "WITH gone AS (DELETE FROM attachments x WHERE x.subject_kind = '{kind}' AND {gone} \
+         RETURNING pid) \
+         INSERT INTO attachment_removals (storage_key) SELECT pid FROM gone RETURNING storage_key"
+    )))
+    .fetch_all(&mut *txn)
+    .await?;
+    let mut removed = vec![(
+        "attachments",
+        u64::try_from(files.len())
+            .ok()
+            .or_overflow("attachments removed")?,
+    )];
+    dropped.files.extend(files);
+    for (table, sql) in [
+        (
+            "taggings",
+            format!("DELETE FROM taggings x WHERE x.subject_kind = '{kind}' AND {gone}"),
+        ),
+        (
+            "external_links",
+            format!("DELETE FROM external_links x WHERE x.subject_kind = '{kind}' AND {gone}"),
+        ),
+        (
+            "custom_field_values",
+            format!(
+                "DELETE FROM custom_field_values x USING custom_field_defs d \
+                 WHERE d.pid = x.field_pid AND d.entity = '{kind}' AND {gone}"
+            ),
+        ),
+    ] {
+        let result = sqlx::raw_sql(AssertSqlSafe(sql)).execute(&mut *txn).await?;
+        removed.push((table, result.rows_affected()));
+    }
+    for (table, count) in removed {
+        if count > 0 {
+            let so_far = dropped.rows.entry(table.to_string()).or_default();
+            *so_far = so_far.tally(count);
+        }
+    }
+    Ok(())
+}
+
 /// Take the name, the person reference and the other declared fields from the merged contacts past the
 /// horizon whose rows the sweep left. How many had them.
 async fn scrub_merged(txn: &mut PgConnection, days: i64) -> Result<u64> {
@@ -1387,6 +1457,7 @@ async fn retention_report(
         }
     }
     // Past the horizon and named, less those whose rows go.
+    let contact_days = rules::horizon_for_table("contacts", days, &overrides);
     let merged_contacts_past_horizon = readable_count(
         pool,
         &caller,
@@ -1394,8 +1465,8 @@ async fn retention_report(
         &format!(
             "merged_into_pid IS NOT NULL \
              AND (display_name <> '{ERASED}' OR person_ref <> '{TOMBSTONE_PERSON}') \
-             AND deleted_at < now() - interval '{days} days' AND NOT ({})",
-            sweep_condition("contacts", days)
+             AND deleted_at < now() - interval '{contact_days} days' AND NOT ({})",
+            sweep_condition("contacts", contact_days)
         ),
     )
     .await?;
@@ -1458,12 +1529,24 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
     let mut txn = db::pool(&ctx).begin().await?;
     let mut deleted = std::collections::BTreeMap::new();
     let mut total: u64 = 0;
+    let mut dropped = Dropped::default();
+    // What an earlier sweep left behind. Not for contacts: a merged contact's row may be gone
+    // while its files are still its survivor's, found through the merge record (CRM-T427).
+    for (table, kind) in CARRIERS.iter().filter(|(table, _)| *table != "contacts") {
+        // A soft-deleted row still has its dependants, so `deleted_at` is not asked about.
+        let gone = format!("NOT EXISTS (SELECT 1 FROM {table} p WHERE p.pid = x.subject_pid)");
+        drop_dependants(&mut txn, kind, &gone, &mut dropped).await?;
+    }
     for table in rules::SOFT_DELETED_TABLES {
         let table_days = rules::horizon_for_table(table, days, &overrides);
+        let condition = sweep_condition(table, table_days);
+        if let Some((_, kind)) = CARRIERS.iter().find(|(carrier, _)| carrier == table) {
+            let gone = format!("x.subject_pid IN (SELECT pid FROM {table} WHERE {condition})");
+            drop_dependants(&mut txn, kind, &gone, &mut dropped).await?;
+        }
         // Built from the list at run time; reviewed by hand (see the module documentation).
         let result = sqlx::raw_sql(AssertSqlSafe(format!(
-            "DELETE FROM {table} WHERE {}",
-            sweep_condition(table, table_days)
+            "DELETE FROM {table} WHERE {condition}"
         )))
         .execute(&mut *txn)
         .await?;
@@ -1472,7 +1555,12 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
             total = total.tally(result.rows_affected());
         }
     }
-    let merged_contacts_scrubbed = scrub_merged(&mut txn, days).await?;
+    for (table, count) in dropped.rows {
+        total = total.tally(count);
+        deleted.insert(table, count);
+    }
+    let contact_days = rules::horizon_for_table("contacts", days, &overrides);
+    let merged_contacts_scrubbed = scrub_merged(&mut txn, contact_days).await?;
     // Delivery and event logs that are finished with, on their own horizons (CRM-R81).
     let mut logs_deleted = std::collections::BTreeMap::new();
     for rule in rules::log_rules(crate::models::deliveries::MAX_ATTEMPTS) {
@@ -1509,6 +1597,13 @@ async fn retention_sweep(State(ctx): State<AppContext>, caller: MaybeAuthUser) -
     )
     .await?;
     txn.commit().await?;
+    let queued = super::attachments::remove_files(db::pool(&ctx), &dropped.files).await;
+    if queued > 0 {
+        tracing::warn!(
+            queued,
+            "retention: files of deleted records are still queued for removal"
+        );
+    }
     format::json(RetentionSweep {
         horizon_days: days,
         deleted,
