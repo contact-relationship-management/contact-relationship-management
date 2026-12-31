@@ -6,7 +6,7 @@ FROM docker.io/library/node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77
 WORKDIR /src
 # Node 25+ no longer ships corepack, so install the pinned pnpm with npm.
 RUN npm install --global pnpm@12.31.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.mjs ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build && pnpm prune --prod
