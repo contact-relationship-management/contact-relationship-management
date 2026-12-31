@@ -18,7 +18,7 @@ import { actions, load } from "../../src/routes/verify/+page.server";
 import Verify from "../../src/routes/verify/+page.svelte";
 
 const TITLE = "Sign-in link — Contact Relationship Management";
-const cookies = { set: vi.fn() };
+const cookies = { set: vi.fn(), delete: vi.fn() };
 
 const open = (query: string) =>
   load({
@@ -41,6 +41,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   cookies.set.mockClear();
+  cookies.delete.mockClear();
   delete mockEnv.PUBLIC_FEDERATION_ONLY;
 });
 
@@ -130,6 +131,11 @@ describe("verify action", () => {
       "__Host-mxi_session",
       "opaque",
       expect.objectContaining({ httpOnly: true, secure: true, path: "/" }),
+    );
+    // No synchroniser token came with this session, so none is left from an earlier one.
+    expect(cookies.delete).toHaveBeenCalledWith(
+      "__Host-mxi_csrf",
+      expect.anything(),
     );
   });
 

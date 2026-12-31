@@ -32,6 +32,7 @@
 | `crm-grid-<table>` | `localStorage` | 某個表格的列寬、隱藏列和排序方式 | 直到您清除 |
 | `crm-grid-order-<table>` | `localStorage` | 某個表格的列順序 | 直到您清除 |
 | `__Host-mxi_session` | Cookie | 您已登入會話的隨機識別符號 | 直到您退出登入或會話結束 |
+| `__Host-mxi_csrf` | Cookie | 與該會話綁定的隨機值，用於保護該會話 | 直到您退出登入或會話結束 |
 
 CRM 的伺服器會讀取 `crm-theme` Cookie，以便按您的主題傳送每個頁面，使頁面不會先以另一種主題顯示。CRM 從不將其用於任何其他目的。
 

@@ -40,6 +40,7 @@ Mae iaith a locale y wefan yn rhan o gyfeiriad y dudalen, fel `/cy-gb/`, felly n
 | `crm-grid-<table>` | `localStorage` | Lled colofnau, colofnau cudd a threfn didoli un tabl | Nes i chi ei glirio |
 | `crm-grid-order-<table>` | `localStorage` | Trefn colofnau un tabl | Nes i chi ei glirio |
 | `__Host-mxi_session` | Cwci | Dynodwr ar hap ar gyfer eich sesiwn wedi mewngofnodi | Nes i chi allgofnodi neu i'r sesiwn ddod i ben |
+| `__Host-mxi_csrf` | Cwci | Gwerth ar hap sy’n gysylltiedig â’r sesiwn honno, a ddefnyddir i’w diogelu | Nes i chi allgofnodi neu i'r sesiwn ddod i ben |
 
 Mae gweinydd y CRM yn darllen y cwci `crm-theme`, fel y gall anfon pob tudalen yn eich thema ac nad yw'r dudalen yn
 ymddangos mewn thema arall yn gyntaf. Nid yw'r CRM byth yn ei ddarllen at unrhyw ddiben arall.

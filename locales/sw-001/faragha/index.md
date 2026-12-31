@@ -40,6 +40,7 @@ Lugha na eneo la tovuti ni sehemu ya anwani ya ukurasa, kama vile `/de-de/`, kwa
 | `crm-grid-<table>` | `localStorage` | Upana wa safu wima, safu wima zilizofichwa na mpangilio wa kupanga wa jedwali moja | Hadi uifute |
 | `crm-grid-order-<table>` | `localStorage` | Mpangilio wa safu wima za jedwali moja | Hadi uifute |
 | `__Host-mxi_session` | Kuki | Kitambulisho cha nasibu cha kipindi chako cha kuingia | Hadi utoke au kipindi kiishe |
+| `__Host-mxi_csrf` | Kuki | Thamani ya nasibu inayohusishwa na kipindi hicho, inayotumika kukilinda | Hadi utoke au kipindi kiishe |
 
 Seva ya CRM husoma kuki ya `crm-theme`, ili iweze kutuma kila ukurasa katika mandhari yako na ukurasa usionekane kwanza katika
 mandhari nyingine. CRM haisomi kuki hiyo kwa kusudi lingine lolote.

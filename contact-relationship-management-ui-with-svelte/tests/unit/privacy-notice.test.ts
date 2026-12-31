@@ -69,6 +69,11 @@ const WRITES: { file: string; line: string; name: string | null }[] = [
     name: "__Host-mxi_session",
   },
   {
+    file: `${UI}/routes/verify/+page.server.ts`,
+    line: "cookies.set(CSRF_COOKIE",
+    name: "__Host-mxi_csrf",
+  },
+  {
     file: `${SITE}/routes/+layout.svelte`,
     line: 'keptChoice("lily-text-size")',
     name: "lily-text-size",

@@ -46,11 +46,12 @@ export async function requestMagicLink(
 }
 
 /** Exchange the opaque session id for a short-lived PASETO (server-to-
- *  server; sends the session as a `Cookie` header). `null` if invalid. */
+ *  server; sends the session as a `Cookie` header and its synchroniser token
+ *  as `X-CSRF-Token`). `null` if the service refuses the session. */
 export function exchangeToken(
   sid: string,
+  csrf: string | null,
   fetchFn: FetchFn = platformFetch,
-  csrf?: string | null,
 ): Promise<string | null> {
   return authClient.exchangeToken(fetchFn, sid, csrf);
 }
@@ -59,8 +60,8 @@ export function exchangeToken(
  *  an unreachable auth service must not stop the sign-out. */
 export async function signout(
   sid: string,
+  csrf: string | null,
   fetchFn: FetchFn = platformFetch,
-  csrf?: string | null,
 ): Promise<void> {
   try {
     await authClient.signout(fetchFn, sid, csrf);

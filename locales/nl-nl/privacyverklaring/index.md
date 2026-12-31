@@ -41,6 +41,7 @@ opgeslagen.
 | `crm-grid-<table>` | `localStorage` | Kolombreedtes, verborgen kolommen en sorteervolgorde van één tabel | Totdat u het wist |
 | `crm-grid-order-<table>` | `localStorage` | De kolomvolgorde van één tabel | Totdat u het wist |
 | `__Host-mxi_session` | Cookie | Een willekeurige identificatie voor uw aangemelde sessie | Totdat u zich afmeldt of de sessie eindigt |
+| `__Host-mxi_csrf` | Cookie | Een willekeurige waarde die bij die sessie hoort en die haar helpt beschermen | Totdat u zich afmeldt of de sessie eindigt |
 
 De server van het CRM leest de cookie `crm-theme`, zodat hij elke pagina in uw thema kan verzenden en de pagina niet
 eerst in een ander thema verschijnt. Het CRM leest hem nooit voor een ander doel.

@@ -40,6 +40,7 @@ Ngôn ngữ và vùng của trang web nằm trong địa chỉ trang, chẳng h�
 | `crm-grid-<table>` | `localStorage` | Độ rộng cột, cột bị ẩn và thứ tự sắp xếp của một bảng | Cho đến khi bạn xóa |
 | `crm-grid-order-<table>` | `localStorage` | Thứ tự cột của một bảng | Cho đến khi bạn xóa |
 | `__Host-mxi_session` | Cookie | Một mã ngẫu nhiên cho phiên đăng nhập của bạn | Cho đến khi bạn đăng xuất hoặc phiên kết thúc |
+| `__Host-mxi_csrf` | Cookie | Một giá trị ngẫu nhiên gắn với phiên đó, dùng để bảo vệ phiên | Cho đến khi bạn đăng xuất hoặc phiên kết thúc |
 
 Máy chủ của CRM đọc cookie `crm-theme` để gửi mỗi trang với giao diện của bạn, nhờ đó trang không xuất hiện
 trước tiên ở một giao diện khác. CRM không bao giờ đọc nó cho mục đích nào khác.

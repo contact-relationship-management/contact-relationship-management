@@ -27,7 +27,9 @@ describe("an unreachable authentication service", () => {
   });
 
   it("does not stop a sign-out", async () => {
-    await expect(signout("a-session", unreachable)).resolves.toBeUndefined();
+    await expect(
+      signout("a-session", "a-synchroniser", unreachable),
+    ).resolves.toBeUndefined();
   });
 
   it("still reports a refusal as failure", async () => {
@@ -61,8 +63,8 @@ describe("the calls to the authentication service", () => {
     const calls = recordCalls();
     await requestMagicLink("someone@example.com", "http://app");
     await verifyMagicLink("a-link-token");
-    expect(await exchangeToken("a-session")).toBe("a-token");
-    await signout("a-session");
+    expect(await exchangeToken("a-session", "a-synchroniser")).toBe("a-token");
+    await signout("a-session", "a-synchroniser");
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual([
       "/api/auth/magic-link",
       "/api/auth/magic-link/a-link-token",

@@ -40,6 +40,7 @@ O idioma e a localidade do site fazem parte do endereço da página, como `/pt-b
 | `crm-grid-<table>` | `localStorage` | Larguras das colunas, colunas ocultas e ordenação de uma tabela | Até você limpar |
 | `crm-grid-order-<table>` | `localStorage` | A ordem das colunas de uma tabela | Até você limpar |
 | `__Host-mxi_session` | Cookie | Um identificador aleatório da sua sessão autenticada | Até você sair ou a sessão terminar |
+| `__Host-mxi_csrf` | Cookie | Um valor aleatório associado a essa sessão, usado para protegê-la | Até você sair ou a sessão terminar |
 
 O servidor do CRM lê o cookie `crm-theme` para enviar cada página já no seu tema, de modo que ela não apareça primeiro
 em outro. O CRM nunca o lê para nenhum outro fim.

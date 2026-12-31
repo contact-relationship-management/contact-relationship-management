@@ -41,6 +41,7 @@ stocké pour eux.
 | `crm-grid-<table>` | `localStorage` | Les largeurs de colonnes, les colonnes masquées et l'ordre de tri d'un tableau | Jusqu'à ce que vous l'effaciez |
 | `crm-grid-order-<table>` | `localStorage` | L'ordre des colonnes d'un tableau | Jusqu'à ce que vous l'effaciez |
 | `__Host-mxi_session` | Cookie | Un identifiant aléatoire de votre session ouverte | Jusqu'à ce que vous vous déconnectiez ou que la session prenne fin |
+| `__Host-mxi_csrf` | Cookie | Une valeur aléatoire liée à cette session, utilisée pour la protéger | Jusqu'à ce que vous vous déconnectiez ou que la session prenne fin |
 
 Le serveur du CRM lit le cookie `crm-theme` afin d'envoyer chaque page dans votre thème, pour que la page n'apparaisse
 pas d'abord dans un autre. Le CRM ne le lit jamais à d'autres fins.

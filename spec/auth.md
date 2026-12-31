@@ -16,6 +16,13 @@ exchange the session for a token (on every proxied API call), and sign out. They
 A service on axa 0.13 refuses a write whose `Origin` is not its own host when there is no `Sec-Fetch-Site`, so that
 header would turn the token exchange and sign-out into `403`s (CRM-T240; the same fault in the API proxy is CRM-T237).
 
+The authentication service gives each session a synchroniser token, in `__Host-mxi_csrf` beside
+`__Host-mxi_session`, and answers `403` to a token exchange that does not send it back as `X-CSRF-Token`
+(CRM-T540). The UI's server keeps both cookies on its own origin, `HttpOnly`, and sends both on every exchange,
+including the one that precedes sign-out, so that signing out revokes the session at the authentication service
+and not only in the browser. A session that signed in before the token was kept cannot be exchanged, and its
+holder signs in again.
+
 ## Signing in by link, federation-only mode, and signing out when idle
 
 Setting `PUBLIC_FEDERATION_ONLY=true` in the Svelte UI disables the magic-link form, hides the demo tour hint, returns

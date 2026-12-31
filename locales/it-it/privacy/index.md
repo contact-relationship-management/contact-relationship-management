@@ -41,6 +41,7 @@ esse non viene memorizzato nulla.
 | `crm-grid-<table>` | `localStorage` | Larghezza delle colonne, colonne nascoste e ordinamento di una tabella | Finché non li cancellate |
 | `crm-grid-order-<table>` | `localStorage` | L'ordine delle colonne di una tabella | Finché non lo cancellate |
 | `__Host-mxi_session` | Cookie | Un identificativo casuale della sessione con accesso effettuato | Fino alla disconnessione o alla fine della sessione |
+| `__Host-mxi_csrf` | Cookie | Un valore casuale legato a quella sessione, usato per proteggerla | Fino alla disconnessione o alla fine della sessione |
 
 Il server del CRM legge il cookie `crm-theme` per poter inviare ogni pagina già nel vostro tema, in modo che la pagina
 non appaia prima in un altro. Il CRM non lo legge mai per nessun altro scopo.

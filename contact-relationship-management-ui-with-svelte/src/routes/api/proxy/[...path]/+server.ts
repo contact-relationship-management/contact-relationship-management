@@ -99,7 +99,7 @@ const proxy: RequestHandler = async ({ request, params, url, locals }) => {
   // Session → short-lived PASETO, server-side only (PF-T18).
   if (locals.sessionId) {
     try {
-      const token = await exchangeToken(locals.sessionId);
+      const token = await exchangeToken(locals.sessionId, locals.csrf);
       if (token) headers.set("authorization", `Bearer ${token}`);
     } catch {
       return new Response(JSON.stringify({ error: "upstream_unavailable" }), {
