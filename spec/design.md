@@ -465,6 +465,9 @@ alternatives are kept as the record of what was not chosen.
    today would be refused until set); per campaign or per brand.
 9. **May an `example` or `unverified` profile loosen a send?** **Decided (recommended):** yes, only after an administrator acknowledges that profile
    (audited), and the preview and each delivery show its status. Alternative: only `read` rows may loosen; the others may only tighten.
+   Until it is acknowledged, such a row never loosens: a looser regime, window or expiry it gives does not apply, the answer is
+   never looser than it would be without the row, and it does not take away a message requirement that an earlier row in force
+   for its code asks for (CRM-T509). The advertising label is the latest row's.
 10. **The demo seed.** **Decided (recommended):** it loads `XA`- and `XB`-shaped example profiles under clearly synthetic codes and assigns them only
     to newly seeded contacts, so the existing seeded contacts and the tour's sends give today's answers. Alternative: no profiles in
     the seed.

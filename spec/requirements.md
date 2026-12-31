@@ -127,7 +127,8 @@ decision 12; was "every marketing touch was consented to".)
   `checked_on`; `effective_to`, when set, must be on or after `effective_from`);
   `POST /api/consent-profiles/acknowledgements` appends an acknowledgement covering a code's
   `example` and `unverified` rows through an existing row id for that code. Every write is
-  audited in its transaction.
+  audited in its transaction. Until it is acknowledged, such a row does not loosen a send or take
+  away a message requirement an earlier row of its code asks for (CRM-D21 decision 9, CRM-T509).
 - **Editable consent purposes and per-channel consent (CRM-T166, CRM-D21 decisions 4 & 7).**
   `GET /api/consent-purposes` lists all consent purposes in position order;
   `PUT /api/consent-purposes` (admin/service `destructive` tier, audited) creates, updates,

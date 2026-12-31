@@ -660,9 +660,77 @@ fn usable_days(
     }
 }
 
-/// The rules for `channel` under `chain` (`None`: no code applies) as of `as_of`.
+/// The rows in force on `as_of`, less those that would loosen what an earlier one says for the same
+/// code and key and that nobody has vouched for (decision 9). Taken by date and then recording
+/// order, a later row is kept if it may loosen or is stricter.
+fn vouched(rows: &[Row], acks: &[Acknowledgement], as_of: Date) -> Vec<Row> {
+    let mut found: Vec<&Row> = rows
+        .iter()
+        .filter(|row| row.effective_from <= as_of && row.effective_to.is_none_or(|to| as_of <= to))
+        .collect();
+    found.sort_by_key(|row| (row.effective_from, row.seq));
+    let mut held: BTreeMap<(&str, &str), i64> = BTreeMap::new();
+    let mut kept = Vec::new();
+    for row in found {
+        // A label has no rank, and no order between rows to keep.
+        let rank = parameter(&row.key).and_then(|entry| rank(entry, &row.value));
+        if let Some(rank) = rank {
+            let slot = (row.code.as_str(), row.key.as_str());
+            if held.get(&slot).is_some_and(|before| rank >= *before)
+                && !may_loosen(&origin(row), acks)
+            {
+                continue;
+            }
+            held.insert(slot, rank);
+        }
+        kept.push(row.clone());
+    }
+    kept
+}
+
+/// A regime's place among [`REGIMES`], 0 the strictest.
+fn strictness(regime: Regime) -> Option<usize> {
+    REGIMES.iter().position(|token| *token == regime.as_str())
+}
+
+impl Rules {
+    /// These rules, with nothing in them looser than in `bound`.
+    fn no_looser_than(mut self, mut bound: Self) -> Self {
+        if strictness(bound.regime) < strictness(self.regime) {
+            bound.unacknowledged = bound.unacknowledged.or(self.unacknowledged);
+            return bound;
+        }
+        self.window_days = self
+            .window_days
+            .zip(bound.window_days)
+            .map(|(said, held)| said.min(held));
+        self.expiry_days = self
+            .expiry_days
+            .into_iter()
+            .filter_map(|(kind, said)| {
+                let held = *bound.expiry_days.get(&kind)?;
+                Some((kind, said.min(held)))
+            })
+            .collect();
+        self
+    }
+}
+
+/// The rules for `channel` under `chain` (`None`: no code applies) as of `as_of`: what the latest
+/// rows say, and no looser than without the rows nobody has vouched for (see [`vouched`]).
 #[must_use]
 pub fn rules_for(
+    channel: &str,
+    chain: Option<&[Step]>,
+    rows: &[Row],
+    acks: &[Acknowledgement],
+    as_of: Date,
+) -> Rules {
+    let bound = read_rules(channel, chain, &vouched(rows, acks, as_of), acks, as_of);
+    read_rules(channel, chain, rows, acks, as_of).no_looser_than(bound)
+}
+
+fn read_rules(
     channel: &str,
     chain: Option<&[Step]>,
     rows: &[Row],
@@ -741,11 +809,18 @@ pub struct MessageRules {
     pub advertising_label: Option<BTreeMap<String, String>>,
 }
 
-/// The message rules under `chain`. Requirements tighten, so any row counts, acknowledged or not.
+/// The message rules under `chain`. A requirement tightens, so a row asking for it counts,
+/// acknowledged or not, and only a row that may loosen takes it away (see [`vouched`]).
 #[must_use]
-pub fn message_rules(chain: Option<&[Step]>, rows: &[Row], as_of: Date) -> MessageRules {
+pub fn message_rules(
+    chain: Option<&[Step]>,
+    rows: &[Row],
+    acks: &[Acknowledgement],
+    as_of: Date,
+) -> MessageRules {
+    let kept = vouched(rows, acks, as_of);
     let required = |key: &str| {
-        resolve(key, chain, rows, as_of)
+        resolve(key, chain, &kept, as_of)
             .ok()
             .and_then(|r| r.value().and_then(Value::as_token).map(|t| t == "required"))
             .unwrap_or(false)
@@ -1159,7 +1234,7 @@ mod tests {
         let regime = resolve("consent.regime.email", Some(&steps), &rows, as_of).unwrap();
         assert_eq!(regime.value(), Some(&Value::Token("implied".into())));
         assert_eq!(regime.origin().unwrap().code, "XB-01");
-        let rules = message_rules(Some(&steps), &rows, as_of);
+        let rules = message_rules(Some(&steps), &rows, &[], as_of);
         assert!(rules.postal_address_required);
         assert!(!rules.sender_identification_required);
         let label = rules.advertising_label.unwrap();
@@ -1175,10 +1250,75 @@ mod tests {
             Some(&Value::Token("opt_out".into()))
         );
         let xa = chain("XA", &links).unwrap();
-        let xa_rules = message_rules(Some(&xa), &rows, as_of);
+        let xa_rules = message_rules(Some(&xa), &rows, &[], as_of);
         assert!(xa_rules.sender_identification_required && xa_rules.postal_address_required);
         assert!(xa_rules.advertising_label.is_none());
-        assert_eq!(message_rules(None, &rows, as_of), MessageRules::default());
+        assert_eq!(
+            message_rules(None, &rows, &[], as_of),
+            MessageRules::default()
+        );
+    }
+
+    // CRM-T509: a row nobody has vouched for loosens nothing, within a code or across layers.
+    #[test]
+    fn a_later_row_nobody_vouched_for_tightens_and_never_loosens() {
+        let as_of = day(2026, 10, 31);
+        let email = "consent.regime.email";
+        let window = "consent.soft_opt_in.window_days.email";
+        let address = "message.postal_address";
+        let links = [Link {
+            code: "XB-01".into(),
+            layer: Layer::Subnational,
+            parent: Some("XB".into()),
+        }];
+        let steps = chain("XB-01", &links).unwrap();
+        let example = |code: &str, key: &str, raw: serde_json::Value, seq| Row {
+            status: Status::Example,
+            ..read_row(code, key, &raw, seq)
+        };
+        let ask = |rows: &[Row], acks: &[Acknowledgement]| {
+            rules_for("email", Some(&steps), rows, acks, as_of)
+        };
+
+        // The wider layer is looser than the narrower one; the later rows are looser still.
+        let rows = [
+            read_row("XB", email, &serde_json::json!("soft_opt_in"), 1),
+            read_row("XB", window, &serde_json::json!(90), 2),
+            read_row("XB-01", email, &serde_json::json!("opt_in"), 3),
+            example("XB-01", email, serde_json::json!("opt_out"), 4),
+        ];
+        assert_eq!(ask(&rows, &[]).regime, Regime::OptIn);
+        assert_eq!(ask(&rows, &acks_all()).regime, Regime::SoftOptIn);
+        let rows = [
+            read_row("XB", email, &serde_json::json!("soft_opt_in"), 1),
+            read_row("XB", window, &serde_json::json!(90), 2),
+            read_row("XB-01", window, &serde_json::json!(30), 3),
+            example("XB-01", window, serde_json::json!(900), 4),
+        ];
+        assert_eq!(ask(&rows, &[]).window_days, Some(30));
+        assert_eq!(ask(&rows, &acks_all()).window_days, Some(90));
+
+        // A requirement is taken away only by a row that may loosen.
+        let asks = read_row("XB", address, &serde_json::json!("required"), 1);
+        let not = example("XB", address, serde_json::json!("not_required"), 2);
+        let required = |rows: &[Row], acks: &[Acknowledgement]| {
+            message_rules(Some(&steps), rows, acks, as_of).postal_address_required
+        };
+        let rows = [asks.clone(), not.clone()];
+        assert!(required(&rows, &[]));
+        assert!(!required(&rows, &acks_all()), "someone vouched for it");
+        let read = Row {
+            status: Status::Read,
+            ..not.clone()
+        };
+        assert!(!required(&[asks.clone(), read], &[]));
+        // Asking counts, whoever recorded it.
+        let asks = Row {
+            status: Status::Example,
+            seq: 3,
+            ..asks
+        };
+        assert!(required(&[not, asks], &[]));
     }
 
     /// A row read from its source, recorded after the example profiles.
