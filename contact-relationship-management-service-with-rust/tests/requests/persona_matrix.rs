@@ -52,6 +52,10 @@ const SECRETS: &[Secret] = &[
     secret("contact custom field", "Thistlewick", false, true),
     secret("contact personal field", "Nettlecombe", true, true),
     secret("contact sensitive field", "Yarrowdale", true, true),
+    // An account has no owner here, so the outsider reads it and only `mask` hides these.
+    secret("account personal field", "Harrowgrange", true, false),
+    secret("account sensitive field", "Pellington", true, false),
+    secret("account file", "Brambleworth", true, false),
     secret("open deal name", "Marrowgate", false, true),
     secret("open deal amount", "918273645", true, true),
     secret("open deal weighted amount", "4591368", true, true),
@@ -277,6 +281,29 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                                 "sensitive": "Yarrowdale" } }),
         )
         .await;
+        for sensitivity in ["personal", "sensitive"] {
+            send(
+                "POST",
+                "/api/custom-fields".into(),
+                json!({ "entity": "account", "key": sensitivity, "label": sensitivity,
+                        "kind": "text", "sensitivity": sensitivity }),
+            )
+            .await;
+        }
+        send(
+            "PUT",
+            format!("/api/accounts/{account}/custom-fields"),
+            json!({ "values": { "personal": "Harrowgrange", "sensitive": "Pellington" } }),
+        )
+        .await;
+        let account_file = request
+            .post(&format!("/api/accounts/{account}/attachments?name=Brambleworth.txt"))
+            .add_header("authorization", format!("Bearer {service}"))
+            .content_type("application/octet-stream")
+            .bytes(axum::body::Bytes::from_static(b"Brambleworth attachment note"))
+            .await;
+        assert_eq!(account_file.status_code(), 200, "{}", account_file.text());
+        let account_file = pid(&account_file.json::<Value>());
         let segment = pid(&send(
             "POST",
             "/api/segments".into(),
@@ -568,7 +595,7 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
             let records: Vec<&String> = match path.split('/').nth(2).unwrap() {
                 "accounts" => vec![&account],
                 "articles" => vec![&article],
-                "attachments" => vec![&attachment],
+                "attachments" => vec![&attachment, &account_file],
                 "business-calendars" => vec![&calendar],
                 "contacts" => vec![&contact],
                 "deals" => deals.iter().collect(),
@@ -787,6 +814,14 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     format!("/api/contacts/{contact}/custom-fields"),
                     &["Thistlewick", "Nettlecombe", "Yarrowdale"][..],
                 ),
+                (
+                    format!("/api/accounts/{account}/custom-fields"),
+                    &["Harrowgrange", "Pellington"][..],
+                ),
+                (
+                    format!("/api/accounts/{account}/attachments"),
+                    &["Brambleworth"][..],
+                ),
                 ("/api/deals".to_string(), &["918273645", "736455463"][..]),
                 (format!("/api/leads/{lead}"), &["fernhollow"][..]),
                 (
@@ -798,6 +833,10 @@ async fn no_read_shows_a_persona_a_field_its_policy_hides() {
                     &["Wexcombe", "Oxenholt", "Saltersby", "Hollinsclough"][..],
                 ),
             ] {
+                // The account has no owner, so the owner of the other records reads it masked.
+                if role == "owner" && path.starts_with("/api/accounts/") {
+                    continue;
+                }
                 let (status, body) = ask(&("GET", path.clone(), Value::Null), token).await;
                 assert_eq!(status, 200, "{role} GET {path}: {body}");
                 for needle in expected_fields {

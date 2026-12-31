@@ -58,7 +58,7 @@ owner's `person:` URN, the form a sign-in subject takes, so a `$sub` rule scopes
 | contact | `owner`, `owner_ref`, `status` | channel details |
 | deal | `owner`, `owner_ref`, `status` (`open`, `won`, `lost`) | amounts |
 | lead (AG-18) | `owner`, `owner_ref`, `status`, `source` | email address and its domain |
-| account (CRM-T403) | `owner`, `owner_ref`, `tier` (`prospect`, `customer`, `partner`, `former`) | nothing of its own |
+| account (CRM-T403) | `owner`, `owner_ref`, `tier` (`prospect`, `customer`, `partner`, `former`) | personal and sensitive custom field values, and its files |
 | ticket (CRM-T321, CRM-T326) | `owner` and `owner_ref` from the assignee, `team`, `status`, `priority`, `channel` | title, activity summaries |
 
 A record bundled in another's detail (a contact's deals and tickets) takes its own decision as well as the

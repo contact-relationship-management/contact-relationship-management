@@ -1339,6 +1339,7 @@ recipient would get before anything is sent, and be certain every message carrie
   - `business`: operational data. Visible to a masked read; kept after an erasure.
   - `personal`: about a person. Hidden from a masked read (`value: null`, `masked: true`), included in the subject-access export (CRM-R20), deleted when the contact is erased (and when a lead the erasure scrubs is).
   - `sensitive`: as `personal`, and sealed with the field key in the database (CRM-T41); key rotation re-seals it.
+- A masked read hides them on every kind of record, an account included, as it does an account's files (CRM-R42).
 - Writing needs write access to the record (the record-level policy applies to contacts and deals); declaring a field needs write access too.
 - A contact's export and an erasure also cover the values set on contacts merged into it and on the contact's leads. A merge does not copy values to the survivor, and an unmerge has nothing to undo: values stay on the contact they were set on.
 - Edits made during a custom field save remain unsaved and editable. Only submitted values
