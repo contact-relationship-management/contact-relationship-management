@@ -2171,6 +2171,8 @@ fields, inside the database, with keys we can hold.*
 *As a customer, I can let the supplier's support staff into our deployment only when we approve it, for a stated time and
 reason, with what they did recorded, so that no one at the supplier reads our records unwatched.*
 
+- A cached insight answer is kept apart by whether the caller's break-glass elevation and their
+  support grant are each in force, so one of them ending is not answered from the other's copy.
 - Support access is a grant, not an account: asked for with a reason and a ticket, **approved by a named person at the
   customer**, limited to a time (at most a working day by default), revoked early by either side, and audited from request
   to end.

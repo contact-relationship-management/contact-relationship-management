@@ -19,20 +19,23 @@ const INSIGHT_TTL: std::time::Duration = std::time::Duration::from_secs(30);
 const CACHE_WAIT: std::time::Duration = std::time::Duration::from_millis(750);
 
 /// The cache key for an insight read: a hash of the caller's token (so masking
-/// never crosses callers), their break-glass state, the time zone they name (their
+/// never crosses callers), whether their break-glass elevation and their support grant are each
+/// in force, the time zone they name (their
 /// "today" decides the follow-ups, hygiene and memberships lists, CRM-T179), the
 /// active small-cell suppression threshold (CRM-R78), the current generation, and
 /// the path and query.
 fn insight_key(
     token: &str,
     glass: bool,
+    support: bool,
     zone: &str,
     generation: i64,
     path: &str,
     query: &str,
 ) -> String {
     let min_cell_size = crate::settings::current().min_cell_size;
-    let keyed = format!("{token}|{glass}|{zone}|{min_cell_size}|{generation}|{path}?{query}");
+    let keyed =
+        format!("{token}|{glass}|{support}|{zone}|{min_cell_size}|{generation}|{path}?{query}");
     let hex = crate::rules::digest::hex(&crate::rules::digest::sha256(&[keyed.as_bytes()]));
     format!("crm:insight:{hex}")
 }
@@ -62,7 +65,7 @@ async fn bump_cache_generation(cache: &Cache) {
 /// Insight response cache (Redis-backed in production). Sits inside auth and
 /// the read audit, so every request is still authenticated and audited; only
 /// the computation is skipped. The key carries the caller's token hash (so
-/// masking never crosses callers), their break-glass state, the path and
+/// masking never crosses callers), their break-glass and support-grant state, the path and
 /// query, and a generation bumped by every successful write, so a write is
 /// visible at once. A policy reload is visible after at most the TTL.
 pub(crate) async fn insight_cache_mw(
@@ -95,10 +98,12 @@ pub(crate) async fn insight_cache_mw(
         .unwrap_or("");
     let claims = auth::request_claims(req.headers()).await.ok();
     let now = crate::clock::now();
-    let glass = claims.as_ref().is_some_and(|c| {
-        crate::break_glass::registry().active(&c.sub, now)
-            || crate::support_grants::registry().active(&c.sub, now)
-    });
+    let glass = claims
+        .as_ref()
+        .is_some_and(|c| crate::break_glass::registry().active(&c.sub, now));
+    let support = claims
+        .as_ref()
+        .is_some_and(|c| crate::support_grants::registry().active(&c.sub, now));
     let generation: i64 = tokio::time::timeout(CACHE_WAIT, cache.get(CACHE_GEN_KEY))
         .await
         .ok()
@@ -113,6 +118,7 @@ pub(crate) async fn insight_cache_mw(
     let key = insight_key(
         token,
         glass,
+        support,
         zone,
         generation,
         &path,
@@ -183,29 +189,44 @@ mod tests {
 
     #[test]
     fn an_insight_key_depends_on_everything_that_changes_the_answer() {
-        let base = insight_key("Bearer a", false, "", 1, "/api/insights/x", "days=7");
+        let base = insight_key("Bearer a", false, false, "", 1, "/api/insights/x", "days=7");
         assert_eq!(
             base,
-            insight_key("Bearer a", false, "", 1, "/api/insights/x", "days=7"),
+            insight_key("Bearer a", false, false, "", 1, "/api/insights/x", "days=7"),
             "the same request gets the same key"
         );
         for other in [
-            insight_key("Bearer b", false, "", 1, "/api/insights/x", "days=7"),
-            insight_key("Bearer a", true, "", 1, "/api/insights/x", "days=7"),
+            insight_key("Bearer b", false, false, "", 1, "/api/insights/x", "days=7"),
+            insight_key("Bearer a", true, false, "", 1, "/api/insights/x", "days=7"),
             insight_key(
                 "Bearer a",
+                false,
                 false,
                 "Asia/Tokyo",
                 1,
                 "/api/insights/x",
                 "days=7",
             ),
-            insight_key("Bearer a", false, "", 2, "/api/insights/x", "days=7"),
-            insight_key("Bearer a", false, "", 1, "/api/insights/y", "days=7"),
-            insight_key("Bearer a", false, "", 1, "/api/insights/x", "days=30"),
+            insight_key("Bearer a", false, false, "", 2, "/api/insights/x", "days=7"),
+            insight_key("Bearer a", false, false, "", 1, "/api/insights/y", "days=7"),
+            insight_key(
+                "Bearer a",
+                false,
+                false,
+                "",
+                1,
+                "/api/insights/x",
+                "days=30",
+            ),
+            insight_key("Bearer a", false, true, "", 1, "/api/insights/x", "days=7"),
         ] {
             assert_ne!(base, other);
         }
+        assert_ne!(
+            insight_key("Bearer a", true, false, "", 1, "/api/insights/x", "days=7"),
+            insight_key("Bearer a", false, true, "", 1, "/api/insights/x", "days=7"),
+            "one kind of elevation is not the other"
+        );
         assert!(base.starts_with("crm:insight:"));
         assert!(
             !base.contains("Bearer"),
