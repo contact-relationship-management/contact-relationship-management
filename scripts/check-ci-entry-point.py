@@ -59,13 +59,13 @@ NOT_IN_ALL = {
     "changed": "local change-classified wrapper around smoke (CRM-T418)",
 }
 
-# Stages for this machine only, which no hosted workflow calls, and why.
+# Stages that no workflow in HOSTED calls, and why.
 LOCAL_ONLY = {
     "all": "the hosted workflow runs the same stages as separate jobs",
     "pre-push": "the hook's subset of stages the hosted workflow already runs",
     "bench": "a shared hosted runner's timings say little; clippy --all-targets builds the benchmarks",
-    "mobile-swift": "no hosted job has a macOS runner with the Xcode it needs yet (CRM-T304)",
-    "mobile-kotlin": "no hosted job installs the Android SDK platform it needs yet (CRM-T304)",
+    "mobile-swift": "codeql-swift.yml calls it, as CodeQL's build; this check does not read that workflow",
+    "mobile-kotlin": "codeql.yml calls it, as CodeQL's build; this check does not read that workflow",
     "smoke": "local cheap-first smoke gate; hosted CI runs the full matrix stages (CRM-T418)",
     "changed": "local diff-classified gate; hosted CI runs the full matrix stages (CRM-T418)",
 }

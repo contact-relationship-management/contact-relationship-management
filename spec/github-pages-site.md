@@ -53,7 +53,9 @@ sibling repository, published by `make publish-github-pages`.
   shape fails the build. The percentages are estimates, dated on the page, and change
   in the same commit as the work that moves them.
 - **Sitemaps.** `/sitemap.xml` for the whole site, and `/<locale>/sitemap.xml` for each locale. The locale rules name
-  `/locales/<locale>/sitemap.xml`; on this site a locale's pages are at `/<locale>/`, so its sitemap is there.
+  `/locales/<locale>/sitemap.xml`; on this site a locale's pages are at `/<locale>/`, so its sitemap is there. Each lists
+  every page the build writes under it, the evaluation checklists among them, except the search pages; the test reads
+  the built files, not the function that writes the sitemaps (CRM-T561).
 - **Comparison pages.** Each says first where the other product is stronger, states that this project is not ready for production,
   makes no claim about the other product beyond a linked public page, and gives the date those pages were checked.
 - **Links.** A relative link to a document the site shows goes to its page (with its `#fragment`; headings get

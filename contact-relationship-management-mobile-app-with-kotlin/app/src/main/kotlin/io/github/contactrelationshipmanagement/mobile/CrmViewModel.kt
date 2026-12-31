@@ -89,6 +89,9 @@ data class LogForm(
     fun acceptsReply(submitted: LogForm, pid: String, screen: Screen): Boolean =
         sending && key == submitted.key && screen == Screen.LogActivity(pid)
 
+    /** While the form is being saved, Back and the tabs keep it on screen (MOB-7): the reply reaches the form that sent it. */
+    fun holds(screen: Screen): Boolean = sending && screen is Screen.LogActivity
+
     /** The send failed: the same write is tried again, under the same key. */
     fun failed(error: Message): LogForm = copy(sending = false, error = error)
 }
@@ -216,7 +219,11 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** True while the user's own navigation is held on the log form. A sign-out or new settings still leave it. */
+    val holdingForm: Boolean get() = logForm.holds(screen)
+
     fun select(tab: Tab) {
+        if (holdingForm) return
         screen = Screen.Home(tab)
         refreshList()
     }
@@ -243,13 +250,17 @@ class CrmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLog(pid: String) {
+        if (holdingForm) return
         logForm = LogForm()
         screen = Screen.LogActivity(pid)
     }
 
-    /** Back: from a form to its contact, from a contact to the list. False when there is nowhere to go back to. */
+    /**
+     * Back: from a form to its contact, from a contact to the list. False when there is nowhere to go back to. A form
+     * being saved stays, and the press is used up, so the system does not close the app either.
+     */
     fun back(): Boolean = when (val current = screen) {
-        is Screen.LogActivity -> { openContact(current.pid); true }
+        is Screen.LogActivity -> { if (!holdingForm) openContact(current.pid); true }
         is Screen.ContactScreen -> { screen = Screen.Home(Tab.Contacts); true }
         is Screen.Home -> false
     }

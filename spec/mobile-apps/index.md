@@ -74,6 +74,9 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   the contact to read its activities (CRM-T459). A missing ID is an unreadable response.
   While saving, keep the draft fixed. A completion belongs only to the submitting session, contact
   and draft. Reselecting a kind or setting the same text keeps the retry key (CRM-T463).
+  The form also stays on screen until the reply arrives, so a success or a failure reaches the person who sent it,
+  and a retry keeps its key: iOS refuses to dismiss the sheet, and on Android Back and the tabs do nothing
+  (CRM-T560). A sign-out, or a change of the managed configuration, still leaves it.
   When the service refuses the repeat with `409` and the code `idempotency` (the first request is still running, or it
   made its change and its answer was lost), the app says the activity may already be saved and to check the
   contact's activities before sending again; it does not show `HTTP 409` or the service's words.
@@ -136,7 +139,8 @@ Every request sends `Accepts-version: 1.0` (the path stays `/api`; versioning is
   - *No trace in logs.* No log line, crash report, analytics event or error message the user can copy carries record text;
     an error names the field or the status, not the value (as `json::stored` does in the service).
   - *Hidden when not in front.* The app-switcher snapshot and the recent-apps thumbnail show no record text (a blank or
-    blurred cover on iOS; `FLAG_SECURE` on Android). On Android a screenshot and screen recording of a record screen are
+    blurred cover on iOS; `FLAG_SECURE` on Android). On iOS a sheet is drawn above the view that presents it, so the
+    content of every sheet takes the cover as the root view does (CRM-T563). On Android a screenshot and screen recording of a record screen are
     blocked by the same flag; on iOS the app hides record text while the screen is being captured or mirrored.
   - *Typing does not teach the keyboard.* The log-activity form turns off keyboard learning and autocorrect personalization
     (`IME_FLAG_NO_PERSONALIZED_LEARNING` on Android; on iOS autocorrection off, because UIKit has no learning switch for a field that is not secure), so what the rep types is
@@ -173,7 +177,8 @@ GitHub Actions runs them through CodeQL's manual builds in `codeql.yml` (Kotlin)
 
 ## Not built
 
-A run on a device, emulator or simulator of managed configuration (MOB-14; the rules in both cores are tested) and of the checks that no record text leaves the app (MOB-15: `FLAG_SECURE`, the iOS cover, hiding while captured, keyboard learning, which iOS cannot turn off on a plain field), a test of the system's network-error text and of a crash report (the unreadable-answer error is tested, and neither app logs), a contact list beside the record on a tablet checked on a real device, tests of split-screen and multi-window, the Deals and Tickets tabs and the log form on a wide screen, a test with a mobile device management product, offline use, push notifications, editing a contact, deal or ticket, moving a deal between stages, consent changes,
+A run on a device, emulator or simulator of managed configuration (MOB-14; the rules in both cores are tested) and of the checks that no record text leaves the app (MOB-15: `FLAG_SECURE`, hiding while captured, keyboard learning, which iOS cannot turn off on a plain field; the iOS
+cover has been checked only in a simulator's app-switcher snapshot, with the log form open), a test of the system's network-error text and of a crash report (the unreadable-answer error is tested, and neither app logs), a contact list beside the record on a tablet checked on a real device, tests of split-screen and multi-window, the Deals and Tickets tabs and the log form on a wide screen, a test with a mobile device management product, offline use, push notifications, editing a contact, deal or ticket, moving a deal between stages, consent changes,
 search through `/api/search`, attachments, other locales, tokens kept across launches, biometric unlock, an App Store or
 Play Store build (signing, privacy labels, store listing), UI tests on a device or simulator, and an accessibility audit
 with VoiceOver or TalkBack users.

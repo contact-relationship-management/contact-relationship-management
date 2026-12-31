@@ -71,6 +71,10 @@ export function privacyRoute(locale: string | null): string {
 /** The locales with the evaluation checklist at `/<locale>/evaluate/` (`locales/<locale>/evaluate/index.md`). */
 export const EVALUATE_LOCALES: readonly string[] = index.evaluate;
 
+export function hasEvaluatePage(locale: string): boolean {
+  return EVALUATE_LOCALES.includes(locale);
+}
+
 /** The `*-001` home pages, for the "Translations:" sentence on a hero. */
 export const TRANSLATIONS: readonly string[] = LOCALE_HOMES.filter((l) => l.endsWith("-001"));
 
@@ -234,12 +238,13 @@ export function routeOfRepoPath(path: string): string | null {
   return null;
 }
 
-/** Every route of one locale: its home, path-to-production and privacy pages if it has them, its list of briefs, and its briefs. */
+/** Every route of one locale: its home, path-to-production, privacy and evaluation pages if it has them, its list of briefs, and its briefs. */
 export function routesOf(locale: string): string[] {
   return [
     ...(hasHome(locale) ? [`/${locale}/`] : []),
     ...(hasProductionPage(locale) ? [`/${locale}/path-to-production/`] : []),
     ...(hasPrivacyPage(locale) ? [`/${locale}/privacy/`] : []),
+    ...(hasEvaluatePage(locale) ? [`/${locale}/evaluate/`] : []),
     `/${locale}/for/`,
     ...briefsOf(locale).map((b) => `/${locale}/for/${b.slug}/`),
   ];

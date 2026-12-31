@@ -122,6 +122,7 @@ struct ContactDetailView: View {
                     if saved { Task { await load() } }
                 }
             }
+            .privacyCovered()
         }
         .task { if case .idle = state { await load() } }
     }

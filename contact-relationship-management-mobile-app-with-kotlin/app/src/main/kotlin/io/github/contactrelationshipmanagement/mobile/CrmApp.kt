@@ -59,7 +59,7 @@ fun CrmApp(model: CrmViewModel) {
                         navigationIcon = {
                             if (screen !is Screen.Home) {
                                 val backArrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "›" else "‹"
-                                IconButton(onClick = { model.back() }) {
+                                IconButton(onClick = { model.back() }, enabled = !model.holdingForm) {
                                     Text(backArrow, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = back })
                                 }
                             }
@@ -73,6 +73,7 @@ fun CrmApp(model: CrmViewModel) {
                             NavigationBarItem(
                                 selected = current == tab,
                                 onClick = { model.select(tab) },
+                                enabled = !model.holdingForm,
                                 icon = {},
                                 label = { Text(stringResource(tabLabel(tab))) },
                             )
