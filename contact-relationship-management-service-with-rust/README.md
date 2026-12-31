@@ -37,9 +37,14 @@ curl localhost:1241/api/forecast | jq .
 
 The server listens on port 1241 (the default in `src/app.rs`). Without
 `DB_URL`, development uses the database named above. `cargo test`
-runs the DB-free tests; `cargo test -- --ignored` runs the request tests
-against `contact_relationship_management_test` (`config/test.yaml`),
-which the compose file creates.
+runs the DB-free tests. `cargo test -- --ignored` runs the request tests,
+which write to the database they are given, so point them at the one the compose
+file creates for them, not the development one:
+
+```bash
+DB_URL=postgres://postgres:postgres@localhost:5432/contact_relationship_management_test \
+  cargo test --features keycloak -- --ignored --test-threads=1
+```
 
 ## What it answers
 

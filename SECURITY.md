@@ -150,18 +150,36 @@ deployment you do not run.
   findings).
 - Release images are built on GitHub's runners, signed, and carry build provenance
   ([operations runbook](spec/compliance/operations-runbook.md)).
-- The Rust service and its migration crate forbid `unsafe` code (`#![forbid(unsafe_code)]`), and the
+- The Rust service and its domain crate forbid `unsafe` code (`#![forbid(unsafe_code)]`), and the
   service has no JWT code, because tokens in this family are PASETO.
 - Production refuses to start without authentication.
 
 ## Inbound requests that are not signed in
 
-These routes are public even with `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH` on, and each checks a secret of its own:
+These routes are public even with `CONTACT_RELATIONSHIP_MANAGEMENT_REQUIRE_AUTH` on.
+
+These check a secret of their own:
 
 - `POST /webhooks/email` (`CONTACT_RELATIONSHIP_MANAGEMENT_WEBHOOK_SECRET`; `X-CRM-Timestamp` and `X-CRM-Signature`), and the
   provider callbacks under `/webhooks/email/` (see [INSTALL.md](INSTALL.md#sending-email) for how
   each is checked);
+- `POST /webhooks/inbound-email`, a forwarded customer reply, signed as `/webhooks/email` is;
 - `POST /api/bridges/wpm/events` (`CONTACT_RELATIONSHIP_MANAGEMENT_WPM_WEBHOOK_SECRET`; `x-wpm-signature`, HMAC-SHA256 over
   `<t>.<body>`, five-minute window), see the [family bridges tutorial](docs/tutorial-family-bridges.md).
 
-`POST /webhooks/email` and `POST /api/bridges/wpm/events` answer `404` while their secret is unset.
+The three webhook routes above and the bridge route answer `404` while their secret is unset.
+
+These are for a person or a web page with no account:
+
+- `/unsubscribe/{token}`, `/confirm/{token}` and `/preferences/{token}`: the links sent in mail, each authorised by its
+  signed token;
+- `/forms/{slug}`: a configured web form, limited to its listed origins and rate limited; `404` for any other slug;
+- `/kb/articles`, `/kb/articles/{pid}` and `/kb/articles/{pid}/feedback` (under `/kb/`): published articles only, rate
+  limited, and `404` unless `CONTACT_RELATIONSHIP_MANAGEMENT_PUBLIC_KB` is on.
+
+These are for operators, and are public unless `CONTACT_RELATIONSHIP_MANAGEMENT_PROTECT_OPERATIONAL` is on, so keep them
+on a private network or turn it on:
+
+- `/api-docs/openapi.json`, `/swagger-ui` and `/metrics.prom`.
+
+The health probes (`/_health/live`, `/_health/ready` and `/_health/startup`) are always public.

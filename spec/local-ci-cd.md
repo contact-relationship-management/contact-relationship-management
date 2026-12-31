@@ -183,3 +183,7 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 - The readiness page in every locale gives the enforced line-coverage floors, the number of interface languages and
   the email provider adapters; every home page gives the number of languages (CRM-T580). The percentages of readiness
   are estimates and are not checked.
+- SECURITY.md names every path served with no sign-in; the exit certificate puts each log table beside the retention
+  setting the sweep uses; the coverage floors quoted elsewhere are the gates' own; the service's README names only
+  configuration files that exist. The entry-point guard reads the CodeQL workflows too, which call the mobile stages
+  (CRM-T581).

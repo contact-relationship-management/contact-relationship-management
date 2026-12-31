@@ -12,8 +12,8 @@ value or horizon below the safety floor stops start-up):
 | --- | --- | --- | --- | --- |
 | Soft-deleted domain records | Every table in `SOFT_DELETED_TABLES` (`contacts`, `accounts`, `leads`, `deals`, `tickets`, `activities`, etc.) | `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_DAYS` | 365 days | 30 days |
 | Per-table overrides | Any subset of `SOFT_DELETED_TABLES`, e.g. `{"leads": 90, "tickets": 730}` | `CONTACT_RELATIONSHIP_MANAGEMENT_RETENTION_OVERRIDES` | `{}` | 30 days per table |
-| Event outbox & webhook deliveries | `event_outbox`, `webhook_deliveries` | `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` | 30 days | 7 days |
-| Email delivery & event logs | `email_deliveries`, `email_events`, `employment_last_events` | `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` | 730 days | 400 days |
+| Event outbox, webhook deliveries & employment events | `event_outbox`, `webhook_deliveries`, `wpm_events`, `employment_last_events` (a hire is kept while a live or merged contact carries the person) | `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_RETENTION_DAYS` | 30 days | 7 days |
+| Email delivery & event logs | `email_deliveries`, `email_events` | `CONTACT_RELATIONSHIP_MANAGEMENT_MAIL_RETENTION_DAYS` | 730 days | 400 days |
 | Compliance evidence | `audit_logs`, `consent_events`, `consent_profile_rows`, `consent_profile_acknowledgements`, `break_glass_grants`, `support_grants`, `support_grant_record_approvals`, `deployment` | Kept for the customer's statutory schedule (never auto-pruned by the sweep) | — | — |
 | Short-lived tokens / idempotency | `link_tokens`, `idempotency_keys` | Fixed TTL (24h idempotency; 7d post-expiry/spent tokens) | — | — |
 

@@ -114,7 +114,69 @@ def readiness_pages() -> list[str]:
     return wrong
 
 
-CHECKS = (scheduled_calls, tour_commands, readiness_pages)
+def public_routes() -> list[str]:
+    """SECURITY.md names every path the service answers with no sign-in (CRM-T581)."""
+    policy = read("contact-relationship-management-service-with-rust/src/auth/policy.rs")
+    body = policy.split("fn is_public_path", 1)[1].split("\n}", 1)[0]
+    operational = policy.split("fn is_operational_path", 1)[1].split("\n}", 1)[0]
+    paths = re.findall(r'"(/[^"]*)"', body + operational)
+    if len(paths) < 5:
+        raise SystemExit("check-document-claims: the public paths could not be read")
+    text = read("SECURITY.md")
+    return [f"SECURITY.md: does not name the public path {path}" for path in paths if path.rstrip("/") not in text]
+
+
+def log_horizons() -> list[str]:
+    """The exit certificate puts each log table beside the retention setting the sweep uses for it."""
+    rules = read(
+        "contact-relationship-management-service-with-rust/contact-relationship-management-domain/src/rules/privacy.rs"
+    )
+    tables = re.findall(r'table: "([a-z_]+)",\s+horizon: Horizon::(Event|Mail)', rules)
+    if not tables:
+        raise SystemExit("check-document-claims: the log rules could not be read")
+    rows = read("spec/compliance/exit-erasure-certificate.md").splitlines()
+    setting = {kind: f"CONTACT_RELATIONSHIP_MANAGEMENT_{kind.upper()}_RETENTION_DAYS" for kind in ("Event", "Mail")}
+    wrong = []
+    for table, kind in tables:
+        row = next((line for line in rows if line.startswith("|") and setting[kind] in line), "")
+        if f"`{table}`" not in row:
+            wrong.append(f"spec/compliance/exit-erasure-certificate.md: {table} is kept by {setting[kind]}")
+    return wrong
+
+
+def coverage_claims() -> list[str]:
+    """The coverage floors quoted outside the gates are the gates' own."""
+    matcher, service, _ = coverage_floors()
+    wrong = []
+    testing = read("spec/testing.md")
+    skill = read("skills/contact-relationship-management-maintainer-skill/SKILL.md")
+    for flag in re.findall(r"--fail-under-lines ([0-9.]+)", testing):
+        if flag not in (matcher, service):
+            wrong.append(f"spec/testing.md: quotes a floor of {flag}, which no gate has")
+    for name, text in (("spec/testing.md", testing), ("SKILL.md", skill)):
+        if re.search(r"(fails below|matcher) 95%", text):
+            wrong.append(f"{name}: says 95%; the floors are {matcher}% and {service}%")
+    if re.search(r"coverage.*not a gate", read("INSTALL.md")):
+        wrong.append("INSTALL.md: says coverage is not a gate; the stage fails below its floors")
+    return wrong
+
+
+def missing_files() -> list[str]:
+    """A configuration file the service's README names exists."""
+    service = "contact-relationship-management-service-with-rust"
+    named = re.findall(r"`(config/[\w./-]+)`", read(f"{service}/README.md"))
+    return [f"{service}/README.md: {path} does not exist" for path in named if not (ROOT / service / path).exists()]
+
+
+CHECKS = (
+    scheduled_calls,
+    tour_commands,
+    readiness_pages,
+    public_routes,
+    log_horizons,
+    coverage_claims,
+    missing_files,
+)
 
 
 def main() -> int:

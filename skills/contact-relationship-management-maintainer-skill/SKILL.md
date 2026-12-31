@@ -50,7 +50,7 @@ scripts/ci-services.sh run coverage     # needs the same services
 ```
 
 - Tests are one integration binary (`tests/main.rs`); DB tests are `#[ignore]` and run under `test-db`. Run `--lib` after
-  any new SQL (census tests). Coverage floors: matcher 95%, service lines 97.2%.
+  any new SQL (census tests). Coverage floors: matcher 99%, service lines 97.2%.
 - Gradle needs `JAVA_HOME=$HOME/.sdkman/candidates/java/current` and `ANDROID_HOME=$HOME/Library/Android/sdk`.
 - Podman VM clock can drift; check before blaming time-of-day test failures.
 - Run `node scripts/sync-content.mjs` in the site folder and lint (`scripts/ci-check.sh lint`, rumdl) before committing spec

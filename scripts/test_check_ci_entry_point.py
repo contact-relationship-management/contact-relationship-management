@@ -4,6 +4,7 @@
     python3 scripts/test_check_ci_entry_point.py
 """
 import importlib.util
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -55,6 +56,19 @@ class Commands(unittest.TestCase):
             "ci.yml", [(1, "scripts/ci-check.sh ${{ matrix.stage }}")], STAGES, {"fmt", "test"}
         )
         self.assertEqual(called, {"fmt", "test"})
+
+    def test_a_matrix_include_entry_names_its_stage(self):
+        text = "        include:\n          - { language: rust, stage: \"\" }\n          - { language: java, stage: mobile-kotlin }\n"
+        self.assertEqual(check.matrix_stages(text), {"mobile-kotlin"})
+
+    def test_no_workflow_calls_a_stage_listed_as_local_only(self):
+        workflows = sorted((check.ROOT / ".github/workflows").glob("*.yml"))
+        self.assertTrue(workflows)
+        for path in workflows:
+            text = path.read_text()
+            called = set(re.findall(r"scripts/ci-check\.sh (mobile-[a-z]+|bench)", text))
+            called |= set(re.findall(r"stage: (mobile-[a-z]+)", text))
+            self.assertEqual(called & set(check.LOCAL_ONLY), set(), path.name)
 
     def test_a_matrix_of_an_unknown_stage_fails(self):
         self.assertTrue(commands_bad(["scripts/ci-check.sh ${{ matrix.stage }}"], {"nope"}))

@@ -61,12 +61,12 @@ See also [tests/optimizations/index.md](tests/optimizations/index.md) for the no
 - **Coverage of the Rust code** (CRM-T275).
   The independently versioned matcher's 2026-11-20 census covers 900/914 lines (98.47%), all
   126 functions and 1,240/1,261 regions (98.33%); its unit, integration, tuning and benchmark
-  targets run together and CI fails below 95% lines. The service Rust coverage stage starts from a
+  targets run together and CI fails below 99% lines. The service Rust coverage stage starts from a
   clean profile and merges the workspace library tests, the
   normal integration tests, all ignored PostgreSQL request tests and the ignored Redis adapter
   tests. Its 2026-11-19 census covers 31,767/33,424 executable lines (95.04%),
-  3,860/4,109 functions (93.94%) and 38,566/42,163 regions (91.47%); CI fails below 95% lines.
-  These are line gates, not claims that every metric exceeds 95%.
+  3,860/4,109 functions (93.94%) and 38,566/42,163 regions (91.47%); CI fails below 97.2% lines (CRM-T309).
+  These are line gates, not claims about the other metrics.
 - Seed task: a synthetic book of business (~50 contacts, ~15
   accounts, leads in every status, 2 pipelines, ~30 deals, a
   campaign + nurture sequence, ~20 tickets against 2 SLA policies)
@@ -93,7 +93,7 @@ controllers to the request tests.
 
 `scripts/ci-check.sh coverage` (`make test-coverage`) measures line coverage with crate
 `cargo-llvm-cov`, so a Mac and a Linux runner count lines alike. It merges the matcher's own
-census (`--fail-under-lines 95`) with the service workspace's unit, integration, PostgreSQL and
+census (`--fail-under-lines 99`) with the service workspace's unit, integration, PostgreSQL and
 Redis suites (`--fail-under-lines 97.2`, CRM-T275, CRM-T309), so it needs the same services as `test-db`.
 
 ## Performance (CRM-T242)
