@@ -164,3 +164,5 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 
 - A skipped scheduled run does not replace a failed one. Until a run passes, the page of the last run keeps the failed
   results below the skip, and the skip exits 1 (CRM-T570).
+- Every way past the pre-push gate is recorded in `<git common dir>/ci-gate-skips.log` with the commit and why:
+  `CONTACT_RELATIONSHIP_MANAGEMENT_SKIP_PRE_PUSH`, mode `off`, and `CRM_CI_ALLOW_SKIP=1` (CRM-T571).
