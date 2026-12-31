@@ -10,7 +10,7 @@ Contact Relationship Management följer relationer med kunder och potentiella ku
 - **Registrerat samtycke.** Inget skickas till en kontakt utan registrerat samtycke. Varje e-postmeddelande innehåller en signerad avregistreringslänk.
 - **Färre personuppgifter.** CRM-systemet lagrar en referens till en person i en identitetstjänst, inte en kopia av namn eller adress.
 - **Förklarbara resultat.** Leadpoäng beräknas utifrån läsbara regler. Prognoser beräknas utifrån viktade pipelinesteg.
-- **Internationell utformning.** Namn, adresser, kalendrar och skrivriktningar är inte bundna till ett enskilt lands format. Gränssnittet finns på åtta språk.
+- **Internationell utformning.** Namn, adresser, kalendrar och skrivriktningar är inte bundna till ett enskilt lands format. Gränssnittet finns på 21 språk.
 - **Offentlig specifikation.** Specifikationen, koden och testerna är offentliga. Dokumentationen anger vad som är byggt och vad som inte är det.
 
 ## Funktioner

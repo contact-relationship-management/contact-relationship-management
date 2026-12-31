@@ -33,8 +33,7 @@ Hver procent er et skøn lavet den 2026-11-13 ud fra opgavelisten, ikke en måli
   adgangsregler med kontrol på postniveau og en produktionstilstand, der nægter at starte uden autentificering, er
   bygget. Ingen rigtig installation har slået dem til med egne attributter, og håndhævelsesmatrixen dækker endnu ikke
   alle handlere (CRM-G1).
-- **E-mailudsendelse** (40%): En simuleret afsender er standard, og en SMTP-afsender findes. Der er ingen adapter til en
-  e-mailudbyder med webhooks for afviste mails og klager og ingen spærreliste (CRM-T39).
+- **E-mailudsendelse** (40%): En simuleret afsender er standard. En SMTP-afsender, adaptere til Brevo, Mailjet, SES, Azure, Mailgun og SendGrid med webhooks for afviste mails og klager og en spærreliste er bygget. Ingen adapter er kørt mod en rigtig konto, og gennemgangen af leverandør, aftale og jura er åben (CRM-T39).
 - **Databeskyttelse og lov om e-marketing** (15%): Samtykkeregistre, indsigt, sletning og opbevaring er bygget. Ingen
   regions lovgivning er læst til dette projekt, og gennemgangen af den rigtige udsendelsessti er åben (CRM-G2,
   [regulatory](../../../spec/regulatory.md)).
@@ -43,7 +42,7 @@ Hver procent er et skøn lavet den 2026-11-13 ud fra opgavelisten, ikke en måli
   sikring.
 - **Tilgængelighed** (50%): Automatiske axe-core-kontroller mod WCAG 2.2 A og AA består på hver siderute. Der er ikke
   udført nogen manuel revision med kun tastatur, skærmlæsere eller 400 % zoom (CRM-T48).
-- **Oversættelser** (30%): Brugerfladen findes på otte sprog. Tekster på andre sprog end engelsk er maskinskrevne, og
+- **Oversættelser** (30%): Brugerfladen findes på 21 sprog. Tekster på andre sprog end engelsk er maskinskrevne, og
   ingen sprogbruger har gennemgået dem.
 - **Drift** (30%): En driftshåndbog dækker sikkerhedskopiering og gendannelse, nøgleadministration, kryptering i hvile,
   hændelsesrespons og opbevaring af logfiler. Ingen gendannelse er testet, og håndbogens tjekliste for idriftsættelse er
@@ -53,9 +52,7 @@ Hver procent er et skøn lavet den 2026-11-13 ud fra opgavelisten, ikke en måli
 - **Udgivelsens integritet** (85%): Udgivelsesbilleder er til flere arkitekturer, signeret og attesteret, og deres
   signaturer kan verificeres. Actions og billeder er fastlåst med digest, og historikken scannes for hemmeligheder.
   Amd64-halvdelen af et hentet udgivelsesbillede er ikke kontrolleret, og der er endnu ikke en anden kodevært (CRM-T192).
-- **Kontinuerlig integration** (100%): Ét script kører hver kontrol på GitHub Actions og Woodpecker. Begge
-  Rust-kodebaser og brugerfladen har linjegulv på 95 %; porte for browser, lint, forsyningskæde, mutation af ændrede
-  linjer og ugentlig fuld mutation er på plads (CRM-T94).
+- **Kontinuerlig integration** (100%): Ét script kører hver kontrol på GitHub Actions og Woodpecker. Linjegulvene er 99 % for matcheren, 97,2 % for tjenesten og 61 % for brugerfladen som helhed, med 99 % for nogle af dens filer; porte for browser, lint, forsyningskæde, mutation af ændrede linjer og ugentlig fuld mutation er på plads (CRM-T94).
 - **Demobeskyttelse** (100%): Hver besøgende på rundvisningen får en separat kopi af demodata, begrænset til 200
   kopier. Rundvisningen er slået fra som standard; sæt `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` for at tilbyde den
   (CRM-T92).

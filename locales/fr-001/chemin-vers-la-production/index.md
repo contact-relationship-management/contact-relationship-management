@@ -35,9 +35,7 @@ Chaque pourcentage est une estimation faite le 2026-11-13 à partir de la liste 
   fondées sur les attributs avec contrôles au niveau de l'enregistrement et un mode production qui refuse de démarrer
   sans authentification sont construits. Aucun déploiement réel ne les a activés avec ses propres attributs, et la
   matrice d'application ne couvre pas encore tous les gestionnaires (CRM-G1).
-- **Livraison des e-mails** (40%): Un expéditeur simulé est la valeur par défaut et un expéditeur SMTP existe. Il
-  n'y a pas d'adaptateur de fournisseur d'e-mail avec webhooks de rebonds et de plaintes, ni de liste de
-  suppression (CRM-T39).
+- **Livraison des e-mails** (40%): Un expéditeur simulé est la valeur par défaut. Un expéditeur SMTP, des adaptateurs pour Brevo, Mailjet, SES, Azure, Mailgun et SendGrid avec webhooks de rebonds et de plaintes, et une liste de suppression sont construits. Aucun adaptateur n'a été utilisé avec un compte réel, et l'examen du fournisseur, du contrat et juridique reste ouvert (CRM-T39).
 - **Protection des données et droit du marketing électronique** (15%): Les registres de consentement, l'accès des
   personnes concernées, l'effacement et la conservation sont construits. Le droit d'aucune région n'a été lu pour ce
   projet, et la revue du vrai circuit d'envoi reste ouverte (CRM-G2, [réglementation](../../../spec/regulatory.md)).
@@ -46,7 +44,7 @@ Chaque pourcentage est une estimation faite le 2026-11-13 à partir de la liste 
   une assurance indépendante.
 - **Accessibilité** (50%): Les contrôles automatiques axe-core selon WCAG 2.2 A et AA réussissent sur chaque route de
   page. Aucun audit manuel au clavier seul, avec lecteurs d'écran ou zoom à 400% n'a été réalisé (CRM-T48).
-- **Traductions** (30%): L'interface est disponible en huit langues. Les chaînes dans des langues autres que
+- **Traductions** (30%): L'interface est disponible en 21 langues. Les chaînes dans des langues autres que
   l'anglais sont écrites par machine et aucun locuteur ne les a relues.
 - **Exploitation** (30%): Un guide d'exploitation couvre la sauvegarde et la restauration, la gestion des clés, le
   chiffrement au repos, la réponse aux incidents et la conservation des journaux. Aucune restauration n'a été testée
@@ -58,10 +56,7 @@ Chaque pourcentage est une estimation faite le 2026-11-13 à partir de la liste 
   signatures se vérifient. Les actions et les images sont épinglées par empreinte, et l'historique est analysé à la
   recherche de secrets. La moitié amd64 d'une image de version téléchargée n'a pas été vérifiée, et il n'y a pas
   encore de second hébergeur de code (CRM-T192).
-- **Intégration continue** (100%): Un seul script exécute toutes les vérifications sur GitHub Actions et Woodpecker.
-  Les deux bases de code Rust et l'interface ont un plancher de 95% de lignes couvertes ; des barrières de navigateur,
-  de lint, de chaîne d'approvisionnement, de mutation des lignes modifiées et de mutation complète hebdomadaire sont
-  en place (CRM-T94).
+- **Intégration continue** (100%): Un seul script exécute toutes les vérifications sur GitHub Actions et Woodpecker. Les planchers de lignes couvertes sont de 99% pour le comparateur, 97,2% pour le service et 61% pour l'interface dans son ensemble, avec 99% pour certains de ses fichiers ; des barrières de navigateur, de lint, de chaîne d'approvisionnement, de mutation des lignes modifiées et de mutation complète hebdomadaire sont en place (CRM-T94).
 - **Garde-fous de la démonstration** (100%): Chaque visiteur de la visite reçoit une copie séparée des données de
   démonstration, plafonnée à 200 copies. La visite est désactivée par défaut ; définissez
   `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` pour la proposer (CRM-T92).

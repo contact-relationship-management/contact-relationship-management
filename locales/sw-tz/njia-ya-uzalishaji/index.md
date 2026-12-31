@@ -30,8 +30,7 @@ Kila asilimia ni makadirio yaliyofanywa tarehe 2026-11-13 kutoka orodha ya kazi,
   sifa zenye ukaguzi wa ngazi ya rekodi, na hali ya uzalishaji inayokataa kuanza bila uthibitishaji zimejengwa. Hakuna
   usambazaji halisi ambao umeviwasha kwa sifa zake wenyewe, na jedwali la utekelezaji bado halishughulikii kila kidhibiti
   (CRM-G1).
-- **Utumaji wa barua pepe** (40%): Mtumaji wa kuigiza ndiye chaguo-msingi, na mtumaji wa SMTP yupo. Hakuna kiunganishi cha mtoa
-  huduma wa barua pepe chenye webhook za barua zilizorudi na malalamiko wala orodha ya kuzuia (CRM-T39).
+- **Utumaji wa barua pepe** (40%): Mtumaji wa kuigiza ndiye chaguo-msingi. Mtumaji wa SMTP, viunganishi vya Brevo, Mailjet, SES, Azure, Mailgun na SendGrid vyenye webhook za barua zilizorudi na malalamiko, na orodha ya kuzuia vimejengwa. Hakuna kiunganishi kilichoendeshwa kwa akaunti halisi, na mapitio ya muuzaji, mkataba na sheria bado hayajafungwa (CRM-T39).
 - **Ulinzi wa data na sheria ya masoko ya kielektroniki** (15%): Rekodi za idhini, kufikia data na somo, kufuta na kuhifadhi
   zimejengwa. Hakuna sheria ya eneo lolote iliyosomwa kwa mradi huu, na mapitio ya njia halisi ya utumaji yako wazi (CRM-G2,
   [regulatory](../../../spec/regulatory.md)).
@@ -39,7 +38,7 @@ Kila asilimia ni makadirio yaliyofanywa tarehe 2026-11-13 kutoka orodha ya kazi,
   hatari wala idhini rasmi iliyofanyika (CRM-T42). Ukaguzi wa usalama wa AI si uhakikisho huru.
 - **Ufikivu** (50%): Ukaguzi wa kiotomatiki wa axe-core dhidi ya WCAG 2.2 A na AA unapita kwenye kila njia ya ukurasa. Hakuna
   ukaguzi wa mikono kwa kutumia kibodi pekee, visomaji vya skrini au ukuzaji wa 400% uliofanyika (CRM-T48).
-- **Tafsiri** (30%): Kiolesura kinapatikana kwa lugha nane. Maandishi ya lugha zisizo Kiingereza yameandikwa na mashine, na
+- **Tafsiri** (30%): Kiolesura kinapatikana kwa lugha 21. Maandishi ya lugha zisizo Kiingereza yameandikwa na mashine, na
   hakuna mzungumzaji aliyeyakagua.
 - **Uendeshaji** (30%): Mwongozo wa uendeshaji unashughulikia nakala rudufu na urejeshaji, usimamizi wa funguo, usimbaji fiche
   wakati wa kuhifadhi, mwitikio wa matukio na uhifadhi wa kumbukumbu. Hakuna urejeshaji uliojaribiwa, na orodha ya ukaguzi ya
@@ -50,9 +49,7 @@ Kila asilimia ni makadirio yaliyofanywa tarehe 2026-11-13 kutoka orodha ya kazi,
 - **Uadilifu wa toleo** (85%): Taswira za toleo zina usanifu mwingi, zimetiwa saini na kuthibitishwa, na saini zake
   zinathibitika. Actions na taswira zimebanwa kwa digest, na historia hukaguliwa kwa siri. Nusu ya amd64 ya taswira ya toleo
   iliyovutwa haijakaguliwa, na bado hakuna mwenyeji wa pili wa msimbo (CRM-T192).
-- **Ujumuishaji endelevu** (100%): Hati moja huendesha ukaguzi wote kwenye GitHub Actions na Woodpecker. Misingi ya Rust yote
-  miwili na UI ina kiwango cha chini cha 95% cha mistari; milango ya kivinjari, lint, mnyororo wa ugavi, majaribio ya mutation kwenye mistari
-  iliyobadilika na majaribio kamili ya mutation ya kila wiki ipo (CRM-T94).
+- **Ujumuishaji endelevu** (100%): Hati moja huendesha ukaguzi wote kwenye GitHub Actions na Woodpecker. Viwango vya chini vya mistari ni 99% kwa kilinganishi, 97.2% kwa huduma na 61% kwa UI nzima, na 99% kwa baadhi ya faili zake; milango ya kivinjari, lint, mnyororo wa ugavi, majaribio ya mutation kwenye mistari iliyobadilika na majaribio kamili ya mutation ya kila wiki ipo (CRM-T94).
 - **Ulinzi wa onyesho** (100%): Kila mgeni wa ziara hupata nakala tofauti ya data ya onyesho, hadi nakala 200. Ziara imezimwa
   kwa chaguo-msingi; weka `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` ili kuitoa (CRM-T92).
 

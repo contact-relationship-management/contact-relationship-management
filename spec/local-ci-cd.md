@@ -180,3 +180,6 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
 
 - The runbook and INSTALL name every call that a deployment has to schedule (CRM-T578).
 - Every published command for the guided tour sets `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` (CRM-T579).
+- The readiness page in every locale gives the enforced line-coverage floors, the number of interface languages and
+  the email provider adapters; every home page gives the number of languages (CRM-T580). The percentages of readiness
+  are estimates and are not checked.

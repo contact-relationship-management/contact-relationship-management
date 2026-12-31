@@ -60,7 +60,61 @@ def tour_commands() -> list[str]:
     return wrong
 
 
-CHECKS = (scheduled_calls, tour_commands)
+PROVIDERS = ("Brevo", "Mailjet", "SES", "Azure", "Mailgun", "SendGrid")
+
+
+def coverage_floors() -> list[str]:
+    """The line floors the gates enforce: matcher and service in ci-check.sh, the UI's own file."""
+    rust = re.findall(r"--fail-under-lines ([0-9.]+)", read("scripts/ci-check.sh"))
+    ui = re.search(r"^export const OVERALL = ([0-9.]+);", read("contact-relationship-management-ui-with-svelte/coverage-floor.ts"), re.M)
+    if len(rust) != 2 or ui is None:
+        raise SystemExit("check-document-claims: the coverage floors could not be read")
+    return [*rust, ui.group(1)]
+
+
+def interface_languages() -> int:
+    return len(list((ROOT / "contact-relationship-management-ui-with-svelte/src/lib/locales").glob("*.ts")))
+
+
+def bullets(text: str) -> list[str]:
+    """Each `- ` item of a Markdown page with its continuation lines, on one line."""
+    found = re.findall(r"^- .*(?:\n  .*)*", text, re.M)
+    return [" ".join(part.strip() for part in item.splitlines()) for item in found]
+
+
+def states(figure: str, text: str) -> bool:
+    """Whether `text` gives the number, with a point or a comma for the decimals."""
+    pattern = re.escape(figure).replace(r"\.", "[.,]")
+    return re.search(rf"(?<![0-9.,]){pattern}(?![0-9])", text) is not None
+
+
+def readiness_pages() -> list[str]:
+    """The readiness page, in every locale, and the home pages' language count (CRM-T580)."""
+    wrong = []
+    floors = coverage_floors()
+    languages = str(interface_languages())
+    pages = [p for p in sorted(ROOT.glob("locales/*/*/index.md")) if "CRM-G1" in p.read_text(encoding="utf-8")]
+    homes = sorted(ROOT.glob("locales/*/index.md"))
+    if len(pages) != len(homes) or not pages:
+        wrong.append(f"locales: {len(homes)} home pages but {len(pages)} readiness pages found")
+    for path in pages:
+        name = path.relative_to(ROOT)
+        items = bullets(path.read_text(encoding="utf-8"))
+        email = next((item for item in items if "CRM-T39" in item), "")
+        wrong += [f"{name}: the email item does not name {p}" for p in PROVIDERS if p not in email]
+        integration = next((item for item in items if "CRM-T94" in item), "")
+        wrong += [f"{name}: the integration item does not give the {f}% floor" for f in floors if not states(f, integration)]
+        # The translations item follows the accessibility one.
+        after = next((items[i + 1] for i, item in enumerate(items[:-1]) if "CRM-T48" in item), "")
+        if not states(languages, after):
+            wrong.append(f"{name}: the translations item does not say there are {languages} interface languages")
+    for path in homes:
+        if not any(states(languages, item) for item in bullets(path.read_text(encoding="utf-8"))):
+            wrong.append(f"{path.relative_to(ROOT)}: does not say there are {languages} interface languages")
+    return wrong
+
+
+CHECKS = (scheduled_calls, tour_commands, readiness_pages)
 
 
 def main() -> int:

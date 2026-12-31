@@ -10,7 +10,7 @@ Contact Relationship Management verwaltet Beziehungen zu Kunden und Interessente
 - **Dokumentierte Einwilligung.** An einen Kontakt wird nichts gesendet, solange keine Einwilligung dokumentiert ist. Jede E-Mail enthält einen signierten Abmeldelink.
 - **Weniger personenbezogene Daten.** Das CRM speichert einen Verweis auf eine Person in einem Identitätsdienst, nicht eine Kopie von Name oder Adresse.
 - **Nachvollziehbare Ergebnisse.** Lead-Scores werden aus lesbaren Regeln berechnet. Prognosen werden aus gewichteten Phasen der Pipeline berechnet.
-- **Internationales Design.** Namen, Adressen, Kalender und Schreibrichtungen sind nicht an das Format eines einzelnen Landes gebunden. Die Oberfläche ist in acht Sprachen verfügbar.
+- **Internationales Design.** Namen, Adressen, Kalender und Schreibrichtungen sind nicht an das Format eines einzelnen Landes gebunden. Die Oberfläche ist in 21 Sprachen verfügbar.
 - **Öffentliche Spezifikation.** Spezifikation, Code und Tests sind öffentlich. Die Dokumentation sagt, was gebaut ist und was nicht.
 
 ## Funktionen

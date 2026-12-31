@@ -10,7 +10,7 @@ Contact Relationship Management mencatat hubungan dengan pelanggan dan calon pel
 - **Persetujuan tercatat.** Tidak ada yang dikirim kepada kontak tanpa persetujuan yang tercatat. Setiap email menyertakan tautan berhenti berlangganan yang bertanda tangan.
 - **Data pribadi yang lebih sedikit.** CRM menyimpan rujukan ke seseorang di layanan identitas, bukan salinan nama atau alamatnya.
 - **Hasil yang dapat dijelaskan.** Skor prospek dihitung dari aturan yang dapat dibaca. Prakiraan dihitung dari tahap pipeline yang berbobot.
-- **Rancangan internasional.** Nama, alamat, kalender, dan arah penulisan tidak terikat pada format satu negara. Antarmukanya tersedia dalam delapan bahasa.
+- **Rancangan internasional.** Nama, alamat, kalender, dan arah penulisan tidak terikat pada format satu negara. Antarmukanya tersedia dalam 21 bahasa.
 - **Spesifikasi publik.** Spesifikasi, kode, dan pengujian bersifat publik. Dokumentasi menyatakan apa yang sudah dibangun dan apa yang belum.
 
 ## Fitur

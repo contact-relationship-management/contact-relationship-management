@@ -33,8 +33,7 @@ Cada porcentagem é uma estimativa feita em 2026-11-13 a partir da lista de tare
   atributos com verificações no nível do registo e um modo de produção que se recusa a iniciar sem autenticação estão
   construídos. Nenhuma implantação real os ativou com atributos próprios, e a matriz de aplicação ainda não cobre todos
   os handlers (CRM-G1).
-- **Entrega de e-mail** (40%): Um remetente simulado é o padrão, e existe um remetente SMTP. Não há adaptador para
-  provedor de e-mail com webhooks de devolução e reclamação, nem lista de supressão (CRM-T39).
+- **Entrega de e-mail** (40%): Um remetente simulado é o padrão. Estão construídos um remetente SMTP, adaptadores para Brevo, Mailjet, SES, Azure, Mailgun e SendGrid com webhooks de devolução e reclamação, e uma lista de supressão. Nenhum adaptador foi executado numa conta real, e a análise do fornecedor, do contrato e jurídica está em aberto (CRM-T39).
 - **Proteção de dados e lei de marketing por e-mail** (15%): Registos de consentimento, acesso pelo titular, exclusão
   e retenção estão construídos. A lei de nenhuma região foi lida para este projeto, e a revisão do caminho real de envio
   está aberta (CRM-G2, [regulatory](../../../spec/regulatory.md)).
@@ -43,7 +42,7 @@ Cada porcentagem é uma estimativa feita em 2026-11-13 a partir da lista de tare
   independente.
 - **Acessibilidade** (50%): As verificações automatizadas do axe-core contra a WCAG 2.2 A e AA passam em todas as rotas
   de página. Nenhuma auditoria manual com uso apenas do teclado, leitores de ecrÃ£ ou zoom de 400% foi feita (CRM-T48).
-- **Traduções** (30%): A interface está disponível em oito idiomas. Os textos em idiomas diferentes do inglês foram
+- **Traduções** (30%): A interface está disponível em 21 idiomas. Os textos em idiomas diferentes do inglês foram
   escritos por máquina, e nenhum falante os revisou.
 - **Operações** (30%): Um manual de operações cobre backup e restauração, gestão de chaves, criptografia em repouso,
   resposta a incidentes e retenção de logs. Nenhuma restauração foi testada, e a lista de verificação de entrada em
@@ -55,9 +54,7 @@ Cada porcentagem é uma estimativa feita em 2026-11-13 a partir da lista de tare
   assinaturas são verificadas. Actions e imagens são fixadas por digest, e o histórico é varrido em busca de segredos.
   A metade amd64 de uma imagem de versão descarregada não foi verificada, e ainda não há um segundo host de código
   (CRM-T192).
-- **Integração contínua** (100%): Um script executa todas as verificações no GitHub Actions e no Woodpecker. As duas
-  bases de código em Rust e a interface têm pisos de 95% das linhas; portões de navegador, lint, cadeia de suprimentos,
-  mutação das linhas alteradas e mutação completa semanal estão em vigor (CRM-T94).
+- **Integração contínua** (100%): Um script executa todas as verificações no GitHub Actions e no Woodpecker. Os pisos de linhas cobertas são 99% para o comparador, 97,2% para o serviço e 61% para a interface como um todo, com 99% para alguns dos seus ficheiros; portões de navegador, lint, cadeia de suprimentos, mutação das linhas alteradas e mutação completa semanal estão em vigor (CRM-T94).
 - **Salvaguardas da demonstração** (100%): Cada visitante do tour recebe uma cópia separada dos dados de demonstração,
   limitada a 200 cópias. O tour vem desativado por padrão; defina `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` para
   oferecê-lo (CRM-T92).

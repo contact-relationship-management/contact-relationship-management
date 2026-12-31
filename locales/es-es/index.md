@@ -10,7 +10,7 @@ Gestión de Relaciones con Contactos da seguimiento a las relaciones con cliente
 - **Consentimiento registrado.** No se envía nada a un contacto sin consentimiento registrado. Cada correo incluye un enlace de baja firmado.
 - **Menos datos personales.** El CRM guarda una referencia a una persona en un servicio de identidad, no una copia del nombre ni de la dirección postal.
 - **Resultados explicables.** Las puntuaciones de prospectos se calculan con reglas legibles. Los pronósticos se calculan a partir de etapas ponderadas del embudo.
-- **Diseño internacional.** Los nombres, direcciones postales, calendarios y sentidos de escritura no dependen del formato de un solo país. La interfaz está disponible en ocho idiomas.
+- **Diseño internacional.** Los nombres, direcciones postales, calendarios y sentidos de escritura no dependen del formato de un solo país. La interfaz está disponible en 21 idiomas.
 - **Especificación pública.** La especificación, el código y las pruebas son públicos. La documentación indica qué está construido y qué no.
 
 ## Funciones

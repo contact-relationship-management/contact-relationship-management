@@ -10,7 +10,7 @@ Contact Relationship Management tracks customer and prospect relationships acros
 - **Recorded consent.** Nothing is sent to a contact without recorded consent. Each email includes a signed unsubscribe link.
 - **Reduced personal data.** The CRM stores a reference to a person in an identity service, not a copy of the name or address.
 - **Explainable results.** Lead scores are calculated from readable rules. Forecasts are calculated from weighted pipeline stages.
-- **International design.** Names, addresses, calendars and writing directions are not tied to one country's format. The interface is available in eight languages.
+- **International design.** Names, addresses, calendars and writing directions are not tied to one country's format. The interface is available in 21 languages.
 - **Public specification.** The specification, code and tests are public. The documentation states what is built and what is not.
 
 ## Features

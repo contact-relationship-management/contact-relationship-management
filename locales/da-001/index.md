@@ -10,7 +10,7 @@ Contact Relationship Management følger kunde- og emnerelationer på tværs af s
 - **Registreret samtykke.** Intet sendes til en kontakt uden registreret samtykke. Hver e-mail indeholder et signeret afmeldingslink.
 - **Færre personoplysninger.** CRM-systemet gemmer en henvisning til en person i en identitetstjeneste, ikke en kopi af navn eller adresse.
 - **Forklarlige resultater.** Lead-scores beregnes ud fra læsbare regler. Prognoser beregnes ud fra vægtede faser i pipelinen.
-- **International opbygning.** Navne, adresser, kalendere og skriveretninger er ikke bundet til ét lands format. Brugerfladen findes på otte sprog.
+- **International opbygning.** Navne, adresser, kalendere og skriveretninger er ikke bundet til ét lands format. Brugerfladen findes på 21 sprog.
 - **Offentlig specifikation.** Specifikationen, koden og testene er offentlige. Dokumentationen angiver, hvad der er bygget, og hvad der ikke er.
 
 ## Funktioner

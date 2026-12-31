@@ -32,8 +32,7 @@ Each percentage is an estimate made on 2026-11-13 from the task list, not a meas
   rules with record-level checks, and a production mode that refuses to start without authentication are built. No
   real deployment has turned them on with its own attributes, and the enforcement matrix does not yet cover every
   handler (CRM-G1).
-- **Email delivery** (40%): A simulated sender is the default, and an SMTP sender exists. There is no email provider
-  adapter with bounce and complaint webhooks or a suppression list (CRM-T39).
+- **Email delivery** (40%): A simulated sender is the default. An SMTP sender, adapters for Brevo, Mailjet, SES, Azure, Mailgun and SendGrid with bounce and complaint webhooks, and a suppression list are built. No adapter has been run against a live account, and the vendor, agreement and legal review is open (CRM-T39).
 - **Data protection and e-marketing law** (15%): Consent records, subject access, erasure and retention are built.
   No region's law has been read for this project, and the review of the real send path is open (CRM-G2,
   [regulatory](../../../spec/regulatory.md)).
@@ -41,7 +40,7 @@ Each percentage is an estimate made on 2026-11-13 from the task list, not a meas
   analysis or accreditation has been done (CRM-T42). The AI security audits are not independent assurance.
 - **Accessibility** (50%): Automated axe-core checks against WCAG 2.2 A and AA pass on every page route. No manual
   audit with keyboard-only use, screen readers or 400% zoom has been done (CRM-T48).
-- **Translations** (30%): The interface is available in eight languages. Strings in languages other than English are
+- **Translations** (30%): The interface is available in 21 languages. Strings in languages other than English are
   machine-written, and no speaker has reviewed them.
 - **Operations** (30%): An operations runbook covers backup and restore, key management, encryption at rest,
   incident response and log retention. No restore has been tested, and the runbook's go-live checklist is open.
@@ -50,9 +49,7 @@ Each percentage is an estimate made on 2026-11-13 from the task list, not a meas
 - **Release integrity** (85%): Release images are multi-architecture, signed and attested, and their signatures
   verify. Actions and images are pinned by digest, and history is scanned for secrets. The amd64 half of a pulled
   release image has not been checked, and there is no second code host yet (CRM-T192).
-- **Continuous integration** (100%): One script runs every check on GitHub Actions and Woodpecker. Both Rust
-  codebases and the UI have 95% line floors; browser, lint, supply-chain, changed-line mutation and weekly full
-  mutation gates are in place (CRM-T94).
+- **Continuous integration** (100%): One script runs every check on GitHub Actions and Woodpecker. Line-coverage floors are 99% for the matcher, 97.2% for the service and 61% for the UI as a whole, with 99% for some of its files; browser, lint, supply-chain, changed-line mutation and weekly full mutation gates are in place (CRM-T94).
 - **Demo safeguards** (100%): Each tour visitor gets a separate copy of the demo data, capped at 200 copies. The tour
   is off by default; set `CONTACT_RELATIONSHIP_MANAGEMENT_DEMO_TOUR=on` to offer it (CRM-T92).
 

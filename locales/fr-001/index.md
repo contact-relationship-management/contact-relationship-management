@@ -10,7 +10,7 @@ Contact Relationship Management suit les relations avec les clients et les prosp
 - **Consentement enregistré.** Rien n'est envoyé à un contact sans consentement enregistré. Chaque e-mail comporte un lien de désabonnement signé.
 - **Moins de données personnelles.** Le CRM conserve une référence à une personne dans un service d'identité, et non une copie du nom ou de l'adresse.
 - **Résultats explicables.** Les scores de prospects sont calculés à partir de règles lisibles. Les prévisions sont calculées à partir d'étapes d'entonnoir pondérées.
-- **Conception internationale.** Les noms, les adresses, les calendriers et les sens d'écriture ne sont pas liés au format d'un seul pays. L'interface est disponible en huit langues.
+- **Conception internationale.** Les noms, les adresses, les calendriers et les sens d'écriture ne sont pas liés au format d'un seul pays. L'interface est disponible en 21 langues.
 - **Spécification publique.** La spécification, le code et les tests sont publics. La documentation indique ce qui est construit et ce qui ne l'est pas.
 
 ## Fonctionnalités

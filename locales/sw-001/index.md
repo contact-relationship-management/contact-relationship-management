@@ -10,7 +10,7 @@ Contact Relationship Management hufuatilia uhusiano na wateja na wateja wataraji
 - **Idhini iliyorekodiwa.** Hakuna kinachotumwa kwa mwasiliani bila idhini iliyorekodiwa. Kila barua pepe ina kiungo cha kujiondoa kilichotiwa saini.
 - **Data binafsi iliyopunguzwa.** CRM huhifadhi rejeleo la mtu katika huduma ya utambulisho, si nakala ya jina au anwani.
 - **Matokeo yanayoweza kuelezeka.** Alama za wateja watarajiwa hukokotolewa kutoka kwa kanuni zinazosomeka. Makadirio hukokotolewa kutoka hatua za mkondo wa mauzo zenye uzito.
-- **Muundo wa kimataifa.** Majina, anwani, kalenda na mielekeo ya uandishi haijafungwa kwenye umbizo la nchi moja. Kiolesura kinapatikana kwa lugha nane.
+- **Muundo wa kimataifa.** Majina, anwani, kalenda na mielekeo ya uandishi haijafungwa kwenye umbizo la nchi moja. Kiolesura kinapatikana kwa lugha 21.
 - **Maelezo ya wazi.** Maelezo ya kiufundi, msimbo na majaribio ni ya wazi. Nyaraka zinasema kilichojengwa na kisichojengwa.
 
 ## Vipengele

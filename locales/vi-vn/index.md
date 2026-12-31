@@ -10,7 +10,7 @@ Contact Relationship Management theo dõi mối quan hệ với khách hàng và
 - **Sự đồng ý được ghi nhận.** Không có gì được gửi đến một liên hệ nếu chưa có sự đồng ý được ghi nhận. Mỗi email có một liên kết hủy đăng ký đã được ký.
 - **Giảm dữ liệu cá nhân.** CRM lưu một tham chiếu đến một người trong dịch vụ định danh, không lưu bản sao của tên hay địa chỉ.
 - **Kết quả giải thích được.** Điểm khách hàng tiềm năng được tính từ các quy tắc dễ đọc. Dự báo được tính từ các giai đoạn quy trình bán hàng có trọng số.
-- **Thiết kế quốc tế.** Tên, địa chỉ, lịch và hướng viết không bị gắn với định dạng của một quốc gia. Giao diện có sẵn bằng tám ngôn ngữ.
+- **Thiết kế quốc tế.** Tên, địa chỉ, lịch và hướng viết không bị gắn với định dạng của một quốc gia. Giao diện có sẵn bằng 21 ngôn ngữ.
 - **Đặc tả công khai.** Đặc tả, mã nguồn và các bài kiểm thử đều công khai. Tài liệu nêu rõ điều gì đã được xây dựng và điều gì chưa.
 
 ## Tính năng
