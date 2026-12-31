@@ -169,7 +169,8 @@ published coordinates and the fetch script goes.
 
 `scripts/ci-check.sh mobile-swift` and `scripts/ci-check.sh mobile-kotlin` run them. The local `all` stage omits them.
 GitHub Actions runs them through CodeQL's manual builds in `codeql.yml` (Kotlin) and `codeql-swift.yml`
-(Swift, with path filters on changes). Both workflows also run on a schedule.
+(Swift, with path filters on changes). Both workflows also run on a schedule. A release waits for both: CI, and the
+latest Swift run that built the app as it is in the tagged commit (`scripts/require-swift-success.sh`, CRM-T574).
 
 ## Not built
 

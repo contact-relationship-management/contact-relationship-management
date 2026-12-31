@@ -1,5 +1,5 @@
 name: Release
-# Once CI has passed on the tagged commit, builds both images from a version tag for amd64 and arm64 (each on a native
+# Once CI has passed on the tagged commit, and the Swift workflow on the app as it is there, builds both images from a version tag for amd64 and arm64 (each on a native
 # runner, no emulation), joins them into one multi-arch image per name, pushes
 # them to GitHub Container Registry, and signs them (CRM-T49). Signing is keyless: cosign uses the
 # workflow's OIDC identity, so there is no private key to store or leak. The
@@ -16,6 +16,7 @@ permissions:
 jobs:
   # Nothing is built, pushed or signed until CI has passed on the tagged commit (CRM-T423). A tag pushed
   # with its commit waits here for that run; a commit that is not on `main` has none, and is refused.
+  # The Swift app is built by codeql-swift.yml, not ci.yml, so its latest run is required too (CRM-T574).
   ci-passed:
     runs-on: ubuntu-latest
     timeout-minutes: 170
@@ -26,12 +27,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the Swift check compares the app between commits
       - name: Require a successful CI run on this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: scripts/require-ci-success.sh "${SHA}"
+      - name: Require a successful Swift run for the app in this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: scripts/require-swift-success.sh "${SHA}"
 
   images:
     needs: ci-passed

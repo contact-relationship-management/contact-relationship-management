@@ -170,3 +170,6 @@ Normative rules, safety invariants, profiles, Vitest environment splits, and mea
   needs, or when a program it started is no longer running (CRM-T572).
 - `scripts/ci-check.sh mutants-diff` exits 2 when its base commit is not in the checkout, as after a force-push,
   instead of passing without having tested the change (CRM-T573).
+- A release is refused unless the latest run of `codeql-swift.yml` on `main` that built the Swift app as it is in the
+  tagged commit succeeded; where there is none, one is started by hand (`gh workflow run codeql-swift.yml --ref main`)
+  (CRM-T574).
