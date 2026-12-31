@@ -536,3 +536,28 @@ async fn a_scrape_counts_the_open_deals_and_tickets() {
     })
     .await;
 }
+
+/// One deal of any amount the service takes never makes the forecast refuse: before, one above
+/// about 9.2e16 minor units did.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn the_forecast_answers_for_the_largest_amount_a_deal_holds() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let (pipeline_pid, _stages) = seed_pipeline!(&request).await;
+        request
+            .post("/api/deals")
+            .json(&json!({ "name": "Largest", "pipeline_pid": pipeline_pid,
+                            "amount_minor": i64::MAX, "currency": "GBP" }))
+            .await
+            .assert_status_ok();
+        let forecast = request.get("/api/forecast").await;
+        forecast.assert_status_ok();
+        // The first stage is at 10%.
+        assert_eq!(
+            forecast.json::<Value>()["totals_minor"]["GBP"],
+            i64::MAX / 10
+        );
+    })
+    .await;
+}

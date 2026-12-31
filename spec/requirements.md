@@ -98,7 +98,8 @@ typed into it.*
 
 - Live forecast = Σ `amount × probability` over open deals, grouped
   by expected-close period and owner, **per currency** (mixed
-  currencies never sum); overflow refused.
+  currencies never sum); overflow refused. No single amount a deal can hold overflows its
+  weighting; only a total past a signed 64-bit integer is refused.
 - Month-end snapshot persists the roll-up for comparison. Its `taken_on` is the day in the
   organization's time zone (CRM-T171), not UTC's.
 - Stored snapshots count every deal, so taking one and reading the series are refused (`403`, error

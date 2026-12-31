@@ -27,10 +27,11 @@ pub fn forecast_by_currency(deals: &[OpenDeal]) -> Result<BTreeMap<String, i64>,
         // A probability is a percentage; one outside 0 to 100 has no forecast, and no fallback.
         let percent = super::bounds::within(deal.probability_percent, 0_i32..=100_i32)
             .ok_or_else(|| "a deal probability is outside 0 to 100".to_string())?;
-        let weighted = deal
-            .amount_minor
-            .checked_mul(i64::from(percent))
+        // The product is taken in 128 bits, so no amount a deal can hold overflows it.
+        let weighted = i128::from(deal.amount_minor)
+            .checked_mul(i128::from(percent))
             .and_then(|v| v.checked_div(100))
+            .and_then(|v| i64::try_from(v).ok())
             .ok_or_else(|| "forecast arithmetic overflows".to_string())?;
         let slot = totals.entry(deal.currency.clone()).or_insert(0);
         *slot = slot
@@ -235,7 +236,16 @@ mod tests {
         assert_eq!(totals["GBP"], 100_000);
         assert_eq!(totals["USD"], 300_000);
         assert_eq!(totals.len(), 2);
-        assert!(forecast_by_currency(&[deal(i64::MAX, "GBP", 99)]).is_err());
+        // No single amount overflows the weighting, however large; only a total beyond i64 does.
+        assert_eq!(
+            forecast_by_currency(&[deal(i64::MAX, "GBP", 100)]).unwrap()["GBP"],
+            i64::MAX
+        );
+        assert_eq!(
+            forecast_by_currency(&[deal(i64::MAX, "GBP", 10)]).unwrap()["GBP"],
+            i64::MAX / 10
+        );
+        assert!(forecast_by_currency(&[deal(i64::MAX, "GBP", 100), deal(1, "GBP", 100)]).is_err());
     }
 
     /// Ratios carry their parts; zero denominators yield None.
