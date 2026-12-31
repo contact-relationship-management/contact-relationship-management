@@ -338,8 +338,9 @@ What they say: on the throttled phone every page paints its largest element in 1
 the 2.5 s that Core Web Vitals counts as good, and a warm reload takes about 0.2 s. About 30 to 40
 requests and 85 to 157 KiB of JavaScript were observed. Navigation time to first byte measures
 the document. The SPA fetches records later. These figures do not measure when records are
-usable or include a live service. The benchmark now opts into the tour and checks a known
-contact on both cold and warm visits before accepting the readings.
+usable or include a live service. The benchmark now opts into the tour and waits, on every page,
+cold and warm, for a known record before accepting the readings. The figures above predate that wait, and
+their search row is `/search?q=a`, which finds nothing in the tour; the script now searches for a name.
 
 - **Commit:** `a1d9825` plus the benchmark script.
 - **Hardware:** Apple M4 Max, macOS 27.2.1, Node 26.8.1, Playwright 1.65.1 (Chromium), load average

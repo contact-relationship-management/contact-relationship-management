@@ -18,8 +18,8 @@ const PAGES = [
   "/campaigns",
   "/tickets",
   "/executive",
-  "/search?q=a",
-];
+  "/search?q=Imogen",
+] as const;
 const RUNS = 3;
 
 interface Reading {
@@ -107,13 +107,26 @@ async function read(page: Page): Promise<Reading> {
 const median = (xs: number[]) =>
   [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
-async function ready(page: Page, path: string) {
-  await expect(page.locator("h1").first()).toBeVisible();
-  if (path === "/contacts") {
-    await expect(
-      page.getByRole("link", { name: "Imogen Hartley" }),
-    ).toHaveAttribute("href", "/contacts/con-1");
-  }
+// What each page shows only once its records have arrived: the SPA draws its heading first, and draws it
+// after a failed load too.
+const RECORDS: Record<(typeof PAGES)[number], string> = {
+  "/": "£381,450.00",
+  "/contacts": "Imogen Hartley",
+  "/contacts/con-1": "proposal.pdf",
+  "/accounts": "Brightwater Energy",
+  "/leads": "Cormac Idowu",
+  "/leads/board": "Hollis Greenway",
+  "/deals": "Clinical records integration",
+  "/campaigns": "Spring product update",
+  "/tickets": "Sensor firmware update fails on site",
+  "/executive": "Route export missing depot codes",
+  "/search?q=Imogen": "Imogen Hartley",
+};
+
+async function ready(page: Page, path: (typeof PAGES)[number]) {
+  await expect(
+    page.locator("main").getByText(RECORDS[path]).first(),
+  ).toBeVisible({ timeout: 30_000 });
 }
 
 test("page load times of the tour", async ({ browser }) => {
