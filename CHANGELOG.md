@@ -27,6 +27,7 @@ subproject keeps a detailed changelog:
   (CRM-T280).
 - An exit export approved by two people, retention horizons per table and an erasure certificate template (CRM-T285).
 - Encryption of file attachments at rest, with key rotation (CRM-T279).
+- A task that hands over every attached file readable and checked before keys are destroyed (CRM-T582).
 - A setting that maps directory groups to personas, and hiding magic links when sign-in is federated only (CRM-T277).
 - Metrics and an alert for a lagging audit stream (CRM-T281).
 

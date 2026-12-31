@@ -12,6 +12,8 @@ engagement exercises, ticket teams, duplicate deferrals, support grants and the 
 
 ### Added
 
+- `task export_attachments dir:<empty directory>` hands over every attached file readable and checked, for the exit
+  procedure (CRM-T582).
 - Consent profiles and purposes (`/api/consent-profiles`, `/api/consent-purposes`), consent per channel, a consent
   jurisdiction on contacts, imports, web forms, campaigns and nurture sequences, and counts by profile in the campaign
   preview (CRM-T166).

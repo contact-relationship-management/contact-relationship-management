@@ -3,6 +3,7 @@
 //! journey + contract pins in [`support`].
 
 mod api_standards;
+mod attachment_export;
 mod attachments;
 mod attribution;
 mod audit_chain;

@@ -262,6 +262,7 @@ fn task_lists_what_can_be_run_and_refuses_one_it_does_not_have() {
         "seed",
         "rotate_field_keys",
         "orphan_files",
+        "export_attachments",
         "stream_audit",
         "publish_events",
     ] {

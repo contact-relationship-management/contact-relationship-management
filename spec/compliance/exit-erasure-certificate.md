@@ -27,17 +27,23 @@ value or horizon below the safety floor stops start-up):
    - Decrypts any field-encrypted (`enc:v1:...`) values with the active keyring.
    - Computes per-table SHA-256 digests (`manifest[].sha256`) and an overall `manifest_sha256`.
    - Writes an `exit_exported` audit entry.
-3. **Collect binary attachments:** Archive the attachment volume (`CONTACT_RELATIONSHIP_MANAGEMENT_ATTACHMENT_DIR`)
-   against the `attachments` table rows in the export manifest and record its SHA-256.
-4. **Encrypt for transfer:** Encrypt the JSON export and attachment archive to the customer's
-   PGP or `age` public key before transferring out of the hosting environment.
+3. **Export the attachments, readable:** Attached files are stored sealed with the field keys, so a copy of the
+   attachment volume cannot be read once the keys are destroyed. With the keys still configured, run
+   `task export_attachments dir:<empty directory>`. It opens each file, checks it against the size and SHA-256 that
+   its row records, and writes it as `<pid>.<extension>` with `manifest.json` (names, records, digests) and
+   `SHA256SUMS`. If any file fails it names each one and writes neither list: stop, and recover the file before going
+   on. The directory holds personal data in the clear, so put it on encrypted storage.
+4. **Encrypt for transfer:** Encrypt the JSON export and the attachment directory to the customer's
+   PGP or `age` public key before transferring out of the hosting environment, then delete the clear copy.
 5. **Customer verification:** The customer decrypts the package, verifies `manifest_sha256` and
-   each table's SHA-256 digest, and signs written confirmation to proceed to erasure.
+   each table's SHA-256 digest, runs `sha256sum -c SHA256SUMS` in the attachment directory, checks that it holds one
+   file for each row of the exported `attachments` table with the digest the row records, opens a sample of the
+   files, and signs written confirmation to proceed to erasure.
 
 ## 3. Post-export key destruction and erasure steps
 
 Do not execute these steps until the customer has confirmed receipt and hash verification of the
-exit export:
+exit export, and that the attachment files open:
 
 1. **Destroy cryptographic keys:** Permanently destroy all copies of:
    - `CONTACT_RELATIONSHIP_MANAGEMENT_FIELD_KEYS` (and KMS/HSM key versions if brokered externally)
@@ -67,7 +73,8 @@ Exit Export Verification:
   Requested By:           ________________________________________
   Second Approver:        ________________________________________
   Manifest SHA-256:       ________________________________________
-  Attachment Archive SHA: ________________________________________
+  Attachment Files:       ________________________________________
+  Attachment Manifest SHA-256: ___________________________________
   Customer Confirmed On:  ________________________________________
 
 Assets Destroyed (date/time UTC and method):

@@ -115,6 +115,8 @@ Commands assume the container images from the repository's `Containerfile`s.
 - **Backups:** continuous WAL archiving or daily full plus frequent
   incrementals; encrypt backups; keep at least one copy off the primary
   account or region. Test a restore at least quarterly and record the result.
+- **Leaving:** `task export_attachments dir:<empty directory>` hands over the attached files readable; see
+  [exit-erasure-certificate.md](exit-erasure-certificate.md) before destroying any key.
 - **Attachment files:** after a restore, and from time to time, run `task orphan_files`. It lists the files older
   than an hour that no attachment names (an upload stopped half way, or a removal an earlier release lost) and changes
   nothing. `task orphan_files apply:yes` removes them and cannot be undone; it refuses when no stored file is named

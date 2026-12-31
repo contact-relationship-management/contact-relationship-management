@@ -2312,6 +2312,11 @@ copies erased, with a certificate, so that leaving does not depend on the suppli
   the key-destruction procedure and signable erasure certificate template in
   [exit-erasure-certificate.md](compliance/exit-erasure-certificate.md). Not built: streaming binary attachment
   files or PGP/age encryption inline inside the HTTP export response (handled out-of-band per the procedure).
+- **Attached files leave readable (CRM-T582).** `task export_attachments dir:<empty directory>` writes every attached
+  file as `<pid>.<extension>`, opened with the field keys and checked against the size and SHA-256 recorded for it,
+  with `manifest.json` and `SHA256SUMS`, and audits it (`attachments_exported`). Those two lists are written only
+  when every file passed; otherwise it fails and names each file that did not. The customer checks the files before any
+  key is destroyed.
 
 ## CRM-R110 — The licence allows hosting, and says what must be shared
 
