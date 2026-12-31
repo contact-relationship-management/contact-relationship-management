@@ -466,7 +466,8 @@ pub(crate) struct TicketThemeRecurrence {
     derivation: &'static str,
     window: Window,
     time_zone: String,
-    total: usize,
+    /// The tickets counted, or `null` while any group is left out (CRM-R78).
+    total: Option<usize>,
     min_cell_size: i64,
     suppressed: usize,
     /// Unthemed tickets in the window, or `null` when suppressed by `min_cell_size` (CRM-R78).
@@ -474,6 +475,11 @@ pub(crate) struct TicketThemeRecurrence {
     themes: Vec<TicketThemeCount>,
     as_of: Option<crate::time::Timestamp>,
 }
+
+/// How `ticket-theme-recurrence` counts.
+const THEME_RECURRENCE_DERIVATION: &str = "visible tickets opened in the window, grouped by \
+    human-chosen deployment theme; unthemed tickets are counted in no_theme; any non-empty group \
+    below min_cell_size is omitted and counted in suppressed, and then no total is given (CRM-R78)";
 
 /// `GET /api/insights/ticket-themes?from=&to=` — recurrence of human-chosen deployment themes
 /// among visible tickets opened in the window (default trailing 30 days), with `no_theme` counted
@@ -570,12 +576,10 @@ pub(super) async fn ticket_theme_recurrence(
     Ok(conditional(
         &headers,
         serde_json::json!(TicketThemeRecurrence {
-            derivation: "visible tickets opened in the window, grouped by human-chosen deployment \
-                         theme; unthemed tickets are counted in no_theme; any non-empty group \
-                         below min_cell_size is omitted and counted in suppressed (CRM-R78)",
+            derivation: THEME_RECURRENCE_DERIVATION,
             window: Window { from, to },
             time_zone: crate::rules::periods::zone_name(&zone).to_owned(),
-            total,
+            total: (suppressed == 0).then_some(total),
             min_cell_size,
             suppressed,
             no_theme,

@@ -26481,8 +26481,11 @@ export interface components {
             suppressed: number;
             themes: components["schemas"]["TicketThemeCount"][];
             time_zone: string;
-            /** Format: uint */
-            total: number;
+            /**
+             * Format: uint
+             * @description The tickets counted, or `null` while any group is left out (CRM-R78).
+             */
+            total: number | null;
             window: components["schemas"]["SlaAttainmentWindow"];
         };
         /** @description `PUT /api/tickets/{pid}/theme` response (CRM-T319). */

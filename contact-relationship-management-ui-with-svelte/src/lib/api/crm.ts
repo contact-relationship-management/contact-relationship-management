@@ -3116,7 +3116,8 @@ export interface TicketThemeRecurrence {
   derivation: string;
   window: { from: string; to: string };
   time_zone: string;
-  total: number;
+  /** `null` while any group is left out. */
+  total: number | null;
   min_cell_size: number;
   suppressed: number;
   no_theme: number | null;

@@ -372,7 +372,8 @@ themselves.*
   sending `theme_key: null` clears the assignment. `GET /api/tickets/{pid}` returns the current
   `theme` assignment. `GET /api/insights/ticket-themes?from=&to=` counts visible tickets opened
   in the window by theme, counts unthemed tickets (`no_theme`) explicitly, and applies the
-  small-group suppression threshold (`min_cell_size`, CRM-R78).
+  small-group suppression threshold (`min_cell_size`, CRM-R78). `total` is `null` while any group is
+  left out.
 
 ## CRM-R11 — SLA tracking
 

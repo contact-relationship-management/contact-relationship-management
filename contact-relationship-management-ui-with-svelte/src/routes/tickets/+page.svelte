@@ -402,7 +402,7 @@
 {:else if recurrence.value}
   <p class="muted small">
     {recurrence.value.derivation}
-    · {t("grid.total")}: {recurrence.value.total}
+    {#if recurrence.value.total !== null}· {t("grid.total")}: {recurrence.value.total}{/if}
     {#if recurrence.value.no_theme !== null}· {t("ticket.themeNoTheme")}: {recurrence.value.no_theme}{/if}
     {#if recurrence.value.suppressed > 0}· {t("ticket.themeSuppressed")}: {recurrence.value.suppressed}{/if}
   </p>

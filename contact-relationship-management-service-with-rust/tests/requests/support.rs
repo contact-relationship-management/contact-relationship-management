@@ -597,7 +597,7 @@ async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_e
         let _restore = super::no_suppression_restore();
         contact_relationship_management::settings::update(|s| s.min_cell_size = 5);
         let default_view: Value = request.get("/api/insights/ticket-themes").await.json();
-        assert_eq!(default_view["total"], 5, "{default_view}");
+        assert!(default_view["total"].is_null(), "{default_view}");
         assert_eq!(default_view["min_cell_size"], 5);
         assert_eq!(default_view["suppressed"], 3, "{default_view}");
         assert!(default_view["no_theme"].is_null(), "{default_view}");
@@ -620,7 +620,7 @@ async fn ticket_themes_and_recurrence_honour_human_choice_small_group_rule_and_e
         // 5. Recurrence view with min_cell_size = 3 (CRM-R78): onboarding (1) and no_theme (1) suppressed.
         contact_relationship_management::settings::update(|s| s.min_cell_size = 3);
         let restricted: Value = request.get("/api/insights/ticket-themes").await.json();
-        assert_eq!(restricted["total"], 5, "{restricted}");
+        assert!(restricted["total"].is_null(), "{restricted}");
         assert_eq!(restricted["min_cell_size"], 3);
         assert_eq!(restricted["suppressed"], 2, "{restricted}");
         assert!(restricted["no_theme"].is_null(), "{restricted}");
