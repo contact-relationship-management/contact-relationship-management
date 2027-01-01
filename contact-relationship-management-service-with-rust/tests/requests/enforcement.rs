@@ -69,6 +69,15 @@ pub(super) fn sign_as(kid: &str, sub: &str, attrs: &[(&str, &[&str])]) -> String
 /// authenticated read is allowed but carries the `mask` obligation —
 /// first-match-wins, so an unowned record (no `resource.owner` at
 /// all) falls through the owner rule to this masked catch-all.
+/// A quota period that covers today: standings count only the quotas that do.
+fn this_year() -> (String, String) {
+    let year = contact_relationship_management::clock::now()
+        .date_utc()
+        .0
+        .year();
+    (format!("{year}-01-01"), format!("{year}-12-31"))
+}
+
 fn test_policy() -> String {
     json!({ "rules": [
         { "effect": "allow",
@@ -2381,6 +2390,7 @@ async fn no_read_a_masked_caller_may_make_returns_the_seeded_amount() {
             }
         }
         // What a worker is paid: a quota and a plan, also carrying the amount.
+        let (from, to) = this_year();
         let plan: Value = request
             .put("/api/commission-plans")
             .json(&json!({ "name": "Sweep plan", "tiers": [{ "from_percent": 0, "rate_bps": 500 }] }))
@@ -2389,7 +2399,7 @@ async fn no_read_a_masked_caller_may_make_returns_the_seeded_amount() {
         request
             .put("/api/quotas")
             .json(&json!({ "owner_ref": "person:00000000-0000-0000-0000-0000000000aa",
-                           "period_from": "2026-01-01", "period_to": "2026-12-31",
+                           "period_from": from, "period_to": to,
                            "currency": "GBP", "amount_minor": MARKER, "plan_pid": plan["pid"] }))
             .await
             .assert_status_ok();
@@ -3328,12 +3338,13 @@ async fn quota_standings_that_credit_an_unreadable_deal_are_refused() {
                 { "name": "Won", "probability_percent": 100, "is_won": true } ] }),
         )
         .await;
+        let (from, to) = this_year();
         for owner in [&secret, &open] {
             send(
                 "PUT",
                 "/api/quotas".into(),
-                json!({ "owner_ref": owner, "period_from": "2026-01-01",
-                        "period_to": "2026-12-31", "currency": "GBP", "amount_minor": 1_000 }),
+                json!({ "owner_ref": owner, "period_from": from,
+                        "period_to": to, "currency": "GBP", "amount_minor": 1_000 }),
             )
             .await;
         }
