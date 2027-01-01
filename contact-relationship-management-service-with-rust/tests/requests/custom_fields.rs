@@ -39,6 +39,35 @@ macro_rules! define {
     }};
 }
 
+/// An unknown `entity` is invalid input, not an entity with no fields.
+#[tokio::test]
+#[serial]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+async fn an_unknown_entity_filter_is_refused() {
+    request::<App, _, _>(|request, _ctx| async move {
+        for bad in ["bogus", "", "Contact"] {
+            let refused = request
+                .get(&format!("/api/custom-fields?entity={bad}"))
+                .await;
+            refused.assert_status_unprocessable_entity();
+            assert!(refused.text().contains("entity"), "{}", refused.text());
+        }
+        for good in [
+            "",
+            "?entity=contact",
+            "?entity=account",
+            "?entity=lead",
+            "?entity=deal",
+        ] {
+            request
+                .get(&format!("/api/custom-fields{good}"))
+                .await
+                .assert_status_ok();
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 #[serial]
 #[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]

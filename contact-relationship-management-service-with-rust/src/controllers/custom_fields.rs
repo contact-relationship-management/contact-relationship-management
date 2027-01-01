@@ -220,8 +220,14 @@ async fn list(
     State(ctx): State<AppContext>,
     axa::extract::Query(query): axa::extract::Query<BTreeMap<String, String>>,
 ) -> Result<Response> {
+    let entity = query.get("entity").map(String::as_str);
+    if let Some(entity) = entity {
+        let mut problems = Problems::new();
+        problems.require_token("entity", rules::ENTITIES, entity);
+        problems.finish()?;
+    }
     let mut conn = db::pool(&ctx).acquire().await?;
-    let defs = defs(&mut conn, query.get("entity").map(String::as_str)).await?;
+    let defs = defs(&mut conn, entity).await?;
     format::json(defs.iter().map(Def::view).collect::<Vec<_>>())
 }
 

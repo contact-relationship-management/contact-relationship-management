@@ -5902,3 +5902,6 @@ CRM-T499, CRM-T513 to CRM-T519, CRM-T536 to CRM-T539, CRM-T550 to CRM-T559 and C
       workflows, an amd64 build, and the mobile stages on the combined branch (they passed on the mobile area's own;
       no other area changed the apps). **Not verified:** nothing was tried against a real authentication service,
       Keycloak, mail provider, two service instances or a deployment.
+- [x] CRM-T593 **An unknown custom-field entity filter is refused** (CRM-T526). `GET /api/custom-fields?entity=`
+      answered 200 with an empty list. Request test seen failing first. Ran the request, `test`, `clippy`, `fmt`,
+      `lint` and `api-types` checks. **Not done:** the web UI was not driven in a browser for this.

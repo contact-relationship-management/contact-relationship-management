@@ -54,7 +54,7 @@ removed.
 - `check` now refuses every configuration `start` would refuse without connecting.
 - `CONTACT_RELATIONSHIP_MANAGEMENT_EVENT_STREAM_URL` is part of the residency answer and start check.
 - The ticket theme recurrence insight gives `total` as `null` while a group is left out.
-- An unknown ticket `status` filter is 422.
+- An unknown ticket `status` filter, or custom-field `entity` filter, is 422.
 - The MCP segment preview takes any consent purpose the CRM defines.
 
 ### Fixed
