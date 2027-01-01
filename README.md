@@ -10,6 +10,13 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.8.0
+
+This release adds consent profiles by jurisdiction, ticket themes, account teams and time-limited supplier support
+access, and fixes the findings of the 31 December audit, security ones included. It has breaking changes: read
+[Upgrading](CHANGELOG.md#upgrading) first, and back up, as the first retention sweep permanently deletes what was left
+on records already removed.
+
 ## What changed in 0.7.5
 
 This release fixes activity saves on mobile, preserves nurture progress across re-enrolment,

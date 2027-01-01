@@ -907,7 +907,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contact-relationship-management"
-version = "0.7.5"
+version = "0.8.0"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -951,7 +951,7 @@ dependencies = [
 
 [[package]]
 name = "contact-relationship-management-domain"
-version = "0.7.5"
+version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
  "criterion",
@@ -972,9 +972,9 @@ dependencies = [
 
 [[package]]
 name = "contact-relationship-management-matcher"
-version = "0.2.6"
+version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db1451f99c15fc737248b0ca42dd2b6efa1140fa4885a165bf17b2261f7a5d39"
+checksum = "98d475c2f9a90656979189c159f0b98a63a1c1fc58d6a210318f143d7cff7c6a"
 dependencies = [
  "serde",
  "strsim",

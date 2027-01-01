@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] — 2027-01-01
+
+### Security
+
+- A bounce recorded during a contact merge is lost when the merge is undone ([GHSA-jjp4-fhxj-cj8c](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-jjp4-fhxj-cj8c)).
+- Undoing a lead import leaves attached files and custom field values behind ([GHSA-w77f-2jwp-h47p](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-w77f-2jwp-h47p)).
+- A merge can leave a nurture enrolment active under a withdrawn purpose ([GHSA-jrp5-w7x4-86x4](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-jrp5-w7x4-86x4)).
+- Concurrent web form submissions can create two contacts for one person ([GHSA-93rh-jr2x-q5fv](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-93rh-jr2x-q5fv)).
+- Masked readers can read sensitive custom fields, files and tags on accounts ([GHSA-j5pv-58m2-r3jh](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-j5pv-58m2-r3jh)).
+- A contact merge ignores consent withdrawn for phone, SMS and post ([GHSA-x365-p3p4-6v8r](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-x365-p3p4-6v8r)).
+- A contact merge drops the consent jurisdiction of the merged contact ([GHSA-6p98-qjpr-8jmm](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-6p98-qjpr-8jmm)).
+- Recipient addresses are stored and logged in mail provider error text ([GHSA-59v4-cgwf-8v4v](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-59v4-cgwf-8v4v)).
+- A contact merge can cause a message to be sent again ([GHSA-wcxr-qw4r-9893](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-wcxr-qw4r-9893)).
+- The mail provider client follows redirects ([GHSA-64qf-pm6q-xmh2](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-64qf-pm6q-xmh2)).
+- Misspelt security settings are read as off ([GHSA-wxh7-vj4x-fhvr](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-wxh7-vj4x-fhvr)).
+- The iOS privacy cover does not cover the activity form ([GHSA-3cqq-4hmx-cjxf](https://github.com/contact-relationship-management/contact-relationship-management/security/advisories/GHSA-3cqq-4hmx-cjxf)).
+- Also fixed, in features no release had shipped: an approved supplier could take break-glass access and read unmasked;
+  the exit export accepted a typed name as its second approval; and other faults in the new consent, retention, export,
+  support-grant and encryption features (CRM-T482 to CRM-T512).
+
 Run the ten new migrations before starting the service: ticket themes, account teams, network member roles and dates,
 engagement exercises, ticket teams, duplicate deferrals, support grants, the text of a theme's action, exit export
 requests and addresses in stored send errors. The first retention sweep also removes what was left on records already
