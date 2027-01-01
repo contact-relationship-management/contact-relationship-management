@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] — 2027-01-01
+
+### Fixed
+
+- The release's start-up check of the web UI image asks over IPv4, so it passes on Ubuntu 26.04 runners (CRM-T575).
+  0.8.0 reached crates.io, but its container images and GitHub release were not published; 0.8.1 is the first release
+  of both with the changes listed under 0.8.0.
+
 ## [0.8.0] — 2027-01-01
 
 ### Security
