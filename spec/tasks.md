@@ -5905,3 +5905,38 @@ CRM-T499, CRM-T513 to CRM-T519, CRM-T536 to CRM-T539, CRM-T550 to CRM-T559 and C
 - [x] CRM-T593 **An unknown custom-field entity filter is refused** (CRM-T526). `GET /api/custom-fields?entity=`
       answered 200 with an empty list. Request test seen failing first. Ran the request, `test`, `clippy`, `fmt`,
       `lint` and `api-types` checks. **Not done:** the web UI was not driven in a browser for this.
+
+### Remaining work, 2027-01-01 (after release 0.8.1)
+
+Open after service 0.8.1 and matcher 0.2.7. Fixed and released findings are not repeated here. Items already listed as
+open elsewhere in this file stay where they are.
+
+**Release and disclosure:**
+
+- [ ] CRM-T594 **Request CVEs for the advisories published on 2027-01-01.** [`SECURITY.md`](../SECURITY.md) says each
+      advisory has a CVE requested through GitHub; none was requested for the twelve published with 0.8.0. Their affected
+      range (`<= 0.7.5`) was checked against 0.7.5 only, not earlier versions. (S, owner)
+- [ ] CRM-T595 **The published UI port answers over IPv6 loopback.** The image listens on `0.0.0.0` only. On a hosted
+      runner with rootless Podman 5.7 and pasta, `localhost` resolved to `::1` and the connection was reset, while
+      `127.0.0.1` answered 200. The smoke script now asks over IPv4 (CRM-T575). Decide whether the image listens on both
+      or the guides say to use `127.0.0.1`. (S)
+
+**Defects and limits still open:**
+
+- [ ] CRM-T596 **One malformed webhook subscription stops new fan-out; an outbox with webhooks and no stream receiver
+      is never pruned** (CRM-R28; finding 28 of 31 December). CRM-T510 sends what was already queued. (M)
+- [ ] CRM-T597 **Refuse a deal amount too large to forecast when it is saved** (CRM-R5; finding 29 of 31 December).
+      (S)
+- [ ] CRM-T598 **Bound the answers that are still built whole** (CRM-R109, CRM-R13): the exit export is assembled in
+      memory, and the lists given `limit` and `cursor` still answer whole without them, so MCP drops a large answer.
+      Nothing here was measured on a large database. (M)
+- [ ] CRM-T599 **Repair records written before the merge fixes** (CRM-R24): contacts merged or unmerged before
+      CRM-T500 to CRM-T504 are not revisited for consent, suppression, enrolments or send slots. Decide whether a repair
+      task is needed. (M)
+
+**Not verified, needs a real environment:**
+
+- [ ] CRM-T600 **Run 0.8.1 against real services**: the authentication service (sign-in with the CSRF token,
+      federation-only), Keycloak with a group mapper, a mail provider, two service instances and a deployment. Also not
+      run: the load test, a full `mutants` run, `bench`, and the nightly job under launchd. (L)
+- [ ] CRM-T601 **Have speakers review the machine-written strings** added for 0.8.0 (CRM-R48). (M, owner)
