@@ -1860,6 +1860,53 @@ mod tests {
         assert_eq!(rules.regime, Regime::OptIn);
     }
 
+    // CRM-T509: which rows are in force decides what is held, and a tie keeps what the latest row says.
+    #[test]
+    fn only_rows_in_force_hold_a_requirement_and_a_tie_names_the_latest_row() {
+        let as_of = day(2026, 10, 31);
+        let address = "message.postal_address";
+        let links = [Link {
+            code: "XB".into(),
+            layer: Layer::National,
+            parent: None,
+        }];
+        let steps = chain("XB", &links).unwrap();
+        let required =
+            |rows: &[Row]| message_rules(Some(&steps), rows, &[], as_of).postal_address_required;
+        let asks = read_row("XB", address, &serde_json::json!("required"), 1);
+
+        // A row that ends later is still in force.
+        let ends_later = Row {
+            effective_to: Some(day(2027, 1, 1)),
+            ..asks.clone()
+        };
+        assert!(required(&[ends_later]));
+
+        // An ended row holds nothing, so it cannot displace the row that asks now.
+        let ended = Row {
+            effective_from: day(2025, 1, 1),
+            effective_to: Some(day(2025, 12, 31)),
+            ..asks.clone()
+        };
+        let now = Row {
+            status: Status::Example,
+            seq: 2,
+            ..asks
+        };
+        assert!(required(&[ended, now]));
+
+        // Two rows state the same regime: the answer names the later one.
+        let email = "consent.regime.email";
+        let first = read_row("XB", email, &serde_json::json!("opt_in"), 1);
+        let later = Row {
+            status: Status::Example,
+            seq: 2,
+            ..first.clone()
+        };
+        let rules = rules_for("email", Some(&steps), &[first, later], &[], as_of);
+        assert_eq!(rules.regime_from.map(|from| from.seq), Some(2));
+    }
+
     #[test]
     fn the_contacts_code_wins_over_the_sends() {
         assert_eq!(applicable_code(Some("XA"), Some("XB")), Some("XA"));
