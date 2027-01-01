@@ -32,6 +32,10 @@ trap cleanup EXIT
 command -v podman >/dev/null && command -v curl >/dev/null || { echo "podman and curl are required"; exit 2; }
 
 hardened=(--read-only --cap-drop all --security-opt no-new-privileges)
+# IPv4 only: the server listens on 0.0.0.0, and a rootless Podman that also forwards ::1 (pasta, as on Ubuntu
+# 26.04) resets the connection there, which curl does not retry on 127.0.0.1 (CRM-T575).
+curl() { command curl -4 "$@"; }
+export -f curl
 wait_up() { for _ in $(seq 1 40); do curl -sf -o /dev/null "http://localhost:$1/signin" && return 0; sleep 0.5; done; return 1; }
 code() { curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$@"; }
 signin() { # PORT -> posts the demo address with the origin the server expects

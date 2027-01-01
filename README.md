@@ -12,6 +12,8 @@ support, and analytics.
 
 ## What changed in 0.8.0
 
+Container images are published as 0.8.1, which also corrects the release's start-up check; 0.8.0 is on crates.io only.
+
 This release adds consent profiles by jurisdiction, ticket themes, account teams and time-limited supplier support
 access, and fixes the findings of the 31 December audit, security ones included. It has breaking changes: read
 [Upgrading](CHANGELOG.md#upgrading) first, and back up, as the first retention sweep permanently deletes what was left

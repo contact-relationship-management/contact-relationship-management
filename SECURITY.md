@@ -126,7 +126,7 @@ whatever its score. These are the controls the project's
 ## Supported versions
 
 Only the latest commit on `main` is supported. A fix lands on `main` first and is released in the
-next tag; earlier releases are not patched. The latest release is v0.8.0 (2027-01-01); v0.2.0 was the first on axa; v0.1.5 and earlier differ from
+next tag; earlier releases are not patched. The latest release is v0.8.1 (2027-01-01); v0.2.0 was the first on axa; v0.1.5 and earlier differ from
 `main` in their configuration and probes.
 
 ## Safe harbour
