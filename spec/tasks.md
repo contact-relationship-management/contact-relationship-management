@@ -5894,3 +5894,11 @@ CRM-T499, CRM-T513 to CRM-T519, CRM-T536 to CRM-T539, CRM-T550 to CRM-T559 and C
 - [x] CRM-T591 **One schema name, one type.** The subject-access export's ticket theme type took the name of the
       definition type, so the generated UI types renamed the latter. Renamed the export type and regenerated
       `schema.d.ts`. Ran `scripts/ci-check.sh api-types`: passed.
+- [x] CRM-T592 **Gates on the combined branch, and two tests that depended on the year.** Two request tests set quotas
+      for 2026, so standings counted none from 1 January 2027 and one of them failed; both now use the current year.
+      **Ran** (2026-12-31 and 2027-01-01, macOS on Apple silicon): `fmt`, `clippy`, `pins`, `lint`, `scripts`, `secrets`,
+      `api-types`, `test`, `front-end`, `e2e`, `site`, `supply-chain`, `semver`, `test-db` (531 request tests) and
+      `coverage` (97.40% of lines, floor 97.2%): all passed. **Not run:** `mutants`, `mutants-diff`, `bench`, the hosted
+      workflows, an amd64 build, and the mobile stages on the combined branch (they passed on the mobile area's own;
+      no other area changed the apps). **Not verified:** nothing was tried against a real authentication service,
+      Keycloak, mail provider, two service instances or a deployment.
