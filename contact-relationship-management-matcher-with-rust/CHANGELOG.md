@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.7 — 2027-01-01
+
+### Fixed
+
 - With a default calling code, a number typed with fewer than seven digits, such as a short extension, is no longer read
   as a phone (CRM-T562). In a numbering plan that uses such short numbers, the national form no longer matches the
   international one.
