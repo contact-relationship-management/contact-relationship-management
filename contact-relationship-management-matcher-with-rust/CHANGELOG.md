@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Mutation tests run with cargo-nextest, which kills a test that a mutant makes hang.
+
 ## 0.2.7 — 2027-01-01
 
 ### Fixed

@@ -5,6 +5,9 @@
 # request tests, which need PostgreSQL.
 examine_globs = ["contact-relationship-management-domain/src/rules/**/*.rs", "contact-relationship-management-domain/src/time.rs"]
 additional_cargo_test_args = ["--lib"]
+# cargo-nextest runs the tests, each in a process of its own, and kills one that a mutant makes hang, even if it ignores
+# SIGTERM.
+test_tool = "nextest"
 # Built with the `mutants` profile in Cargo.toml: no debug information (CRM-T259).
 profile = "mutants"
 # Equivalent mutants: no test can tell them from the code (CRM-T196).

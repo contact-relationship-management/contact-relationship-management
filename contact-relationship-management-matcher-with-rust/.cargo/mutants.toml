@@ -2,6 +2,9 @@
 # database, so every file is examined and each mutant builds in seconds.
 # Built with the `mutants` profile in Cargo.toml: no debug information or incremental state.
 profile = "mutants"
+# cargo-nextest runs the tests, each in a process of its own, and kills one that a mutant makes hang, even if it ignores
+# SIGTERM. It runs no doctests: check a missed mutant with `--test-tool cargo`.
+test_tool = "nextest"
 # Equivalent mutants: no test can tell them from the code.
 # - name_similarities: the swap needs 2 x swapped > total + 1e-9, so > and >= differ only at a value
 #   no pair of names produces exactly.
