@@ -10,6 +10,12 @@ support, and analytics.
 > production means here and an estimate of how far each part has got, and
 > [spec/regulatory.md](spec/regulatory.md).
 
+## What changed in 0.8.2
+
+This release brings the Lily Design System packages in the web UI and the documentation site up to date, moves the local
+development mail server to Stalwart 1.3 and fixes `scripts/email-dev.sh up`. The Rust code has not changed, and there are
+no new migrations. Upgrading from 0.7.5 or earlier, read the 0.8.0 notes below first.
+
 ## What changed in 0.8.0
 
 Container images are published as 0.8.1, which also corrects the release's start-up check; 0.8.0 is on crates.io only.

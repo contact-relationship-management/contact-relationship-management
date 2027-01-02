@@ -11,6 +11,8 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+## [0.8.2] — 2027-01-02
+
 ### Changed
 
 - Lily Design System packages in the web UI and the documentation site, and the local development mail server

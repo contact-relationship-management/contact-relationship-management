@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] — 2027-01-02
+
 ### Changed
 
 - Updated the Lily Design System: calendar 0.9.3, data grid 0.13.2, gantt chart 0.11.2, headless 0.27.2, kanban board
