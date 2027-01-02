@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Mutation tests run with cargo-nextest, which kills a test that a mutant makes hang. Install
+  `cargo-nextest` to run `scripts/ci-check.sh mutants` or `mutants-diff`.
+
 ## [0.8.1] — 2027-01-01
 
 ### Fixed

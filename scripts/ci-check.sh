@@ -23,7 +23,7 @@ FEATURES=(--features keycloak)
 # `bench` too, as a reading of the machine rather than a check.
 ALL_STAGES=(fmt lint scripts pins secrets semver clippy test api-types coverage front-end e2e site supply-chain test-db)
 
-# The `test` and `pre-push` stages run their tests under cargo-nextest (CRM-T306). A missing tool is a
+# The `test`, `pre-push` and mutation stages run their tests under cargo-nextest (CRM-T306). A missing tool is a
 # failure, never a quiet fall-back to `cargo test`: the two do not run the same way.
 need_nextest() {
   command -v cargo-nextest >/dev/null 2>&1 || {
@@ -299,6 +299,8 @@ case "${stage}" in
     # The rules are the domain crate (CRM-T260), whose unit tests need nothing of the service.
     # CRM-T259: the matcher too, whole: it takes minutes, so a sharded run takes it in shard 0 only.
     # A finding in the matcher must not leave the domain rules untested, so both run (CRM-T423).
+    # Both crates' .cargo/mutants.toml run the tests with cargo-nextest.
+    need_nextest
     status=0 code=0
     if [[ -z "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD:-}" || "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_SHARD}" == 0/* ]]; then
       (cd "${MATCHER}" && cargo mutants -j "${CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_JOBS:-2}" --no-shuffle --output "${PWD}/mutants-out") || status=$?
@@ -334,6 +336,7 @@ case "${stage}" in
       echo "CONTACT_RELATIONSHIP_MANAGEMENT_MUTANTS_BASE or as the argument." >&2
       exit 2
     fi
+    need_nextest
     # cargo-mutants reads the diff's paths from the workspace root, so each crate's diff is relative
     # to its own root: the matcher is one, and the domain crate's is the service's directory. A diff
     # relative to the wrong directory matches no file and passes having tested nothing.

@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
-          tool: cargo-mutants
+          tool: cargo-mutants,cargo-nextest
       - run: scripts/ci-check.sh mutants
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

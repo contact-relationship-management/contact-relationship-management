@@ -86,6 +86,8 @@ controllers to the request tests.
   that no test pins fails the change that adds it.
 - **Builds:** the `mutants` profile (no debug information), and the domain crate's own unit tests,
   which build without axum, axa or sqlx: about 5 seconds a mutant.
+- **Runner:** cargo-nextest, which kills a test that a mutant makes hang, even one that ignores
+  SIGTERM. It runs no doctests; check a missed mutant with `--test-tool cargo`.
 - **Equivalent mutants** (no test can tell them from the code) are listed with a reason in each
   crate's `.cargo/mutants.toml`; where the code had a redundant check, the check went instead.
 
