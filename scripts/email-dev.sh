@@ -6,7 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dir="$root/contact-relationship-management-service-with-rust"
 compose=(podman compose -f "$dir/compose.email.yaml")
-cli_image="docker.io/stalwartlabs/cli:1.0.13@sha256:9a1e07307d6f890a193322c4b737fc0868405f0f8486a19922cbf362f43884fd"
+cli_image="docker.io/stalwartlabs/cli:1.0.14@sha256:5b70732cb69cdab3ff0894c501544cf0bfa180fa75bcd0eeba4eebe04c1064e1"
 
 admin_password="${MAIL_ADMIN_PASSWORD:-dev-admin-change-me}"
 http_port="${MAIL_HTTP_PORT:-8081}"
