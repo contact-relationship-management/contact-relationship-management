@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/email-dev.sh up` configures the development mail server again: the pinned Stalwart CLI (now 1.0.14) reads
+  the server's schema, and the submission listener uses the field name `implicitTls`.
+
 ### Changed
 
+- The development mail server is Stalwart 1.3.
 - Mutation tests run with cargo-nextest, which kills a test that a mutant makes hang. Install
   `cargo-nextest` to run `scripts/ci-check.sh mutants` or `mutants-diff`.
 
