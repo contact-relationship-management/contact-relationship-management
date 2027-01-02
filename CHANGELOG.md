@@ -11,6 +11,15 @@ subproject keeps a detailed changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- Lily Design System packages in the web UI and the documentation site, and the local development mail server
+  (Stalwart 1.3), are up to date.
+
+### Fixed
+
+- `scripts/email-dev.sh up` configures the development mail server again.
+
 ## [0.8.1] — 2027-01-01
 
 ### Fixed
